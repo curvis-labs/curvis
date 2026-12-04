@@ -16,6 +16,15 @@ wrap. Both renderers draw bar-family graphs from the same shapes
 (`curvis.charts.marks`), so these differ only where text does.
 The helpers are in `tests/ui/image_diff.py`.
 
+Step 5.1 added formatted titles and text styles: in each bundled font, an XY graph with a
+fit and a grouped bar graph whose title (long enough to wrap) and axis titles have
+subscripts, superscripts, italic and bold parts; and a scatter and a bar graph whose
+title, axis titles, tick labels and legend each have their own size, bold or italic.
+Both renderers place formatted runs with `curvis.charts.richtext`. Measured on Linux
+(offscreen): plot 0 in every case; page 0 to 0.035 for formatted titles (the most for
+Liberation Serif, where the legend sits a few pixels apart as in every graph with a
+legend) and 0.005 to 0.009 for text styles.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

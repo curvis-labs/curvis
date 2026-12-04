@@ -13,13 +13,12 @@ from curvis.charts.axes import (
     FONT_ASCENT_EM,
     FONT_LINE_GAP_EM,
     TITLE_PAD_PT,
-    TITLE_SCALE,
     page_px,
 )
 from curvis.charts.builder import default_spec
 from curvis.charts.data import compute, gather
 from curvis.charts.render_qt.chart_view import ChartView
-from curvis.charts.spec import ChartFamily
+from curvis.charts.spec import TITLE_SCALE, ChartFamily
 from tests.unit.charts_tables import replicate_table
 
 

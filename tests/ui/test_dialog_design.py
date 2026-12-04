@@ -157,8 +157,9 @@ def problems_with_fit(dialog: QDialog) -> list[str]:
         if not area.contains(rect):
             problems.append(f"{name} sticks out of the dialog: {rect.getRect()}")
         need = widget.minimumSizeHint()
-        if isinstance(widget, QAbstractScrollArea):
+        if isinstance(widget, QAbstractScrollArea) and not widget.property("oneLine"):
             # Lists and editors scroll; they need room for two lines, or their set minimum.
+            # A one-line field built on an editor (a formatted title) needs its own hint.
             lines = QSize(40, 2 * widget.fontMetrics().lineSpacing())
             need = widget.minimumSize().expandedTo(lines)
         elif isinstance(widget, QLabel) and widget.wordWrap():

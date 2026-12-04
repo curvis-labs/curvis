@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDoubleSpinBox,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -118,6 +119,8 @@ from curvis.charts.spec import (
     Scale,
     SeriesSpec,
     Symbol,
+    TextElement,
+    TextStyle,
 )
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
@@ -134,6 +137,7 @@ from curvis.ui.dialogs import (
     set_tab_order,
     size_workbench,
 )
+from curvis.ui.title_field import TitleField
 from curvis.ui.toolbar_icons import toolbar_icon
 
 if TYPE_CHECKING:
@@ -147,10 +151,12 @@ DESCRIPTIONS = (
     "Titles, ranges, labels and scales of the axes.",
     "Symbols, lines, colors, error bars, fitted curves and comparisons. Select several "
     "series to change them together.",
-    "The colors, the font and the size of the graph's text.",
+    "The colors, the font, and the size and style of the graph's text.",
 )
 MIXED = "Mixed"
 AUTO = "Auto"
+SIZE_STEP = 0.5
+"""Step of the text size fields, in points; one step below the smallest size is Auto."""
 OTHER_COLOR = "Other…"
 SYMBOL_LABELS = {
     Symbol.CIRCLE: "● Circle",
@@ -482,8 +488,9 @@ class FormatDialog(QDialog):
         self.name_edit.setPlaceholderText(self._default_name)
         self.name_edit.setToolTip("The graph's name in the Graph panel; not drawn on the graph")
         form.addRow(buddy_label("&Name", self.name_edit), self.name_edit)
-        self.title_edit = QLineEdit()
-        form.addRow(buddy_label("&Title", self.title_edit), self.title_edit)
+        self.title_field = TitleField("Title")
+        self.title_edit = self.title_field.edit
+        form.addRow(buddy_label("&Title", self.title_edit), self.title_field)
         self.type_combo = QComboBox()
         _compact(self.type_combo)
         self._fill_types()
@@ -546,7 +553,7 @@ class FormatDialog(QDialog):
         outer.addLayout(form)
         outer.addStretch(1)
         self.name_edit.textEdited.connect(self._on_name_edited)
-        self.title_edit.textEdited.connect(lambda text: self._edit(title=text))
+        self.title_edit.textEdited.connect(lambda _t: self._on_title_edited())
         self.aspect_group.buttonClicked.connect(self._on_aspect_clicked)
         self.width_spin.valueChanged.connect(lambda _v: self._on_size_changed())
         self.height_spin.valueChanged.connect(lambda _v: self._on_size_changed())
@@ -687,8 +694,9 @@ class FormatDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         form = form_layout()
-        self.axis_title = QLineEdit()
-        form.addRow(buddy_label("&Title", self.axis_title), self.axis_title)
+        self.axis_title_field = TitleField("Axis title")
+        self.axis_title = self.axis_title_field.edit
+        form.addRow(buddy_label("&Title", self.axis_title), self.axis_title_field)
         range_row = QHBoxLayout()
         self.axis_from = QLineEdit()
         self.axis_to = QLineEdit()
@@ -890,6 +898,7 @@ class FormatDialog(QDialog):
         self.text_size.setMaximumWidth(FIELD_WIDTH)
         form.addRow(buddy_label("Chart text si&ze", self.text_size), self.text_size)
         outer.addLayout(form)
+        outer.addWidget(self._build_text_styles())
         outer.addWidget(
             secondary_label(
                 "A new color scheme recolors the series in turn. Your own palettes are "
@@ -904,6 +913,51 @@ class FormatDialog(QDialog):
         )
         self.text_size.valueChanged.connect(lambda v: self._edit(text_size=float(v)))
         return box
+
+    def _build_text_styles(self) -> QWidget:
+        """The size, bold and italic of each kind of text (SPEC.md, Graphs: text styles)."""
+        page = QWidget()
+        grid = QGridLayout(page)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setColumnStretch(4, 1)
+        for column, header in enumerate(("Size", "Bold", "Italic"), start=1):
+            grid.addWidget(secondary_label(header), 0, column)
+        self.style_sizes: dict[TextElement, QDoubleSpinBox] = {}
+        self.style_bold: dict[TextElement, QCheckBox] = {}
+        self.style_italic: dict[TextElement, QCheckBox] = {}
+        mnemonics = {
+            TextElement.TITLE: "Ti&tle",
+            TextElement.AXIS_TITLES: "&Axis titles",
+            TextElement.TICK_LABELS: "Tic&k labels",
+            TextElement.LEGEND: "&Legend",
+        }
+        for row, element in enumerate(TextElement, start=1):
+            size = QDoubleSpinBox()
+            size.setRange(MIN_TEXT_SIZE - SIZE_STEP, MAX_TEXT_SIZE)
+            size.setDecimals(1)
+            size.setSingleStep(SIZE_STEP)
+            size.setSuffix(" pt")
+            size.setSpecialValueText(AUTO)
+            size.setMaximumWidth(FIELD_WIDTH)
+            size.setToolTip(
+                "Auto: 1.2 × the chart text size"
+                if element is TextElement.TITLE
+                else "Auto: the chart text size"
+            )
+            bold, italic = QCheckBox(), QCheckBox()
+            bold.setAccessibleName(f"{element.label} bold")
+            italic.setAccessibleName(f"{element.label} italic")
+            grid.addWidget(buddy_label(mnemonics[element], size), row, 0)
+            grid.addWidget(size, row, 1)
+            grid.addWidget(bold, row, 2, Qt.AlignmentFlag.AlignCenter)
+            grid.addWidget(italic, row, 3, Qt.AlignmentFlag.AlignCenter)
+            self.style_sizes[element] = size
+            self.style_bold[element] = bold
+            self.style_italic[element] = italic
+            size.valueChanged.connect(lambda _v, e=element: self._edit_text_style(e))
+            bold.toggled.connect(lambda _on, e=element: self._edit_text_style(e))
+            italic.toggled.connect(lambda _on, e=element: self._edit_text_style(e))
+        return page
 
     def _build_preview(self) -> QGroupBox:
         from curvis.charts.render_qt.chart_view import ChartView
@@ -987,6 +1041,12 @@ class FormatDialog(QDialog):
             ]
         else:
             widgets += [self.scheme_combo, self.edit_colors, self.font_combo, self.text_size]
+            for element in TextElement:
+                widgets += [
+                    self.style_sizes[element],
+                    self.style_bold[element],
+                    self.style_italic[element],
+                ]
         assert self.skeleton.ok_button is not None
         widgets.append(self.skeleton.ok_button)
         set_tab_order(widgets)
@@ -999,8 +1059,7 @@ class FormatDialog(QDialog):
             if self.name_edit.text() != spec.name:
                 self.name_edit.setText(spec.name)
         with QSignalBlocker(self.title_edit):
-            if self.title_edit.text() != spec.title:
-                self.title_edit.setText(spec.title)
+            self.title_edit.set_title(spec.title, spec.title_spans)
         self.aspect_buttons[spec.aspect_ratio].setChecked(True)
         width, height = spec.page_size_cm
         for spin, value in ((self.width_spin, width), (self.height_spin, height)):
@@ -1043,7 +1102,21 @@ class FormatDialog(QDialog):
         self._update_bins_enabled()
         with QSignalBlocker(self.text_size):
             self.text_size.setValue(spec.text_size)
+        self._load_text_styles()
         self._fill_series_list()
+
+    def _load_text_styles(self) -> None:
+        for element in TextElement:
+            style = self.spec.text_styles.of(element)
+            size = self.style_sizes[element]
+            with QSignalBlocker(size):
+                size.setValue(size.minimum() if style.size is None else style.size)
+            for box, on in (
+                (self.style_bold[element], style.bold),
+                (self.style_italic[element], style.italic),
+            ):
+                with QSignalBlocker(box):
+                    box.setChecked(on)
 
     def _current_axis(self) -> tuple[str, AxisSpec]:
         if self.axes_list.currentRow() == 1:
@@ -1053,7 +1126,7 @@ class FormatDialog(QDialog):
     def _load_axis(self) -> None:
         key, axis = self._current_axis()
         with QSignalBlocker(self.axis_title):
-            self.axis_title.setText(axis.title)
+            self.axis_title.set_title(axis.title, axis.title_spans)
         for edit, value in ((self.axis_from, axis.minimum), (self.axis_to, axis.maximum)):
             with QSignalBlocker(edit):
                 edit.setText(_format_limit(value))
@@ -1335,6 +1408,26 @@ class FormatDialog(QDialog):
         self.legend_position_label.setEnabled(on)
         self._edit(show_legend=on)
 
+    def _edit_text_style(self, element: TextElement) -> None:
+        spin = self.style_sizes[element]
+        old = self.spec.text_styles.of(element)
+        size: float | None = None
+        if spin.value() > spin.minimum():
+            size = spin.value()
+            if old.size is None:
+                # Stepping up from Auto starts at the size Auto gave, not at the smallest.
+                size = self.spec.text_pt(element)
+                with QSignalBlocker(spin):
+                    spin.setValue(size)
+        style = TextStyle(
+            size, self.style_bold[element].isChecked(), self.style_italic[element].isChecked()
+        )
+        self._edit(text_styles=self.spec.text_styles.with_style(element, style))
+
+    def _on_title_edited(self) -> None:
+        title, spans = self.title_edit.title()
+        self._edit(title=title, title_spans=spans)
+
     def _edit(self, **changes: Any) -> None:
         try:
             spec = replace(self.spec, **changes)
@@ -1407,9 +1500,11 @@ class FormatDialog(QDialog):
             self._show_problem()
             return
         self._problems.pop("axis", None)
+        title, title_spans = self.axis_title.title()
         new = replace(
             axis,
-            title=self.axis_title.text(),
+            title=title,
+            title_spans=title_spans,
             minimum=minimum,
             maximum=maximum,
             show_labels=self.axis_labels.isChecked(),

@@ -16,6 +16,7 @@ from curvis.charts.builder import default_spec, with_grouping, with_palette, wit
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.fonts import FONTS
+from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
     BinMode,
     ChartFamily,
@@ -30,6 +31,8 @@ from curvis.charts.spec import (
     LineStyle,
     Scale,
     Symbol,
+    TextStyle,
+    TextStyles,
 )
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
@@ -267,6 +270,57 @@ def _font(font: str, graph: str) -> tuple[ChartSpec, ChartData]:
 FONT_CASES = [(f, g) for f in FONTS for g in ("line", "grouped-bar", "histogram")]
 
 
+def _formatted(font: str, graph: str) -> tuple[ChartSpec, ChartData]:
+    """Formatted titles (step 5.1): a subscript, italics and a superscript in a title long
+    enough to wrap, and in both axis titles, in ``font``."""
+    spec, data = {
+        "line": _line_with_fit,
+        "grouped-bar": lambda: _grouped(ChartVariant.BAR),
+    }[graph]()
+    title = "IC50 of E. coli after 10-3 M cisplatin for 24 hours"
+    x_title, y_title = "Dose (10-6 M)", "Growth k1/2 (h-1)"
+    return (
+        replace(
+            spec,
+            font=font,
+            title=title,
+            title_spans=(
+                TextSpan(2, 4, script=Script.SUB),
+                TextSpan(8, 15, italic=True),
+                TextSpan(24, 26, script=Script.SUPER),
+            ),
+            x_axis=replace(
+                spec.x_axis, title=x_title, title_spans=(TextSpan(8, 10, script=Script.SUPER),)
+            ),
+            y_axis=replace(
+                spec.y_axis,
+                title=y_title,
+                title_spans=(
+                    TextSpan(7, 8, italic=True),
+                    TextSpan(8, 11, script=Script.SUB),
+                    TextSpan(14, 16, bold=True, script=Script.SUPER),
+                ),
+            ),
+        ),
+        data,
+    )
+
+
+FORMAT_CASES = [(f, g) for f in FONTS for g in ("line", "grouped-bar")]
+
+
+def _styled(graph: str) -> tuple[ChartSpec, ChartData]:
+    """Text styles (step 5.1): each kind of text with its own size, bold or italic."""
+    spec, data = {"scatter": _scatter, "bar": lambda: _bars(ChartVariant.BAR)}[graph]()
+    styles = TextStyles(
+        title=TextStyle(14.0, bold=True),
+        axis_titles=TextStyle(11.0, italic=True),
+        tick_labels=TextStyle(8.0, bold=True),
+        legend=TextStyle(9.0, bold=True, italic=True),
+    )
+    return replace(spec, title="Styled text", text_styles=styles, show_legend=True), data
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -288,6 +342,18 @@ def test_every_chart_font_matches(font: str, graph: str, qapp: QApplication) -> 
     """Each bundled font is drawn alike by both renderers (step 3.5)."""
     spec, data = _font(font, graph)
     _check(spec, data, f"font-{font}-{graph}")
+
+
+@pytest.mark.parametrize(("font", "graph"), FORMAT_CASES, ids=[f"{f}-{g}" for f, g in FORMAT_CASES])
+def test_formatted_titles_match(font: str, graph: str, qapp: QApplication) -> None:
+    spec, data = _formatted(font, graph)
+    _check(spec, data, f"formatted-{font}-{graph}")
+
+
+@pytest.mark.parametrize("graph", ["scatter", "bar"])
+def test_text_styles_match(graph: str, qapp: QApplication) -> None:
+    spec, data = _styled(graph)
+    _check(spec, data, f"styled-{graph}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)
