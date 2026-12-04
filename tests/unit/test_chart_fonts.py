@@ -30,7 +30,8 @@ def test_metrics_are_those_of_the_font_file(font_id: str) -> None:
 
 
 def test_bundled_fonts_keep_their_licences() -> None:
-    bundled = {f.file for f in FONTS.values() if f.file}
+    bundled = {p.name for f in FONTS.values() if f.file for p in f.paths()}
+    assert len(bundled) == 4 * sum(1 for f in FONTS.values() if f.file)  # four styles each
     assert bundled == {p.name for p in FONT_DIR.glob("*.ttf")}
     for licence in ("Liberation-OFL.txt", "Inter-OFL.txt"):
         text = (FONT_DIR / licence).read_text(encoding="utf-8")
@@ -47,10 +48,17 @@ def test_matplotlib_uses_the_bundled_files() -> None:
 
     _register_fonts()
     for font in FONTS.values():
-        found = font_manager.findfont(
-            font_manager.FontProperties(family=font.family), fallback_to_default=False
-        )
-        assert found == str(font.path())
+        for bold in (False, True):
+            for italic in (False, True):
+                found = font_manager.findfont(
+                    font_manager.FontProperties(
+                        family=font.family,
+                        weight="bold" if bold else "normal",
+                        style="italic" if italic else "normal",
+                    ),
+                    fallback_to_default=False,
+                )
+                assert found == str(font.path(bold, italic))
 
 
 def test_export_names_the_graph_font_and_its_fallbacks() -> None:

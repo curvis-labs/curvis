@@ -95,6 +95,8 @@ The Format dialog controls:
 - Each series: symbol, symbol size, line style, line width, color, error-bar type and whether it is listed in the legend; series can be added, removed and reordered
 - Fitted curves laid over the graph, listed with the series; they can be removed
 - Color scheme, chart font (DejaVu Sans, Liberation Sans, Liberation Serif or Inter, bundled with Curvis so a graph looks the same on screen, in exports and on every computer) and chart text size
+- Formatted titles: the graph title and the axis titles can have superscript, subscript, bold and italic parts (IC₅₀, 10⁻³, *Escherichia coli*). Buttons next to each title field apply them to the selected text, also with Ctrl+Shift+= (superscript), Ctrl+= (subscript), Ctrl+B and Ctrl+I. A *Symbol* button inserts Greek letters and µ ° ± × ≤ ≥. The field shows the formatting as it will be drawn. Formatting comes only from the buttons and shortcuts, never from typed codes, so a title such as "a_b" or "$5" is drawn as typed.
+- Text styles: the title, the axis titles, the tick labels and the legend each have their own size (Auto by default: the title 1.2 × the chart text size, the rest the chart text size) and can be bold or italic. Changing the chart text size changes every size left on Auto. Each bundled chart font comes with its bold, italic and bold italic styles.
 
 The graph's page leaves room for everything it shows: tick labels that reach past the plot get a margin, turned labels too long for the page are shortened with "…", and a legend too wide or too tall for the right of the plot goes under it.
 
@@ -139,5 +141,6 @@ Clicking a legend entry on XY and survival charts toggles that series on or off.
 
 Not part of 1.0; do not build. Listed so that 1.0 does not make it harder.
 
+- **Editable legend labels.** The name a series has in the legend can be changed in the Format dialog (and formatted like the titles), without renaming its column. A blank label gives the column's name back.
 - **Excluding values.** The user marks single values as excluded: they stay in the table, shown as excluded, and analyses and graphs leave them out. Prism import already keeps the values Prism marks as excluded and their places (they import empty in 1.0), so they can then import as excluded. Needs a per-column mask in the project file (a `schema_version` bump with a migration) and fixtures that check analyses skip excluded values.
 - **User-defined curve fits.** The user types a model as a formula (in the same formula language, never evaluated as Python), names its parameters and gives starting values; it appears in the Analyze dialog under its own section, with a sketch drawn from the formula and the same parameter table as the built-in fits (later with bounds). Validation comes from the fit engine (NIST StRD and fixtures for general formulas), as a user's model has no R reference of its own.

@@ -755,6 +755,26 @@ Make a plan first. Do not publish the release until I approve it. When done, rep
 
 ---
 
+## After 1.0
+
+Steps that add features to a released Curvis. Each adds its text to SPEC.md first, approved by the project owner.
+
+### Step 5.1 — Formatted titles and text styles
+
+**Done when**
+- [ ] The graph title and the axis titles can have superscript, subscript, bold and italic parts, set with buttons and shortcuts in the Format dialog, and a Symbol button inserts Greek letters and common symbols.
+- [ ] The title, axis titles, tick labels and legend each have a size (Auto by default) and bold and italic, and every bundled chart font has its bold, italic and bold italic files.
+- [ ] Formatted text looks the same on screen and in PNG, SVG and PDF exports (image-diff tests); a "$" in a title is drawn as typed.
+- [ ] Projects saved before this step open unchanged (format 13).
+
+```text
+Read CLAUDE.md, docs/SPEC.md (Graphs: formatted titles, text styles) and this step.
+
+Store the formatting of the titles and the text styles in the chart spec, with a migration. Lay formatted text out once, in pure Python, so both renderers draw it alike. Make a plan first.
+```
+
+---
+
 ## Prompt for anything not covered above
 
 Use this for bug fixes and small changes between steps.

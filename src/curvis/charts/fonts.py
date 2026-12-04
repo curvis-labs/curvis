@@ -39,6 +39,8 @@ class ChartFont:
     fallbacks: tuple[str, ...] = ()
     """Fonts an exported SVG names after this one, for computers without it: fonts with
     the same letter widths, so the layout holds."""
+    italic_name: str = "Italic"
+    """What the font's files call its italic style ("Oblique" for DejaVu Sans)."""
 
     @property
     def ascent_em(self) -> float:
@@ -60,11 +62,26 @@ class ChartFont:
         """Average width of a character, roughly, in ems (to tell what fits)."""
         return 0.62 * self.digit_advance / DEJAVU_DIGIT_ADVANCE
 
-    def path(self) -> Path | None:
-        """The font file, or None if Matplotlib's DejaVu Sans cannot be found."""
+    def path(self, bold: bool = False, italic: bool = False) -> Path | None:
+        """The file of the regular style, or of the bold, italic or bold italic one; None
+        if Matplotlib's DejaVu Sans cannot be found."""
         if self.file:
-            return FONT_DIR / self.file
-        return matplotlib_dejavu_path()
+            regular = FONT_DIR / self.file
+        else:
+            found = matplotlib_dejavu_path()
+            if found is None:
+                return None
+            regular = found
+        if not (bold or italic):
+            return regular
+        style = ("Bold" if bold else "") + (self.italic_name if italic else "")
+        stem = regular.stem.removesuffix("-Regular")
+        return regular.with_name(f"{stem}-{style}{regular.suffix}")
+
+    def paths(self) -> tuple[Path, ...]:
+        """The files of all four styles that can be found."""
+        found = (self.path(b, i) for b in (False, True) for i in (False, True))
+        return tuple(p for p in found if p is not None and p.is_file())
 
 
 DEJAVU_DIGIT_ADVANCE = 0.6362
@@ -72,7 +89,17 @@ DEJAVU_DIGIT_ADVANCE = 0.6362
 FONTS: dict[str, ChartFont] = {
     f.id: f
     for f in (
-        ChartFont("dejavu_sans", "DejaVu Sans", "", 2048, 1556, 492, 410, DEJAVU_DIGIT_ADVANCE),
+        ChartFont(
+            "dejavu_sans",
+            "DejaVu Sans",
+            "",
+            2048,
+            1556,
+            492,
+            410,
+            DEJAVU_DIGIT_ADVANCE,
+            italic_name="Oblique",
+        ),
         ChartFont(
             "liberation_sans",
             "Liberation Sans",

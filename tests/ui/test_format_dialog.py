@@ -680,3 +680,132 @@ def test_hidden_graph_options_take_no_space(qtbot: QtBot, context: Context) -> N
     )
     slack = (len(shown) + 4) * form.verticalSpacing() + 3 * page.fontMetrics().height()
     assert page.minimumSizeHint().height() <= rows + slack
+
+
+# --- formatted titles and text styles (step 5.1) -----------------------------------------
+
+
+def _select(edit: object, start: int, end: int) -> None:
+    from PySide6.QtGui import QTextCursor
+
+    cursor = edit.textCursor()  # type: ignore[attr-defined]
+    cursor.setPosition(start)
+    cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+    edit.setTextCursor(cursor)  # type: ignore[attr-defined]
+
+
+def test_title_parts_are_formatted_with_shortcuts_and_buttons(
+    qtbot: QtBot, context: Context
+) -> None:
+    from curvis.charts.richtext import Script, TextSpan
+    from curvis.ui.title_field import Format
+
+    dialog, _doc = open_dialog(qtbot, context)
+    edit = dialog.title_edit
+    edit.selectAll()
+    qtbot.keyClicks(edit, "IC50 of E. coli")
+    assert dialog.spec.title == "IC50 of E. coli" and dialog.spec.title_spans == ()
+    _select(edit, 2, 4)
+    qtbot.keyClick(edit, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    assert dialog.spec.title_spans == (TextSpan(2, 4, script=Script.SUB),)
+    assert dialog.title_field.buttons[Format.SUB].isChecked()
+    _select(edit, 8, 15)
+    dialog.title_field.buttons[Format.ITALIC].click()
+    assert dialog.spec.title_spans[-1] == TextSpan(8, 15, italic=True)
+    qtbot.keyClick(edit, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)  # off again
+    assert dialog.spec.title_spans == (TextSpan(2, 4, script=Script.SUB),)
+    _select(edit, 0, 2)
+    qtbot.keyClick(edit, Qt.Key.Key_B, Qt.KeyboardModifier.ControlModifier)
+    _select(edit, 5, 7)
+    shift_ctrl = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+    qtbot.keyClick(edit, Qt.Key.Key_Plus, shift_ctrl)
+    assert dialog.spec.title_spans == (
+        TextSpan(0, 2, bold=True),
+        TextSpan(2, 4, script=Script.SUB),
+        TextSpan(5, 7, script=Script.SUPER),
+    )
+    assert dialog.preview.title.rich_lines  # the preview draws it formatted
+    # Codes are never formatting: typed "_" and "$" stay as typed.
+    edit.selectAll()
+    qtbot.keyClicks(edit, "a_b costs $5 to $10")
+    assert dialog.spec.title == "a_b costs $5 to $10" and dialog.spec.title_spans == ()
+
+
+def test_symbol_menu_inserts_at_the_cursor(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    edit = dialog.axis_title
+    edit.selectAll()
+    qtbot.keyClicks(edit, "Dose (M)")
+    _select(edit, 6, 6)
+    menu = dialog.axis_title_field.symbol_menu
+    micro = next(a for a in menu.actions() if a.data() == "µ")
+    micro.trigger()
+    assert dialog.spec.x_axis.title == "Dose (µM)"
+    greek = next(a.menu() for a in menu.actions() if a.menu() is not None)
+    alpha = next(a for a in greek.actions() if a.text() == "\u03b1")  # alpha
+    alpha.trigger()
+    assert dialog.spec.x_axis.title == "Dose (µ\u03b1M)"
+
+
+def test_enter_in_a_title_applies_and_paste_stays_on_one_line(
+    qtbot: QtBot, context: Context
+) -> None:
+    from PySide6.QtCore import QMimeData
+
+    dialog, _doc = open_dialog(qtbot, context)
+    edit = dialog.title_edit
+    edit.selectAll()
+    data = QMimeData()
+    data.setText("Two\nlines")
+    edit.insertFromMimeData(data)
+    assert dialog.spec.title == "Two lines"
+    qtbot.keyClick(edit, Qt.Key.Key_Return)
+    assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+def test_formatted_axis_titles_load_and_keep_their_parts(qtbot: QtBot, context: Context) -> None:
+    from curvis.charts.richtext import Script, TextSpan
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    edit = dialog.axis_title
+    edit.selectAll()
+    qtbot.keyClicks(edit, "10-3 M")
+    _select(edit, 2, 4)
+    qtbot.keyClick(
+        edit,
+        Qt.Key.Key_Plus,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    spans = (TextSpan(2, 4, script=Script.SUPER),)
+    assert dialog.spec.x_axis.title_spans == spans
+    dialog.axes_list.setCurrentRow(1)
+    assert edit.title() == (dialog.spec.y_axis.title, ())
+    dialog.axes_list.setCurrentRow(0)
+    assert edit.title() == ("10-3 M", spans)
+    dialog.log.click()  # another option keeps the title's parts
+    assert dialog.spec.x_axis.title_spans == spans
+
+
+def test_text_styles(qtbot: QtBot, context: Context) -> None:
+    from curvis.charts.spec import TextElement, TextStyle
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(COLORS)
+    size = dialog.style_sizes[TextElement.TICK_LABELS]
+    assert size.text() == "Auto"
+    size.stepUp()  # from Auto: the size Auto gave
+    assert dialog.spec.text_styles.tick_labels == TextStyle(10.0)
+    size.stepUp()
+    assert dialog.spec.tick_pt == 10.5
+    dialog.style_bold[TextElement.TITLE].click()
+    dialog.style_italic[TextElement.LEGEND].click()
+    styles = dialog.spec.text_styles
+    assert styles.title == TextStyle(None, bold=True)
+    assert styles.legend == TextStyle(None, italic=True)
+    dialog.text_size.setValue(12.0)  # Auto sizes follow the chart text size
+    assert dialog.spec.title_pt == pytest.approx(14.4) and dialog.spec.tick_pt == 10.5
+    size.setValue(size.minimum())  # back to Auto
+    assert dialog.spec.text_styles.tick_labels.size is None
+    assert dialog.preview.spec == dialog.spec

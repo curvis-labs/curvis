@@ -1,0 +1,325 @@
+"""A one-line title field that can format parts of its text (SPEC.md, Graphs: formatted
+titles).
+
+:class:`TitleEdit` reads like a line edit and shows superscript, subscript, bold and italic
+parts as they will be drawn. Formatting comes only from the buttons of
+:class:`TitleField` and their shortcuts (Ctrl+Shift+= superscript, Ctrl+= subscript, Ctrl+B,
+Ctrl+I), never from typed codes, so "a_b" stays as typed. *Symbol* inserts Greek letters and
+common symbols at the cursor.
+
+The field gives its content as plain text and :class:`~curvis.charts.richtext.TextSpan`
+tuples, as the chart spec stores a title.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QMimeData, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QKeyEvent, QTextCharFormat, QTextCursor, QTextOption
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLineEdit,
+    QMenu,
+    QSizePolicy,
+    QTextEdit,
+    QToolButton,
+    QWidget,
+)
+
+from curvis.charts.richtext import Run, Script, TextSpan, runs_of, spans_of
+from curvis.ui.toolbar_icons import toolbar_icon
+
+_V = QTextCharFormat.VerticalAlignment
+
+GREEK = "αβγδεζηθικλμνξπρστυφχψω"
+GREEK_CAPITALS = "ΓΔΘΛΞΠΣΦΨΩ"
+SYMBOLS = (
+    ("µ", "Micro"),
+    ("°", "Degree"),
+    ("±", "Plus or minus"),
+    ("×", "Times"),
+    ("·", "Middle dot"),
+    ("−", "Minus"),
+    ("≤", "Less than or equal to"),
+    ("≥", "Greater than or equal to"),
+    ("≈", "Approximately"),
+    ("→", "Arrow"),
+    ("Å", "Ångström"),
+    ("‰", "Per mille"),
+)
+"""Symbols of the Symbol menu besides the Greek letters, with their names."""
+
+
+class Format:
+    SUPER = "superscript"
+    SUB = "subscript"
+    BOLD = "bold"
+    ITALIC = "italic"
+
+
+FORMAT_NAMES = {
+    Format.SUPER: ("Superscript", "Ctrl+Shift+="),
+    Format.SUB: ("Subscript", "Ctrl+="),
+    Format.BOLD: ("Bold", "Ctrl+B"),
+    Format.ITALIC: ("Italic", "Ctrl+I"),
+}
+
+
+def _has(fmt: QTextCharFormat, kind: str) -> bool:
+    if kind == Format.BOLD:
+        return fmt.fontWeight() >= QFont.Weight.Bold.value
+    if kind == Format.ITALIC:
+        return fmt.fontItalic()
+    if kind == Format.SUPER:
+        return fmt.verticalAlignment() == _V.AlignSuperScript
+    return fmt.verticalAlignment() == _V.AlignSubScript
+
+
+def _set(fmt: QTextCharFormat, kind: str, on: bool) -> None:
+    if kind == Format.BOLD:
+        fmt.setFontWeight(QFont.Weight.Bold.value if on else QFont.Weight.Normal.value)
+    elif kind == Format.ITALIC:
+        fmt.setFontItalic(on)
+    elif kind == Format.SUPER:
+        fmt.setVerticalAlignment(_V.AlignSuperScript if on else _V.AlignNormal)
+    else:
+        fmt.setVerticalAlignment(_V.AlignSubScript if on else _V.AlignNormal)
+
+
+def _format_of(run: Run) -> QTextCharFormat:
+    fmt = QTextCharFormat()
+    _set(fmt, Format.BOLD, run.bold)
+    _set(fmt, Format.ITALIC, run.italic)
+    if run.script is Script.SUPER:
+        _set(fmt, Format.SUPER, True)
+    elif run.script is Script.SUB:
+        _set(fmt, Format.SUB, True)
+    else:
+        fmt.setVerticalAlignment(_V.AlignNormal)
+    return fmt
+
+
+class TitleEdit(QTextEdit):
+    """A one-line text field that shows formatted parts of its text."""
+
+    textEdited = Signal(str)  # noqa: N815 (as QLineEdit's)
+    """The user changed the text or its formatting (not :meth:`setText`)."""
+    formatAtCursor = Signal()  # noqa: N815 (Qt naming)
+    """The format at the cursor may have changed (the buttons show it)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._loading = False
+        self.setProperty("oneLine", True)  # a line edit to the dialog design checks
+        self.setAcceptRichText(False)
+        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.setWordWrapMode(QTextOption.WrapMode.NoWrap)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTabChangesFocus(True)
+        self.document().setDocumentMargin(2)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._probe = QLineEdit(self)  # measures a line edit's height in this style
+        self._probe.hide()
+        self.textChanged.connect(self._on_changed)
+        self.cursorPositionChanged.connect(self.formatAtCursor)
+        self.selectionChanged.connect(self.formatAtCursor)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        # As high as a line edit, with room for a superscript above the letters.
+        self._probe.setFont(self.font())
+        return QSize(super().sizeHint().width(), self._probe.sizeHint().height() + 2)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        return QSize(60, self.sizeHint().height())
+
+    # --- content ------------------------------------------------------------------------
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (as QLineEdit's)
+        self.set_title(text, ())
+
+    def set_title(self, text: str, spans: tuple[TextSpan, ...]) -> None:
+        """Show ``text`` with its formatted parts, keeping the cursor at the end."""
+        if (text, spans) == self.title():
+            return
+        self._loading = True
+        try:
+            self.clear()
+            cursor = QTextCursor(self.document())
+            for run in runs_of(text, spans):
+                cursor.insertText(run.text, _format_of(run))
+            cursor.setCharFormat(_format_of(Run("")))
+            self.setTextCursor(cursor)
+        finally:
+            self._loading = False
+
+    def title(self) -> tuple[str, tuple[TextSpan, ...]]:
+        """The text and its formatted parts."""
+        runs: list[Run] = []
+        block = self.document().begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                if fragment.isValid():
+                    fmt = fragment.charFormat()
+                    script = (
+                        Script.SUPER
+                        if _has(fmt, Format.SUPER)
+                        else Script.SUB
+                        if _has(fmt, Format.SUB)
+                        else Script.NORMAL
+                    )
+                    runs.append(
+                        Run(
+                            fragment.text(),
+                            _has(fmt, Format.BOLD),
+                            _has(fmt, Format.ITALIC),
+                            script,
+                        )
+                    )
+                it += 1
+            block = block.next()
+        return spans_of(runs)
+
+    def _on_changed(self) -> None:
+        if not self._loading:
+            self.textEdited.emit(self.text())
+
+    # --- formatting -----------------------------------------------------------------------
+
+    def has_format(self, kind: str) -> bool:
+        """True when the selection (or the text typed next) has ``kind`` throughout."""
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            return _has(self.currentCharFormat(), kind)
+        start, end = cursor.selectionStart(), cursor.selectionEnd()
+        probe = QTextCursor(self.document())
+        for position in range(start, end):
+            probe.setPosition(position + 1)
+            if not _has(probe.charFormat(), kind):
+                return False
+        return True
+
+    def toggle(self, kind: str) -> None:
+        """Turn ``kind`` on for the selection (or the text typed next), or off when it
+        has it throughout already."""
+        on = not self.has_format(kind)
+        fmt = QTextCharFormat()
+        _set(fmt, kind, on)
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            cursor.mergeCharFormat(fmt)
+        else:
+            self.mergeCurrentCharFormat(fmt)
+        self.formatAtCursor.emit()
+        self.textEdited.emit(self.text())
+
+    def insert_symbol(self, symbol: str) -> None:
+        self.textCursor().insertText(symbol)
+        self.setFocus()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
+        key, mods = event.key(), event.modifiers()
+        ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.ignore()  # one line: Enter is the dialog's
+            return
+        if ctrl and key in (Qt.Key.Key_Equal, Qt.Key.Key_Plus):
+            shift = bool(mods & Qt.KeyboardModifier.ShiftModifier) or key == Qt.Key.Key_Plus
+            self.toggle(Format.SUPER if shift else Format.SUB)
+            return
+        if ctrl and key == Qt.Key.Key_B:
+            self.toggle(Format.BOLD)
+            return
+        if ctrl and key == Qt.Key.Key_I:
+            self.toggle(Format.ITALIC)
+            return
+        super().keyPressEvent(event)
+
+    def insertFromMimeData(self, source: QMimeData) -> None:  # noqa: N802 (Qt API)
+        """Paste as plain text on one line."""
+        self.textCursor().insertText(" ".join(source.text().split()))
+
+    def canInsertFromMimeData(self, source: QMimeData) -> bool:  # noqa: N802 (Qt API)
+        return source.hasText()
+
+
+class TitleField(QWidget):
+    """A :class:`TitleEdit` with buttons that format the selected text and a Symbol menu."""
+
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        self.edit = TitleEdit()
+        self.edit.setAccessibleName(name)
+        layout.addWidget(self.edit, 1)
+        self.buttons: dict[str, QToolButton] = {}
+        icons = {
+            Format.SUPER: "format_superscript",
+            Format.SUB: "format_subscript",
+            Format.BOLD: "format_bold",
+            Format.ITALIC: "format_italic",
+        }
+        for kind, (label, keys) in FORMAT_NAMES.items():
+            button = QToolButton()
+            button.setIcon(toolbar_icon(icons[kind]))
+            button.setCheckable(True)
+            button.setAccessibleName(f"{label} ({name.lower()})")
+            button.setToolTip(f"{label} ({keys})")
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the selection stays in the field
+            button.clicked.connect(lambda _c=False, k=kind: self._toggle(k))
+            layout.addWidget(button)
+            self.buttons[kind] = button
+        self.symbol_button = QToolButton()
+        self.symbol_button.setIcon(toolbar_icon("insert_symbol"))
+        self.symbol_button.setAccessibleName(f"Insert a symbol ({name.lower()})")
+        self.symbol_button.setToolTip("Insert a Greek letter or a symbol")
+        self.symbol_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.symbol_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.symbol_menu = self._symbol_menu()
+        self.symbol_button.setMenu(self.symbol_menu)
+        layout.addWidget(self.symbol_button)
+        self.edit.formatAtCursor.connect(self._show_format)
+        self._show_format()
+
+    def _symbol_menu(self) -> QMenu:
+        menu = QMenu(self)
+        greek = menu.addMenu("&Greek letters")
+        for letter in GREEK:
+            self._symbol_action(greek, letter, letter)
+        capitals = menu.addMenu("Greek &capitals")
+        for letter in GREEK_CAPITALS:
+            self._symbol_action(capitals, letter, letter)
+        menu.addSeparator()
+        for symbol, name in SYMBOLS:
+            self._symbol_action(menu, symbol, f"{symbol}  {name}")
+        return menu
+
+    def _symbol_action(self, menu: QMenu, symbol: str, text: str) -> None:
+        action = menu.addAction(text)
+        action.setData(symbol)
+
+        def insert(_checked: bool = False) -> None:
+            self.edit.insert_symbol(symbol)
+
+        action.triggered.connect(insert)
+
+    def _toggle(self, kind: str) -> None:
+        self.edit.toggle(kind)
+        self.edit.setFocus()
+
+    def _show_format(self) -> None:
+        for kind, button in self.buttons.items():
+            button.setChecked(self.edit.has_format(kind))
+
+    # QLineEdit-like access, for the dialog and its tests
+    def text(self) -> str:
+        return self.edit.text()
+
+
+__all__ = ("Format", "TitleEdit", "TitleField")

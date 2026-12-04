@@ -48,13 +48,12 @@ from curvis.charts.axes import (
     PAGE_PAD_PT,
     TICK_LENGTH_PT,
     TITLE_PAD_PT,
-    TITLE_SCALE,
     AxesLayout,
     axes_layout,
+    char_em,
     legend_entry_width,
 )
 from curvis.charts.data import ChartData
-from curvis.charts.fonts import chart_font_info
 from curvis.charts.marks import Marks, Polygon, Rect, bar_marks
 from curvis.charts.spec import (
     LINE_VARIANTS,
@@ -64,6 +63,7 @@ from curvis.charts.spec import (
     ChartVariant,
     LegendPosition,
     LineStyle,
+    TextElement,
 )
 
 FloatArray = np.ndarray
@@ -254,8 +254,8 @@ def _shorten(name: str, chars: int) -> str:
 def outside_legend(spec: ChartSpec, names: Sequence[str]) -> LegendLayout:
     """The legend right of the plot or under it; see the module docstring."""
     width, height = _page_pt(spec)
-    char = chart_font_info(spec.font).char_width_em
-    text = spec.text_size
+    char = char_em(spec, TextElement.LEGEND)
+    text = spec.legend_pt
     count = len(names)
     entry = max(legend_entry_width(n, text, char) for n in names)
     if (
@@ -309,9 +309,9 @@ def inside_legend(
     plot_w, plot_h = plot_size(spec, layout)
     if plot_w <= 0 or plot_h <= 0:
         return None
-    char = chart_font_info(spec.font).char_width_em
+    char = char_em(spec, TextElement.LEGEND)
     count = len(names)
-    for size in dict.fromkeys((spec.text_size, smallest_text(spec.text_size))):
+    for size in dict.fromkeys((spec.legend_pt, smallest_text(spec.legend_pt))):
         entry = max(legend_entry_width(n, size, char) for n in names)
         for columns in (1, 2, 3):
             if columns > count:
@@ -353,25 +353,27 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
     """The plot area's width and height in points, estimated (on the small side) from
     the page minus the title, the tick labels and the axis titles."""
     width, height = _page_pt(spec)
-    text = spec.text_size
-    char = chart_font_info(spec.font).char_width_em * text
+    text = spec.tick_pt
+    char = char_em(spec, TextElement.TICK_LABELS) * text
+    axis_title = spec.axis_title_pt
     pad = 2 * PAGE_PAD_PT
     ticks = TICK_LENGTH_PT * 1.8
     y_labels = (
         max((len(t.label) for t in layout.y.major), default=0) if spec.y_axis.show_labels else 0
     )
-    left = pad + ticks + y_labels * char + (1.2 * text + 4.0 if spec.y_axis.title else 0.0)
+    left = pad + ticks + y_labels * char + (1.2 * axis_title + 4.0 if spec.y_axis.title else 0.0)
     x_label = text * 1.2
     if layout.x.label_angle and spec.x_axis.show_labels:
         widest = max((len(t.label) for t in layout.x.major), default=0) * char
         x_label = max(x_label, widest * math.sin(math.radians(layout.x.label_angle)) + text)
     bottom = pad + ticks + (x_label if spec.x_axis.show_labels else 0.0)
-    bottom += 1.2 * text + 4.0 if spec.x_axis.title else 0.0
+    bottom += 1.2 * axis_title + 4.0 if spec.x_axis.title else 0.0
     right = pad + text
     top = pad + text / 2
     if spec.title:
-        title = text * TITLE_SCALE
-        lines = math.ceil(len(spec.title) * char * TITLE_SCALE / max(width - left - right, 1.0))
+        title = spec.title_pt
+        title_char = char_em(spec, TextElement.TITLE) * title
+        lines = math.ceil(len(spec.title) * title_char / max(width - left - right, 1.0))
         top = pad + TITLE_PAD_PT + 1.2 * title * max(lines, 1)
     plot_w = (width - left - right) * PLOT_ESTIMATE_SHARE
     plot_h = (height - top - bottom) * PLOT_ESTIMATE_SHARE
