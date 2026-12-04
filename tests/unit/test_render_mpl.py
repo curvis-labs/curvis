@@ -91,6 +91,15 @@ def test_dollar_signs_are_drawn_as_typed(tmp_path: Path) -> None:
     assert ">IC$_{50}$<" in text and ">Price ($)<" in text
 
 
+def test_text_is_unhinted_whatever_the_matplotlibrc_says() -> None:
+    # The Graph panel lays text out unhinted; a formatted title's pieces are measured one
+    # by one, so hinting (Matplotlib's default) made its lines wider on export.
+    from curvis.charts.render_mpl.figure import chart_rc
+
+    spec, _data = xy()
+    assert chart_rc(spec)["text.hinting"] == "no_hinting"
+
+
 def test_the_same_graph_gives_the_same_svg(tmp_path: Path) -> None:
     spec, data = xy()
     first = Path(export_graph(spec, data, str(tmp_path / "a.svg"), "svg")).read_bytes()

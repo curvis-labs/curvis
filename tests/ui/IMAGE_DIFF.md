@@ -24,6 +24,9 @@ Both renderers place formatted runs with `curvis.charts.richtext`. Measured on L
 (offscreen): plot 0 in every case; page 0 to 0.035 for formatted titles (the most for
 Liberation Serif, where the legend sits a few pixels apart as in every graph with a
 legend) and 0.005 to 0.009 for text styles.
+Exports are drawn unhinted (`text.hinting: no_hinting`), as the Graph panel draws text,
+whatever a matplotlibrc says: with Matplotlib's default hinting each piece of a formatted
+title is rounded on its own, and a six-line title broke into more lines on export.
 
 ## Method
 

@@ -87,6 +87,10 @@ RC_PARAMS: dict[str, Any] = {
     "path.simplify": False,
     # Text is drawn as typed, as the Graph panel draws it: "$5 to $10" is not math.
     "text.parse_math": False,
+    # Unhinted letters and advances, as the Graph panel lays text out (chart_font), and
+    # whatever a matplotlibrc on this computer says: hinting rounds each piece of a
+    # formatted title on its own, so its lines were wider on export than on screen.
+    "text.hinting": "no_hinting",
 }
 """Matplotlib settings for every graph in DejaVu Sans; :func:`chart_rc` gives a graph's
 own font."""
