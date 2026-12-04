@@ -26,6 +26,7 @@ from typing import Any
 
 from curvis.charts.colors import CURVIS, ColorScheme, palette_problem
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
+from curvis.charts.richtext import Run, Script, TextSpan, runs_of, spans_problem
 from curvis.data.ids import new_id
 
 
@@ -239,6 +240,57 @@ OLD_ASPECTS = {"4:3": "wide", "16:9": "wide", "3:2": "wide", "3:4": "tall", "1:1
 DEFAULT_TEXT_SIZE = 10.0
 """Chart text size in points."""
 MIN_TEXT_SIZE, MAX_TEXT_SIZE = 4.0, 72.0
+TITLE_SCALE = 1.2
+"""The title is this many times the chart text size, unless it has a size of its own."""
+
+
+@dataclass(frozen=True)
+class TextStyle:
+    """How one kind of text on a graph looks. ``size`` None is Auto: the chart text size
+    (times :data:`TITLE_SCALE` for the title)."""
+
+    size: float | None = None
+    """In points."""
+    bold: bool = False
+    italic: bool = False
+
+
+class TextElement(StrEnum):
+    """The kinds of text on a graph that have a style of their own."""
+
+    TITLE = "title"
+    AXIS_TITLES = "axis_titles"
+    TICK_LABELS = "tick_labels"
+    LEGEND = "legend"
+
+    @property
+    def label(self) -> str:
+        return _ELEMENT_LABELS[self]
+
+
+_ELEMENT_LABELS = {
+    TextElement.TITLE: "Title",
+    TextElement.AXIS_TITLES: "Axis titles",
+    TextElement.TICK_LABELS: "Tick labels",
+    TextElement.LEGEND: "Legend",
+}
+
+
+@dataclass(frozen=True)
+class TextStyles:
+    """The style of each kind of text on a graph."""
+
+    title: TextStyle = TextStyle()
+    axis_titles: TextStyle = TextStyle()
+    tick_labels: TextStyle = TextStyle()
+    legend: TextStyle = TextStyle()
+
+    def of(self, element: TextElement) -> TextStyle:
+        style: TextStyle = getattr(self, element.value)
+        return style
+
+    def with_style(self, element: TextElement, style: TextStyle) -> TextStyles:
+        return replace(self, **{element.value: style})
 
 
 @dataclass(frozen=True)
@@ -292,6 +344,12 @@ class AxisSpec:
     scale: Scale = Scale.LINEAR
     label_angle: LabelAngle = LabelAngle.AUTO
     """How the tick labels are turned (the X axis; Y labels are always horizontal)."""
+    title_spans: tuple[TextSpan, ...] = ()
+    """The formatted parts of the title (curvis.charts.richtext)."""
+
+    @property
+    def title_runs(self) -> tuple[Run, ...]:
+        return runs_of(self.title, self.title_spans)
 
 
 @dataclass(frozen=True)
@@ -368,6 +426,10 @@ class ChartSpec:
     """Histograms: how the bins are chosen."""
     comparisons: Comparisons | None = None
     """Bar-family graphs: the comparisons drawn as brackets between the groups."""
+    title_spans: tuple[TextSpan, ...] = ()
+    """The formatted parts of the title (curvis.charts.richtext)."""
+    text_styles: TextStyles = TextStyles()
+    """The size, bold and italic of the title, axis titles, tick labels and legend."""
     id: str = field(default_factory=new_id)
 
     def __post_init__(self) -> None:
@@ -387,6 +449,33 @@ class ChartSpec:
         """Width divided by height."""
         width, height = self.page_size_cm
         return width / height
+
+    @property
+    def title_runs(self) -> tuple[Run, ...]:
+        return runs_of(self.title, self.title_spans)
+
+    def text_pt(self, element: TextElement) -> float:
+        """The size of ``element``'s text in points (its own, or Auto's)."""
+        size = self.text_styles.of(element).size
+        if size is not None:
+            return size
+        return self.text_size * TITLE_SCALE if element is TextElement.TITLE else self.text_size
+
+    @property
+    def title_pt(self) -> float:
+        return self.text_pt(TextElement.TITLE)
+
+    @property
+    def axis_title_pt(self) -> float:
+        return self.text_pt(TextElement.AXIS_TITLES)
+
+    @property
+    def tick_pt(self) -> float:
+        return self.text_pt(TextElement.TICK_LABELS)
+
+    @property
+    def legend_pt(self) -> float:
+        return self.text_pt(TextElement.LEGEND)
 
     def series_for(self, source: str) -> SeriesSpec | None:
         return next((s for s in self.series if s.source == source), None)
@@ -423,7 +512,13 @@ def spec_problem(spec: ChartSpec) -> str | None:
             return "symbol size and line width must be positive numbers"
         if s.error_bars is ErrorBars.ERROR_COLUMN and s.error_column is None:
             return "error bars from an Error column need the column"
+    problem = spans_problem(spec.title, spec.title_spans)
+    if problem is not None:
+        return problem
     for axis in (spec.x_axis, spec.y_axis):
+        problem = spans_problem(axis.title, axis.title_spans)
+        if problem is not None:
+            return problem
         for limit in (axis.minimum, axis.maximum):
             if limit is not None and not math.isfinite(limit):
                 return "axis limits must be finite"
@@ -440,6 +535,10 @@ def spec_problem(spec: ChartSpec) -> str | None:
         return f"unknown aspect ratio {spec.aspect_ratio!r}"
     if not (MIN_TEXT_SIZE <= spec.text_size <= MAX_TEXT_SIZE):
         return f"text size must be from {MIN_TEXT_SIZE:g} to {MAX_TEXT_SIZE:g} points"
+    for element in TextElement:
+        element_size = spec.text_styles.of(element).size
+        if element_size is not None and not (MIN_TEXT_SIZE <= element_size <= MAX_TEXT_SIZE):
+            return f"text size must be from {MIN_TEXT_SIZE:g} to {MAX_TEXT_SIZE:g} points"
     if spec.font not in FONTS:
         return f"unknown chart font {spec.font!r}"
     problem = palette_problem(spec.palette)
@@ -477,12 +576,14 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         "y_axis": _axis_to_json(spec.y_axis),
         "name": spec.name,
         "title": spec.title,
+        "title_spans": spans_to_json(spec.title_spans),
         "aspect_ratio": spec.aspect_ratio,
         "custom_size": None if spec.custom_size is None else list(spec.custom_size),
         "comparisons": _comparisons_to_json(spec.comparisons),
         "palette": palette_to_json(spec.palette),
         "font": spec.font,
         "text_size": spec.text_size,
+        "text_styles": {e.value: _text_style_to_json(spec.text_styles.of(e)) for e in TextElement},
         "overlays": [
             {"analysis_id": o.analysis_id, "show_band": o.show_band} for o in spec.overlays
         ],
@@ -500,6 +601,58 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
             "start": spec.bins.start,
         },
     }
+
+
+def spans_to_json(spans: tuple[TextSpan, ...]) -> list[dict[str, Any]]:
+    return [
+        {
+            "start": s.start,
+            "end": s.end,
+            "bold": s.bold,
+            "italic": s.italic,
+            "script": s.script.value,
+        }
+        for s in spans
+    ]
+
+
+def spans_from_json(data: Any, where: str) -> tuple[TextSpan, ...]:
+    spans: list[TextSpan] = []
+    for item in _list(data, where):
+        obj = _obj(item, where)
+        spans.append(
+            TextSpan(
+                _int(obj.get("start"), f"{where} start"),
+                _int(obj.get("end"), f"{where} end"),
+                _bool(obj.get("bold", False), f"{where} bold"),
+                _bool(obj.get("italic", False), f"{where} italic"),
+                _enum(Script, obj.get("script", Script.NORMAL), f"{where} script"),
+            )
+        )
+    return tuple(spans)
+
+
+def _text_style_to_json(style: TextStyle) -> dict[str, Any]:
+    return {"size": style.size, "bold": style.bold, "italic": style.italic}
+
+
+def _text_styles_from_json(data: Any) -> TextStyles:
+    obj = _obj(data, "text_styles")
+    styles = TextStyles()
+    for element in TextElement:
+        if element.value not in obj:
+            continue
+        item = _obj(obj[element.value], f"text_styles {element.value}")
+        size = item.get("size")
+        styles = styles.with_style(
+            element,
+            TextStyle(
+                None if size is None else _num(size, f"{element.value} size"),
+                _bool(item.get("bold", False), f"{element.value} bold"),
+                _bool(item.get("italic", False), f"{element.value} italic"),
+            ),
+        )
+    return styles
 
 
 def palette_to_json(palette: ColorScheme) -> dict[str, Any]:
@@ -567,6 +720,7 @@ def _comparisons_from_json(data: Any) -> Comparisons | None:
 def _axis_to_json(axis: AxisSpec) -> dict[str, Any]:
     return {
         "title": axis.title,
+        "title_spans": spans_to_json(axis.title_spans),
         "minimum": axis.minimum,
         "maximum": axis.maximum,
         "show_labels": axis.show_labels,
@@ -602,11 +756,13 @@ def spec_from_json(data: Any) -> ChartSpec:
             x_axis=_axis_from_json(obj.get("x_axis", {}), "x_axis"),
             y_axis=_axis_from_json(obj.get("y_axis", {}), "y_axis"),
             title=_str(obj.get("title", ""), "title"),
+            title_spans=spans_from_json(obj.get("title_spans", []), "title_spans"),
             aspect_ratio=_str(obj.get("aspect_ratio", DEFAULT_ASPECT), "aspect_ratio"),
             custom_size=custom_size,
             palette=palette_from_json(obj["palette"]) if "palette" in obj else CURVIS,
             font=_str(obj.get("font", DEFAULT_FONT), "font"),
             text_size=_num(obj.get("text_size", DEFAULT_TEXT_SIZE), "text_size"),
+            text_styles=_text_styles_from_json(obj.get("text_styles", {})),
             overlays=tuple(
                 FitOverlay(
                     _str(_obj(o, "overlay").get("analysis_id"), "overlay analysis_id"),
@@ -677,6 +833,7 @@ def _axis_from_json(data: Any, where: str) -> AxisSpec:
 
     return AxisSpec(
         title=_str(obj.get("title", ""), f"{where} title"),
+        title_spans=spans_from_json(obj.get("title_spans", []), f"{where} title_spans"),
         minimum=limit("minimum"),
         maximum=limit("maximum"),
         show_labels=_bool(obj.get("show_labels", True), f"{where} show_labels"),
@@ -708,6 +865,12 @@ def _str(value: Any, where: str) -> str:
 def _bool(value: Any, where: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{where} must be true or false")
+    return value
+
+
+def _int(value: Any, where: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{where} must be a whole number")
     return value
 
 

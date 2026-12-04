@@ -49,7 +49,16 @@ from PySide6.QtGui import (
     QResizeEvent,
     QTransform,
 )
-from PySide6.QtWidgets import QApplication, QGraphicsWidget, QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QGraphicsItem,
+    QGraphicsTextItem,
+    QGraphicsWidget,
+    QSizePolicy,
+    QStyleOptionGraphicsItem,
+    QToolTip,
+    QWidget,
+)
 
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
@@ -67,7 +76,6 @@ from curvis.charts.axes import (
     SCREEN_DPI,
     TICK_LENGTH_PT,
     TITLE_PAD_PT,
-    TITLE_SCALE,
     AxesLayout,
     AxisLayout,
     page_px,
@@ -85,6 +93,15 @@ from curvis.charts.legend import (
     legend_names,
 )
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.richtext import (
+    Run,
+    is_formatted,
+    line_extent,
+    one_line,
+    place_line,
+    with_style,
+    wrap_runs,
+)
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
@@ -94,6 +111,7 @@ from curvis.charts.spec import (
     LineStyle,
     SeriesSpec,
     Symbol,
+    TextStyle,
 )
 from curvis.charts.tooltips import (
     describe_bin,
@@ -130,20 +148,23 @@ def chart_font_family(font_id: str = "dejavu_sans") -> str:
     """The family of the chart font ``font_id``, loaded once from its file (the one
     Matplotlib exports with)."""
     info = chart_font_info(font_id)
-    path = info.path()
-    if path is not None:
+    family = info.family
+    regular = info.path()
+    for path in info.paths():  # the bold, italic and bold italic styles too
         loaded = QFontDatabase.addApplicationFont(str(path))
         families = QFontDatabase.applicationFontFamilies(loaded) if loaded >= 0 else []
-        if families:
-            return str(families[0])
-    return info.family
+        if families and path == regular:
+            family = str(families[0])
+    return family
 
 
-def chart_font(family: str) -> QFont:
+def chart_font(family: str, bold: bool = False, italic: bool = False) -> QFont:
     """The chart font, drawn as Matplotlib draws it: antialiased in grey and unhinted.
     Subpixel (LCD) antialiasing, which some systems use for screen text, gives text
     coloured fringes that no export has."""
     font = QFont(family)
+    font.setBold(bold)
+    font.setItalic(italic)
     font.setStyleStrategy(
         QFont.StyleStrategy.PreferAntialias | QFont.StyleStrategy.NoSubpixelAntialias
     )
@@ -225,6 +246,99 @@ LABEL_PAD_PT = 4.0
 """Space between the tick labels and the axis title, as Matplotlib's ``labelpad``."""
 
 
+def styled_font(family: str, style: TextStyle, points: float) -> QFont:
+    """The chart font in ``style`` (bold, italic), ``points`` Qt points high."""
+    font = chart_font(family, style.bold, style.italic)
+    font.setPointSizeF(points)
+    return font
+
+
+class RunFonts:
+    """The fonts of formatted text: the chart font at a base size (``em`` pixels, set as
+    ``points`` Qt points), bold or not, italic or not, at a scale of that size."""
+
+    def __init__(self, family: str, points: float, em: float) -> None:
+        self.family, self.points, self.em = family, points, em
+        self._fonts: dict[tuple[bool, bool, float], QFont] = {}
+
+    def font(self, bold: bool, italic: bool, scale: float) -> QFont:
+        key = (bold, italic, scale)
+        if key not in self._fonts:
+            font = chart_font(self.family, bold, italic)
+            font.setPointSizeF(self.points * scale)
+            self._fonts[key] = font
+        return self._fonts[key]
+
+    def measure(self, text: str, bold: bool, italic: bool, scale: float) -> float:
+        """The width of ``text`` in ems (curvis.charts.richtext.Measure)."""
+        if not text or not self.em:
+            return 0.0
+        return QFontMetricsF(self.font(bold, italic, scale)).horizontalAdvance(text) / self.em
+
+    def draw(self, painter: QPainter, runs: tuple[Run, ...], x: float, baseline: float) -> None:
+        """Draw a line of ``runs`` from ``x``, on ``baseline`` (pixels)."""
+        placed, _width = place_line(runs, self.measure)
+        for part in placed:
+            painter.setFont(self.font(part.bold, part.italic, part.scale))
+            painter.drawText(
+                QPointF(x + part.x * self.em, baseline - part.rise * self.em), part.text
+            )
+
+
+class RichLabel(QGraphicsTextItem):
+    """An axis title that can be formatted. Formatted (:meth:`set_runs`), it draws its
+    runs on one line as the export does (``render_mpl.rich``): its box is the line's
+    width and its extent above and below the baseline
+    (:func:`~curvis.charts.richtext.line_extent`), the baseline at the top plus that
+    ascent. Plain, it is pyqtgraph's label as before."""
+
+    def __init__(self, parent: QGraphicsItem) -> None:
+        super().__init__(parent)
+        self.runs: tuple[Run, ...] = ()
+        self.fonts: RunFonts | None = None
+        self.color = QColor()
+        self.ascent = self.descent = 0.0
+        self.width_px = 0.0
+
+    def set_runs(
+        self,
+        runs: tuple[Run, ...],
+        fonts: RunFonts | None = None,
+        color: QColor | None = None,
+        metrics: ChartFont | None = None,
+    ) -> None:
+        """Draw ``runs`` (empty: the label's HTML, as pyqtgraph sets it)."""
+        self.prepareGeometryChange()
+        self.runs = runs
+        if runs and fonts is not None and metrics is not None:
+            self.fonts = fonts
+            self.color = color if color is not None else QColor()
+            ascent, descent = line_extent(runs, metrics.ascent_em, metrics.descent_em)
+            self.ascent, self.descent = ascent * fonts.em, descent * fonts.em
+            _placed, width = place_line(runs, fonts.measure)
+            self.width_px = width * fonts.em
+        self.update()
+
+    @property
+    def formatted(self) -> bool:
+        return bool(self.runs) and self.fonts is not None
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
+        if not self.formatted:
+            return super().boundingRect()
+        return QRectF(0, 0, self.width_px, self.ascent + self.descent)
+
+    def paint(
+        self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: Any = None
+    ) -> None:
+        if not self.formatted:
+            super().paint(painter, option, widget)
+            return
+        assert self.fonts is not None
+        painter.setPen(self.color)
+        self.fonts.draw(painter, self.runs, 0.0, self.ascent)
+
+
 class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     """An axis laid out like the export's.
 
@@ -246,16 +360,25 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     label_gap = 0.0
     """Pixels between the tick labels and the axis title."""
     em = 0.0
-    """Pixels per em of the chart text (tick labels and axis title)."""
+    """Pixels per em of the tick labels."""
+    title_em = 0.0
+    """Pixels per em of the axis title."""
     ascent_em = FONT_ASCENT_EM
     descent_em = FONT_DESCENT_EM
     """The chart font's line metrics (Matplotlib's, from :mod:`curvis.charts.fonts`)."""
     overflow = (0.0, 0.0)
     on_overflow: Callable[[], None] | None = None
+    label: RichLabel
 
     def __init__(self, orientation: str) -> None:
         super().__init__(orientation)
         self._turned: list[tuple[QPointF, float, float, str]] = []
+        # pyqtgraph's label, as one that can draw a formatted title
+        plain: Any = self.label
+        self.label = RichLabel(self)
+        self.label.setRotation(plain.rotation())
+        plain.setParentItem(None)
+        self._plain_label = plain  # kept until the axis goes, as Qt owns no parent for it
         self.label.document().setDocumentMargin(0)
 
     def labelString(self) -> str:  # noqa: N802 (pyqtgraph API)
@@ -269,32 +392,51 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         br = self.label.boundingRect()
         size = self.size()
         # The label's line starts at the outer edge of the axis' area.
-        shift = self._baseline_shift(self.label.font())
+        shift = self._title_shift()
         if self.orientation == "left":
             self.label.setPos(QPointF(-shift, size.height() / 2 + br.width() / 2))
         elif self.orientation == "bottom":
             self.label.setPos(
-                QPointF(size.width() / 2 - br.width() / 2, size.height() - self._line() - shift)
+                QPointF(
+                    size.width() / 2 - br.width() / 2,
+                    size.height() - self._title_line() - shift,
+                )
             )
 
     def _line(self) -> float:
-        """Height of a line of Matplotlib's in the chart font, in pixels (before the
-        chart has set :attr:`em`: the label's own height)."""
+        """Height of a line of Matplotlib's in the tick labels' font, in pixels (before
+        the chart has set :attr:`em`: the label's own height)."""
         if not self.em:
             return float(self.label.boundingRect().height())
         return (self.ascent_em + self.descent_em) * self.em
 
-    def _baseline_shift(self, font: QFont) -> float:
+    def _title_line(self) -> float:
+        """Height of the axis title's line as Matplotlib lays it out, in pixels."""
+        if getattr(self.label, "formatted", False):  # pyqtgraph's own label at first
+            return float(self.label.boundingRect().height())
+        if not self.title_em:
+            return float(self.label.boundingRect().height())
+        return (self.ascent_em + self.descent_em) * self.title_em
+
+    def _baseline_shift(self, font: QFont, em: float | None = None) -> float:
         """How much lower Qt puts the baseline under the top of a line of ``font`` than
         Matplotlib does, in pixels (0 before the chart has set :attr:`em`)."""
-        if not self.em:
+        em = self.em if em is None else em
+        if not em:
             return 0.0
-        return QFontMetricsF(font).ascent() - self.ascent_em * self.em
+        return QFontMetricsF(font).ascent() - self.ascent_em * em
+
+    def _title_shift(self) -> float:
+        """:meth:`_baseline_shift` of the axis title (0 when formatted: it draws its
+        baseline where Matplotlib does)."""
+        if getattr(self.label, "formatted", False):
+            return 0.0
+        return self._baseline_shift(self.label.font(), self.title_em)
 
     def _title_room(self) -> float:
         if not self.label.isVisible():
             return 0.0
-        return self._line() + self.label_gap
+        return self._title_line() + self.label_gap
 
     def _updateWidth(self) -> None:  # noqa: N802 (pyqtgraph API)
         if self.orientation != "left" or self.fixedWidth is not None or not self.isVisible():
@@ -421,7 +563,11 @@ class ChartTitle(QGraphicsWidget):
         self.em = 0.0
         self.pad = 0.0
         self.metrics = chart_font_info("dejavu_sans")
+        self.runs: tuple[Run, ...] = ()
+        """The title's runs when it is formatted (drawn with :attr:`fonts`)."""
+        self.fonts: RunFonts | None = None
         self.lines: tuple[str, ...] = ()
+        self.rich_lines: tuple[tuple[Run, ...], ...] = ()
         self.baselines: tuple[float, ...] = ()
         self.on_height = on_height
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -437,15 +583,20 @@ class ChartTitle(QGraphicsWidget):
         em: float,
         pad: float,
         metrics: ChartFont | None = None,
+        runs: tuple[Run, ...] = (),
+        fonts: RunFonts | None = None,
     ) -> None:
         """Show ``text`` in ``font`` (``em`` pixels high, with the line ``metrics`` of its
         chart font) with ``pad`` pixels between its last baseline and the plot; an empty
-        text hides the title and its row."""
+        text hides the title and its row. A formatted title also gives its ``runs`` and
+        the ``fonts`` to draw them with."""
         self.text, self.title_font, self.title_color = text, font, color
         self.em, self.pad = em, pad
         if metrics is not None:
             self.metrics = metrics
+        self.runs, self.fonts = (runs, fonts) if fonts is not None else ((), None)
         self.lines = ()
+        self.rich_lines = ()
         self.setVisible(bool(text))
         self._lay_out()
 
@@ -454,6 +605,9 @@ class ChartTitle(QGraphicsWidget):
         return self.lines
 
     def _lay_out(self) -> None:
+        if self.runs:
+            self._lay_out_rich()
+            return
         metrics = QFontMetricsF(self.title_font)
         width = self.size().width()
         if width > 0:
@@ -475,13 +629,43 @@ class ChartTitle(QGraphicsWidget):
             baselines.append(y)
             descent = max(m.descent_em * self.em, ink.bottom()) + gap
         self.baselines = tuple(baselines)
-        height = y + self.pad if lines else 0.0
-        if height != self.maximumHeight() or not lines:
+        self._set_height(y + self.pad if lines else 0.0, bool(lines))
+
+    def _set_height(self, height: float, shown: bool) -> None:
+        if height != self.maximumHeight() or not shown:
             self.setMinimumHeight(height)
             self.setMaximumHeight(height)
             self.setPreferredHeight(height)
             self.on_height(height)
         self.update()
+
+    def _lay_out_rich(self) -> None:
+        """Lay a formatted title out as the export does (``render_mpl.rich``): its lines
+        broken by :func:`~curvis.charts.richtext.wrap_runs`, each as high as
+        :func:`~curvis.charts.richtext.line_extent` says, spaced as Matplotlib spaces
+        lines."""
+        assert self.fonts is not None
+        width = self.size().width()
+        if width > 0:
+            lines = wrap_runs(self.runs, width / self.em, self.fonts.measure)
+        else:  # not laid out yet
+            lines = (one_line(self.runs),) if self.text.strip() else ()
+        if lines == self.rich_lines and self.baselines:
+            return
+        self.rich_lines = lines
+        self.lines = tuple("".join(r.text for r in line) for line in lines)
+        m = self.metrics
+        gap = m.line_gap_em * self.em / 2 if len(lines) > 1 else 0.0
+        baselines: list[float] = []
+        y = 0.0
+        descent = 0.0
+        for line in lines:
+            up, down = line_extent(line, m.ascent_em, m.descent_em)
+            y += descent + up * self.em + gap
+            baselines.append(y)
+            descent = down * self.em + gap
+        self.baselines = tuple(baselines)
+        self._set_height(y + self.pad if lines else 0.0, bool(lines))
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(event)
@@ -489,6 +673,13 @@ class ChartTitle(QGraphicsWidget):
 
     def paint(self, painter: QPainter, *_args: Any) -> None:
         if not self.lines:
+            return
+        if self.rich_lines and self.fonts is not None:
+            painter.setPen(self.title_color)
+            for runs, baseline in zip(self.rich_lines, self.baselines, strict=True):
+                _placed, width = place_line(runs, self.fonts.measure)
+                x = (self.size().width() - width * self.em) / 2
+                self.fonts.draw(painter, runs, x, baseline)
             return
         metrics = QFontMetricsF(self.title_font)
         painter.setFont(self.title_font)
@@ -758,18 +949,35 @@ class ChartView(QWidget):
         widget.setBackground(QColor(colors.page))
         self._set_margins()
         widget.ci.setSpacing(0)
-        font = chart_font(self.family)
-        font.setPointSizeF(self._font_pt(spec.text_size))
-        size = f"{self._font_pt(spec.text_size):.3f}pt"
-        title_font = chart_font(self.family)
-        title_font.setPointSizeF(self._font_pt(spec.text_size * TITLE_SCALE))
+        styles = spec.text_styles
+        tick_font = styled_font(self.family, styles.tick_labels, self._font_pt(spec.tick_pt))
+        title_style = styles.axis_titles
+        label_font = styled_font(self.family, title_style, self._font_pt(spec.axis_title_pt))
+        label_css = {
+            "font-size": f"{self._font_pt(spec.axis_title_pt):.3f}pt",
+            "font-family": self.family,
+            "font-weight": "bold" if title_style.bold else "normal",
+            "font-style": "italic" if title_style.italic else "normal",
+        }
+        title_font = styled_font(self.family, styles.title, self._font_pt(spec.title_pt))
+        formatted = is_formatted(spec.title_runs)
+        if formatted:
+            # The runs carry the style: the base font is regular.
+            title_font = chart_font(self.family)
+            title_font.setPointSizeF(self._font_pt(spec.title_pt))
         self.title.set_title(
             spec.title,
             title_font,
             ink,
-            self._px(spec.text_size * TITLE_SCALE),
+            self._px(spec.title_pt),
             self._px(TITLE_PAD_PT),
             self.font_info,
+            runs=with_style(spec.title_runs, styles.title.bold, styles.title.italic),
+            fonts=(
+                RunFonts(self.family, self._font_pt(spec.title_pt), self._px(spec.title_pt))
+                if formatted
+                else None
+            ),
         )
         tick = max(1, round(self._px(TICK_LENGTH_PT)))
         for name, axis_spec in (("bottom", spec.x_axis), ("left", spec.y_axis)):
@@ -777,16 +985,21 @@ class ChartView(QWidget):
             pen = pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT))
             axis.setPen(pen)
             axis.setTextPen(pg.mkPen(ink))
-            axis.setTickFont(font)
-            axis.label.setFont(font)
-            axis.em = self._px(spec.text_size)
+            axis.setTickFont(tick_font)
+            axis.label.setFont(label_font)
+            axis.em = self._px(spec.tick_pt)
+            axis.title_em = self._px(spec.axis_title_pt)
             axis.ascent_em = self.font_info.ascent_em
             axis.descent_em = self.font_info.descent_em
-            axis.setLabel(
-                axis_spec.title or None,
-                color=colors.ink,
-                **{"font-size": size, "font-family": self.family},
-            )
+            axis.setLabel(axis_spec.title or None, color=colors.ink, **label_css)
+            if is_formatted(axis_spec.title_runs):
+                runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
+                fonts = RunFonts(
+                    self.family, self._font_pt(spec.axis_title_pt), self._px(spec.axis_title_pt)
+                )
+                axis.label.set_runs(one_line(runs), fonts, ink, self.font_info)
+            else:
+                axis.label.set_runs(())
             axis.label_gap = self._px(LABEL_PAD_PT)
             axis.setLogMode(False)  # plot coordinates are log10 already; ticks come from us
             axis._curvis_ticks = None
@@ -799,8 +1012,9 @@ class ChartView(QWidget):
                 hideOverlappingLabels=10_000,
                 textFillLimits=[(0, 1.0)],
             )
+            axis.resizeEvent()
         plot.showGrid(False, False)
-        self.legend.opts["labelTextSize"] = size
+        self.legend.opts["labelTextSize"] = f"{self._font_pt(spec.legend_pt):.3f}pt"
         self.legend.setLabelTextColor(colors.ink)
 
     def _axis(self, name: str) -> ChartAxis:
@@ -869,9 +1083,15 @@ class ChartView(QWidget):
             sample = LegendSample(item, LEGEND_SAMPLE_EM * em, LEGEND_ROW_EM * em, patch)
             self.legend.addItem(sample, text)
             _sample, label = self.legend.items[-1]
-            label.item.setFont(chart_font(self.family))
+            legend_style = self.spec.text_styles.legend if self.spec else TextStyle()
+            label.item.setFont(chart_font(self.family, legend_style.bold, legend_style.italic))
             label.item.document().setDocumentMargin(0)
-            label.setText(text, size=self.legend.opts["labelTextSize"])
+            label.setText(
+                text,
+                size=self.legend.opts["labelTextSize"],
+                bold=legend_style.bold,
+                italic=legend_style.italic,
+            )
             if not clickable:
                 sample.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.legend.layout.setHorizontalSpacing(LEGEND_GAP_EM * em)

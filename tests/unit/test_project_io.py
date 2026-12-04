@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 12
+    assert data["schema_version"] == SCHEMA_VERSION == 13
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 12
+    assert SCHEMA_VERSION == 13
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -770,6 +770,40 @@ def test_version_11_graphs_keep_their_legends_outside(tmp_path: Path) -> None:
 
     _rewrite(path, to_v11)
     assert {g.legend_position for g in load(path).graphs} == {LegendPosition.OUTSIDE}
+
+
+def test_version_12_graphs_have_plain_titles_and_auto_text(tmp_path: Path) -> None:
+    """Format 13 stores formatted parts of the titles and a style for each kind of text;
+    older graphs have plain titles and every size on Auto."""
+    from curvis.charts.richtext import Script, TextSpan
+    from curvis.charts.spec import TextStyle, TextStyles
+
+    path = tmp_path / "v12.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    document.graphs[0] = dataclasses.replace(
+        graph,
+        title="IC50",
+        title_spans=(TextSpan(2, 4, script=Script.SUB),),
+        x_axis=dataclasses.replace(
+            graph.x_axis, title="E. coli", title_spans=(TextSpan(0, 7, italic=True),)
+        ),
+        text_styles=TextStyles(tick_labels=TextStyle(8.0, bold=True)),
+    )
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    def to_v12(data: dict[str, Any]) -> None:
+        data["schema_version"] = 12
+        for graph in data["document"]["graphs"]:
+            del graph["title_spans"], graph["text_styles"]
+            for key in ("x_axis", "y_axis"):
+                del graph[key]["title_spans"]
+
+    _rewrite(path, to_v12)
+    loaded = load(path).graphs
+    assert all(g.title_spans == () and g.text_styles == TextStyles() for g in loaded)
+    assert all(g.x_axis.title_spans == () == g.y_axis.title_spans for g in loaded)
 
 
 def test_version_7_graphs_draw_no_analysis(tmp_path: Path) -> None:

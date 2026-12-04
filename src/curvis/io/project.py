@@ -58,7 +58,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -257,6 +257,25 @@ def _legend_positions(data: dict[str, Any]) -> dict[str, Any]:
     for graph in graphs if isinstance(graphs, list) else []:
         if isinstance(graph, dict):
             graph.setdefault("legend_position", "outside")
+    return data
+
+
+@register_migration(12)
+def _text_formats(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 13 stores the formatted parts of the graph title and the axis titles
+    (``title_spans``: none before, so plain) and the style of each kind of text
+    (``text_styles``: every size Auto, nothing bold or italic, as before)."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if not isinstance(graph, dict):
+            continue
+        graph.setdefault("title_spans", [])
+        graph.setdefault("text_styles", {})
+        for key in ("x_axis", "y_axis"):
+            axis = graph.get(key)
+            if isinstance(axis, dict):
+                axis.setdefault("title_spans", [])
     return data
 
 

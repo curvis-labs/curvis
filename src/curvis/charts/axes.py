@@ -56,6 +56,7 @@ from curvis.charts.spec import (
     Grouping,
     LabelAngle,
     Scale,
+    TextElement,
 )
 
 SCREEN_DPI = 96.0
@@ -91,8 +92,6 @@ TICK_LENGTH_PT = 3.75
 MINOR_TICK_LENGTH_PT = 2.5
 ERROR_BAR_WIDTH_PT = 0.75
 BOX_LINE_PT = 1.125
-TITLE_SCALE = 1.2
-"""The title is this many times the chart text size."""
 TITLE_PAD_PT = 6.0
 """Space between the title's baseline and the top of the plot (Matplotlib's
 ``axes.titlepad``)."""
@@ -307,9 +306,19 @@ LABEL_WIDTH_SHARE = 0.4
 ones are shortened with an ellipsis."""
 
 
+BOLD_WIDTH = 1.08
+"""Bold letters are about this many times as wide as regular ones (to tell what fits)."""
+
+
+def char_em(spec: ChartSpec, element: TextElement) -> float:
+    """Average width of a character of ``element``'s text, roughly, in ems."""
+    width = chart_font_info(spec.font).char_width_em
+    return width * BOLD_WIDTH if spec.text_styles.of(element).bold else width
+
+
 def _shorten_side(axis: AxisLayout, spec: ChartSpec, width: float) -> AxisLayout:
     """Labels of a vertical axis wider than ``width`` points, shortened with "…"."""
-    char = chart_font_info(spec.font).char_width_em * spec.text_size
+    char = char_em(spec, TextElement.TICK_LABELS) * spec.tick_pt
     longest = max(3, int(width / char))
     if all(len(t.label) <= longest for t in axis.major):
         return axis
@@ -349,8 +358,8 @@ def legend_columns(spec: ChartSpec, names: Sequence[str]) -> int:
     if not names:
         return 0
     width = spec.page_size_cm[0] / CM_PER_INCH * 72.0
-    text = spec.text_size
-    char = chart_font_info(spec.font).char_width_em
+    text = spec.legend_pt
+    char = char_em(spec, TextElement.LEGEND)
     entry = max(legend_entry_width(n, text, char) for n in names)
     if entry + 2 * LEGEND_BORDER_EM * text <= LEGEND_RIGHT_SHARE * width:
         return 0
@@ -465,7 +474,7 @@ def _room(spec: ChartSpec, legend: tuple[float, float], *, horizontal: bool) -> 
         length = width * max(AXIS_SHARE - legend[0], 0.1)
     else:
         length = height * max(AXIS_SHARE - legend[1], 0.1)
-    return Room(length, spec.text_size, horizontal, chart_font_info(spec.font).char_width_em)
+    return Room(length, spec.tick_pt, horizontal, char_em(spec, TextElement.TICK_LABELS))
 
 
 def _fits(ticks: Sequence[Tick], room: Room | None) -> bool:

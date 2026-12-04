@@ -41,7 +41,6 @@ from curvis.charts.axes import (
     PAGE_PAD_PT,
     TICK_LENGTH_PT,
     TITLE_PAD_PT,
-    TITLE_SCALE,
     AxesLayout,
     AxisLayout,
     column_major,
@@ -58,6 +57,7 @@ from curvis.charts.legend import (
     legend_names,
 )
 from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.richtext import Run, is_formatted, one_line, with_style, wrap_runs
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
@@ -67,6 +67,7 @@ from curvis.charts.spec import (
     LineStyle,
     SeriesSpec,
     Symbol,
+    TextStyle,
 )
 
 if TYPE_CHECKING:
@@ -101,8 +102,9 @@ def _register_fonts() -> None:
 
     manager = font_manager.fontManager
     for font in FONTS.values():
-        path = font.path()
-        if font.file and path is not None and path.is_file():
+        if not font.file:
+            continue  # Matplotlib's own DejaVu Sans, in its four styles
+        for path in font.paths():
             manager.addfont(str(path))
             manager.ttflist.insert(0, manager.ttflist.pop())
 
@@ -187,6 +189,9 @@ def _chart_axes() -> type[Axes]:
 
     class ChartAxes(Axes):
         full_title = ""
+        title_runs: tuple[Run, ...] = ()
+        """The title's runs, when it is formatted (drawn by render_mpl.rich)."""
+        chart_font: Any = None
         renderer: Any = None
 
         def _wrap_title(self, renderer: Any) -> bool:
@@ -196,6 +201,8 @@ def _chart_axes() -> type[Axes]:
             renderer = self.renderer
             if not self.full_title or renderer is None:
                 return False
+            if self.title_runs:
+                return self._wrap_rich_title(renderer)
             font = self.title.get_fontproperties()
 
             def measure(text: str) -> float:
@@ -206,6 +213,18 @@ def _chart_axes() -> type[Axes]:
             if text == self.title.get_text():
                 return False
             self.title.set_text(text)
+            return True
+
+        def _wrap_rich_title(self, renderer: Any) -> bool:
+            from curvis.charts.render_mpl.rich import em_px, measure_with, set_rich
+
+            title = self.title
+            em = em_px(title)
+            measure = measure_with(renderer, title.get_fontproperties(), em)
+            lines = wrap_runs(self.title_runs, self.bbox.width / em, measure)
+            if lines == getattr(title, "rich_lines", None):
+                return False
+            set_rich(title, lines, self.chart_font)
             return True
 
         def get_tightbbox(self, renderer: Any = None, *args: Any, **kwargs: Any) -> Any:
@@ -246,8 +265,17 @@ def _title_layout() -> type[Any]:
 # --- frame -------------------------------------------------------------------------------
 
 
+def _font_options(style: TextStyle) -> dict[str, Any]:
+    return {
+        "fontweight": "bold" if style.bold else "normal",
+        "fontstyle": "italic" if style.italic else "normal",
+    }
+
+
 def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -> None:
     ink = colors.ink
+    styles = spec.text_styles
+    font = chart_font_info(spec.font)
     ax.set_facecolor(colors.page)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -256,16 +284,31 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
         ax.spines[side].set_linewidth(AXIS_WIDTH_PT)
         ax.spines[side].set_capstyle("projecting")
     if spec.title:
+        runs = with_style(spec.title_runs, styles.title.bold, styles.title.italic)
+        formatted = is_formatted(spec.title_runs)
         ax.set_title(
             spec.title,
-            fontsize=spec.text_size * TITLE_SCALE,
+            fontsize=spec.title_pt,
             color=ink,
             pad=TITLE_PAD_PT,
             multialignment="center",
+            **({} if formatted else _font_options(styles.title)),
         )
         ax.full_title = spec.title  # type: ignore[attr-defined]  # ChartAxes
-    ax.set_xlabel(spec.x_axis.title, fontsize=spec.text_size, color=ink)
-    ax.set_ylabel(spec.y_axis.title, fontsize=spec.text_size, color=ink)
+        ax.title_runs = runs if formatted else ()  # type: ignore[attr-defined]
+        ax.chart_font = font  # type: ignore[attr-defined]
+    for axis_spec, label in ((spec.x_axis, ax.xaxis.label), (spec.y_axis, ax.yaxis.label)):
+        label.set_text(axis_spec.title)
+        label.set_fontsize(spec.axis_title_pt)
+        label.set_color(ink)
+        if is_formatted(axis_spec.title_runs):
+            title_style = styles.axis_titles
+            runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
+            from curvis.charts.render_mpl.rich import set_rich
+
+            set_rich(label, [one_line(runs)], font)
+        else:
+            label.update(_font_options(styles.axis_titles))
     _axis_ticks(ax, "x", layout.x, spec.x_axis.show_labels)
     _axis_ticks(ax, "y", layout.y, spec.y_axis.show_labels)
     ax.tick_params(
@@ -273,9 +316,12 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
         direction="out",
         width=AXIS_WIDTH_PT,
         colors=ink,
-        labelsize=spec.text_size,
+        labelsize=spec.tick_pt,
         pad=TICK_LENGTH_PT * 0.8,
     )
+    tick_style = _font_options(styles.tick_labels)
+    for text in (*ax.get_xticklabels(), *ax.get_yticklabels()):
+        text.update(tick_style)
     ax.tick_params(which="major", length=TICK_LENGTH_PT)
     ax.tick_params(which="minor", length=MINOR_TICK_LENGTH_PT)
     ax.set_xlim(layout.x.low, layout.x.high)
@@ -597,7 +643,11 @@ def _legend(
         "ncols": legend.columns,
         "columnspacing": LEGEND_COLUMN_GAP_EM,
         "frameon": False,
-        "fontsize": legend.text_size,
+        "prop": {
+            "size": legend.text_size,
+            "weight": "bold" if spec.text_styles.legend.bold else "normal",
+            "style": "italic" if spec.text_styles.legend.italic else "normal",
+        },
         "labelcolor": colors.ink,
         # The sizes of the Graph panel's legend (curvis.charts.axes), in ems.
         "borderpad": LEGEND_BORDER_EM,  # the half row above the first name
