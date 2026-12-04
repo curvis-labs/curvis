@@ -809,3 +809,65 @@ def test_text_styles(qtbot: QtBot, context: Context) -> None:
     size.setValue(size.minimum())  # back to Auto
     assert dialog.spec.text_styles.tick_labels.size is None
     assert dialog.preview.spec == dialog.spec
+
+
+def test_error_bar_types_and_format(qtbot: QtBot, context: Context, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from curvis.charts.spec import ErrorDirection
+    from curvis.ui.format_dialog import AUTO
+
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    control = dialog.spec.series[0].source
+    dialog.select_series([control])
+    labels = [dialog.error_bars.itemText(i) for i in range(dialog.error_bars.count())]
+    assert labels == ["None", "SD", "SEM", "95% CI", "Range", "Interquartile range"]
+    dialog.error_bars.setCurrentIndex(dialog.error_bars.index_of(ErrorBars.IQR))
+    dialog.error_bars.activated.emit(dialog.error_bars.currentIndex())
+    assert dialog.spec.series[0].error_bars is ErrorBars.IQR
+    # The format section is closed until its title is clicked.
+    assert not dialog.error_section.isVisible()
+    dialog.error_section.toggle.click()
+    assert dialog.error_section.isVisible()
+    assert dialog.error_direction.currentText() == "Auto"
+    assert dialog.error_width.text() == AUTO and dialog.error_caps.text() == AUTO
+    dialog.error_direction.setCurrentIndex(dialog.error_direction.index_of(ErrorDirection.BOTH))
+    dialog.error_direction.activated.emit(dialog.error_direction.currentIndex())
+    assert dialog.spec.series[0].error_style.direction is ErrorDirection.BOTH
+    # Stepping up from Auto starts at the width Auto draws.
+    dialog.error_width.stepUp()
+    assert dialog.spec.series[0].error_style.line_width == 1.125
+    dialog.error_width.setValue(dialog.error_width.minimum())
+    assert dialog.spec.series[0].error_style.line_width is None
+    dialog.error_caps.setValue(0.0)
+    assert dialog.spec.series[0].error_style.cap_width == 0.0
+    monkeypatch.setattr(dialog, "_ask_color", lambda start: "#654321")
+    dialog.error_color.setCurrentIndex(dialog.error_color.index_of("Other…"))
+    dialog.error_color.activated.emit(dialog.error_color.currentIndex())
+    assert dialog.spec.series[0].error_style.color == "#654321"
+    dialog.error_color.setCurrentIndex(dialog.error_color.index_of(None))
+    dialog.error_color.activated.emit(dialog.error_color.currentIndex())
+    assert dialog.spec.series[0].error_style.color is None
+    # Two series with different settings show Mixed; the other series kept Auto.
+    dialog.select_series([s.source for s in dialog.spec.series[:2]])
+    assert dialog.error_direction.currentText() == MIXED
+    assert dialog.error_caps.text() == MIXED
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+
+
+def test_error_bar_format_is_off_without_error_bars(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    assert dialog.error_section.toggle.isEnabled()
+    dialog.error_bars.setCurrentIndex(dialog.error_bars.index_of(ErrorBars.NONE))
+    dialog.error_bars.activated.emit(dialog.error_bars.currentIndex())
+    assert not dialog.error_section.toggle.isEnabled()
+
+
+def test_horizontal_bars_say_right_and_left(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog._apply(replace(dialog.spec, variant=ChartVariant.HORIZONTAL_BAR))
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    texts = [dialog.error_direction.itemText(i) for i in range(dialog.error_direction.count())]
+    assert texts == ["Auto", "Both", "Right", "Left"]

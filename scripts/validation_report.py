@@ -69,6 +69,11 @@ REFERENCES: dict[str, Reference] = {
     "box_stats": Reference(
         "Box plot five-number summary", "stats::quantile (type = 6)", "Describe"
     ),
+    "error_bars": Reference(
+        "Error bars on graphs (SD, SEM, 95% CI, range, IQR)",
+        "stats::sd, stats::t.test, stats::quantile (type = 6)",
+        "Describe",
+    ),
     "histogram_bins": Reference(
         "Frequency distribution (histogram bins)",
         "graphics::hist, grDevices::nclass.Sturges",

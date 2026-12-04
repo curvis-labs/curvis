@@ -14,7 +14,12 @@ version opens in every later version.
 - The title, axis titles, tick labels and legend each have their own size (Auto by
   default) and can be bold or italic, in Format, Colors and text. Every chart font now
   comes with its bold and italic styles.
-- Projects use file format 13. Older projects open unchanged; Curvis 1.1 cannot open a
+- Error bars can show the 95% confidence interval of the mean, the range (minimum to
+  maximum) or the interquartile range (around the median) on bar, column scatter and XY
+  graphs.
+- Error bars can be formatted: direction (both ways, above or below), line width, color
+  and cap width, under *Format* next to *Error bars* in the Format dialog.
+- Projects use file format 14. Older projects open unchanged; Curvis 1.1 cannot open a
   project saved with this version.
 
 ### Fixed

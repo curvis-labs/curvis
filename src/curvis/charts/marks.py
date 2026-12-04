@@ -186,7 +186,7 @@ def bar_marks(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
         style, at = styles[c.source], layout.positions[c.source]
         if spec.variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR):
             width = layout.slot if grouped else BAR_WIDTH
-            _bar(marks, c, style, at, width, ink)
+            _bar(marks, c, style, at, width, ink, spread.category_per_pt)
             dots = ink
         elif spec.variant is ChartVariant.BOX:
             width = layout.slot * GROUPED_BOX_SHARE if grouped else BOX_WIDTH
@@ -198,7 +198,7 @@ def bar_marks(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
             dots = style.color
         else:  # column scatter
             width = SCATTER_WIDTH
-            _mean_and_error(marks, c, at, ink)
+            _mean_and_error(marks, c, style, at, ink, spread.category_per_pt)
             dots = style.color
         if len(c.values):
             share = 1.0 if spec.variant is ChartVariant.COLUMN_SCATTER else POINTS_SHARE
@@ -231,30 +231,45 @@ def _brackets(marks: Marks, spec: ChartSpec, layout: AxesLayout) -> None:
     marks.over.append(Lines(tuple(segments), ink, AXIS_WIDTH_PT))
 
 
+def error_bar_look(style: SeriesSpec, ink: str) -> tuple[str, float]:
+    """The colour and line width (points) of the error bars of a bar or column scatter:
+    the series' own, or ink and the box line width (Auto)."""
+    e = style.error_style
+    color = e.color if e.color is not None else ink
+    return color, e.line_width if e.line_width is not None else BOX_LINE_PT
+
+
+def _cap(style: SeriesSpec, auto: float, per_pt: float) -> float:
+    """Half the width of an error bar's caps, in category units."""
+    width = style.error_style.cap_width
+    return auto if width is None else width / 2 * per_pt
+
+
 def _bar(
-    marks: Marks, c: CategoryData, style: SeriesSpec, at: float, width: float, ink: str
+    marks: Marks,
+    c: CategoryData,
+    style: SeriesSpec,
+    at: float,
+    width: float,
+    ink: str,
+    per_pt: float,
 ) -> None:
     half = width / 2
-    height = c.mean if math.isfinite(c.mean) else 0.0
+    height = c.center if math.isfinite(c.center) else 0.0
     marks.shapes.append(
         Rect(at - half, 0.0, at + half, height, style.color, 1.0, ink, AXIS_WIDTH_PT)
     )
-    low, high = c.mean - c.err_low, c.mean + c.err_high
+    low, high = c.center - c.err_low, c.center + c.err_high
     marks.hits.append(Hit(at - half, min(0.0, low), at + half, max(0.0, high), c.source))
-    if not math.isfinite(c.mean) or (c.err_high <= 0 and c.err_low <= 0):
+    if not math.isfinite(c.center) or (c.err_high <= 0 and c.err_low <= 0):
         return
-    cap = width / 6
-    marks.lines.append(
-        Lines(
-            (
-                ((at, low), (at, high)),
-                ((at - cap, high), (at + cap, high)),
-                ((at - cap, low), (at + cap, low)),
-            ),
-            ink,
-            BOX_LINE_PT,
-        )
-    )
+    cap = _cap(style, width / 6, per_pt)
+    segments: list[tuple[Point, Point]] = [((at, low), (at, high))]
+    for end, reach in ((high, c.err_high), (low, c.err_low)):
+        if reach > 0 and cap > 0:
+            segments.append(((at - cap, end), (at + cap, end)))
+    color, line_width = error_bar_look(style, ink)
+    marks.lines.append(Lines(tuple(segments), color, line_width))
 
 
 def _box(marks: Marks, c: CategoryData, style: SeriesSpec, at: float, width: float) -> None:
@@ -310,17 +325,27 @@ def _violin(marks: Marks, c: CategoryData, style: SeriesSpec, at: float, width: 
     marks.hits.append(Hit(at - half, float(grid[0]), at + half, float(grid[-1]), c.source))
 
 
-def _mean_and_error(marks: Marks, c: CategoryData, at: float, ink: str) -> None:
+def _mean_and_error(
+    marks: Marks, c: CategoryData, style: SeriesSpec, at: float, ink: str, per_pt: float
+) -> None:
     half = MEAN_LINE_WIDTH / 2
-    segments: list[tuple[Point, Point]] = []
+    mean: list[tuple[Point, Point]] = []
+    error: list[tuple[Point, Point]] = []
     if math.isfinite(c.plot_mean):
-        segments.append(((at - half, c.plot_mean), (at + half, c.plot_mean)))
-        cap = half / 2
+        mean.append(((at - half, c.plot_mean), (at + half, c.plot_mean)))
+        cap = _cap(style, half / 2, per_pt)
         for end in (c.plot_low, c.plot_high):
             if math.isfinite(end) and end != c.plot_mean:
-                segments += [((at, c.plot_mean), (at, end)), ((at - cap, end), (at + cap, end))]
-    if segments:
-        marks.over.append(Lines(tuple(segments), ink, BOX_LINE_PT))
+                error.append(((at, c.plot_mean), (at, end)))
+                if cap > 0:
+                    error.append(((at - cap, end), (at + cap, end)))
+    color, line_width = error_bar_look(style, ink)
+    if (color, line_width) == (ink, BOX_LINE_PT):
+        mean, error = mean + error, []  # drawn as one, in ink
+    if mean:
+        marks.over.append(Lines(tuple(mean), ink, BOX_LINE_PT))
+    if error:
+        marks.over.append(Lines(tuple(error), color, line_width))
     if len(c.values):
         low, high = float(c.values.min()), float(c.values.max())
         marks.hits.append(Hit(at - SCATTER_WIDTH / 2, low, at + SCATTER_WIDTH / 2, high, c.source))
