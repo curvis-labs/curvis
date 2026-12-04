@@ -84,6 +84,8 @@ RC_PARAMS: dict[str, Any] = {
     "svg.hashsalt": "curvis",  # the same graph gives the same SVG
     "axes.unicode_minus": True,
     "path.simplify": False,
+    # Text is drawn as typed, as the Graph panel draws it: "$5 to $10" is not math.
+    "text.parse_math": False,
 }
 """Matplotlib settings for every graph in DejaVu Sans; :func:`chart_rc` gives a graph's
 own font."""

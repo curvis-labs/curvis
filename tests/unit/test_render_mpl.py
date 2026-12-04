@@ -76,6 +76,21 @@ def test_svg_keeps_text_as_text(tmp_path: Path) -> None:
     assert 'width="255.118' in text  # 9 cm in points
 
 
+def test_dollar_signs_are_drawn_as_typed(tmp_path: Path) -> None:
+    # Matplotlib reads text between two $ as math; the Graph panel draws it as typed.
+    spec, data = xy()
+    title = "Cost $5 to $10"
+    spec = replace(
+        spec,
+        title=title,
+        x_axis=replace(spec.x_axis, title="IC$_{50}$"),
+        y_axis=replace(spec.y_axis, title="Price ($)"),
+    )
+    text = Path(export_graph(spec, data, str(tmp_path / "g.svg"), "svg")).read_text()
+    assert f">{title}<" in text
+    assert ">IC$_{50}$<" in text and ">Price ($)<" in text
+
+
 def test_the_same_graph_gives_the_same_svg(tmp_path: Path) -> None:
     spec, data = xy()
     first = Path(export_graph(spec, data, str(tmp_path / "a.svg"), "svg")).read_bytes()

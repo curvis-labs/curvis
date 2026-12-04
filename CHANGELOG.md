@@ -3,6 +3,14 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+### Fixed
+
+- Exported graphs (PNG, SVG, PDF) show titles, axis titles and names with dollar signs
+  as typed, as the Graph panel does. Before, text between two "$" signs, such as
+  "Cost $5 to $10", was drawn as a math formula in the export.
+
 ## 1.1.0 — 2026-11-26
 
 ### Fixed
