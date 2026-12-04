@@ -786,6 +786,19 @@ Read CLAUDE.md, docs/SPEC.md (Graphs: ticks, number format) and this step.
 Store the tick and number options in each axis of the chart spec, with a migration, and make the ticks and labels in curvis.charts.axes so both renderers draw them alike. Make a plan first.
 ```
 
+### Step 5.3 — Axis extras
+
+**Done when**
+- [ ] Each number axis has gridlines (None, Major, or Major and minor) and can be reversed; category axes have no gridlines.
+- [ ] The frame is Open or Box, and ticks point Out, In or Across.
+- [ ] They look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 16).
+
+```text
+Read CLAUDE.md, docs/SPEC.md (Graphs: axis extras) and this step.
+
+Store the gridlines and the reversal in each axis and the frame and tick direction in the chart spec, with a migration, and draw them alike in both renderers. Make a plan first.
+```
+
 ---
 
 ## Prompt for anything not covered above
