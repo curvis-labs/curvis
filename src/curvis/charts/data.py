@@ -6,10 +6,13 @@ scheduler). The renderers only draw :class:`ChartData`; they compute nothing.
 
 Statistics shown on graphs:
 
-- XY: per row, the mean of a series' replicates with their SD or SEM
-  (:func:`curvis.data.row_stats`, validated against R in ``descriptive_stats``), or a
-  single column's value with its Error column.
-- Bar: the mean of all of a series' values with their SD or SEM (also ``row_stats``).
+- XY: per row, the mean of a series' replicates with their SD, SEM or 95% CI
+  (:func:`curvis.data.row_stats` and :func:`curvis.data.mean_ci`, validated against R in
+  ``descriptive_stats``) or their range, or the median with the interquartile range
+  (:func:`row_quartiles`, as :func:`box_stats`), or a single column's value with its
+  Error column.
+- Bar: the same of all of a series' values pooled (:func:`group_error_bar`). The ends
+  of every type are validated end to end in ``error_bars``.
 - Box: :func:`box_stats` — the quartiles by R's ``quantile(type = 6)`` (as GraphPad
   Prism) and whiskers from the minimum to the maximum (validated in ``box_stats``).
 - Violin: the outline is a Gaussian kernel density with R's default bandwidth, trimmed
@@ -57,17 +60,20 @@ from curvis.charts.spec import (
     ChartSpec,
     ChartVariant,
     ErrorBars,
+    ErrorDirection,
     Grouping,
     PLabel,
     Scale,
 )
 from curvis.charts.stats import ViolinDensity, histogram_bins, violin_density
-from curvis.data import Table, name_key, row_stats, series, survival_pairs
+from curvis.data import ReplicateStats, Table, mean_ci, name_key, row_stats, series, survival_pairs
 
 type FloatArray = npt.NDArray[np.float64]
 type IntArray = npt.NDArray[np.int64]
 
 _QUANTILE_FUZZ = 4 * np.finfo(np.float64).eps
+_SYMMETRIC = frozenset({ErrorBars.SD, ErrorBars.SEM, ErrorBars.ERROR_COLUMN})
+"""Error bars of one size both ways: drawn from the size itself, not from the ends."""
 
 
 # --- inputs ----------------------------------------------------------------------------
@@ -238,11 +244,15 @@ class XYSeriesData:
     y: FloatArray
     """The value of a single column, or the mean of the replicates."""
     error: FloatArray
-    """SD, SEM or the Error column's value as typed (NaN when none); bars use its size."""
+    """SD, SEM or the Error column's value as typed (NaN when none)."""
     n: IntArray
     replicates: FloatArray
     """Shape (points, replicate columns): the replicate values of each row."""
     error_bars: ErrorBars
+    low: FloatArray | None = None
+    high: FloatArray | None = None
+    """The ends of each point's error bar, both ways, in the units of the values (NaN
+    where there is none). ``y`` is the mean, or the median for the IQR."""
 
 
 @dataclass(frozen=True)
@@ -287,8 +297,14 @@ class CategoryData:
     plot_mean: float = math.nan
     plot_low: float = math.nan
     plot_high: float = math.nan
-    """Column scatter: the mean and the ends of its error bar (both ways), in plot
-    coordinates (NaN where a log axis cannot show them)."""
+    """Column scatter: the mean (the median for the IQR) and the ends of its error bar
+    in the directions drawn, in plot coordinates (NaN where there is none or a log axis
+    cannot show them)."""
+    center: float = math.nan
+    """The height of the bar: the mean, or the median for the IQR."""
+    low: float = math.nan
+    high: float = math.nan
+    """The ends of the error bar, both ways, in the units of the values (NaN: none)."""
 
 
 @dataclass(frozen=True)
@@ -412,8 +428,111 @@ def pooled_stats(values: FloatArray) -> tuple[float, float, float, int]:
     present = values[~np.isnan(values)]
     if len(present) == 0:
         return math.nan, math.nan, math.nan, 0
-    stats = row_stats(list(present[:, np.newaxis]))
+    stats = row_stats([present[:, np.newaxis]])  # one column: summed in one pass
     return float(stats.mean[0]), float(stats.sd[0]), float(stats.sem[0]), int(stats.n[0])
+
+
+def row_quartiles(data: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Q1, median and Q3 of each column of ``data`` (shape: values x groups), ignoring
+    NaN; NaN where a group has no values. The same definition as :func:`box_stats` (R
+    ``quantile`` type 6), for many groups at once."""
+    x = np.sort(np.asarray(data, dtype=np.float64), axis=0)  # NaN last
+    n = np.count_nonzero(~np.isnan(x), axis=0)
+    columns = np.arange(x.shape[1])
+    out: list[FloatArray] = []
+    for p in (0.25, 0.5, 0.75):
+        position = p * (n + 1)
+        j = np.floor(position + _QUANTILE_FUZZ).astype(np.int64)
+        h = position - j
+        h[np.abs(h) < _QUANTILE_FUZZ] = 0.0
+        last = np.maximum(n - 1, 0)
+        low = x[np.clip(j - 1, 0, last), columns]
+        high = x[np.clip(j, 0, last), columns]
+        between = (h > 0.0) & (h < 1.0) & (low != high)
+        with np.errstate(invalid="ignore"):
+            value = np.where(between, (1.0 - h) * low + h * high, low)
+        value = np.where(h == 1.0, high, value)
+        value[n == 0] = np.nan
+        out.append(value)
+    return out[0], out[1], out[2]
+
+
+def row_error_bars(
+    columns: tuple[FloatArray, ...] | list[FloatArray],
+    kind: ErrorBars,
+    stats: ReplicateStats | None = None,
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Per row of the replicate ``columns``: the center (mean, or median for the IQR)
+    and the two ends of an error bar of ``kind`` (NaN where there is none). ``stats``
+    are the columns' :func:`row_stats`, if the caller has them."""
+    if stats is None:
+        stats = row_stats(columns)
+    nan = np.full(len(stats.mean), np.nan)
+    if kind is ErrorBars.IQR:
+        q1, median, q3 = row_quartiles(np.vstack(columns))
+        return median, q1, q3
+    mean = stats.mean
+    with np.errstate(invalid="ignore"):
+        if kind is ErrorBars.SD:
+            return mean, mean - stats.sd, mean + stats.sd
+        if kind is ErrorBars.SEM:
+            return mean, mean - stats.sem, mean + stats.sem
+    if kind is ErrorBars.CI95:
+        low, high = mean_ci(stats)
+        return mean, low, high
+    if kind is ErrorBars.RANGE:
+        data = np.vstack(columns)
+        empty = stats.n == 0
+        filled = np.where(np.isnan(data), np.inf, data)
+        low = filled.min(axis=0)
+        high = np.where(np.isnan(data), -np.inf, data).max(axis=0)
+        low[empty], high[empty] = np.nan, np.nan
+        return mean, low, high
+    return mean, nan, nan.copy()
+
+
+def group_error_bar(values: FloatArray, kind: ErrorBars) -> tuple[float, float, float]:
+    """The center (mean, or median for the IQR) and the two ends of an error bar of
+    ``kind`` for all of ``values`` (NaN left out); the ends are NaN where there is none."""
+    present = values[~np.isnan(values)]
+    if len(present) == 0:
+        return math.nan, math.nan, math.nan
+    # One column of all the values (one "row"): row_stats sums it in one pass.
+    center, low, high = row_error_bars([present[:, np.newaxis]], kind)
+    return float(center[0]), float(low[0]), float(high[0])
+
+
+def _hide(
+    low: FloatArray, high: FloatArray, direction: ErrorDirection, center: FloatArray, bars: bool
+) -> tuple[FloatArray, FloatArray]:
+    """``low`` and ``high`` (how far an error bar reaches each way) with the sides that
+    ``direction`` does not draw set to NaN. Auto draws bars away from zero (above a
+    center of 0 or more, below a negative one) and anything else both ways."""
+    low, high = low.copy(), high.copy()
+    if direction is ErrorDirection.ABOVE:
+        low[:] = np.nan
+    elif direction is ErrorDirection.BELOW:
+        high[:] = np.nan
+    elif direction is ErrorDirection.AUTO and bars:
+        negative = center < 0
+        low[~negative] = np.nan
+        high[negative] = np.nan
+    return low, high
+
+
+def _extents(
+    center: FloatArray, low: FloatArray, high: FloatArray, scale: Scale
+) -> tuple[FloatArray, FloatArray]:
+    """How far an error bar from ``low`` to ``high`` reaches below and above ``center``,
+    in plot coordinates (NaN where an end cannot be shown, or there is none)."""
+    if scale is Scale.LOG:
+        p_center, p_low, p_high = (
+            _to_plot(np.where(v > 0, v, np.nan), scale) for v in (center, low, high)
+        )
+    else:
+        p_center, p_low, p_high = center, low, high
+    with np.errstate(invalid="ignore"):
+        return np.maximum(p_center - p_low, 0.0), np.maximum(p_high - p_center, 0.0)
 
 
 # --- compute ---------------------------------------------------------------------------
@@ -532,31 +651,43 @@ def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
         style = spec.series_for(s.source)
         assert style is not None
         reps = np.column_stack(s.columns) if s.columns else np.empty((len(x_all), 0))
+        kind = style.error_bars
         if len(s.columns) == 1:
             y = s.columns[0]
             n = (~np.isnan(y)).astype(np.int64)
-            if style.error_bars is ErrorBars.ERROR_COLUMN and s.error is not None:
+            if kind is ErrorBars.ERROR_COLUMN and s.error is not None:
                 error = s.error
             else:
                 error = np.full(len(y), np.nan)
+            with np.errstate(invalid="ignore"):
+                low_end, high_end = y - np.abs(error), y + np.abs(error)
         else:
             stats = row_stats(s.columns)
-            y, n = stats.mean, stats.n
-            if style.error_bars is ErrorBars.SD:
+            n = stats.n
+            if kind is ErrorBars.SD:
                 error = stats.sd
-            elif style.error_bars is ErrorBars.SEM:
+            elif kind is ErrorBars.SEM:
                 error = stats.sem
             else:
-                error = np.full(len(y), np.nan)
-        if style.error_bars is ErrorBars.NONE:
-            error = np.full(len(y), np.nan)
+                error = np.full(len(stats.mean), np.nan)
+            if kind in (ErrorBars.CI95, ErrorBars.RANGE, ErrorBars.IQR):
+                y, low_end, high_end = row_error_bars(s.columns, kind, stats)
+            else:
+                y = stats.mean
+                with np.errstate(invalid="ignore"):
+                    low_end, high_end = y - error, y + error
         shown = np.isfinite(x_all) & np.isfinite(y)
         drawable = shown & _log_mask(x_all, x_scale) & _log_mask(y, y_scale)
         dropped += int(np.count_nonzero(shown & ~drawable))
         rows = np.flatnonzero(drawable).astype(np.int64)
         xs, ys, es = x_all[rows], y[rows], error[rows]
+        lows, highs = low_end[rows], high_end[rows]
         py = _to_plot(ys, y_scale)
-        low, high = _error_extent(ys, es, py, y_scale)
+        if y_scale is Scale.LINEAR and kind in _SYMMETRIC:
+            low = high = np.abs(es)  # exactly the SD, SEM or Error value
+        else:
+            low, high = _extents(ys, lows, highs, y_scale)
+        low, high = _hide(low, high, style.error_style.direction, ys, bars=False)
         out.append(
             XYSeriesData(
                 source=s.source,
@@ -571,24 +702,12 @@ def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
                 error=es,
                 n=n[rows].astype(np.int64),
                 replicates=reps[rows],
-                error_bars=style.error_bars,
+                error_bars=kind,
+                low=lows,
+                high=highs,
             )
         )
     return tuple(out), dropped
-
-
-def _error_extent(
-    ys: FloatArray, es: FloatArray, py: FloatArray, y_scale: Scale
-) -> tuple[FloatArray, FloatArray]:
-    """How far error bars of size ``es`` reach below and above ``py`` (plot coordinates)."""
-    with np.errstate(invalid="ignore", divide="ignore"):
-        if y_scale is Scale.LOG:
-            size = np.abs(es)
-            high = np.log10(ys + size) - py
-            below = ys - size
-            low = np.where(below > 0, py - np.log10(np.where(below > 0, below, 1.0)), np.nan)
-            return low, high
-        return np.abs(es), np.abs(es)
 
 
 def _interaction(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int, tuple[str, ...]]:
@@ -619,7 +738,13 @@ def _interaction(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int, tu
         rows = np.flatnonzero(drawable).astype(np.int64)
         ys, es = y[rows], error[rows]
         py = _to_plot(ys, y_scale)
-        low, high = _error_extent(ys, es, py, y_scale)
+        with np.errstate(invalid="ignore"):
+            lows, highs = ys - np.abs(es), ys + np.abs(es)
+        if y_scale is Scale.LINEAR:
+            low = high = np.abs(es)
+        else:
+            low, high = _extents(ys, lows, highs, y_scale)
+        low, high = _hide(low, high, style.error_style.direction, ys, bars=False)
         positions = rows.astype(np.float64)
         out.append(
             XYSeriesData(
@@ -636,6 +761,8 @@ def _interaction(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int, tu
                 n=n[rows],
                 replicates=np.empty((len(rows), 0)),
                 error_bars=style.error_bars,
+                low=lows,
+                high=highs,
             )
         )
     return tuple(out), dropped, cells.levels_a
@@ -745,7 +872,14 @@ def _categories(inputs: ChartInputs) -> tuple[tuple[CategoryData, ...], int]:
         assert style is not None
         values = np.concatenate(s.columns) if s.columns else np.empty(0)
         mean, sd, sem, n = pooled_stats(values)
-        error = {ErrorBars.SD: sd, ErrorBars.SEM: sem}.get(style.error_bars, math.nan)
+        kind = style.error_bars
+        error = {ErrorBars.SD: sd, ErrorBars.SEM: sem}.get(kind, math.nan)
+        if kind in (ErrorBars.CI95, ErrorBars.RANGE, ErrorBars.IQR):
+            center, low_end, high_end = group_error_bar(values, kind)
+        else:
+            center, low_end, high_end = mean, mean - abs(error), mean + abs(error)
+        if kind is not ErrorBars.IQR:
+            center = mean
         box = box_stats(values)
         finite = values[np.isfinite(values)]
         if log:
@@ -755,14 +889,29 @@ def _categories(inputs: ChartInputs) -> tuple[tuple[CategoryData, ...], int]:
             plot_box = box_stats(plot_values)
         else:
             plot_values, plot_box = finite, box
-        size = error if math.isfinite(error) and math.isfinite(mean) else 0.0
-        err_low, err_high = (size, 0.0) if mean < 0 else (0.0, size)
+        direction = style.error_style.direction
+        # Bars (linear only): how far the error bar reaches each way, 0 where none.
+        if kind in _SYMMETRIC:
+            reach = (np.array([abs(error)]), np.array([abs(error)]))
+        else:
+            reach = _extents(
+                np.array([center]), np.array([low_end]), np.array([high_end]), Scale.LINEAR
+            )
+        below, above = _hide(*reach, direction, np.array([center]), bars=True)
+        err_low = float(below[0]) if math.isfinite(below[0]) and math.isfinite(center) else 0.0
+        err_high = float(above[0]) if math.isfinite(above[0]) and math.isfinite(center) else 0.0
         violin = None
         if spec.variant is ChartVariant.VIOLIN:
             violin = violin_density(plot_values, trim=spec.violin_trim)
-        ends = (mean, mean - size, mean + size)
-        if log:
-            ends = (_log10(ends[0]), _log10(ends[1]), _log10(ends[2]))
+        # Column scatter: the center and the ends drawn, in plot coordinates.
+        both = _extents(np.array([center]), np.array([low_end]), np.array([high_end]), scale)
+        down, up = _hide(*both, direction, np.array([center]), bars=False)
+        plot_ends = _to_plot(np.array([center, low_end, high_end]), scale)
+        ends = (
+            float(plot_ends[0]),
+            float(plot_ends[1]) if math.isfinite(down[0]) else math.nan,
+            float(plot_ends[2]) if math.isfinite(up[0]) else math.nan,
+        )
         draw_points = spec.show_points or spec.variant is ChartVariant.COLUMN_SCATTER
         out.append(
             CategoryData(
@@ -774,13 +923,16 @@ def _categories(inputs: ChartInputs) -> tuple[tuple[CategoryData, ...], int]:
                 n,
                 box,
                 plot_box,
-                style.error_bars,
+                kind,
                 err_low,
                 err_high,
                 s.category,
                 plot_values if draw_points else np.empty(0),
                 violin,
                 *ends,
+                center=center,
+                low=low_end,
+                high=high_end,
             )
         )
     return tuple(out), dropped
@@ -797,4 +949,7 @@ __all__ = (
     "box_stats",
     "compute",
     "gather",
+    "group_error_bar",
+    "row_error_bars",
+    "row_quartiles",
 )

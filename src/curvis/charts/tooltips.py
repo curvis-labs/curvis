@@ -1,7 +1,8 @@
 """Tooltip text for a point, bar, box or survival curve of a graph.
 
 Values typed in the table are shown exactly as in the table; values Curvis computed
-(means, SD, SEM, quartiles) with the 4 significant digits of the Results panel.
+(means, SD, SEM, confidence intervals, quartiles) with the 4 significant digits of the
+Results panel.
 """
 
 from __future__ import annotations
@@ -30,6 +31,24 @@ def computed(value: float) -> str:
     return format_number(value)
 
 
+_INTERVALS = {
+    ErrorBars.CI95: "95% CI",
+    ErrorBars.RANGE: "Range",
+    ErrorBars.IQR: "IQR",
+}
+
+
+def _error_lines(kind: ErrorBars, size: float, low: float, high: float) -> list[str]:
+    """The tooltip lines of an error bar: its size (SD, SEM) or its two ends."""
+    if kind in (ErrorBars.SD, ErrorBars.SEM) and not math.isnan(size):
+        return [f"{kind.label}: {computed(size)}"]
+    label = _INTERVALS.get(kind)
+    if label is None or math.isnan(low) or math.isnan(high):
+        return []
+    show = typed if kind is ErrorBars.RANGE else computed
+    return [f"{label}: {show(low)} to {show(high)}"]
+
+
 def describe_point(data: XYSeriesData, index: int, x_name: str = "X") -> str:
     """The tooltip of point ``index`` of an XY series."""
     lines = [f"{data.name} · row {int(data.rows[index]) + 1}"]
@@ -41,9 +60,11 @@ def describe_point(data: XYSeriesData, index: int, x_name: str = "X") -> str:
         if data.error_bars is ErrorBars.ERROR_COLUMN and not math.isnan(error):
             lines.append(f"Error: {typed(error)}")
         return "\n".join(lines)
-    lines.append(f"Mean: {computed(float(data.y[index]))}")
-    if data.error_bars in (ErrorBars.SD, ErrorBars.SEM) and not math.isnan(error):
-        lines.append(f"{data.error_bars.label}: {computed(error)}")
+    center = "Median" if data.error_bars.around_median else "Mean"
+    lines.append(f"{center}: {computed(float(data.y[index]))}")
+    low = float(data.low[index]) if data.low is not None else math.nan
+    high = float(data.high[index]) if data.high is not None else math.nan
+    lines += _error_lines(data.error_bars, error, low, high)
     lines.append(f"n: {int(data.n[index])}")
     lines.append("Values: " + ", ".join(typed(float(v)) for v in reps if not math.isnan(v)))
     return "\n".join(lines)
@@ -77,9 +98,11 @@ def describe_category(category: CategoryData, variant: ChartVariant) -> str:
             f"Minimum: {typed(b.min)}",
         ]
     else:
-        lines.append(f"Mean: {computed(category.mean)}")
-        if category.error_bars in (ErrorBars.SD, ErrorBars.SEM) and not math.isnan(category.error):
-            lines.append(f"{category.error_bars.label}: {computed(category.error)}")
+        if category.error_bars.around_median:
+            lines.append(f"Median: {computed(category.center)}")
+        else:
+            lines.append(f"Mean: {computed(category.mean)}")
+        lines += _error_lines(category.error_bars, category.error, category.low, category.high)
     lines.append(f"n: {category.n}")
     return "\n".join(lines)
 

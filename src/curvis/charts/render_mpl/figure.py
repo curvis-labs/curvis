@@ -28,9 +28,7 @@ import numpy as np
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
-    CAP_SHARE,
     CM_PER_INCH,
-    ERROR_BAR_WIDTH_PT,
     FONT_FAMILY,
     LEGEND_BORDER_EM,
     LEGEND_COLUMN_GAP_EM,
@@ -45,6 +43,7 @@ from curvis.charts.axes import (
     AxisLayout,
     column_major,
     wrap_to_fit,
+    xy_error_bar_look,
 )
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, XYSeriesData
@@ -391,7 +390,6 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
                 zorder=1,
             )
         ax.plot(curve.px, curve.py, color=style.color, linewidth=style.line_width, zorder=2)
-    cap = CAP_SHARE * (layout.x.high - layout.x.low)
     for z, series in enumerate(data.xy):
         style = styles[series.source]
         if not style.visible:
@@ -409,6 +407,7 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             **_marker(style),
         )
         _dashes(ax.lines[-1], line, style.line_width)
+        color, width, cap = xy_error_bar_look(spec, style, layout)
         xs, ys = _error_lines(series, cap)
         if len(xs):
             # One line with gaps, not a collection of segments: a PDF writes it in one
@@ -416,8 +415,8 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             ax.plot(
                 xs,
                 ys,
-                color=style.color,
-                linewidth=ERROR_BAR_WIDTH_PT,
+                color=color,
+                linewidth=width,
                 solid_capstyle="butt",
                 zorder=4 + 2 * z,
                 scalex=False,
@@ -491,18 +490,24 @@ def _dashes(line: Any, style: LineStyle, width: float) -> None:
 
 def _error_lines(series: XYSeriesData, cap: float) -> tuple[np.ndarray, np.ndarray]:
     """The error bars of ``series`` as one line broken by NaN: per point, the vertical
-    bar and its two caps."""
-    low = np.where(np.isfinite(series.err_low), series.err_low, 0.0)
-    high = np.where(np.isfinite(series.err_high), series.err_high, 0.0)
-    keep = np.isfinite(series.err_low) | np.isfinite(series.err_high)
+    bar and a cap at each end it reaches (none where ``cap`` is 0)."""
+    has_low, has_high = np.isfinite(series.err_low), np.isfinite(series.err_high)
+    low = np.where(has_low, series.err_low, 0.0)
+    high = np.where(has_high, series.err_high, 0.0)
+    keep = has_low | has_high
     x, y = series.px[keep], series.py[keep]
     top, bottom = y + high[keep], y - low[keep]
     half = cap / 2
     gap = np.full(len(x), np.nan)
+    columns_x, columns_y = [x, x, gap], [bottom, top, gap]
+    if cap > 0:
+        # A cap is NaN (not drawn) at an end the bar does not reach.
+        top_cap = np.where(has_high[keep], top, np.nan)
+        bottom_cap = np.where(has_low[keep], bottom, np.nan)
+        columns_x += [x - half, x + half, gap, x - half, x + half, gap]
+        columns_y += [top_cap, top_cap, gap, bottom_cap, bottom_cap, gap]
     # Per point: bar (2 vertices), gap, top cap (2), gap, bottom cap (2), gap.
-    xs = np.column_stack([x, x, gap, x - half, x + half, gap, x - half, x + half, gap])
-    ys = np.column_stack([bottom, top, gap, top, top, gap, bottom, bottom, gap])
-    return xs.ravel(), ys.ravel()
+    return np.column_stack(columns_x).ravel(), np.column_stack(columns_y).ravel()
 
 
 # --- bar-family marks -----------------------------------------------------------------

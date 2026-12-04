@@ -63,8 +63,6 @@ from PySide6.QtWidgets import (
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
-    CAP_SHARE,
-    ERROR_BAR_WIDTH_PT,
     FONT_ASCENT_EM,
     FONT_DESCENT_EM,
     LEGEND_BORDER_EM,
@@ -81,6 +79,7 @@ from curvis.charts.axes import (
     page_px,
     points_to_px,
     wrap_to_fit,
+    xy_error_bar_look,
 )
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import CategoryData, ChartData, SurvivalCurveData, XYSeriesData
@@ -1266,11 +1265,19 @@ class ChartView(QWidget):
         for series in data.xy:
             style = styles[series.source]
             item = pg.PlotDataItem(name=series.name, **self._point_style(spec, style))
-            bars = CrispErrorBars(pen=pg.mkPen(QColor(style.color), width=1))
-            # Whole device pixels, rounded down (1 px until the page is zoomed to 2x).
-            bars.width = max(1, math.floor(self._px(ERROR_BAR_WIDTH_PT) + 1e-6))
+            assert self.layout_ is not None
+            ink, width, _cap = xy_error_bar_look(spec, style, self.layout_)
+            # One item for the upper halves and one for the lower ones, so a cap is drawn
+            # only at an end the bar reaches.
+            bars = (
+                CrispErrorBars(pen=pg.mkPen(QColor(ink), width=1)),
+                CrispErrorBars(pen=pg.mkPen(QColor(ink), width=1)),
+            )
             plot.addItem(item)
-            plot.addItem(bars)
+            for half in bars:
+                # Whole device pixels, rounded down (1 px until the page is zoomed to 2x).
+                half.width = max(1, math.floor(self._px(width) + 1e-6))
+                plot.addItem(half)
             self._drawn.legend_sources[id(item)] = series.source
             if legend and style.in_legend:
                 self._add_legend_entry(item, series.name)
@@ -1308,15 +1315,16 @@ class ChartView(QWidget):
                 upper.setData(curve.px, _nan_to_edge(curve.high, curve.py))
                 lower.setData(curve.px, _nan_to_edge(curve.low, curve.py))
                 band.setVisible(shown)
-        x = self.layout_.x
-        cap = CAP_SHARE * (x.high - x.low)
         self._drawn.xy = []
         for series, (item, bars) in zip(data.xy, parts.series, strict=True):
-            shown = styles[series.source].visible
+            style = styles[series.source]
+            shown = style.visible
             item.setData(series.px, series.py)
             item.setVisible(shown)
-            has_bars = _set_error_bars(bars, series, cap)
-            bars.setVisible(shown and has_bars)
+            _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
+            up, down = bars
+            up.setVisible(shown and _set_error_bars(up, series, cap, upper=True))
+            down.setVisible(shown and _set_error_bars(down, series, cap, upper=False))
             self._drawn.xy.append((series, item))
 
     def _draw_survival(self, spec: ChartSpec, data: ChartData) -> None:
@@ -1671,16 +1679,18 @@ def _xy_key(spec: ChartSpec, data: ChartData) -> object:
     )
 
 
-def _set_error_bars(bars: Any, series: XYSeriesData, cap: float) -> bool:
-    """Give ``bars`` the error bars of ``series``; False if it has none."""
-    keep = np.isfinite(series.err_high) | np.isfinite(series.err_low)
+def _set_error_bars(bars: Any, series: XYSeriesData, cap: float, upper: bool) -> bool:
+    """Give ``bars`` the upper (or lower) halves of the error bars of ``series``; False
+    if it has none."""
+    reach = series.err_high if upper else series.err_low
+    keep = np.isfinite(reach)
     if not np.any(keep):
         return False
     bars.setData(
         x=series.px[keep],
         y=series.py[keep],
-        top=np.nan_to_num(series.err_high[keep]),
-        bottom=np.nan_to_num(series.err_low[keep]),
+        top=reach[keep] if upper else None,
+        bottom=None if upper else reach[keep],
         beam=cap,
     )
     return True

@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "pooled_n2",
+  "description": "Two values (n = 2).",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "mode": "pooled",
+    "replicates": [
+      [3.5, 9.25]
+    ]
+  },
+  "expected": {
+    "n": [2],
+    "mean": [6.375],
+    "median": [6.375],
+    "sd_low": [2.3091360081773518],
+    "sd_high": [10.440863991822649],
+    "sem_low": [3.5],
+    "sem_high": [9.25],
+    "ci_low": [-30.155338616502245],
+    "ci_high": [42.905338616502249],
+    "range_low": [3.5],
+    "range_high": [9.25],
+    "iqr_low": [3.5],
+    "iqr_high": [9.25]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

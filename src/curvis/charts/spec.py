@@ -151,6 +151,12 @@ class ErrorBars(StrEnum):
     NONE = "none"
     SD = "sd"
     SEM = "sem"
+    CI95 = "ci95"
+    """95% confidence interval of the mean (Student's t)."""
+    RANGE = "range"
+    """From the minimum to the maximum, around the mean."""
+    IQR = "iqr"
+    """From the first to the third quartile, around the median."""
     ERROR_COLUMN = "error_column"
     """Pre-computed values from the series' Error column."""
 
@@ -158,13 +164,59 @@ class ErrorBars(StrEnum):
     def label(self) -> str:
         return _ERROR_LABELS[self]
 
+    @property
+    def menu_label(self) -> str:
+        """The name in the Format dialog's Error bars menu."""
+        return _ERROR_MENU_LABELS.get(self, self.label)
+
+    @property
+    def around_median(self) -> bool:
+        """Drawn around the median (IQR); every other type around the mean."""
+        return self is ErrorBars.IQR
+
 
 _ERROR_LABELS = {
     ErrorBars.NONE: "None",
     ErrorBars.SD: "SD",
     ErrorBars.SEM: "SEM",
+    ErrorBars.CI95: "95% CI",
+    ErrorBars.RANGE: "Range",
+    ErrorBars.IQR: "IQR",
     ErrorBars.ERROR_COLUMN: "Error",
 }
+_ERROR_MENU_LABELS = {
+    ErrorBars.IQR: "Interquartile range",
+    ErrorBars.ERROR_COLUMN: "Error column",
+}
+
+SPREAD_ERROR_BARS = frozenset({ErrorBars.SD, ErrorBars.SEM, ErrorBars.CI95})
+"""Error bars that need at least two values (none for a group of one)."""
+
+
+class ErrorDirection(StrEnum):
+    """Which way error bars reach from the mean or median."""
+
+    AUTO = "auto"
+    """Bars: away from zero; points and column scatter: both ways."""
+    BOTH = "both"
+    ABOVE = "above"
+    """Above (right of a horizontal bar)."""
+    BELOW = "below"
+    """Below (left of a horizontal bar)."""
+
+
+@dataclass(frozen=True)
+class ErrorBarStyle:
+    """How a series' error bars are drawn. None means Auto: the look of the graph type
+    (ink on bars and column scatter, the series colour on XY graphs)."""
+
+    direction: ErrorDirection = ErrorDirection.AUTO
+    line_width: float | None = None
+    """Line width in points."""
+    color: str | None = None
+    """``#rrggbb``."""
+    cap_width: float | None = None
+    """Width of the caps in points (0: no caps)."""
 
 
 class Symbol(StrEnum):
@@ -378,6 +430,7 @@ class SeriesSpec:
     """Line width in points."""
     error_bars: ErrorBars = ErrorBars.SD
     error_column: str | None = None
+    error_style: ErrorBarStyle = ErrorBarStyle()
     visible: bool = True
     """False when the series is toggled off (legend click)."""
     in_legend: bool = True
@@ -577,6 +630,13 @@ def spec_problem(spec: ChartSpec) -> str | None:
             return "symbol size and line width must be positive numbers"
         if s.error_bars is ErrorBars.ERROR_COLUMN and s.error_column is None:
             return "error bars from an Error column need the column"
+        e = s.error_style
+        if e.color is not None and not _HEX_COLOR.match(e.color):
+            return f"error bar colour {e.color!r} is not #rrggbb"
+        if e.line_width is not None and not _positive(e.line_width):
+            return "error bar line width must be a positive number"
+        if e.cap_width is not None and not _positive(e.cap_width, zero=True):
+            return "error bar cap width must be 0 or more"
     problem = spans_problem(spec.title, spec.title_spans)
     if problem is not None:
         return problem
@@ -779,6 +839,12 @@ def _series_to_json(s: SeriesSpec) -> dict[str, Any]:
         "line_width": s.line_width,
         "error_bars": s.error_bars.value,
         "error_column": s.error_column,
+        "error_style": {
+            "direction": s.error_style.direction.value,
+            "line_width": s.error_style.line_width,
+            "color": s.error_style.color,
+            "cap_width": s.error_style.cap_width,
+        },
         "visible": s.visible,
         "in_legend": s.in_legend,
     }
@@ -914,8 +980,26 @@ def _series_from_json(data: Any) -> SeriesSpec:
         line_width=_num(obj.get("line_width", default.line_width), "line_width"),
         error_bars=_enum(ErrorBars, obj.get("error_bars", default.error_bars), "error_bars"),
         error_column=None if error_column is None else _str(error_column, "error_column"),
+        error_style=_error_style_from_json(obj.get("error_style", {})),
         visible=_bool(obj.get("visible", True), "visible"),
         in_legend=_bool(obj.get("in_legend", True), "in_legend"),
+    )
+
+
+def _error_style_from_json(data: Any) -> ErrorBarStyle:
+    obj = _obj(data, "error_style")
+
+    def optional_num(key: str) -> float | None:
+        value = obj.get(key)
+        return None if value is None else _num(value, f"error bar {key}")
+
+    return ErrorBarStyle(
+        direction=_enum(
+            ErrorDirection, obj.get("direction", ErrorDirection.AUTO), "error bar direction"
+        ),
+        line_width=optional_num("line_width"),
+        color=_optional_str(obj.get("color"), "error bar color"),
+        cap_width=optional_num("cap_width"),
     )
 
 

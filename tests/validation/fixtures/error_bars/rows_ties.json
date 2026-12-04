@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "rows_ties",
+  "description": "Repeated values within rows.",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "mode": "rows",
+    "replicates": [
+      [2, 1, 4, 0.10000000000000001],
+      [2, 1, 4, 0.10000000000000001],
+      [3, 1, 4, 0.20000000000000001],
+      [3, 5, 4, 0.20000000000000001],
+      [3, 5, 4, 0.29999999999999999]
+    ]
+  },
+  "expected": {
+    "n": [5, 5, 5, 5],
+    "mean": [2.6000000000000001, 2.6000000000000001, 4, 0.17999999999999999],
+    "median": [3, 1, 4, 0.20000000000000001],
+    "sd_low": [2.0522774424948338, 0.40910976997933579, 4, 0.09633399734659244],
+    "sd_high": [3.1477225575051664, 4.7908902300206648, 4, 0.26366600265340756],
+    "sem_low": [2.3550510257216821, 1.6202041028867291, 4, 0.14258342613226058],
+    "sem_high": [2.8449489742783181, 3.5797958971132711, 4, 0.21741657386773941],
+    "ci_low": [1.9199126193417446, -0.12034952263302245, 4, 0.076114936631643232],
+    "ci_high": [3.2800873806582556, 5.3203495226330224, 4, 0.28388506336835673],
+    "range_low": [2, 1, 4, 0.10000000000000001],
+    "range_high": [3, 5, 4, 0.29999999999999999],
+    "iqr_low": [2, 1, 4, 0.10000000000000001],
+    "iqr_high": [3, 5, 4, 0.25]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

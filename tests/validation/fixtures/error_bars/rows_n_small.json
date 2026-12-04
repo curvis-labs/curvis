@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "rows_n_small",
+  "description": "n = 0, 1, 2, 3 and 4 in rows of four replicate columns.",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "mode": "rows",
+    "replicates": [
+      ["NaN", 4.2000000000000002, 5, -1, 1],
+      ["NaN", "NaN", "NaN", 3, 2],
+      ["NaN", "NaN", 7, 8, 4],
+      ["NaN", "NaN", "NaN", "NaN", 8]
+    ]
+  },
+  "expected": {
+    "n": [0, 1, 2, 3, 4],
+    "mean": ["NaN", 4.2000000000000002, 6, 3.3333333333333335, 3.75],
+    "median": ["NaN", 4.2000000000000002, 6, 3, 3],
+    "sd_low": ["NaN", "NaN", 4.5857864376269051, -1.1759164194895608, 0.65430406316554812],
+    "sd_high": ["NaN", "NaN", 7.4142135623730949, 7.8425830861562282, 6.8456959368344519],
+    "sem_low": ["NaN", "NaN", 5, 0.72991677469778171, 2.2021520315827741],
+    "sem_high": ["NaN", "NaN", 7, 5.9367498919688853, 5.2978479684172264],
+    "ci_low": ["NaN", "NaN", -6.7062047361746941, -7.8682640293548722, -1.1759430482302939],
+    "ci_high": ["NaN", "NaN", 18.706204736174694, 14.534930696021538, 8.6759430482302946],
+    "range_low": ["NaN", 4.2000000000000002, 5, -1, 1],
+    "range_high": ["NaN", 4.2000000000000002, 7, 8, 8],
+    "iqr_low": ["NaN", 4.2000000000000002, 5, -1, 1.25],
+    "iqr_high": ["NaN", 4.2000000000000002, 7, 8, 7]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

@@ -71,7 +71,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
-from curvis.charts.axes import tick_count
+from curvis.charts.axes import BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     GRAPH_TYPES,
     INTERACTION_ONLY,
@@ -114,6 +114,8 @@ from curvis.charts.spec import (
     ChartVariant,
     Comparisons,
     ErrorBars,
+    ErrorBarStyle,
+    ErrorDirection,
     FitOverlay,
     Grouping,
     HistogramBins,
@@ -365,6 +367,57 @@ class SeriesListDelegate(QStyledItemDelegate):
                 self.eye_clicked.emit(str(index.data(Qt.ItemDataRole.UserRole)))
                 return True
         return super().editorEvent(event, model, option, index)
+
+
+class AutoSpinBox(QDoubleSpinBox):
+    """A number field whose lowest value, one step below ``low``, is Auto (None), and
+    that can show "Mixed" until a value is chosen."""
+
+    def __init__(self, low: float, high: float, step: float, suffix: str = "") -> None:
+        super().__init__()
+        self.setDecimals(2)
+        self.setSingleStep(step)
+        self.setRange(low - step, high)
+        self.setSuffix(suffix)
+        self.setSpecialValueText(AUTO)
+        self.setMaximumWidth(FIELD_WIDTH)
+        self.is_mixed = False
+        self.valueChanged.connect(self._chosen)
+
+    def _chosen(self, _value: float) -> None:
+        if self.is_mixed:
+            self.is_mixed = False
+            self.setSpecialValueText(AUTO)
+
+    def set_mixed(self) -> None:
+        with QSignalBlocker(self):
+            self.is_mixed = True
+            self.setSpecialValueText(MIXED)
+            self.setValue(self.minimum())
+
+    def set_auto_value(self, value: float | None) -> None:
+        """Show ``value``, or Auto for None."""
+        with QSignalBlocker(self):
+            self.is_mixed = False
+            self.setSpecialValueText(AUTO)
+            self.setValue(self.minimum() if value is None else value)
+
+    def auto_value(self) -> float | None:
+        """The value, or None for Auto."""
+        return None if self.value() <= self.minimum() else self.value()
+
+
+DIRECTION_LABELS = {
+    ErrorDirection.AUTO: "Auto",
+    ErrorDirection.BOTH: "Both",
+    ErrorDirection.ABOVE: "Above",
+    ErrorDirection.BELOW: "Below",
+}
+HORIZONTAL_DIRECTION_LABELS = {
+    **DIRECTION_LABELS,
+    ErrorDirection.ABOVE: "Right",
+    ErrorDirection.BELOW: "Left",
+}
 
 
 class MixedCombo(QComboBox):
@@ -1023,8 +1076,38 @@ class FormatDialog(QDialog):
         self.color = MixedCombo()
         form.addRow(buddy_label("C&olor", self.color), self.color)
         self.error_bars = MixedCombo()
-        form.addRow(buddy_label("&Error bars", self.error_bars), self.error_bars)
+        self.error_section = CollapsibleSection("&Format")
+        self.error_section.toggle.setToolTip("Direction, line width, caps and color")
+        self.error_section.toggle.setAccessibleName("Format error bars")
+        error_row = QHBoxLayout()
+        error_row.addWidget(self.error_bars)
+        # The section's title sits next to the menu, so the closed section takes no row.
+        error_row.addWidget(self.error_section.toggle)
+        error_row.addStretch(1)
+        form.addRow(buddy_label("&Error bars", self.error_bars), error_row)
         layout.addLayout(form)
+        self.error_section.setVisible(False)
+        self.error_section.toggled.connect(self.error_section.setVisible)
+        error_form = form_layout()
+        self.error_direction = MixedCombo()
+        self.error_direction.setToolTip(
+            "Auto: bars away from zero, points and column scatter both ways"
+        )
+        error_form.addRow(buddy_label("Direc&tion", self.error_direction), self.error_direction)
+        self.error_width = AutoSpinBox(0.25, 10.0, 0.25, " pt")
+        self.error_width.setToolTip("Auto: as the graph type draws them")
+        self.error_caps = AutoSpinBox(0.0, 30.0, 0.5, " pt")
+        self.error_caps.setToolTip("Width of the caps; 0 draws none")
+        look_row = QHBoxLayout()
+        look_row.addWidget(self.error_width)
+        look_row.addWidget(buddy_label("Ca&ps", self.error_caps))
+        look_row.addWidget(self.error_caps)
+        look_row.addStretch(1)
+        error_form.addRow(buddy_label("Line w&idth", self.error_width), look_row)
+        self.error_color = MixedCombo()
+        error_form.addRow(buddy_label("&Color", self.error_color), self.error_color)
+        self.error_section.content_layout.addLayout(error_form)
+        layout.addWidget(self.error_section)
         self.series_note = secondary_label()
         layout.addWidget(self.series_note)
         self.in_legend.clicked.connect(lambda on: self._edit_series(in_legend=bool(on)))
@@ -1036,6 +1119,14 @@ class FormatDialog(QDialog):
         self.line_width.valueChanged.connect(self._on_width_value)
         self.color.activated.connect(self._on_color_chosen)
         self.error_bars.activated.connect(self._on_error_bars_chosen)
+        self.error_direction.activated.connect(
+            lambda _i: self._edit_error_style(direction=self.error_direction.value())
+        )
+        self.error_width.valueChanged.connect(self._on_error_width)
+        self.error_caps.valueChanged.connect(
+            lambda _v: self._edit_error_style(cap_width=self.error_caps.auto_value())
+        )
+        self.error_color.activated.connect(self._on_error_color_chosen)
         return page
 
     def _build_comparison_options(self) -> QWidget:
@@ -1501,6 +1592,7 @@ class FormatDialog(QDialog):
             self.line_width,
             self.color,
             self.error_bars,
+            *self._error_style_widgets(),
         ]
         for widget in widgets:
             widget.setEnabled(n > 0)
@@ -1540,6 +1632,7 @@ class FormatDialog(QDialog):
                     spin.setValue(value)
         self._fill_colors(styles)
         self._fill_error_bars(styles)
+        self._fill_error_style(styles)
         variant = self.spec.variant
         category = self.spec.family is ChartFamily.BAR
         box = variant in (ChartVariant.BOX, ChartVariant.VIOLIN)
@@ -1551,7 +1644,11 @@ class FormatDialog(QDialog):
             widget.setEnabled(not category)
         self.symbol.setEnabled((not category or points) and not survival)
         self.symbol_size.setEnabled(not category or points)
-        self.error_bars.setEnabled(not box and not survival and not histogram)
+        has_errors = not box and not survival and not histogram
+        self.error_bars.setEnabled(has_errors)
+        drawn = has_errors and any(s.error_bars is not ErrorBars.NONE for s in styles)
+        for widget in self._error_style_widgets():
+            widget.setEnabled(drawn)
         if histogram:
             note = HISTOGRAM_NOTE
         elif scatter:
@@ -1575,8 +1672,102 @@ class FormatDialog(QDialog):
             self.color.add_choice(OTHER_COLOR, OTHER_COLOR)
         self.color.set_value(next(iter(current)), mixed=len(current) > 1)
 
+    def _error_style_widgets(self) -> list[QWidget]:
+        return [
+            self.error_section.toggle,
+            self.error_direction,
+            self.error_width,
+            self.error_caps,
+            self.error_color,
+        ]
+
+    def _fill_error_style(self, styles: Sequence[SeriesSpec]) -> None:
+        horizontal = self.spec.variant in HORIZONTAL_VARIANTS
+        labels = HORIZONTAL_DIRECTION_LABELS if horizontal else DIRECTION_LABELS
+        looks = [s.error_style for s in styles]
+
+        def common(get: Callable[[ErrorBarStyle], Any]) -> tuple[Any, bool]:
+            values = {get(e) for e in looks}
+            return next(iter(values)), len(values) > 1
+
+        with QSignalBlocker(self.error_direction):
+            self.error_direction.clear_choices()
+            for direction, text in labels.items():
+                self.error_direction.add_choice(text, direction)
+        value, mixed = common(lambda e: e.direction)
+        self.error_direction.set_value(value, mixed=mixed)
+        for spin, get in (
+            (self.error_width, lambda e: e.line_width),
+            (self.error_caps, lambda e: e.cap_width),
+        ):
+            value, mixed = common(get)
+            if mixed:
+                spin.set_mixed()
+            else:
+                spin.set_auto_value(value)
+        current = {e.color for e in looks}
+        with QSignalBlocker(self.error_color):
+            self.error_color.clear_choices()
+            self.error_color.add_choice(AUTO, None)
+            chosen = sorted(c for c in current if c is not None)
+            for color in dict.fromkeys([*self.spec.palette.series, *chosen]):
+                self.error_color.add_choice(color, color, _swatch(color))
+            self.error_color.add_choice(OTHER_COLOR, OTHER_COLOR)
+        self.error_color.set_value(next(iter(current)), mixed=len(current) > 1)
+
+    def _edit_error_style(self, **changes: Any) -> None:
+        """Change the error bar style of the selected series."""
+        if any(v is MIXED for v in changes.values()):
+            return
+        if "direction" in changes and not isinstance(changes["direction"], ErrorDirection):
+            return  # "Mixed" chosen again
+        chosen = set(self.selected_sources())
+        styles = tuple(
+            replace(s, error_style=replace(s.error_style, **changes)) if s.source in chosen else s
+            for s in self.spec.series
+        )
+        self._apply(replace(self.spec, series=styles))
+        self._load_series_options()
+
+    def _on_error_width(self, _value: float) -> None:
+        if self.error_width.is_mixed:
+            return
+        width = self.error_width.auto_value()
+        styles = self._selected_styles()
+        if width is not None and styles and all(s.error_style.line_width is None for s in styles):
+            # Stepping up from Auto starts at the width Auto gave, not at the thinnest.
+            width = self._auto_error_width()
+            self.error_width.set_auto_value(width)
+        self._edit_error_style(line_width=width)
+
+    def _auto_error_width(self) -> float:
+        return ERROR_BAR_WIDTH_PT if self.spec.family is ChartFamily.XY else BOX_LINE_PT
+
+    def _on_error_color_chosen(self, _index: int) -> None:
+        if self.error_color.currentData() == -1:
+            return  # "Mixed"
+        value = self.error_color.value()
+        if value == OTHER_COLOR:
+            styles = self._selected_styles()
+            start = styles[0].error_style.color if styles else None
+            chosen = self._ask_color(QColor(start or self.spec.palette.ink))
+            if chosen is None:
+                self._fill_error_style(styles)
+                return
+            value = chosen
+        self._edit_error_style(color=value)
+
     def _error_choices(self, styles: Sequence[SeriesSpec]) -> list[ErrorBars]:
-        choices = [ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM]
+        if self.spec.family is ChartFamily.INTERACTION:
+            return [ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM]
+        choices = [
+            ErrorBars.NONE,
+            ErrorBars.SD,
+            ErrorBars.SEM,
+            ErrorBars.CI95,
+            ErrorBars.RANGE,
+            ErrorBars.IQR,
+        ]
         if self.spec.family is ChartFamily.XY and all(
             self._error_column(s.source) is not None for s in styles
         ):
@@ -1593,8 +1784,7 @@ class FormatDialog(QDialog):
         with QSignalBlocker(self.error_bars):
             self.error_bars.clear_choices()
             for choice in self._error_choices(styles):
-                label = "Error column" if choice is ErrorBars.ERROR_COLUMN else choice.label
-                self.error_bars.add_choice(label, choice)
+                self.error_bars.add_choice(choice.menu_label, choice)
         values = {s.error_bars for s in styles}
         self.error_bars.set_value(next(iter(values)), mixed=len(values) > 1)
 
