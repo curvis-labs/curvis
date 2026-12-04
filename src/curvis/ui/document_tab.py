@@ -415,13 +415,16 @@ class DocumentTab(QWidget):
         return self.side_tabs.currentIndex() == GRAPH_TAB
 
     def plot(self, family: ChartFamily) -> bool:
-        """Make a new graph of the shown table in ``family`` and show it."""
+        """Make a new graph of the shown table in ``family`` and show it. When whole
+        columns are selected, only their series are drawn; otherwise all of them."""
         if self.table_view is None:
             return False
         from curvis.charts.builder import default_spec, family_problem
         from curvis.core import add_graph
 
-        table = self.document.table(self.table_view.model().table_id)
+        model = self.table_view.model()
+        table = self.document.table(model.table_id)
+        selected = [c.id for c in model.columns_at(self.table_view.whole_selected_columns())]
         problem = family_problem(table, family, self.document.analyses)
         if problem is not None:
             self.message.emit(f"{problem}.")
@@ -433,6 +436,7 @@ class DocumentTab(QWidget):
             self.document.analyses,
             defaults=self._graph_defaults(),
             calculated=calculated,
+            selected=selected,
         )
         try:
             self.document.execute(add_graph(self.document, spec))

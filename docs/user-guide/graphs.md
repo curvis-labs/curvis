@@ -4,6 +4,10 @@ Graphs are drawn straight from a data table and redraw when the data change. Cli
 **Plot** on the toolbar (or **Graph › Plot**) and pick a chart family. Families the table
 cannot draw are greyed out, with the reason (an XY graph needs an X column with values).
 
+To graph only some series, select their whole columns first (click or drag over the
+column headers): only those series are drawn. Selecting one column of a replicate group
+draws the whole group. With no whole column selected, every series of the table is drawn.
+
 | Family | Graph types |
 | --- | --- |
 | **XY** | Scatter and line, with SD or SEM error bars, and fitted curves drawn over the points |

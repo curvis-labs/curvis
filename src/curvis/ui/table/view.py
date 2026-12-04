@@ -423,6 +423,12 @@ class TableView(QTableView):
         cols = {c for _, left, _, right in self.selected_ranges() for c in range(left, right + 1)}
         return sorted(c for c in cols if c < self.model().n_data_columns)
 
+    def whole_selected_columns(self) -> list[int]:
+        """Positions of data columns selected from top to bottom (e.g. by clicking their
+        header); unlike :meth:`selected_columns`, never the current cell's column."""
+        selection = self.selectionModel()
+        return [c for c in range(self.model().n_data_columns) if selection.isColumnSelected(c)]
+
     def select_block(self, top: int, left: int, bottom: int, right: int) -> None:
         model = self.model()
         selection = QItemSelection(model.index(top, left), model.index(bottom, right))

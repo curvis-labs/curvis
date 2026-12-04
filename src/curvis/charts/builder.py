@@ -52,7 +52,7 @@ from curvis.charts.spec import (
     SeriesSpec,
     Symbol,
 )
-from curvis.data import Column, ColumnRole, Series, Table, series, survival_pairs
+from curvis.data import Column, ColumnRole, Series, SurvivalPair, Table, series, survival_pairs
 
 DEFAULT_ERROR_BARS = ErrorBars.SD
 """Error bars of replicate groups in a new graph (confirmed for step 2.5)."""
@@ -128,16 +128,18 @@ def default_series(
     line: bool = False,
     skip_empty: bool = False,
     calculated: Collection[str] = (),
+    selected: Collection[str] = (),
 ) -> tuple[SeriesSpec, ...]:
     """A styled :class:`SeriesSpec` for each series of ``table``, left to right.
 
     With ``skip_empty``, series without values (e.g. the empty columns of a new table)
     are left out, unless every series is empty. ``calculated`` are the ids of calculated
-    columns, which count as filled before their values arrive.
+    columns, which count as filled before their values arrive. ``selected`` (column ids)
+    keeps only the series with a selected column, see :func:`selected_series`.
     """
     colors = palette
     specs: list[SeriesSpec] = []
-    found = series(table)
+    found = selected_series(series(table), selected)
     for i, s in enumerate(_with_values(table, found, calculated) if skip_empty else found):
         if s.group_id is not None:
             bars, error_column = error_bars, None
@@ -156,6 +158,22 @@ def default_series(
             )
         )
     return tuple(specs)
+
+
+def selected_series(found: Sequence[Series], selected: Collection[str]) -> list[Series]:
+    """The series of ``found`` with a column among ``selected`` (the ids of the whole
+    columns selected in the table); all of them if none has one."""
+    ids = set(selected)
+    chosen = [s for s in found if ids.intersection(s.column_ids)]
+    return chosen or list(found)
+
+
+def selected_pairs(pairs: Sequence[SurvivalPair], selected: Collection[str]) -> list[SurvivalPair]:
+    """The Time + Event pairs of ``pairs`` with a column among ``selected``; all of them
+    if none has one."""
+    ids = set(selected)
+    chosen = [p for p in pairs if p.time_id in ids or p.event_id in ids]
+    return chosen or list(pairs)
 
 
 def _with_values(
@@ -194,9 +212,12 @@ def interaction_series(
     )
 
 
-def survival_series(table: Table, *, palette: ColorScheme = CURVIS) -> tuple[SeriesSpec, ...]:
+def survival_series(
+    table: Table, *, palette: ColorScheme = CURVIS, selected: Collection[str] = ()
+) -> tuple[SeriesSpec, ...]:
     """A styled step curve for each Time + Event pair of ``table``, left to right. The
-    symbol is unused: censored subjects are marked with ticks."""
+    symbol is unused: censored subjects are marked with ticks. ``selected`` (column ids)
+    keeps only the pairs with a selected column, see :func:`selected_pairs`."""
     colors = palette
     return tuple(
         SeriesSpec(
@@ -206,7 +227,7 @@ def survival_series(table: Table, *, palette: ColorScheme = CURVIS) -> tuple[Ser
             line_style=LineStyle.SOLID,
             error_bars=ErrorBars.NONE,
         )
-        for i, pair in enumerate(survival_pairs(table))
+        for i, pair in enumerate(selected_pairs(survival_pairs(table), selected))
     )
 
 
@@ -274,10 +295,14 @@ def default_spec(
     error_bars: ErrorBars = DEFAULT_ERROR_BARS,
     defaults: GraphDefaults | None = None,
     calculated: Collection[str] = (),
+    selected: Collection[str] = (),
 ) -> ChartSpec:
     """A new graph of ``table`` in ``family``. ``analyses`` are the document's analyses;
     the curve fits of this table among them are overlaid on an XY graph. ``defaults``
     (the Settings' "New graphs") give its size, palette, font and text size.
+    ``selected`` are the ids of the whole columns selected in the table: only the series
+    (or Time + Event pairs) with a selected column are drawn, or all of them when none
+    has one. An interaction graph draws the two-way ANOVA and ignores it.
 
     Raises ``ValueError`` with :func:`family_problem`'s reason if the table cannot be
     drawn in that family.
@@ -288,7 +313,7 @@ def default_spec(
     d = defaults if defaults is not None else GraphDefaults()
     palette = d.palette
     # Series without values (e.g. a new table's empty columns) are left out.
-    found = _with_values(table, series(table), calculated)
+    found = _with_values(table, selected_series(series(table), selected), calculated)
     if family is ChartFamily.INTERACTION:
         analysis = two_way_analyses(table, analyses)[-1]
         factor = first_factor_name(analysis)
@@ -309,12 +334,12 @@ def default_spec(
             analysis_id=analysis.id,
         )
     if family is ChartFamily.SURVIVAL:
-        pairs = survival_pairs(table)
+        pairs = selected_pairs(survival_pairs(table), selected)
         return ChartSpec(
             table_id=table.id,
             family=family,
             variant=ChartVariant.KAPLAN_MEIER,
-            series=survival_series(table, palette=palette),
+            series=survival_series(table, palette=palette, selected=selected),
             x_axis=AxisSpec(title=column_title(table.column(pairs[0].time_id))),
             y_axis=AxisSpec(title=SURVIVAL_Y_TITLE),
             title=table.name,
@@ -341,6 +366,7 @@ def default_spec(
                 error_bars=error_bars,
                 skip_empty=True,
                 calculated=calculated,
+                selected=selected,
             ),
             x_axis=AxisSpec(
                 title=column_title(table.column(x_id)),
@@ -368,6 +394,7 @@ def default_spec(
                 error_bars=error_bars,
                 skip_empty=True,
                 calculated=calculated,
+                selected=selected,
             )
         ),
         y_axis=AxisSpec(title=_shared_unit(table, found)),

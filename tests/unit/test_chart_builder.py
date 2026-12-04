@@ -33,6 +33,8 @@ from tests.unit.charts_tables import (
     hill_fit,
     linear_fit,
     replicate_table,
+    spread_table,
+    survival_table,
 )
 
 
@@ -250,3 +252,45 @@ def test_a_survival_graph_draws_each_time_event_pair() -> None:
         table.columns[2].id: "Placebo",
     }
     assert variant_problem(table, ChartVariant.LINE, spec) == "A survival graph keeps its type"
+
+
+# --- Plot with whole columns selected ------------------------------------------------------
+
+
+def test_only_the_series_of_selected_columns_are_plotted() -> None:
+    table = spread_table()
+    control, low, high = (c.id for c in table.columns[:3])
+    spec = default_spec(table, ChartFamily.BAR, selected=[low, high])
+    assert [s.source for s in spec.series] == [low, high]
+    # The colours start from the palette's first, as in a graph of those columns only.
+    assert [s.color for s in spec.series] == [CURVIS.series_color(0), CURVIS.series_color(1)]
+    assert control not in {s.source for s in spec.series}
+
+
+def test_one_column_of_a_replicate_group_selects_the_group() -> None:
+    table = replicate_table()
+    control, drug = table.replicate_groups
+    one_drug_column = table.group_columns(drug.id)[1].id
+    spec = default_spec(table, ChartFamily.XY, selected=[one_drug_column])
+    assert [s.source for s in spec.series] == [drug.id]
+    assert spec.y_axis.title == "Drug"  # names its only series, as for one-series tables
+    assert control.id not in {s.source for s in spec.series}
+
+
+def test_without_a_selected_series_every_series_is_plotted() -> None:
+    table = replicate_table()
+    everything = default_spec(table, ChartFamily.XY)
+    assert len(everything.series) == 2
+    # Nothing selected, or only the X column: all series, as before.
+    assert default_spec(table, ChartFamily.XY, selected=[]).series == everything.series
+    x_only = default_spec(table, ChartFamily.XY, selected=[table.columns[0].id])
+    assert x_only.series == everything.series
+
+
+def test_selected_event_column_plots_only_its_survival_curve() -> None:
+    table = survival_table()
+    days, _drug, placebo = (c.id for c in table.columns)
+    spec = default_spec(table, ChartFamily.SURVIVAL, selected=[placebo])
+    assert [s.source for s in spec.series] == [placebo]
+    # The shared Time column belongs to every pair.
+    assert len(default_spec(table, ChartFamily.SURVIVAL, selected=[days]).series) == 2
