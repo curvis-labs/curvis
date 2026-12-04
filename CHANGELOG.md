@@ -5,6 +5,18 @@ version opens in every later version.
 
 ## Unreleased
 
+### New
+
+- Graph and axis titles can have superscript, subscript, bold and italic parts (IC₅₀,
+  10⁻³, *E. coli*): select text in a title field of the Format dialog and use the buttons
+  next to it, or Ctrl+Shift+=, Ctrl+=, Ctrl+B and Ctrl+I. A Symbol button inserts Greek
+  letters and symbols such as µ, °, ± and ≤.
+- The title, axis titles, tick labels and legend each have their own size (Auto by
+  default) and can be bold or italic, in Format, Colors and text. Every chart font now
+  comes with its bold and italic styles.
+- Projects use file format 13. Older projects open unchanged; Curvis 1.1 cannot open a
+  project saved with this version.
+
 ### Fixed
 
 - Exported graphs (PNG, SVG, PDF) show titles, axis titles and names with dollar signs
