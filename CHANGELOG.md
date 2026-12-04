@@ -14,7 +14,7 @@ version opens in every later version.
 - The title, axis titles, tick labels and legend each have their own size (Auto by
   default) and can be bold or italic, in Format, Colors and text. Every chart font now
   comes with its bold and italic styles.
-- Each number axis has Ticks and numbers options in Format, Axes: a major tick step (or
+- Each number axis has Ticks, numbers and lines options in Format, Axes: a major tick step (or
   every N decades on a log axis), minor ticks, and labels with a fixed number of
   decimals, in scientific notation (1.5 × 10³) or as powers of ten (10³) on a log axis,
   with a thousands separator, a prefix and a suffix (such as %). Auto keeps the ticks
@@ -24,7 +24,10 @@ version opens in every later version.
   graphs.
 - Error bars can be formatted: direction (both ways, above or below), line width, color
   and cap width, under *Format* next to *Error bars* in the Format dialog.
-- Projects use file format 15. Older projects open unchanged; Curvis 1.1 cannot open a
+- Gridlines (major, or major and minor) for each number axis, a Reverse option that
+  runs an axis from high to low, a Box frame (lines on all four sides) and ticks that
+  point in or across the axis, in Format, Axes. New graphs look as before.
+- Projects use file format 16. Older projects open unchanged; Curvis 1.1 cannot open a
   project saved with this version.
 
 ### Fixed
@@ -32,6 +35,8 @@ version opens in every later version.
 - Exported graphs (PNG, SVG, PDF) show titles, axis titles and names with dollar signs
   as typed, as the Graph panel does. Before, text between two "$" signs, such as
   "Cost $5 to $10", was drawn as a math formula in the export.
+- Minor ticks in the Graph panel are drawn in full ink, as in exports; they were half
+  transparent.
 
 ## 1.1.0 — 2026-11-26
 

@@ -58,7 +58,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -313,6 +313,25 @@ def _error_bar_styles(data: dict[str, Any]) -> dict[str, Any]:
         for s in series if isinstance(series, list) else []:
             if isinstance(s, dict):
                 s.setdefault("error_style", {})
+    return data
+
+
+@register_migration(15)
+def _axis_extras(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 16 stores the gridlines and the reversal of each axis (none, not reversed)
+    and the frame and tick direction of each graph (open, out), as graphs were drawn."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if not isinstance(graph, dict):
+            continue
+        graph.setdefault("frame", "open")
+        graph.setdefault("tick_direction", "out")
+        for key in ("x_axis", "y_axis"):
+            axis = graph.get(key)
+            if isinstance(axis, dict):
+                axis.setdefault("gridlines", "none")
+                axis.setdefault("reversed", False)
     return data
 
 

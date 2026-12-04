@@ -397,3 +397,33 @@ def test_wrapped_lines_fit_and_keep_the_words(words: list[str], room: float) -> 
         # Greedy: the first word of each line did not fit on the line before.
         for before, after in itertools.pairwise(lines):
             assert width(f"{before} {after.split()[0]}") > room
+
+
+# --- axis extras (step 5.3) -----------------------------------------------------------
+
+
+def test_number_axes_carry_their_gridlines_and_reversal() -> None:
+    from curvis.charts.spec import Gridlines
+
+    spec, data = xy(reversed=True, gridlines=Gridlines.MAJOR)  # type: ignore[arg-type]
+    layout = axes_layout(spec, data)
+    assert layout.x.reversed and layout.x.gridlines is Gridlines.MAJOR
+    assert not layout.y.reversed and layout.y.gridlines is Gridlines.NONE
+
+
+def test_category_axes_have_no_gridlines() -> None:
+    from curvis.charts.spec import Gridlines
+
+    table = column_table()
+    spec = default_spec(table, ChartFamily.BAR)
+    axis = replace(spec.x_axis, gridlines=Gridlines.MAJOR, reversed=True)
+    spec = replace(spec, x_axis=axis)
+    layout = axes_layout(spec, compute(gather(table, spec, {})))
+    assert layout.x.gridlines is Gridlines.NONE and not layout.x.reversed
+
+
+def test_grid_color_is_a_light_tint_of_the_ink() -> None:
+    from curvis.charts.axes import grid_color
+
+    assert grid_color("#000000", "#ffffff") == "#cccccc"
+    assert grid_color("#ffffff", "#000000") == "#333333"

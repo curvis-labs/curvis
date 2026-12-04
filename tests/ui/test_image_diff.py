@@ -24,6 +24,8 @@ from curvis.charts.spec import (
     ChartVariant,
     ErrorBars,
     FitOverlay,
+    Frame,
+    Gridlines,
     Grouping,
     HistogramBins,
     LabelAngle,
@@ -35,6 +37,7 @@ from curvis.charts.spec import (
     Symbol,
     TextStyle,
     TextStyles,
+    TickDirection,
 )
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
@@ -352,6 +355,39 @@ def _ticked(font: str, case: str) -> tuple[ChartSpec, ChartData]:
 TICK_CASES = [(f, c) for f in FONTS for c in ("step", "separator", "scientific", "powers")]
 
 
+def _extras(case: str) -> tuple[ChartSpec, ChartData]:
+    """Axis extras (step 5.3): gridlines, reversed axes, the frame and tick direction."""
+    if case == "grid":  # major gridlines on X, major and minor on Y
+        spec, data = _scatter()
+        x = replace(spec.x_axis, gridlines=Gridlines.MAJOR)
+        y = replace(spec.y_axis, gridlines=Gridlines.MAJOR_MINOR, minor_ticks=1)
+        return replace(spec, x_axis=x, y_axis=y), data
+    if case == "reversed":  # a reversed log X axis and a reversed Y axis, with a legend
+        spec, data = _line_with_fit()
+        x = replace(spec.x_axis, reversed=True, gridlines=Gridlines.MAJOR_MINOR)
+        y = replace(spec.y_axis, reversed=True)
+        return replace(spec, x_axis=x, y_axis=y, show_legend=True), data
+    if case == "brackets":  # comparison brackets under the bars of a reversed value axis
+        from tests.unit.test_brackets import anova, bar_graph, data_of, groups_table, run
+
+        table = groups_table()
+        result = run(table, anova(table))
+        spec = bar_graph(table)
+        spec = replace(spec, y_axis=replace(spec.y_axis, reversed=True))
+        return spec, data_of(table, spec, result)
+    if case == "box-in":  # a boxed bar graph with ticks in and Y gridlines
+        spec, data = _bars(ChartVariant.BAR)
+        y = replace(spec.y_axis, gridlines=Gridlines.MAJOR, minor_ticks=1)
+        return replace(spec, y_axis=y, frame=Frame.BOX, tick_direction=TickDirection.IN), data
+    # ticks across, a box and minor ticks, on a horizontal bar graph with a reversed axis
+    spec, data = _spread(ChartVariant.HORIZONTAL_BAR)
+    x = replace(spec.x_axis, minor_ticks=1, reversed=True, gridlines=Gridlines.MAJOR)
+    return replace(spec, x_axis=x, frame=Frame.BOX, tick_direction=TickDirection.ACROSS), data
+
+
+EXTRA_CASES = ["grid", "reversed", "brackets", "box-in", "across"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -391,6 +427,12 @@ def test_text_styles_match(graph: str, qapp: QApplication) -> None:
 def test_tick_options_match(font: str, case: str, qapp: QApplication) -> None:
     spec, data = _ticked(font, case)
     _check(spec, data, f"ticks-{font}-{case}")
+
+
+@pytest.mark.parametrize("case", EXTRA_CASES)
+def test_axis_extras_match(case: str, qapp: QApplication) -> None:
+    spec, data = _extras(case)
+    _check(spec, data, f"extras-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

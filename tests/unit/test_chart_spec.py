@@ -12,6 +12,8 @@ from curvis.charts.spec import (
     ChartVariant,
     ErrorBars,
     FitOverlay,
+    Frame,
+    Gridlines,
     LabelAngle,
     LineStyle,
     NumberFormat,
@@ -19,6 +21,7 @@ from curvis.charts.spec import (
     Separator,
     SeriesSpec,
     Symbol,
+    TickDirection,
     spec_from_json,
     spec_to_json,
 )
@@ -40,7 +43,11 @@ def full_spec() -> ChartSpec:
                 in_legend=False,
             ),
         ),
-        x_axis=AxisSpec("Dose (µM)", 0.001, 100.0, True, Scale.LOG, LabelAngle.VERTICAL),
+        x_axis=replace(
+            AxisSpec("Dose (µM)", 0.001, 100.0, True, Scale.LOG, LabelAngle.VERTICAL),
+            gridlines=Gridlines.MAJOR_MINOR,
+            reversed=True,
+        ),
         y_axis=replace(
             AxisSpec("Response", None, 120.0, False),
             major_step=20.0,
@@ -57,6 +64,8 @@ def full_spec() -> ChartSpec:
         text_size=12.0,
         overlays=(FitOverlay("a1", show_band=True),),
         show_legend=False,
+        frame=Frame.BOX,
+        tick_direction=TickDirection.IN,
     )
 
 
@@ -107,6 +116,10 @@ def test_json_fills_in_missing_style_keys() -> None:
         ("y_axis", {"decimals": 7}, "0 to 6 decimals"),
         ("y_axis", {"separator": "dot"}, "separator cannot be 'dot'"),
         ("y_axis", {"suffix": "x" * 21}, "at most 20 characters"),
+        ("y_axis", {"gridlines": "all"}, "gridlines cannot be 'all'"),
+        ("y_axis", {"reversed": "yes"}, "true or false"),
+        ("frame", "round", "frame cannot be 'round'"),
+        ("tick_direction", "up", "tick_direction cannot be 'up'"),
     ],
 )
 def test_json_rejects_bad_values(key: str, value: object, message: str) -> None:

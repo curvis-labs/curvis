@@ -251,6 +251,22 @@ def test_layout_and_marks_of_a_bar_graph() -> None:
     assert len(bracket_lines.segments) == 3 * len(layout.brackets)
 
 
+def test_bracket_text_hangs_on_a_reversed_value_axis() -> None:
+    """With the value axis reversed the brackets are below the bars on the page, so
+    their text hangs from its place instead of standing on it (away from the bracket)."""
+    table = groups_table()
+    result = run(table, anova(table))
+    spec = bar_graph(table)
+    upright = bar_marks(
+        spec, data_of(table, spec, result), axes_layout(spec, data_of(table, spec, result))
+    )
+    assert not any(label.hangs for label in upright.labels)
+    spec = replace(spec, y_axis=replace(spec.y_axis, reversed=True))
+    data = data_of(table, spec, result)
+    marks = bar_marks(spec, data, axes_layout(spec, data))
+    assert marks.labels and all(label.hangs for label in marks.labels)
+
+
 def test_a_typed_top_keeps_the_axis_and_sizes_the_brackets_for_it() -> None:
     table = groups_table()
     result = run(table, anova(table))

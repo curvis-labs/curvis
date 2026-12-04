@@ -446,6 +446,11 @@ class _Collector:
         self.x0, self.y0 = layout.x.low, layout.y.low
         self.sx = 1.0 / (layout.x.high - layout.x.low) if layout.x.high != layout.x.low else 0.0
         self.sy = 1.0 / (layout.y.high - layout.y.low) if layout.y.high != layout.y.low else 0.0
+        # A reversed axis runs from its high end: shares count from there.
+        if layout.x.reversed:
+            self.x0, self.sx = layout.x.high, -self.sx
+        if layout.y.reversed:
+            self.y0, self.sy = layout.y.high, -self.sy
         self.px: list[FloatArray] = []
         self.py: list[FloatArray] = []
         self.seg: list[tuple[FloatArray, FloatArray, FloatArray, FloatArray]] = []

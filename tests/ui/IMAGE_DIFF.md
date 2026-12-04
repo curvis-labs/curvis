@@ -37,6 +37,15 @@ minor ticks. Labels with an exponent are runs of `curvis.charts.richtext`, drawn
 plot 0 in every case; page 0 to 0.060 (the most for scientific labels in Liberation Serif
 and Inter, where the legend sits a few pixels apart as in every graph with a legend).
 
+Step 5.3 added axis extras: a scatter with major gridlines on X and major and minor on Y;
+a line graph with a fit whose log X axis (with gridlines) and Y axis are reversed; a bar
+graph with comparison brackets under the bars of a reversed value axis (their text hangs
+from its place); a boxed bar graph with ticks in and Y gridlines; and a boxed horizontal
+bar graph with ticks across and a reversed value axis. Exports draw the ticks over the
+marks (`set_axisbelow(False)`), as the Graph panel draws its axes over the plot, so ticks
+that point in show alike. Measured on Linux (offscreen): plot 0 to 0.005, page 0 to
+0.009.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

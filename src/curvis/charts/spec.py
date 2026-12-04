@@ -317,6 +317,43 @@ MAX_AFFIX = 20
 """Longest prefix or suffix of tick labels, in characters."""
 
 
+class Gridlines(StrEnum):
+    """Gridlines of a number axis, at its ticks."""
+
+    NONE = "none"
+    MAJOR = "major"
+    MAJOR_MINOR = "major_minor"
+
+    @property
+    def label(self) -> str:
+        return {"none": "None", "major": "Major", "major_minor": "Major and minor"}[self.value]
+
+
+class Frame(StrEnum):
+    """The lines around the plot."""
+
+    OPEN = "open"
+    """The left and bottom axis lines."""
+    BOX = "box"
+    """Also lines on the top and the right, without ticks or labels."""
+
+    @property
+    def label(self) -> str:
+        return {"open": "Open", "box": "Box"}[self.value]
+
+
+class TickDirection(StrEnum):
+    """Which way the ticks point from the axis line."""
+
+    OUT = "out"
+    IN = "in"
+    ACROSS = "across"
+
+    @property
+    def label(self) -> str:
+        return {"out": "Out", "in": "In", "across": "Across"}[self.value]
+
+
 class LegendPosition(StrEnum):
     """Where a graph's legend goes. Outside: right of the plot, or under it when the page
     is too narrow. Inside: in the corner of the plot that has no data in it, or outside
@@ -464,6 +501,10 @@ class AxisSpec:
     prefix: str = ""
     suffix: str = ""
     """Added before and after every tick label of a number axis."""
+    gridlines: Gridlines = Gridlines.NONE
+    """Number axes: lines across the plot at the ticks."""
+    reversed: bool = False
+    """Number axes: values run from high to low (right to left, top to bottom)."""
 
     @property
     def title_runs(self) -> tuple[Run, ...]:
@@ -547,6 +588,8 @@ class ChartSpec:
     title_spans: tuple[TextSpan, ...] = ()
     """The formatted parts of the title (curvis.charts.richtext)."""
     text_styles: TextStyles = TextStyles()
+    frame: Frame = Frame.OPEN
+    tick_direction: TickDirection = TickDirection.OUT
     """The size, bold and italic of the title, axis titles, tick labels and legend."""
     id: str = field(default_factory=new_id)
 
@@ -732,6 +775,8 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         "font": spec.font,
         "text_size": spec.text_size,
         "text_styles": {e.value: _text_style_to_json(spec.text_styles.of(e)) for e in TextElement},
+        "frame": spec.frame.value,
+        "tick_direction": spec.tick_direction.value,
         "overlays": [
             {"analysis_id": o.analysis_id, "show_band": o.show_band} for o in spec.overlays
         ],
@@ -887,6 +932,8 @@ def _axis_to_json(axis: AxisSpec) -> dict[str, Any]:
         "separator": axis.separator.value,
         "prefix": axis.prefix,
         "suffix": axis.suffix,
+        "gridlines": axis.gridlines.value,
+        "reversed": axis.reversed,
     }
 
 
@@ -924,6 +971,10 @@ def spec_from_json(data: Any) -> ChartSpec:
             font=_str(obj.get("font", DEFAULT_FONT), "font"),
             text_size=_num(obj.get("text_size", DEFAULT_TEXT_SIZE), "text_size"),
             text_styles=_text_styles_from_json(obj.get("text_styles", {})),
+            frame=_enum(Frame, obj.get("frame", Frame.OPEN), "frame"),
+            tick_direction=_enum(
+                TickDirection, obj.get("tick_direction", TickDirection.OUT), "tick_direction"
+            ),
             overlays=tuple(
                 FitOverlay(
                     _str(_obj(o, "overlay").get("analysis_id"), "overlay analysis_id"),
@@ -1035,6 +1086,8 @@ def _axis_from_json(data: Any, where: str) -> AxisSpec:
         separator=_enum(Separator, obj.get("separator", Separator.NONE), f"{where} separator"),
         prefix=_str(obj.get("prefix", ""), f"{where} prefix"),
         suffix=_str(obj.get("suffix", ""), f"{where} suffix"),
+        gridlines=_enum(Gridlines, obj.get("gridlines", Gridlines.NONE), f"{where} gridlines"),
+        reversed=_bool(obj.get("reversed", False), f"{where} reversed"),
     )
 
 

@@ -65,6 +65,7 @@ from curvis.charts.axes import (
     BAND_ALPHA,
     FONT_ASCENT_EM,
     FONT_DESCENT_EM,
+    GRID_WIDTH_PT,
     LEGEND_BORDER_EM,
     LEGEND_COLUMN_GAP_EM,
     LEGEND_GAP_EM,
@@ -76,6 +77,7 @@ from curvis.charts.axes import (
     TITLE_PAD_PT,
     AxesLayout,
     AxisLayout,
+    grid_color,
     page_px,
     points_to_px,
     wrap_to_fit,
@@ -107,10 +109,13 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
+    Frame,
+    Gridlines,
     LineStyle,
     SeriesSpec,
     Symbol,
     TextStyle,
+    TickDirection,
 )
 from curvis.charts.tooltips import (
     describe_bin,
@@ -372,6 +377,11 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     """The runs of the tick labels with an exponent, by their plain text: drawn as
     formatted text, as the export draws them."""
     tick_fonts: RunFonts | None = None
+    ticks_across = False
+    line_drawn = True
+    """False when the plot's border draws the axis line (Frame.BOX), so it is drawn once."""
+    """Ticks reach as far into the plot as out of it (TickDirection.ACROSS): the style's
+    tickLength is their outer half."""
 
     def __init__(self, orientation: str) -> None:
         super().__init__(orientation)
@@ -484,6 +494,10 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         if specs is None:
             return specs
         axis_spec, tick_specs, text_specs = specs
+        if not self.line_drawn:
+            axis_spec = (QPen(Qt.PenStyle.NoPen), *axis_spec[1:])
+        if self.ticks_across:
+            tick_specs = [(pen, p1 - (p2 - p1), p2) for pen, p1, p2 in tick_specs]
         bounds = self.mapRectFromParent(self.geometry())
         if self.orientation == "bottom" and self.label_angle and text_specs:
             text_specs = self._turn(text_specs, bounds)
@@ -884,6 +898,7 @@ class ChartView(QWidget):
         self.plot_item.hideButtons()
         self.plot_item.vb.setMouseEnabled(False, False)
         self.plot_item.vb.disableAutoRange()
+        self._grid_items: list[Any] = []
         # Our own title instead of pyqtgraph's (see ChartTitle), in the same place;
         # pyqtgraph's label is let go (setTitle must not be used).
         self.plot_item.layout.removeItem(self.plot_item.titleLabel)
@@ -1058,6 +1073,16 @@ class ChartView(QWidget):
             ),
         )
         tick = max(1, round(self._px(TICK_LENGTH_PT)))
+        # pyqtgraph's tickLength is how far ticks reach out of the plot (negative: into
+        # it); ChartAxis draws the inner half of ticks across.
+        direction = spec.tick_direction
+        if direction is TickDirection.IN:
+            tick = -tick
+        elif direction is TickDirection.ACROSS:
+            tick = max(1, round(self._px(TICK_LENGTH_PT) / 2))
+        plot.vb.setBorder(
+            pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT)) if spec.frame is Frame.BOX else None
+        )
         for name, axis_spec in (("bottom", spec.x_axis), ("left", spec.y_axis)):
             axis = plot.getAxis(name)
             pen = pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT))
@@ -1082,9 +1107,12 @@ class ChartView(QWidget):
             axis.label_gap = self._px(LABEL_PAD_PT)
             axis.setLogMode(False)  # plot coordinates are log10 already; ticks come from us
             axis._curvis_ticks = None
+            axis.ticks_across = direction is TickDirection.ACROSS
+            axis.line_drawn = spec.frame is not Frame.BOX
             axis.setStyle(
                 showValues=axis_spec.show_labels,
                 tickLength=tick,
+                tickAlpha=255,  # minor ticks too are solid ink, as on export
                 tickTextOffset=max(1, round(self._px(TICK_LENGTH_PT) * 0.8)),
                 # Draw every label, as on export: the ticks are already thinned to what
                 # fits (curvis.charts.axes), and a label may reach past the axis end.
@@ -1415,12 +1443,19 @@ class ChartView(QWidget):
             plot.addItem(self._label_item(label))
 
     def _label_item(self, label: Label) -> Any:
-        """A bracket's text, centred above its line (as the export's ``va="bottom"``)."""
+        """A bracket's text, centred above its line (as the export's ``va="bottom"``), or
+        hanging from it (``va="top"``: Matplotlib's line top, which is lower than Qt's)."""
         item = pg.TextItem(label.text, color=QColor(label.color), anchor=(0.5, 1.0))
         font = chart_font(self.family)
         font.setPointSizeF(self._font_pt(label.size_pt))
         item.setFont(font)
         item.textItem.document().setDocumentMargin(0)
+        if label.hangs:
+            height = item.textItem.boundingRect().height()
+            above = QFontMetricsF(font).ascent() - self.font_info.ascent_em * self._px(
+                label.size_pt
+            )
+            item.setAnchor((0.5, above / height if height else 0.0))
         item.setPos(label.x, label.y)
         item.setZValue(10)
         return item
@@ -1471,6 +1506,42 @@ class ChartView(QWidget):
         ranges = ((layout.x.low, layout.x.high), (layout.y.low, layout.y.high))
         if plot.vb.viewRange() != [list(r) for r in ranges]:
             plot.vb.setRange(xRange=ranges[0], yRange=ranges[1], padding=0)
+        if plot.vb.xInverted() != layout.x.reversed:
+            plot.vb.invertX(layout.x.reversed)
+        if plot.vb.yInverted() != layout.y.reversed:
+            plot.vb.invertY(layout.y.reversed)
+        self._draw_gridlines(spec, layout)
+
+    def _draw_gridlines(self, spec: ChartSpec, layout: AxesLayout) -> None:
+        """Lines across the plot at the ticks, behind the data, minor ones dotted (as
+        Matplotlib's ":", whose dashes are 1 and 1.65 line widths)."""
+        plot = self.plot_item
+        for item in self._grid_items:
+            if item.scene() is not None:
+                plot.removeItem(item)
+        self._grid_items = []
+        color = QColor(grid_color(spec.palette.ink, spec.palette.page))
+        width = self._px(GRID_WIDTH_PT)
+        for which, axis, across in (("x", layout.x, layout.y), ("y", layout.y, layout.x)):
+            if axis.gridlines is Gridlines.NONE:
+                continue
+            lines = [([t.value for t in axis.major], False)]
+            if axis.gridlines is Gridlines.MAJOR_MINOR:
+                lines.append((list(axis.minor), True))
+            for values, dotted in lines:
+                if not values:
+                    continue
+                at = np.repeat(np.asarray(values, dtype=np.float64), 2)
+                ends = np.tile([across.low, across.high], len(values))
+                xs, ys = (at, ends) if which == "x" else (ends, at)
+                pen = pg.mkPen(color, width=width)
+                pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+                if dotted:
+                    pen.setDashPattern([1.0, 1.65])
+                item = pg.PlotCurveItem(xs, ys, pen=pen, connect="pairs")
+                item.setZValue(-100)
+                plot.addItem(item)
+                self._grid_items.append(item)
 
     # --- legend, clicks and tooltips ---------------------------------------------------
 

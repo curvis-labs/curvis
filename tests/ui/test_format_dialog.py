@@ -15,6 +15,8 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartVariant,
     ErrorBars,
+    Frame,
+    Gridlines,
     LabelAngle,
     LegendPosition,
     LineStyle,
@@ -22,6 +24,7 @@ from curvis.charts.spec import (
     Scale,
     Separator,
     Symbol,
+    TickDirection,
 )
 from curvis.compute import Scheduler
 from curvis.core import AddTable
@@ -932,10 +935,12 @@ def test_a_log_axis_offers_decades_and_powers_of_ten(qtbot: QtBot, context: Cont
 def test_category_axes_have_no_tick_options(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context, "bar")
     dialog.set_section(AXES)
-    assert not dialog.ticks_section.content.isEnabled()
-    assert dialog.axis_note.text().endswith("It has no tick or number options.")
+    assert not dialog.major_step.isEnabled() and not dialog.gridlines.isEnabled()
+    assert not dialog.reverse.isEnabled()
+    assert dialog.frame.isEnabled() and dialog.tick_direction.isEnabled()  # the graph's
+    assert dialog.axis_note.text().endswith("It has no gridlines, tick step or number options.")
     dialog.axes_list.setCurrentRow(1)
-    assert dialog.ticks_section.content.isEnabled()
+    assert dialog.major_step.isEnabled() and dialog.gridlines.isEnabled()
 
 
 def test_error_bar_types_and_format(qtbot: QtBot, context: Context, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -998,3 +1003,36 @@ def test_horizontal_bars_say_right_and_left(qtbot: QtBot, context: Context) -> N
     dialog.select_series([dialog.spec.series[0].source])
     texts = [dialog.error_direction.itemText(i) for i in range(dialog.error_direction.count())]
     assert texts == ["Auto", "Both", "Right", "Left"]
+
+
+# --- axis extras (step 5.3) -----------------------------------------------------------
+
+
+def test_gridlines_and_reverse_are_per_axis(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    _choose(dialog.gridlines, Gridlines.MAJOR_MINOR.value)
+    dialog.reverse.click()
+    y = dialog.spec.y_axis
+    assert y.gridlines is Gridlines.MAJOR_MINOR and y.reversed
+    assert dialog.spec.x_axis.gridlines is Gridlines.NONE and not dialog.spec.x_axis.reversed
+    layout = dialog.preview.layout_
+    assert layout is not None and layout.y.reversed and not layout.x.reversed
+    assert dialog.preview.plot_item.vb.yInverted()
+    dialog.axes_list.setCurrentRow(0)
+    assert dialog.gridlines.currentText() == "None" and not dialog.reverse.isChecked()
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.reverse.isChecked() and dialog.ticks_section.expanded
+
+
+def test_frame_and_tick_direction_are_the_graphs(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    assert dialog.frame.currentText() == "Open" and dialog.tick_direction.currentText() == "Out"
+    _choose(dialog.frame, Frame.BOX.value)
+    _choose(dialog.tick_direction, TickDirection.ACROSS.value)
+    assert dialog.spec.frame is Frame.BOX
+    assert dialog.spec.tick_direction is TickDirection.ACROSS
+    dialog.axes_list.setCurrentRow(1)  # the same on the other axis
+    assert dialog.frame.currentText() == "Box" and dialog.tick_direction.currentText() == "Across"
