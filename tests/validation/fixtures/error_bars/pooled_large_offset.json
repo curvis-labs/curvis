@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "pooled_large_offset",
+  "description": "Small spread on a large offset.",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.3.3 (2024-02-29)",
+    "platform": "x86_64-pc-linux-gnu",
+    "packages": {
+      "jsonlite": "1.8.8",
+      "stats": "4.3.3"
+    }
+  },
+  "inputs": {
+    "mode": "pooled",
+    "replicates": [
+      [1000000000.1, 1000000000.2, 1000000000.3, 1000000000.4, 1000000000.5, 1000000000.65]
+    ]
+  },
+  "expected": {
+    "n": [6],
+    "mean": [1000000000.3583333],
+    "median": [1000000000.3499999],
+    "sd_low": [1000000000.1572944],
+    "sd_high": [1000000000.5593723],
+    "sem_low": [1000000000.2762595],
+    "sem_high": [1000000000.4404072],
+    "ci_low": [1000000000.1473559],
+    "ci_high": [1000000000.5693108],
+    "range_low": [1000000000.1],
+    "range_high": [1000000000.65],
+    "iqr_low": [1000000000.1750001],
+    "iqr_high": [1000000000.5375]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

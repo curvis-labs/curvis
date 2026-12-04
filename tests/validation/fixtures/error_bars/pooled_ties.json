@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "pooled_ties",
+  "description": "Repeated values, with ties at the quartile positions.",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.3.3 (2024-02-29)",
+    "platform": "x86_64-pc-linux-gnu",
+    "packages": {
+      "jsonlite": "1.8.8",
+      "stats": "4.3.3"
+    }
+  },
+  "inputs": {
+    "mode": "pooled",
+    "replicates": [
+      [1, 1, 1, 5, 5],
+      [2, 2, 3, 3, 3]
+    ]
+  },
+  "expected": {
+    "n": [10],
+    "mean": [2.6000000000000001],
+    "median": [2.5],
+    "sd_low": [1.0944546945818381],
+    "sd_high": [4.1055453054181621],
+    "sem_low": [2.1239047714304768],
+    "sem_high": [3.0760952285695233],
+    "ci_low": [1.5229977685174045],
+    "ci_high": [3.6770022314825956],
+    "range_low": [1],
+    "range_high": [5],
+    "iqr_low": [1],
+    "iqr_high": [3.5]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

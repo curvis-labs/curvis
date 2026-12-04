@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "pooled_missing",
+  "description": "Unbalanced replicate columns with missing values (NaN).",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.3.3 (2024-02-29)",
+    "platform": "x86_64-pc-linux-gnu",
+    "packages": {
+      "jsonlite": "1.8.8",
+      "stats": "4.3.3"
+    }
+  },
+  "inputs": {
+    "mode": "pooled",
+    "replicates": [
+      ["NaN", -15.070947061179151, -16.838472189833471, -10.071078149690242, -9.6503059007567558, -10.109619759387645, -16.400112055112565, "NaN", "NaN"],
+      ["NaN", -9.9362048077359066, -11.082200328988694, -12.641179703105751, -16.514029738393639, -10.855038141823783, "NaN", "NaN", "NaN"],
+      ["NaN", -10.852752331428778, -10.940274112646076, "NaN", -8.4866683361767521, -13.85254809168741, -11.596740026055619, -6.7936738036381099, "NaN"],
+      ["NaN", -9.6257465854038156, -10.746051745770218, -9.9964280962703196, -13.961912052012211, -10.051855663717557, -13.813625655294675, -8.4764135116596151, -7.9528223179723518]
+    ]
+  },
+  "expected": {
+    "n": [25],
+    "mean": [-11.452668006629645],
+    "median": [-10.852752331428778],
+    "sd_low": [-14.200124604209563],
+    "sd_high": [-8.7052114090497277],
+    "sem_low": [-12.002159326145629],
+    "sem_high": [-10.903176687113662],
+    "ci_low": [-12.586762350605769],
+    "ci_high": [-10.31857366265352],
+    "range_low": [-16.838472189833471],
+    "range_high": [-6.7936738036381099],
+    "iqr_low": [-13.833086873491043],
+    "iqr_high": [-9.7932553542463303]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}

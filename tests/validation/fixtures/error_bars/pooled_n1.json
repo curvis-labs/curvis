@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "analysis": "error_bars",
+  "case": "pooled_n1",
+  "description": "One value: no SD, SEM or CI; range and IQR are that value.",
+  "generated_by": {
+    "script": "validation/r/scripts/error_bars.R",
+    "r_version": "R version 4.3.3 (2024-02-29)",
+    "platform": "x86_64-pc-linux-gnu",
+    "packages": {
+      "jsonlite": "1.8.8",
+      "stats": "4.3.3"
+    }
+  },
+  "inputs": {
+    "mode": "pooled",
+    "replicates": [
+      ["NaN", 7.5, "NaN"]
+    ]
+  },
+  "expected": {
+    "n": [1],
+    "mean": [7.5],
+    "median": [7.5],
+    "sd_low": ["NaN"],
+    "sd_high": ["NaN"],
+    "sem_low": ["NaN"],
+    "sem_high": ["NaN"],
+    "ci_low": ["NaN"],
+    "ci_high": ["NaN"],
+    "range_low": [7.5],
+    "range_high": [7.5],
+    "iqr_low": [7.5],
+    "iqr_high": [7.5]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "median": "statistic",
+    "sd_low": "statistic",
+    "sd_high": "statistic",
+    "sem_low": "statistic",
+    "sem_high": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci",
+    "range_low": "exact",
+    "range_high": "exact",
+    "iqr_low": "statistic",
+    "iqr_high": "statistic"
+  }
+}
