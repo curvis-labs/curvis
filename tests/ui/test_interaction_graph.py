@@ -79,12 +79,12 @@ def test_format_lists_the_lines_by_category(tab: DocumentTab, qtbot: QtBot) -> N
     items = [dialog.series_list.item(i).text() for i in range(dialog.series_list.count())]
     assert items == ["Male", "Female"]
     # The X axis holds the levels of the first factor: no range or log scale.
-    from curvis.ui.format_dialog import AXES, LEVEL_AXIS_NOTE
+    from curvis.ui.format_dialog import AXES, CATEGORY_TICKS_NOTE, LEVEL_AXIS_NOTE
 
     dialog.set_section(AXES)
     dialog.show()
     assert not dialog.axis_from.isEnabled() and not dialog.log.isEnabled()
-    assert dialog.axis_note.text() == LEVEL_AXIS_NOTE
+    assert dialog.axis_note.text() == f"{LEVEL_AXIS_NOTE} {CATEGORY_TICKS_NOTE}"
 
 
 def test_deleting_the_anova_deletes_the_graph_after_asking(

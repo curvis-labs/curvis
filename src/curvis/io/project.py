@@ -58,7 +58,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -276,6 +276,29 @@ def _text_formats(data: dict[str, Any]) -> dict[str, Any]:
             axis = graph.get(key)
             if isinstance(axis, dict):
                 axis.setdefault("title_spans", [])
+    return data
+
+
+@register_migration(13)
+def _tick_options(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 14 stores the tick and number options of each axis: every one Auto (the
+    ticks and labels as before), no separator, prefix or suffix."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if not isinstance(graph, dict):
+            continue
+        for key in ("x_axis", "y_axis"):
+            axis = graph.get(key)
+            if not isinstance(axis, dict):
+                continue
+            axis.setdefault("major_step", None)
+            axis.setdefault("minor_ticks", None)
+            axis.setdefault("number_format", "auto")
+            axis.setdefault("decimals", 2)
+            axis.setdefault("separator", "none")
+            axis.setdefault("prefix", "")
+            axis.setdefault("suffix", "")
     return data
 
 

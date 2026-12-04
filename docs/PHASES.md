@@ -773,6 +773,19 @@ Read CLAUDE.md, docs/SPEC.md (Graphs: formatted titles, text styles) and this st
 Store the formatting of the titles and the text styles in the chart spec, with a migration. Lay formatted text out once, in pure Python, so both renderers draw it alike. Make a plan first.
 ```
 
+### Step 5.2 — Tick spacing and number format
+
+**Done when**
+- [ ] Each number axis has a major tick step (Auto or typed, every N decades on a log axis) and minor ticks (Auto, None or 1 to 9), and refuses a step that gives more than 50 ticks.
+- [ ] Tick labels can have a fixed number of decimals, scientific notation or powers of ten, a thousands separator, and a prefix and a suffix.
+- [ ] Ticks and labels look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 14).
+
+```text
+Read CLAUDE.md, docs/SPEC.md (Graphs: ticks, number format) and this step.
+
+Store the tick and number options in each axis of the chart spec, with a migration, and make the ticks and labels in curvis.charts.axes so both renderers draw them alike. Make a plan first.
+```
+
 ---
 
 ## Prompt for anything not covered above

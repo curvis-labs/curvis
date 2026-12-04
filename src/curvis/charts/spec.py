@@ -213,6 +213,58 @@ _ANGLE_LABELS = {
 }
 
 
+class NumberFormat(StrEnum):
+    """How the tick labels of a number axis show their values."""
+
+    AUTO = "auto"
+    """As the table shows numbers: the decimals of the step (exponents when very large
+    or small)."""
+    DECIMALS = "decimals"
+    """A fixed number of decimals."""
+    SCIENTIFIC = "scientific"
+    """1.5 × 10³."""
+    POWERS = "powers"
+    """Powers of ten (10⁻³), on a log axis."""
+
+    @property
+    def label(self) -> str:
+        return _NUMBER_LABELS[self]
+
+
+_NUMBER_LABELS = {
+    NumberFormat.AUTO: "Auto",
+    NumberFormat.DECIMALS: "Decimals",
+    NumberFormat.SCIENTIFIC: "Scientific (1.5 × 10³)",
+    NumberFormat.POWERS: "Powers of ten (10³)",
+}
+
+
+class Separator(StrEnum):
+    """The thousands separator of tick labels (the decimal mark is a point)."""
+
+    NONE = "none"
+    COMMA = "comma"
+    THIN_SPACE = "thin_space"
+
+    @property
+    def label(self) -> str:
+        return {"none": "None", "comma": "Comma (12,500)", "thin_space": "Thin space (12 500)"}[
+            self.value
+        ]
+
+    @property
+    def text(self) -> str:
+        return {"none": "", "comma": ",", "thin_space": "\u2009"}[self.value]
+
+
+MAX_TICKS = 50
+"""A typed major step may give at most this many ticks."""
+MAX_DECIMALS = 6
+MAX_MINOR_TICKS = 9
+MAX_AFFIX = 20
+"""Longest prefix or suffix of tick labels, in characters."""
+
+
 class LegendPosition(StrEnum):
     """Where a graph's legend goes. Outside: right of the plot, or under it when the page
     is too narrow. Inside: in the corner of the plot that has no data in it, or outside
@@ -346,6 +398,19 @@ class AxisSpec:
     """How the tick labels are turned (the X axis; Y labels are always horizontal)."""
     title_spans: tuple[TextSpan, ...] = ()
     """The formatted parts of the title (curvis.charts.richtext)."""
+    major_step: float | None = None
+    """Number axes: the step between major ticks (None: Auto); on a log axis, the number
+    of decades between them."""
+    minor_ticks: int | None = None
+    """Number axes: minor ticks between each two major ticks (None: Auto, none on a
+    linear axis and 2-9 of each decade on a log axis; 0: none). A log axis takes None or 0."""
+    number_format: NumberFormat = NumberFormat.AUTO
+    decimals: int = 2
+    """For :attr:`NumberFormat.DECIMALS`."""
+    separator: Separator = Separator.NONE
+    prefix: str = ""
+    suffix: str = ""
+    """Added before and after every tick label of a number axis."""
 
     @property
     def title_runs(self) -> tuple[Run, ...]:
@@ -516,7 +581,7 @@ def spec_problem(spec: ChartSpec) -> str | None:
     if problem is not None:
         return problem
     for axis in (spec.x_axis, spec.y_axis):
-        problem = spans_problem(axis.title, axis.title_spans)
+        problem = spans_problem(axis.title, axis.title_spans) or axis_ticks_problem(axis)
         if problem is not None:
             return problem
         for limit in (axis.minimum, axis.maximum):
@@ -554,6 +619,29 @@ def spec_problem(spec: ChartSpec) -> str | None:
         return "a fit is overlaid twice"
     if spec.comparisons is not None and spec.family is not ChartFamily.BAR:
         return "only bar-family graphs show comparisons"
+    return None
+
+
+def axis_ticks_problem(axis: AxisSpec) -> str | None:
+    """Why the tick options of ``axis`` are not valid, or None (the number of ticks a
+    step gives depends on the range: curvis.charts.axes checks it)."""
+    step = axis.major_step
+    if step is not None:
+        if not _positive(step):
+            return "a tick step must be a positive number"
+        if axis.scale is Scale.LOG and step != int(step):
+            return "a log axis has major ticks every whole number of decades"
+    minor = axis.minor_ticks
+    if minor is not None and not 0 <= minor <= MAX_MINOR_TICKS:
+        return f"an axis has 0 to {MAX_MINOR_TICKS} minor ticks between major ones"
+    if axis.scale is Scale.LOG and minor not in (None, 0):
+        return "a log axis has its minor ticks on (Auto) or off"
+    if axis.number_format is NumberFormat.POWERS and axis.scale is not Scale.LOG:
+        return "powers of ten are for log axes"
+    if not 0 <= axis.decimals <= MAX_DECIMALS:
+        return f"tick labels have 0 to {MAX_DECIMALS} decimals"
+    if len(axis.prefix) > MAX_AFFIX or len(axis.suffix) > MAX_AFFIX:
+        return f"a prefix or suffix has at most {MAX_AFFIX} characters"
     return None
 
 
@@ -726,6 +814,13 @@ def _axis_to_json(axis: AxisSpec) -> dict[str, Any]:
         "show_labels": axis.show_labels,
         "scale": axis.scale.value,
         "label_angle": axis.label_angle.value,
+        "major_step": axis.major_step,
+        "minor_ticks": axis.minor_ticks,
+        "number_format": axis.number_format.value,
+        "decimals": axis.decimals,
+        "separator": axis.separator.value,
+        "prefix": axis.prefix,
+        "suffix": axis.suffix,
     }
 
 
@@ -841,6 +936,21 @@ def _axis_from_json(data: Any, where: str) -> AxisSpec:
         label_angle=_enum(
             LabelAngle, obj.get("label_angle", LabelAngle.AUTO), f"{where} label_angle"
         ),
+        major_step=limit("major_step"),
+        minor_ticks=(
+            None
+            if obj.get("minor_ticks") is None
+            else _int(obj.get("minor_ticks"), f"{where} minor_ticks")
+        ),
+        number_format=_enum(
+            NumberFormat,
+            obj.get("number_format", NumberFormat.AUTO),
+            f"{where} number_format",
+        ),
+        decimals=_int(obj.get("decimals", 2), f"{where} decimals"),
+        separator=_enum(Separator, obj.get("separator", Separator.NONE), f"{where} separator"),
+        prefix=_str(obj.get("prefix", ""), f"{where} prefix"),
+        suffix=_str(obj.get("suffix", ""), f"{where} suffix"),
     )
 
 
