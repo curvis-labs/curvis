@@ -666,3 +666,55 @@ def histogram_bins(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
         start=float(inputs.get("start", 0.0)),
     )
     return {"breaks": found.breaks, "counts": found.counts, "n_outside": found.n_outside}
+
+
+_ERROR_BAR_OUTPUTS = (("sd", "SD"), ("sem", "SEM"), ("ci", "CI95"), ("range", "RANGE"))
+
+
+@adapter("error_bars")
+def error_bars(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/error_bars.R: the center and ends of every error bar type,
+    through the graphs' own plot data (curvis.charts.data.compute): a bar graph of one
+    series ("pooled") or an XY graph of one replicate group ("rows")."""
+    import numpy as np
+
+    from curvis.charts.builder import default_spec
+    from curvis.charts.data import compute, gather
+    from curvis.charts.spec import ChartFamily, ErrorBars
+    from curvis.data import Column, ColumnRole, ReplicateGroup, Table
+
+    columns = [np.asarray(c, dtype=np.float64) for c in inputs["replicates"]]
+    pooled = inputs["mode"] == "pooled"
+    group = ReplicateGroup("S")
+    cells = [
+        Column.new(f"S{i + 1}", ColumnRole.Y, c, group_id=group.id) for i, c in enumerate(columns)
+    ]
+    if not pooled:
+        cells.insert(0, Column.new("X", ColumnRole.X, np.arange(len(columns[0]), dtype=float)))
+    table = Table("T", cells, [group])
+    family = ChartFamily.BAR if pooled else ChartFamily.XY
+    n_rows = 1 if pooled else len(columns[0])
+
+    def run(kind: ErrorBars) -> tuple[Any, ...]:
+        spec = default_spec(table, family, error_bars=kind)
+        data = compute(gather(table, spec, {}))
+        if pooled:
+            (c,) = data.categories
+            return np.array([c.center]), np.array([c.low]), np.array([c.high]), np.array([c.n])
+        (s,) = data.xy
+        out = [np.full(n_rows, np.nan) for _ in range(3)]
+        n = np.zeros(n_rows, dtype=np.int64)
+        assert s.low is not None and s.high is not None
+        for values, target in zip((s.y, s.low, s.high), out, strict=True):
+            target[s.rows] = values
+        n[s.rows] = s.n
+        return (*out, n)
+
+    mean, _l, _h, n = run(ErrorBars.SD)
+    result: dict[str, npt.ArrayLike] = {"n": n, "mean": mean}
+    for name, kind in _ERROR_BAR_OUTPUTS:
+        _c, low, high, _n = run(ErrorBars[kind])
+        result[f"{name}_low"], result[f"{name}_high"] = low, high
+    median, low, high, _n = run(ErrorBars.IQR)
+    result.update(median=median, iqr_low=low, iqr_high=high)
+    return result

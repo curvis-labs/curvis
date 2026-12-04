@@ -56,6 +56,7 @@ from curvis.charts.spec import (
     Grouping,
     LabelAngle,
     Scale,
+    SeriesSpec,
     TextElement,
 )
 
@@ -170,6 +171,24 @@ class AxesLayout:
     legend_room: tuple[float, float] = (0.0, 0.0)
     """Shares of the page width and height the legend takes from the plot, roughly (the
     ticks are thinned to the rest)."""
+
+
+def xy_error_bar_look(
+    spec: ChartSpec, style: SeriesSpec, layout: AxesLayout
+) -> tuple[str, float, float]:
+    """The colour, line width (points) and cap width (X units of the plot) of an XY
+    series' error bars: the series' own settings, or Auto (the series colour,
+    :data:`ERROR_BAR_WIDTH_PT` and :data:`CAP_SHARE` of the X range). A width in points
+    is turned into X units from the page size, the same way on screen and on export."""
+    e = style.error_style
+    color = e.color if e.color is not None else style.color
+    width = e.line_width if e.line_width is not None else ERROR_BAR_WIDTH_PT
+    span = layout.x.high - layout.x.low
+    if e.cap_width is None:
+        return color, width, CAP_SHARE * span
+    page_pt = spec.page_size_cm[0] / CM_PER_INCH * 72.0
+    across = page_pt * max(AXIS_SHARE - layout.legend_room[0], 0.1)
+    return color, width, e.cap_width * span / max(across, 1.0)
 
 
 # --- page --------------------------------------------------------------------------------
@@ -537,8 +556,8 @@ def _value_axis(
     if variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR):
         values: list[float] = []
         for c in shown:
-            if math.isfinite(c.mean):
-                values += [c.mean, c.mean - c.err_low, c.mean + c.err_high]
+            if math.isfinite(c.center):
+                values += [c.center, c.center - c.err_low, c.center + c.err_high]
         low, high = _bounds(points)
         values += [v for v in (low, high) if math.isfinite(v)]
         top = max([0.0, *values])

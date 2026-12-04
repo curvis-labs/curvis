@@ -68,8 +68,8 @@ def category_top(c: CategoryData, variant: ChartVariant) -> float:
     """The highest point drawn for ``c`` (plot coordinates; NaN: nothing drawn)."""
     tops: list[float] = []
     if variant is ChartVariant.BAR:
-        if math.isfinite(c.mean):
-            tops += [c.mean, c.mean + c.err_high, 0.0]
+        if math.isfinite(c.center):
+            tops += [c.center, c.center + c.err_high, 0.0]
     elif variant is ChartVariant.BOX:
         if c.plot_box.n:
             tops.append(c.plot_box.max)
