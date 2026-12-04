@@ -66,7 +66,7 @@ from curvis.charts.spec import (
     Scale,
 )
 from curvis.charts.stats import ViolinDensity, histogram_bins, violin_density
-from curvis.data import Table, mean_ci, name_key, row_stats, series, survival_pairs
+from curvis.data import ReplicateStats, Table, mean_ci, name_key, row_stats, series, survival_pairs
 
 type FloatArray = npt.NDArray[np.float64]
 type IntArray = npt.NDArray[np.int64]
@@ -428,7 +428,7 @@ def pooled_stats(values: FloatArray) -> tuple[float, float, float, int]:
     present = values[~np.isnan(values)]
     if len(present) == 0:
         return math.nan, math.nan, math.nan, 0
-    stats = row_stats(list(present[:, np.newaxis]))
+    stats = row_stats([present[:, np.newaxis]])  # one column: summed in one pass
     return float(stats.mean[0]), float(stats.sd[0]), float(stats.sem[0]), int(stats.n[0])
 
 
@@ -458,11 +458,15 @@ def row_quartiles(data: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]
 
 
 def row_error_bars(
-    columns: tuple[FloatArray, ...] | list[FloatArray], kind: ErrorBars
+    columns: tuple[FloatArray, ...] | list[FloatArray],
+    kind: ErrorBars,
+    stats: ReplicateStats | None = None,
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
     """Per row of the replicate ``columns``: the center (mean, or median for the IQR)
-    and the two ends of an error bar of ``kind`` (NaN where there is none)."""
-    stats = row_stats(columns)
+    and the two ends of an error bar of ``kind`` (NaN where there is none). ``stats``
+    are the columns' :func:`row_stats`, if the caller has them."""
+    if stats is None:
+        stats = row_stats(columns)
     nan = np.full(len(stats.mean), np.nan)
     if kind is ErrorBars.IQR:
         q1, median, q3 = row_quartiles(np.vstack(columns))
@@ -493,7 +497,8 @@ def group_error_bar(values: FloatArray, kind: ErrorBars) -> tuple[float, float, 
     present = values[~np.isnan(values)]
     if len(present) == 0:
         return math.nan, math.nan, math.nan
-    center, low, high = row_error_bars(list(present[:, np.newaxis]), kind)
+    # One column of all the values (one "row"): row_stats sums it in one pass.
+    center, low, high = row_error_bars([present[:, np.newaxis]], kind)
     return float(center[0]), float(low[0]), float(high[0])
 
 
@@ -659,13 +664,18 @@ def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
         else:
             stats = row_stats(s.columns)
             n = stats.n
-            y, low_end, high_end = row_error_bars(s.columns, kind)
             if kind is ErrorBars.SD:
                 error = stats.sd
             elif kind is ErrorBars.SEM:
                 error = stats.sem
             else:
-                error = np.full(len(y), np.nan)
+                error = np.full(len(stats.mean), np.nan)
+            if kind in (ErrorBars.CI95, ErrorBars.RANGE, ErrorBars.IQR):
+                y, low_end, high_end = row_error_bars(s.columns, kind, stats)
+            else:
+                y = stats.mean
+                with np.errstate(invalid="ignore"):
+                    low_end, high_end = y - error, y + error
         shown = np.isfinite(x_all) & np.isfinite(y)
         drawable = shown & _log_mask(x_all, x_scale) & _log_mask(y, y_scale)
         dropped += int(np.count_nonzero(shown & ~drawable))
@@ -864,7 +874,10 @@ def _categories(inputs: ChartInputs) -> tuple[tuple[CategoryData, ...], int]:
         mean, sd, sem, n = pooled_stats(values)
         kind = style.error_bars
         error = {ErrorBars.SD: sd, ErrorBars.SEM: sem}.get(kind, math.nan)
-        center, low_end, high_end = group_error_bar(values, kind)
+        if kind in (ErrorBars.CI95, ErrorBars.RANGE, ErrorBars.IQR):
+            center, low_end, high_end = group_error_bar(values, kind)
+        else:
+            center, low_end, high_end = mean, mean - abs(error), mean + abs(error)
         if kind is not ErrorBars.IQR:
             center = mean
         box = box_stats(values)
