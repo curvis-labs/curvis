@@ -79,6 +79,7 @@ WORKBENCH = {
     "analyze_nothing_ticked",
     "format_graph",
     "format_axes",
+    "format_axis_ticks",
     "format_series",
     "format_colors",
 }

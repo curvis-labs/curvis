@@ -28,6 +28,15 @@ Exports are drawn unhinted (`text.hinting: no_hinting`), as the Graph panel draw
 whatever a matplotlibrc says: with Matplotlib's default hinting each piece of a formatted
 title is rounded on its own, and a six-line title broke into more lines on export.
 
+Step 5.2 added tick spacing and number formats: in each bundled font, a scatter with a
+typed step and minor ticks on both axes and Y labels with one decimal and a suffix; a
+bar graph with a thin-space thousands separator and a prefix; a scatter with scientific
+labels (1.5 × 10³) on both axes; and a log axis with powers of ten every 2 decades and no
+minor ticks. Labels with an exponent are runs of `curvis.charts.richtext`, drawn by
+`ChartAxis` on screen and `render_mpl.rich` on export. Measured on Linux (offscreen):
+plot 0 in every case; page 0 to 0.060 (the most for scientific labels in Liberation Serif
+and Inter, where the legend sits a few pixels apart as in every graph with a legend).
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

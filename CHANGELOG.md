@@ -14,12 +14,17 @@ version opens in every later version.
 - The title, axis titles, tick labels and legend each have their own size (Auto by
   default) and can be bold or italic, in Format, Colors and text. Every chart font now
   comes with its bold and italic styles.
+- Each number axis has Ticks and numbers options in Format, Axes: a major tick step (or
+  every N decades on a log axis), minor ticks, and labels with a fixed number of
+  decimals, in scientific notation (1.5 × 10³) or as powers of ten (10³) on a log axis,
+  with a thousands separator, a prefix and a suffix (such as %). Auto keeps the ticks
+  and labels as before.
 - Error bars can show the 95% confidence interval of the mean, the range (minimum to
   maximum) or the interquartile range (around the median) on bar, column scatter and XY
   graphs.
 - Error bars can be formatted: direction (both ways, above or below), line width, color
   and cap width, under *Format* next to *Error bars* in the Format dialog.
-- Projects use file format 14. Older projects open unchanged; Curvis 1.1 cannot open a
+- Projects use file format 15. Older projects open unchanged; Curvis 1.1 cannot open a
   project saved with this version.
 
 ### Fixed

@@ -29,7 +29,9 @@ from curvis.charts.spec import (
     LabelAngle,
     LegendPosition,
     LineStyle,
+    NumberFormat,
     Scale,
+    Separator,
     Symbol,
     TextStyle,
     TextStyles,
@@ -321,6 +323,35 @@ def _styled(graph: str) -> tuple[ChartSpec, ChartData]:
     return replace(spec, title="Styled text", text_styles=styles, show_legend=True), data
 
 
+def _ticked(font: str, case: str) -> tuple[ChartSpec, ChartData]:
+    """Tick spacing and number format (step 5.2), in ``font``."""
+    if case == "step":  # a typed step with minor ticks on both axes
+        spec, data = _scatter()
+        x, y = spec.x_axis, spec.y_axis
+        x = replace(x, major_step=25.0, minor_ticks=4)
+        y = replace(y, major_step=20.0, minor_ticks=1, number_format=NumberFormat.DECIMALS)
+        y = replace(y, decimals=1, suffix=" %")
+    elif case == "separator":  # large numbers, grouped, with a prefix
+        spec, data = _bars(ChartVariant.BAR)
+        x = spec.x_axis
+        y = replace(spec.y_axis, minimum=0.0, maximum=60_000.0, major_step=15_000.0)
+        y = replace(y, separator=Separator.THIN_SPACE, prefix="$")
+    elif case == "scientific":  # 1.5 × 10³ on both axes
+        spec, data = _scatter()
+        x = replace(spec.x_axis, number_format=NumberFormat.SCIENTIFIC)
+        y = replace(
+            spec.y_axis, minimum=0.0, maximum=1_500.0, number_format=NumberFormat.SCIENTIFIC
+        )
+    else:  # powers of ten on a log axis, a major tick every 2 decades, no minor ticks
+        spec, data = _line_with_fit()
+        x = replace(spec.x_axis, number_format=NumberFormat.POWERS, major_step=2.0, minor_ticks=0)
+        y = spec.y_axis
+    return replace(spec, font=font, x_axis=x, y_axis=y), data
+
+
+TICK_CASES = [(f, c) for f in FONTS for c in ("step", "separator", "scientific", "powers")]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -354,6 +385,12 @@ def test_formatted_titles_match(font: str, graph: str, qapp: QApplication) -> No
 def test_text_styles_match(graph: str, qapp: QApplication) -> None:
     spec, data = _styled(graph)
     _check(spec, data, f"styled-{graph}")
+
+
+@pytest.mark.parametrize(("font", "case"), TICK_CASES, ids=[f"{f}-{c}" for f, c in TICK_CASES])
+def test_tick_options_match(font: str, case: str, qapp: QApplication) -> None:
+    spec, data = _ticked(font, case)
+    _check(spec, data, f"ticks-{font}-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

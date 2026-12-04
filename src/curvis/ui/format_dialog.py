@@ -71,7 +71,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
-from curvis.charts.axes import BOX_LINE_PT, ERROR_BAR_WIDTH_PT
+from curvis.charts.axes import BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     GRAPH_TYPES,
     INTERACTION_ONLY,
@@ -99,8 +99,12 @@ from curvis.charts.spec import (
     CUSTOM_ASPECT,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
+    MAX_AFFIX,
     MAX_BINS,
+    MAX_DECIMALS,
+    MAX_MINOR_TICKS,
     MAX_TEXT_SIZE,
+    MAX_TICKS,
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
     AxisSpec,
@@ -118,8 +122,10 @@ from curvis.charts.spec import (
     LabelAngle,
     LegendPosition,
     LineStyle,
+    NumberFormat,
     PLabel,
     Scale,
+    Separator,
     SeriesSpec,
     Symbol,
     TextElement,
@@ -136,6 +142,7 @@ from curvis.ui.dialogs import (
     buddy_label,
     choice_tabs,
     columns,
+    error_label,
     form_layout,
     secondary_label,
     set_tab_order,
@@ -191,6 +198,8 @@ LEVEL_AXIS_NOTE = "The X axis of an interaction graph shows the levels of the fi
 BAR_LOG_NOTE = "Bars start at 0, which a log axis cannot show."
 HISTOGRAM_LOG_NOTE = "Histogram bins are equally wide, so this axis stays linear."
 Y_ANGLE_NOTE = "Y axis labels are always horizontal."
+CATEGORY_TICKS_NOTE = "It has no tick or number options."
+NONE = "None"
 FIT_PREFIX = "fit:"
 """Item data of a fitted curve in the series list: the prefix and the analysis id."""
 FIT_NOTE = "A fitted curve is drawn in the color of its series. Remove takes it off the graph."
@@ -732,7 +741,7 @@ class FormatDialog(QDialog):
         form.setRowVisible(self._bins_row, histogram)
         form.setRowVisible(self._width_row, histogram)
 
-    def _build_axes_list(self) -> QGroupBox:
+    def _build_axes_list(self) -> QWidget:
         box = QGroupBox("Axes")
         layout = QVBoxLayout(box)
         self.axes_list = QListWidget()
@@ -742,7 +751,13 @@ class FormatDialog(QDialog):
         self.axes_list.setCurrentRow(0)
         layout.addWidget(self.axes_list, 1)
         self.axes_list.currentRowChanged.connect(lambda _r: self._load_axis())
-        return box
+        # The tick options of the selected axis: under the list, where there is room.
+        page = QWidget()
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.addWidget(box, 1)
+        page_layout.addWidget(self._build_tick_options())
+        return page
 
     def _build_axis_options(self) -> QWidget:
         page = QWidget()
@@ -792,6 +807,199 @@ class FormatDialog(QDialog):
         self.label_angle.activated.connect(lambda _i: self._edit_axis())
         self.linear.toggled.connect(lambda _on: self._edit_axis())
         return page
+
+    def _build_tick_options(self) -> CollapsibleSection:
+        """Ticks and number format of a number axis (SPEC.md, Graphs), collapsed: Auto
+        is right for most graphs."""
+        self.ticks_section = CollapsibleSection("Tic&ks and numbers")
+        form = form_layout()
+        step_row = QHBoxLayout()
+        self.major_step = QLineEdit()
+        self.major_step.setPlaceholderText(AUTO)
+        self.major_step.setMaximumWidth(FIELD_WIDTH)
+        self.step_unit = QLabel("decades")
+        step_row.addWidget(self.major_step)
+        step_row.addWidget(self.step_unit)
+        step_row.addStretch(1)
+        step_box = QVBoxLayout()
+        step_box.setSpacing(0)
+        step_box.addLayout(step_row)
+        self.step_error = error_label()
+        self.step_error.setVisible(False)
+        step_box.addWidget(self.step_error)
+        form.addRow(buddy_label("&Major step", self.major_step), step_box)
+        self.minor_ticks = QComboBox()
+        self.minor_ticks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.minor_ticks.setToolTip("Minor ticks between each two major ticks")
+        form.addRow(buddy_label("Minor tick&s", self.minor_ticks), self.minor_ticks)
+        format_row = QHBoxLayout()
+        self.number_format = QComboBox()
+        self.number_format.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.decimals = QSpinBox()
+        self.decimals.setRange(0, MAX_DECIMALS)
+        self.decimals.setAccessibleName("Decimals")
+        self.decimals.setToolTip("Decimals of each label")
+        format_row.addWidget(self.number_format)
+        format_row.addWidget(self.decimals)
+        format_row.addStretch(1)
+        form.addRow(buddy_label("N&umber format", self.number_format), format_row)
+        self.separator = QComboBox()
+        self.separator.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        for separator in Separator:
+            self.separator.addItem(separator.label, separator.value)
+        self.separator.setToolTip("Between each three digits, from 10 000 on")
+        form.addRow(buddy_label("Se&parator", self.separator), self.separator)
+        affix_row = QHBoxLayout()
+        self.prefix = QLineEdit()
+        self.suffix = QLineEdit()
+        for edit in (self.prefix, self.suffix):
+            edit.setMaxLength(MAX_AFFIX)
+            edit.setMaximumWidth(FIELD_WIDTH)
+        self.suffix.setToolTip("Added after every label, such as % or h")
+        affix_row.addWidget(self.prefix)
+        affix_row.addWidget(buddy_label("Suffi&x", self.suffix))
+        affix_row.addWidget(self.suffix)
+        affix_row.addStretch(1)
+        form.addRow(buddy_label("Pr&efix", self.prefix), affix_row)
+        self.ticks_section.content_layout.addLayout(form)
+        self._fill_tick_choices(log=False)
+        self.major_step.textEdited.connect(lambda _t: self._edit_axis())
+        self.minor_ticks.activated.connect(lambda _i: self._edit_axis())
+        self.number_format.activated.connect(lambda _i: self._edit_axis())
+        self.decimals.valueChanged.connect(lambda _v: self._edit_axis())
+        self.separator.activated.connect(lambda _i: self._edit_axis())
+        self.prefix.textEdited.connect(lambda _t: self._edit_axis())
+        self.suffix.textEdited.connect(lambda _t: self._edit_axis())
+        return self.ticks_section
+
+    def _fill_tick_choices(self, log: bool) -> None:
+        """The minor tick and number format choices of a linear or a log axis."""
+        with QSignalBlocker(self.minor_ticks):
+            self.minor_ticks.clear()
+            self.minor_ticks.addItem(AUTO, None)
+            self.minor_ticks.addItem(NONE, 0)
+            if not log:
+                for n in range(1, MAX_MINOR_TICKS + 1):
+                    self.minor_ticks.addItem(str(n), n)
+        with QSignalBlocker(self.number_format):
+            self.number_format.clear()
+            for fmt in NumberFormat:
+                if fmt is not NumberFormat.POWERS or log:
+                    self.number_format.addItem(fmt.label, fmt.value)
+        self._log_choices = log
+        self.step_unit.setVisible(log)
+        self.major_step.setToolTip(
+            "Decades between major ticks" if log else "The step between major ticks"
+        )
+
+    def _load_ticks(self, axis: AxisSpec) -> None:
+        log = axis.scale is Scale.LOG
+        self._fill_tick_choices(log)
+        step = axis.major_step
+        with QSignalBlocker(self.major_step):
+            self.major_step.setText("" if step is None else _format_limit(step))
+        for combo, value in (
+            (self.minor_ticks, axis.minor_ticks),
+            (self.number_format, axis.number_format.value),
+            (self.separator, axis.separator.value),
+        ):
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(max(0, combo.findData(value)))
+        with QSignalBlocker(self.decimals):
+            self.decimals.setValue(axis.decimals)
+        self.decimals.setEnabled(axis.number_format is NumberFormat.DECIMALS)
+        for edit, text in ((self.prefix, axis.prefix), (self.suffix, axis.suffix)):
+            with QSignalBlocker(edit):
+                edit.setText(text)
+        self._show_step_problem(None)
+        auto = AxisSpec(scale=axis.scale)
+        keys = ("major_step", "minor_ticks", "number_format", "separator", "prefix", "suffix")
+        if any(getattr(axis, k) != getattr(auto, k) for k in keys):
+            self.ticks_section.set_expanded(True)
+
+    def _show_step_problem(self, problem: str | None) -> None:
+        self.step_error.setText(problem or "")
+        self.step_error.setVisible(problem is not None)
+        if problem is None:
+            self._problems.pop("ticks", None)
+        else:
+            self._problems["ticks"] = problem
+
+    def _axis_range(
+        self, key: str, minimum: float | None, maximum: float | None
+    ) -> tuple[float, float] | None:
+        """The range of the axis in plot coordinates (log10 on a log axis): the typed
+        ends, else those the preview drew."""
+        layout = self.preview.layout_
+        if layout is None:
+            return None
+        drawn = layout.x if key == "x_axis" else layout.y
+        low, high = drawn.low, drawn.high
+        log = self.log.isChecked()
+        if minimum is not None:
+            low = math.log10(minimum) if log else minimum
+        if maximum is not None:
+            high = math.log10(maximum) if log else maximum
+        return (low, high) if low < high else None
+
+    def _tick_options(
+        self, key: str, minimum: float | None, maximum: float | None
+    ) -> dict[str, Any] | None:
+        """The tick and number options in the fields, or None if the step is refused
+        (the reason is shown under it)."""
+        log = self.log.isChecked()
+        text = self.major_step.text().strip()
+        step: float | None = None
+        problem: str | None = None
+        try:
+            step = _number(text)
+        except ValueError:
+            problem = "Enter a number for the step, or leave it empty for Auto."
+        if step is not None and problem is None:
+            span = self._axis_range(key, minimum, maximum)
+            if not (math.isfinite(step) and step > 0):
+                problem = "Enter a step above 0."
+            elif log and step != int(step):
+                problem = "Enter a whole number of decades."
+            elif span is not None and tick_count(*span, step) > MAX_TICKS:
+                problem = f"This step gives more than {MAX_TICKS} ticks. Enter a larger step."
+        self._show_step_problem(problem)
+        if problem is not None:
+            return None
+        fmt = NumberFormat(str(self.number_format.currentData()))
+        self.decimals.setEnabled(fmt is NumberFormat.DECIMALS)
+        minor = self.minor_ticks.currentData()
+        return {
+            "major_step": step,
+            "minor_ticks": None if minor is None else int(minor),
+            "number_format": fmt,
+            "decimals": self.decimals.value(),
+            "separator": Separator(str(self.separator.currentData())),
+            "prefix": self.prefix.text(),
+            "suffix": self.suffix.text(),
+        }
+
+    def _fit_ticks_to_scale(self, scale: Scale) -> None:
+        """After a change of scale, drop the options the new scale has no use for (a
+        step of 0.5 decades, 4 minor ticks, or powers of ten on a linear axis)."""
+        log = scale is Scale.LOG
+        if log == self._log_choices:
+            return
+        try:
+            step = _number(self.major_step.text())
+        except ValueError:
+            step = None
+        minor = self.minor_ticks.currentData()
+        fmt = NumberFormat(str(self.number_format.currentData()))
+        self._fill_tick_choices(log)
+        if log and step is not None and step != int(step):
+            with QSignalBlocker(self.major_step):
+                self.major_step.setText("")
+        if fmt is NumberFormat.POWERS and not log:
+            fmt = NumberFormat.AUTO
+        for combo, value in ((self.minor_ticks, minor), (self.number_format, fmt.value)):
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(max(0, combo.findData(value)))
 
     def _build_series_list(self) -> QGroupBox:
         box = QGroupBox("Series")
@@ -1114,6 +1322,14 @@ class FormatDialog(QDialog):
                 self.label_angle,
                 self.linear,
                 self.log,
+                self.ticks_section.toggle,
+                self.major_step,
+                self.minor_ticks,
+                self.number_format,
+                self.decimals,
+                self.separator,
+                self.prefix,
+                self.suffix,
             ]
         elif section == SERIES:
             widgets += [
@@ -1236,6 +1452,7 @@ class FormatDialog(QDialog):
             with QSignalBlocker(button):
                 button.setChecked(checked)
         self._problems.pop("axis", None)
+        self._load_ticks(axis)
         self._update_axis_enabled(key)
         self._show_problem()
 
@@ -1250,11 +1467,12 @@ class FormatDialog(QDialog):
         bars = variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR) and not categorical
         for widget in (self.axis_from, self.axis_to, self.linear, self.log):
             widget.setEnabled(not categorical)
+        self.ticks_section.content.setEnabled(not categorical)
         self.log.setEnabled(not (categorical or bars or histogram))
         self.label_angle.setEnabled(key == "x_axis")
         axis_note = LEVEL_AXIS_NOTE if levels_x else CATEGORY_AXIS_NOTE
         if categorical:
-            first = axis_note
+            first = f"{axis_note} {CATEGORY_TICKS_NOTE}"
         elif bars:
             first = BAR_LOG_NOTE
         elif histogram:
@@ -1682,6 +1900,11 @@ class FormatDialog(QDialog):
             self._show_problem()
             return
         scale = Scale.LOG if self.log.isChecked() else Scale.LINEAR
+        self._fit_ticks_to_scale(scale)
+        ticks = self._tick_options(key, minimum, maximum)
+        if ticks is None:
+            self._show_problem()
+            return
         problem: Problem = None
         if minimum is not None and maximum is not None and minimum >= maximum:
             problem = "Enter a From value below the To value."
@@ -1702,6 +1925,7 @@ class FormatDialog(QDialog):
             show_labels=self.axis_labels.isChecked(),
             scale=scale,
             label_angle=LabelAngle(str(self.label_angle.currentData())),
+            **ticks,
         )
         if key == "x_axis":
             self._apply(replace(self.spec, x_axis=new))
@@ -1977,8 +2201,9 @@ class FormatDialog(QDialog):
     # --- problems and preview ------------------------------------------------------------
 
     def _show_problem(self) -> None:
-        problem = next(iter(self._problems.values()), None)
-        self.skeleton.set_problem(problem)
+        key, problem = next(iter(self._problems.items()), (None, None))
+        shown_in = self.step_error if key == "ticks" else None
+        self.skeleton.set_problem(problem, shown_in=shown_in)
 
     def _refresh_preview(self) -> None:
         """Redraw the preview; recompute the plot data first if the spec needs it."""

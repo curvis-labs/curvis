@@ -17,17 +17,31 @@ from curvis.charts.axes import (
     axes_layout,
     chart_font_path,
     column_major,
+    label_ticks,
     legend_columns,
     linear_ticks,
     log_ticks,
+    minor_ticks,
     nice_step,
     page_px,
     shorten_to_fit,
+    stepped_ticks,
+    tick_count,
     wrap_to_fit,
 )
 from curvis.charts.builder import default_spec
 from curvis.charts.data import compute, gather
-from curvis.charts.spec import AxisSpec, ChartFamily, ChartVariant, LabelAngle, Scale
+from curvis.charts.richtext import Run, Script, plain_text
+from curvis.charts.spec import (
+    MAX_TICKS,
+    AxisSpec,
+    ChartFamily,
+    ChartVariant,
+    LabelAngle,
+    NumberFormat,
+    Scale,
+    Separator,
+)
 from tests.unit.charts_tables import DOSES, column_table, replicate_table
 
 
@@ -133,6 +147,100 @@ def test_log_ticks() -> None:
     assert minor == () and [t.label for t in major] == ["1.5", "2", "2.5", "3", "3.5"]
     major, _ = log_ticks(-10, 10)
     assert len(major) <= 11
+
+
+# --- tick options (step 5.2) ---------------------------------------------------------
+
+
+def test_a_typed_step_starts_at_a_round_multiple() -> None:
+    assert [t.value for t in stepped_ticks(-3.0, 31.0, 7.5)] == [0.0, 7.5, 15.0, 22.5, 30.0]
+    assert [t.label for t in stepped_ticks(-3.0, 31.0, 7.5)] == [
+        "0.0",
+        "7.5",
+        "15.0",
+        "22.5",
+        "30.0",
+    ]
+    assert [t.label for t in stepped_ticks(0.0, 1.0, 0.25)][:2] == ["0.00", "0.25"]
+    assert tick_count(-3.0, 31.0, 7.5) == 5
+    assert tick_count(0.0, 1e9, 1.0) > MAX_TICKS
+
+
+def test_minor_ticks_fall_between_the_majors_and_past_them() -> None:
+    major = stepped_ticks(-3.0, 31.0, 10.0)  # 0, 10, 20, 30
+    minor = minor_ticks(major, -3.0, 31.0, 1)
+    assert minor == pytest.approx((5.0, 15.0, 25.0))
+    minor = minor_ticks(major, -3.0, 31.0, 4)
+    assert minor[:4] == pytest.approx((-2.0, 2.0, 4.0, 6.0))
+    assert not set(minor) & {t.value for t in major}
+    assert minor_ticks(major, -3.0, 31.0, 0) == ()
+
+
+def test_a_typed_step_is_used_and_too_many_ticks_fall_back_to_auto() -> None:
+    spec, data = xy(major_step=25.0, minor_ticks=4)
+    layout = axes_layout(spec, data).x
+    assert [t.label for t in layout.major] == ["0", "25", "50", "75", "100"]
+    assert len(layout.minor) >= 16
+    spec, data = xy(major_step=0.5)  # 200 ticks: refused in the dialog, auto here
+    assert len(axes_layout(spec, data).x.major) <= MAX_TICKS
+
+
+def test_a_log_step_is_every_n_decades() -> None:
+    major, minor = log_ticks(-3.2, 2.3, 2, fixed=True)
+    assert [t.value for t in major] == [-3.0, -1.0, 1.0]
+    assert minor
+    major, _ = log_ticks(-10, 10, 1, fixed=True)  # no widening when the step is typed
+    assert len(major) == 21
+    spec, data = xy(Scale.LOG, minor_ticks=0, major_step=1.0)
+    assert axes_layout(spec, data).x.minor == ()
+
+
+def _labels(axis: AxisSpec, values: list[float], log: bool = False) -> list[str]:
+    ticks = stepped_ticks(min(values), max(values), values[1] - values[0])
+    return [t.label for t in label_ticks(ticks, axis, log=log)]
+
+
+def test_number_formats() -> None:
+    decimals = AxisSpec(number_format=NumberFormat.DECIMALS, decimals=3)
+    assert _labels(decimals, [-0.5, 0.0, 0.5]) == ["-0.500", "0.000", "0.500"]
+    assert _labels(replace(decimals, decimals=0), [-0.4, 0.0, 0.4])[1] == "0"
+    ticks = label_ticks(
+        stepped_ticks(0.0, 3000.0, 1500.0),
+        replace(decimals, number_format=NumberFormat.SCIENTIFIC),
+        log=False,
+    )
+    assert [t.label for t in ticks] == ["0", "1.5 \u00d7 103", "3 \u00d7 103"]
+    assert ticks[1].runs == (Run("1.5 \u00d7 10"), Run("3", script=Script.SUPER))
+    assert ticks[0].runs == ()  # plain text: drawn as the other labels
+
+
+def test_powers_of_ten_on_a_log_axis() -> None:
+    axis = AxisSpec(scale=Scale.LOG, number_format=NumberFormat.POWERS)
+    major, _ = log_ticks(-3.0, 1.0)
+    ticks = label_ticks(major, axis, log=True)
+    assert ticks[0].runs == (Run("10"), Run("\u22123", script=Script.SUPER))
+    assert ticks[3].runs == (Run("10"), Run("0", script=Script.SUPER))
+    assert all(t.label == plain_text(t.runs) for t in ticks)
+
+
+def test_separator_prefix_and_suffix() -> None:
+    thin = AxisSpec(separator=Separator.THIN_SPACE, prefix="$", suffix=" k")
+    assert _labels(thin, [0.0, 25_000.0, 50_000.0]) == ["$0 k", "$25\u2009000 k", "$50\u2009000 k"]
+    comma = AxisSpec(separator=Separator.COMMA)
+    assert _labels(comma, [0.0, 5000.0, 10_000.0]) == ["0", "5000", "10,000"]
+    decimals = replace(comma, number_format=NumberFormat.DECIMALS, decimals=1)
+    assert _labels(decimals, [-20_000.0, 0.0, 20_000.0])[0] == "-20,000.0"
+
+
+def test_category_axes_keep_their_names() -> None:
+    table = column_table()
+    spec = default_spec(table, ChartFamily.BAR)
+    spec = replace(
+        spec, x_axis=replace(spec.x_axis, prefix="#", number_format=NumberFormat.SCIENTIFIC)
+    )
+    plain = default_spec(table, ChartFamily.BAR)
+    data = compute(gather(table, spec, {}))
+    assert axes_layout(spec, data).x.major == axes_layout(plain, data).x.major
 
 
 @given(st.floats(-1e6, 1e6), st.floats(1e-6, 1e6))

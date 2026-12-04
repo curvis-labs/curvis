@@ -46,15 +46,18 @@ from curvis.charts.brackets import Bracket, category_top, place_brackets, settle
 from curvis.charts.data import CategoryData, ChartData, comparisons_drawn, value_axis_scale
 from curvis.charts.fonts import FONTS, chart_font_info
 from curvis.charts.grouping import Entry, grouped_layout
+from curvis.charts.richtext import Run, Script, merge, plain_text
 from curvis.charts.spec import (
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
+    MAX_TICKS,
     AxisSpec,
     ChartFamily,
     ChartSpec,
     ChartVariant,
     Grouping,
     LabelAngle,
+    NumberFormat,
     Scale,
     SeriesSpec,
     TextElement,
@@ -131,6 +134,9 @@ class Tick:
     value: float
     """Position in plot coordinates (log10 on a log axis)."""
     label: str
+    runs: tuple[Run, ...] = ()
+    """The label's runs when it has an exponent (1.5 × 10³, 10⁻³): both renderers draw
+    them as formatted text. ``label`` is their plain text."""
 
 
 @dataclass(frozen=True)
@@ -700,16 +706,26 @@ def _axis(
         else:
             low = high - max(abs(high) * 0.1, 1.0)
     if is_log:
-        for every in range(1, 13):
-            major, minor = log_ticks(low, high, every)
-            if len(major) <= 2 or _fits(major, room):
+        if axis.major_step is not None:
+            major, minor = log_ticks(low, high, int(axis.major_step), fixed=True)
+        else:
+            for every in range(1, 13):
+                major, minor = log_ticks(low, high, every)
+                if len(major) <= 2 or _fits(major, room):
+                    break
+        if axis.minor_ticks == 0:
+            minor = ()
+        return AxisLayout(low, high, label_ticks(major, axis, log=True), minor)
+    step = axis.major_step
+    if step is not None and tick_count(low, high, step) <= MAX_TICKS:
+        ticks = stepped_ticks(low, high, step)
+    else:
+        for target in range(TARGET_TICKS, 1, -1):
+            ticks = linear_ticks(low, high, target)
+            if len(ticks) <= 2 or _fits(ticks, room):
                 break
-        return AxisLayout(low, high, major, minor)
-    for target in range(TARGET_TICKS, 1, -1):
-        ticks = linear_ticks(low, high, target)
-        if len(ticks) <= 2 or _fits(ticks, room):
-            break
-    return AxisLayout(low, high, ticks)
+    minor = minor_ticks(ticks, low, high, axis.minor_ticks or 0)
+    return AxisLayout(low, high, label_ticks(ticks, axis, log=False), minor)
 
 
 # --- ticks -------------------------------------------------------------------------------
@@ -727,11 +743,47 @@ def nice_step(span: float, target: int = TARGET_TICKS) -> float:
 
 
 def linear_ticks(low: float, high: float, target: int = TARGET_TICKS) -> tuple[Tick, ...]:
-    step = nice_step(high - low, target)
+    return stepped_ticks(low, high, nice_step(high - low, target))
+
+
+def tick_count(low: float, high: float, step: float) -> int:
+    """How many ticks ``step`` puts on ``low`` to ``high`` (at multiples of the step)."""
+    if not (step > 0 and math.isfinite(low) and math.isfinite(high)):
+        return 0
+    span = (high - low) / step
+    if span > 10 * MAX_TICKS:
+        return 10 * MAX_TICKS + 1
+    return math.floor(high / step + 1e-9) - math.ceil(low / step - 1e-9) + 1
+
+
+def stepped_ticks(low: float, high: float, step: float) -> tuple[Tick, ...]:
+    """Ticks at the multiples of ``step`` from ``low`` to ``high``, labelled with the
+    decimals of the step."""
     first = math.ceil(low / step - 1e-9)
     last = math.floor(high / step + 1e-9)
-    decimals = max(0, -math.floor(math.log10(step) + 1e-9))
+    decimals = step_decimals(step)
     return tuple(Tick(i * step, format_tick(i * step, decimals)) for i in range(first, last + 1))
+
+
+def step_decimals(step: float) -> int:
+    """The decimals a label needs to show the multiples of ``step`` (0.25: 2)."""
+    for decimals in range(0, 10):
+        if abs(round(step, decimals) - step) <= 1e-9 * max(abs(step), 1e-300):
+            return decimals
+    return 10
+
+
+def minor_ticks(major: Sequence[Tick], low: float, high: float, between: int) -> tuple[float, ...]:
+    """``between`` minor ticks evenly between each two major ticks (and past the first
+    and last major tick, up to the ends of the axis), of a linear axis."""
+    if between <= 0 or len(major) < 2:
+        return ()
+    step = (major[1].value - major[0].value) / (between + 1)
+    first = math.ceil(low / step - 1e-9)
+    last = math.floor(high / step + 1e-9)
+    every = between + 1
+    origin = round(major[0].value / step)
+    return tuple(i * step for i in range(first, last + 1) if (i - origin) % every)
 
 
 def format_tick(value: float, decimals: int) -> str:
@@ -748,17 +800,20 @@ def log_label(value: float) -> str:
 
 
 def log_ticks(
-    low: float, high: float, every: int = 1
+    low: float, high: float, every: int = 1, fixed: bool = False
 ) -> tuple[tuple[Tick, ...], tuple[float, ...]]:
     """Major and minor ticks of a log axis whose range is ``low``–``high`` in log10, with
-    a major tick every ``every`` decades (at least every ``MAX_DECADES``-th)."""
+    a major tick every ``every`` decades (at least every ``MAX_DECADES``-th, unless the
+    user ``fixed`` the step)."""
     first, last = math.ceil(low - 1e-9), math.floor(high + 1e-9)
+    fixed = fixed and last - first >= 1  # under a decade, a step of decades shows nothing
     if last - first < 1:
         # Less than a decade: linear steps of the values, placed at their log10.
         values = linear_ticks(10.0**low, 10.0**high, max(2, TARGET_TICKS + 1 - every))
         major = tuple(Tick(math.log10(t.value), log_label(t.value)) for t in values if t.value > 0)
         return major, ()
-    every = max(every, math.ceil((last - first) / MAX_DECADES))
+    if not fixed:
+        every = max(every, math.ceil((last - first) / MAX_DECADES))
     major = tuple(Tick(float(d), log_label(10.0**d)) for d in range(first, last + 1, every))
     minor: list[float] = []
     for d in range(first - 1, last + 1):
@@ -767,6 +822,84 @@ def log_ticks(
             if low <= v <= high and (every == 1 or (d - first) % every):
                 minor.append(v)
     return major, tuple(minor)
+
+
+# --- labels ------------------------------------------------------------------------------
+
+SUPERSCRIPT_MINUS = "\u2212"
+"""The minus sign of an exponent (drawn as a superscript)."""
+TIMES = "\u00d7"
+
+
+def label_ticks(ticks: Sequence[Tick], axis: AxisSpec, *, log: bool) -> tuple[Tick, ...]:
+    """``ticks`` labelled as ``axis`` says (SPEC.md, Graphs: number format). Auto keeps
+    the labels as made; the separator, prefix and suffix apply to every format."""
+    fmt = axis.number_format
+    if fmt is NumberFormat.POWERS and not log:
+        fmt = NumberFormat.AUTO
+    labelled: list[Tick] = []
+    for tick in ticks:
+        value = 10.0**tick.value if log else tick.value
+        if fmt is NumberFormat.AUTO:
+            runs: tuple[Run, ...] = (Run(_separated(tick.label, axis.separator.text)),)
+        elif fmt is NumberFormat.DECIMALS:
+            text = f"{value:.{axis.decimals}f}"
+            if float(text) == 0:
+                text = text.lstrip("-")
+            runs = (Run(_separated(text, axis.separator.text)),)
+        elif fmt is NumberFormat.POWERS:
+            runs = _power(round(tick.value)) if _whole(tick.value) else _scientific(value)
+        else:
+            runs = _scientific(value)
+        if axis.prefix or axis.suffix:
+            runs = merge([Run(axis.prefix), *runs, Run(axis.suffix)])
+        label = plain_text(runs)
+        formatted = any(r.script is not Script.NORMAL for r in runs)
+        labelled.append(Tick(tick.value, label, runs if formatted else ()))
+    return tuple(labelled)
+
+
+def _whole(value: float) -> bool:
+    return abs(value - round(value)) < 1e-9
+
+
+def _exponent(power: int) -> Run:
+    text = str(abs(power))
+    return Run(SUPERSCRIPT_MINUS + text if power < 0 else text, script=Script.SUPER)
+
+
+def _power(power: int) -> tuple[Run, ...]:
+    return (Run("10"), _exponent(power))
+
+
+def _scientific(value: float) -> tuple[Run, ...]:
+    """``value`` as a mantissa × 10 to a power, with the fewest digits that show it
+    (0 is "0"; 1000 is 1 × 10³, as the labels next to it: 1.5 × 10³)."""
+    if value == 0 or not math.isfinite(value):
+        return (Run("0" if value == 0 else str(value)),)
+    power = math.floor(math.log10(abs(value)) + 1e-12)
+    mantissa = value / 10.0**power
+    text = f"{mantissa:.6g}"
+    if float(text) in (10.0, -10.0):  # rounded up to the next power
+        power += 1
+        text = f"{mantissa / 10:.6g}"
+    return (Run(f"{text} {TIMES} 10"), _exponent(power))
+
+
+def _separated(text: str, separator: str) -> str:
+    """``text`` (a number as the labels write it) with ``separator`` between each three
+    digits of its whole part; text with an exponent (1e+08) is left as it is."""
+    if not separator or "e" in text:
+        return text
+    sign = "-" if text.startswith("-") else ""
+    whole, dot, fraction = text.lstrip("-").partition(".")
+    if not whole.isdigit() or len(whole) <= 4:  # 1000 stays: a separator from 10 000 on
+        return text
+    groups: list[str] = []
+    while whole:
+        groups.insert(0, whole[-3:])
+        whole = whole[:-3]
+    return sign + separator.join(groups) + dot + fraction
 
 
 __all__ = (
