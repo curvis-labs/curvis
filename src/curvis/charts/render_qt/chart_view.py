@@ -369,10 +369,16 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     overflow = (0.0, 0.0)
     on_overflow: Callable[[], None] | None = None
     label: RichLabel
+    rich_ticks: dict[str, tuple[Run, ...]] = {}  # noqa: RUF012 (replaced, never changed)
+    """The runs of the tick labels with an exponent, by their plain text: drawn as
+    formatted text, as the export draws them."""
+    tick_fonts: RunFonts | None = None
 
     def __init__(self, orientation: str) -> None:
         super().__init__(orientation)
         self._turned: list[tuple[QPointF, float, float, str]] = []
+        self._rich: list[tuple[QRectF, tuple[Run, ...], QPointF]] = []
+        self._text_size: float | None = None
         # pyqtgraph's label, as one that can draw a formatted title
         plain: Any = self.label
         self.label = RichLabel(self)
@@ -462,33 +468,98 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         self.setMinimumHeight(h)
         self.picture = None
 
+    def _updateMaxTextSize(self, x: int) -> None:  # noqa: N802 (pyqtgraph API)
+        if self._text_size is not None:  # generateDrawSpecs sets it when it is known
+            self._text_size = float(x)
+            return
+        super()._updateMaxTextSize(x)
+
     def generateDrawSpecs(self, p: QPainter) -> Any:  # noqa: N802 (pyqtgraph API)
-        specs = super().generateDrawSpecs(p)
+        self._text_size = 0.0 if self.rich_ticks else None
+        try:
+            specs = super().generateDrawSpecs(p)
+        finally:
+            plain_size, self._text_size = self._text_size, None
         self._turned = []
+        self._rich = []
         if specs is None:
             return specs
         axis_spec, tick_specs, text_specs = specs
         bounds = self.mapRectFromParent(self.geometry())
         if self.orientation == "bottom" and self.label_angle and text_specs:
             text_specs = self._turn(text_specs, bounds)
-        elif self.orientation == "bottom" and self.em and text_specs:
-            # Level labels hang from the top of their line with Matplotlib's baseline.
-            up = self._baseline_shift(self.style["tickFont"] or QFont())
-            text_specs = [(r.translated(0, -up), f, t) for r, f, t in text_specs]
+        else:
+            if self.orientation == "bottom" and self.em and text_specs:
+                # Level labels hang from the top of their line with Matplotlib's baseline.
+                up = self._baseline_shift(self.style["tickFont"] or QFont())
+                text_specs = [(r.translated(0, -up), f, t) for r, f, t in text_specs]
+            if self.rich_ticks:
+                text_specs = self._split_rich(p, text_specs)
+        if plain_size is not None and not self._turned:
+            if self.orientation == "left":  # as wide as the labels are drawn
+                plain_size = self._labels_width(p)
+            super()._updateMaxTextSize(plain_size)
+        rects = [r for r, _f, _t in text_specs] + [r for r, _runs, _at in self._rich]
         if self.orientation == "left":
-            before = max((bounds.top() - r.top() for r, _f, _t in text_specs), default=0.0)
-            after = max((r.bottom() - bounds.bottom() for r, _f, _t in text_specs), default=0.0)
+            before = max((bounds.top() - r.top() for r in rects), default=0.0)
+            after = max((r.bottom() - bounds.bottom() for r in rects), default=0.0)
         elif self._turned:
             before, after = self._turned_reach(bounds)
         else:
-            before = max((bounds.left() - r.left() for r, _f, _t in text_specs), default=0.0)
-            after = max((r.right() - bounds.right() for r, _f, _t in text_specs), default=0.0)
+            before = max((bounds.left() - r.left() for r in rects), default=0.0)
+            after = max((r.right() - bounds.right() for r in rects), default=0.0)
         overflow = (max(0.0, before), max(0.0, after))
         if any(abs(a - b) > 0.5 for a, b in zip(overflow, self.overflow, strict=True)):
             self.overflow = overflow
             if self.on_overflow is not None:
                 QTimer.singleShot(0, self.on_overflow)
         return axis_spec, tick_specs, text_specs
+
+    def _rich_width(self, runs: tuple[Run, ...]) -> float:
+        assert self.tick_fonts is not None
+        _placed, width = place_line(runs, self.tick_fonts.measure)
+        return width * self.tick_fonts.em
+
+    def _labels_width(self, p: QPainter) -> float:
+        """The width of the widest major tick label, as drawn (pyqtgraph measures the
+        plain text, also of labels it then leaves out as they do not fit yet)."""
+        p.setFont(self.style["tickFont"] or QFont())
+        widest = 0.0
+        for _value, text in (self._tickLevels or [[]])[0]:
+            runs = self.rich_ticks.get(text)
+            if runs is not None and self.tick_fonts is not None:
+                width = float(math.ceil(self._rich_width(runs)))
+            else:
+                width = p.boundingRect(
+                    QRectF(0, 0, 100, 100), Qt.AlignmentFlag.AlignCenter, text
+                ).width()
+            widest = max(widest, width)
+        return widest
+
+    def _split_rich(self, p: QPainter, text_specs: list[Any]) -> list[Any]:
+        """The level labels without those drawn as formatted text, which go to
+        :attr:`_rich`: each as wide as its runs, aligned as Qt aligns the plain label,
+        on the baseline Qt would draw it on."""
+        if self.tick_fonts is None:
+            return text_specs
+        font = self.style["tickFont"] or QFont()
+        p.setFont(font)
+        ascent = QFontMetricsF(font).ascent()
+        plain = []
+        for rect, flags, text in text_specs:
+            runs = self.rich_ticks.get(text)
+            if runs is None:
+                plain.append((rect, flags, text))
+                continue
+            drawn = p.boundingRect(rect, flags, text)
+            width = self._rich_width(runs)
+            if self.orientation == "left":
+                x = rect.right() - width
+            else:
+                x = rect.center().x() - width / 2
+            box = QRectF(x, drawn.top(), width, drawn.height())
+            self._rich.append((box, runs, QPointF(x, drawn.top() + ascent)))
+        return plain
 
     def _turn(self, text_specs: list[Any], bounds: QRectF) -> list[Any]:
         """Turn the labels: each ends under its tick, centred on the line through it."""
@@ -499,7 +570,8 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         deepest = 0.0
         h = self._line()  # Matplotlib's line, centred on the anchor (va="center")
         for rect, _flags, text in text_specs:
-            w = metrics.horizontalAdvance(text)
+            runs = self.rich_ticks.get(text)
+            w = metrics.horizontalAdvance(text) if runs is None else self._rich_width(runs)
             self._turned.append((QPointF(rect.center().x(), top), w, h, text))
             deepest = max(deepest, w * math.sin(angle) + h / 2 * math.cos(angle))
         self._updateMaxTextSize(math.ceil(deepest))
@@ -523,18 +595,25 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         text_specs: Any,
     ) -> None:
         super().drawPicture(p, axis_spec, tick_specs, text_specs)
-        if not self._turned:
+        if not self._turned and not self._rich:
             return
-        if self.style["tickFont"] is not None:
-            p.setFont(self.style["tickFont"])
         p.setPen(self.textPen())
+        for _box, line, at in self._rich:
+            assert self.tick_fonts is not None
+            self.tick_fonts.draw(p, line, at.x(), at.y())
         # The baseline as Matplotlib puts it in a line of height h centred on the anchor.
         baseline = self.ascent_em * self.em - self._line() / 2
         for anchor, w, _h, text in self._turned:
             p.save()
             p.translate(anchor)
             p.rotate(-self.label_angle)
-            p.drawText(QPointF(-w, baseline), text)
+            runs = self.rich_ticks.get(text)
+            if runs is not None and self.tick_fonts is not None:
+                self.tick_fonts.draw(p, runs, -w, baseline)
+            else:
+                if self.style["tickFont"] is not None:
+                    p.setFont(self.style["tickFont"])
+                p.drawText(QPointF(-w, baseline), text)
             p.restore()
 
 
@@ -988,6 +1067,7 @@ class ChartView(QWidget):
             axis.setTickFont(tick_font)
             axis.label.setFont(label_font)
             axis.em = self._px(spec.tick_pt)
+            axis.tick_fonts = RunFonts(self.family, self._font_pt(spec.tick_pt), axis.em)
             axis.title_em = self._px(spec.axis_title_pt)
             axis.ascent_em = self.font_info.ascent_em
             axis.descent_em = self.font_info.descent_em
@@ -1368,6 +1448,12 @@ class ChartView(QWidget):
             axis = self._axis(name)
             ticks = _ticks(axis_layout)
             if getattr(axis, "_curvis_ticks", None) != ticks:
+                tick_style = spec.text_styles.tick_labels
+                axis.rich_ticks = {
+                    t.label: with_style(t.runs, tick_style.bold, tick_style.italic)
+                    for t in axis_layout.major
+                    if t.runs
+                }
                 axis.setTicks(ticks)
                 axis._curvis_ticks = ticks
             if axis.label_angle != axis_layout.label_angle:

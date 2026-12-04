@@ -48,7 +48,7 @@ from curvis.charts.axes import (
 )
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, XYSeriesData
-from curvis.charts.fonts import FONTS, chart_font_info
+from curvis.charts.fonts import FONTS, ChartFont, chart_font_info
 from curvis.charts.legend import (
     LEGEND_INSET_EM,
     LegendLayout,
@@ -326,10 +326,30 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     tick_style = _font_options(styles.tick_labels)
     for text in (*ax.get_xticklabels(), *ax.get_yticklabels()):
         text.update(tick_style)
+    for axis_spec, mpl_axis, axis_layout in (
+        (spec.x_axis, ax.xaxis, layout.x),
+        (spec.y_axis, ax.yaxis, layout.y),
+    ):
+        if axis_spec.show_labels:
+            _rich_tick_labels(mpl_axis, axis_layout, styles.tick_labels, font)
     ax.tick_params(which="major", length=TICK_LENGTH_PT)
     ax.tick_params(which="minor", length=MINOR_TICK_LENGTH_PT)
     ax.set_xlim(layout.x.low, layout.x.high)
     ax.set_ylim(layout.y.low, layout.y.high)
+
+
+def _rich_tick_labels(mpl_axis: Any, axis: AxisLayout, style: TextStyle, font: ChartFont) -> None:
+    """Draw the tick labels with an exponent (1.5 × 10³) as formatted text. Matplotlib
+    gives its i-th major tick the i-th of the values set (``_axis_ticks``)."""
+    if not any(t.runs for t in axis.major):
+        return
+    from curvis.charts.render_mpl.rich import set_rich
+
+    ticks = mpl_axis.get_major_ticks(len(axis.major))
+    for tick, layout_tick in zip(ticks, axis.major, strict=True):
+        if layout_tick.runs:
+            runs = with_style(layout_tick.runs, style.bold, style.italic)
+            set_rich(tick.label1, [runs], font)
 
 
 def _axis_ticks(ax: Axes, which: str, axis: AxisLayout, show_labels: bool) -> None:

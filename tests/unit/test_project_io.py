@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 13
+    assert data["schema_version"] == SCHEMA_VERSION == 14
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 13
+    assert SCHEMA_VERSION == 14
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -804,6 +804,46 @@ def test_version_12_graphs_have_plain_titles_and_auto_text(tmp_path: Path) -> No
     loaded = load(path).graphs
     assert all(g.title_spans == () and g.text_styles == TextStyles() for g in loaded)
     assert all(g.x_axis.title_spans == () == g.y_axis.title_spans for g in loaded)
+
+
+def test_version_13_axes_have_auto_ticks_and_numbers(tmp_path: Path) -> None:
+    """Format 14 stores the tick and number options of each axis; older axes have every
+    option on Auto, and no separator, prefix or suffix."""
+    from curvis.charts.spec import AxisSpec, NumberFormat, Separator
+
+    path = tmp_path / "v13.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    document.graphs[0] = dataclasses.replace(
+        graph,
+        y_axis=dataclasses.replace(
+            graph.y_axis,
+            major_step=25.0,
+            minor_ticks=4,
+            number_format=NumberFormat.DECIMALS,
+            decimals=1,
+            separator=Separator.THIN_SPACE,
+            prefix="$",
+            suffix=" %",
+        ),
+    )
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    keys = ("major_step", "minor_ticks", "number_format", "decimals", "separator")
+
+    def to_v13(data: dict[str, Any]) -> None:
+        data["schema_version"] = 13
+        for graph in data["document"]["graphs"]:
+            for axis in ("x_axis", "y_axis"):
+                for key in (*keys, "prefix", "suffix"):
+                    del graph[axis][key]
+
+    _rewrite(path, to_v13)
+    auto = AxisSpec()
+    for loaded in load(path).graphs:
+        for axis in (loaded.x_axis, loaded.y_axis):
+            assert all(getattr(axis, k) == getattr(auto, k) for k in (*keys, "prefix", "suffix"))
 
 
 def test_version_7_graphs_draw_no_analysis(tmp_path: Path) -> None:

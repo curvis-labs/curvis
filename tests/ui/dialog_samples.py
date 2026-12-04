@@ -389,6 +389,24 @@ def _format(section: int) -> Callable[[Context], QDialog]:
     return make
 
 
+def _format_axis_ticks(ctx: Context) -> QDialog:
+    """The Axes section with Ticks and numbers open, on a log axis (decades shown)."""
+    from dataclasses import replace
+
+    from curvis.charts.spec import NumberFormat, Scale
+    from curvis.core import edit_graph
+    from curvis.ui.format_dialog import AXES, FormatDialog
+
+    doc, graph_id = graph_document()
+    graph = doc.graph(graph_id)
+    x_axis = replace(graph.x_axis, scale=Scale.LOG, number_format=NumberFormat.POWERS)
+    doc.execute(edit_graph(doc, replace(graph, x_axis=x_axis)))
+    dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    return dialog
+
+
 def _format_bar_series(ctx: Context) -> QDialog:
     from curvis.ui.format_dialog import SERIES, FormatDialog
 
@@ -526,6 +544,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "delete_graph": _delete_graph,
     "format_graph": _format(0),
     "format_axes": _format(1),
+    "format_axis_ticks": _format_axis_ticks,
     "format_series": _format(2),
     "format_colors": _format(3),
     "format_bar_series": _format_bar_series,

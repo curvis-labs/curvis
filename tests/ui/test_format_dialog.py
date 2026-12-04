@@ -18,7 +18,9 @@ from curvis.charts.spec import (
     LabelAngle,
     LegendPosition,
     LineStyle,
+    NumberFormat,
     Scale,
+    Separator,
     Symbol,
 )
 from curvis.compute import Scheduler
@@ -809,3 +811,128 @@ def test_text_styles(qtbot: QtBot, context: Context) -> None:
     size.setValue(size.minimum())  # back to Auto
     assert dialog.spec.text_styles.tick_labels.size is None
     assert dialog.preview.spec == dialog.spec
+
+
+# --- ticks and numbers (step 5.2) ------------------------------------------------------
+
+
+def _choose(combo: object, value: object) -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    assert isinstance(combo, QComboBox)
+    index = combo.findData(value)
+    assert index >= 0, f"{value!r} is not offered"
+    combo.setCurrentIndex(index)
+    combo.activated.emit(index)
+
+
+def _type(edit: object, text: str) -> None:
+    from PySide6.QtWidgets import QLineEdit
+
+    assert isinstance(edit, QLineEdit)
+    edit.setText(text)
+    edit.textEdited.emit(text)
+
+
+def test_tick_options_start_collapsed_and_on_auto(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    assert not dialog.ticks_section.expanded
+    assert dialog.major_step.text() == "" and dialog.major_step.placeholderText() == "Auto"
+    assert dialog.minor_ticks.currentText() == "Auto"
+    assert dialog.number_format.currentText() == "Auto"
+    assert not dialog.decimals.isEnabled()
+
+
+def test_a_typed_step_minor_ticks_and_number_format_are_applied(
+    qtbot: QtBot, context: Context
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    _type(dialog.major_step, "20")
+    _choose(dialog.minor_ticks, 1)
+    _choose(dialog.number_format, NumberFormat.DECIMALS.value)
+    assert dialog.decimals.isEnabled()
+    dialog.decimals.setValue(1)
+    _choose(dialog.separator, Separator.COMMA.value)
+    _type(dialog.suffix, " %")
+    y = dialog.spec.y_axis
+    assert (y.major_step, y.minor_ticks, y.number_format, y.decimals) == (
+        20.0,
+        1,
+        NumberFormat.DECIMALS,
+        1,
+    )
+    assert y.separator is Separator.COMMA and y.suffix == " %"
+    layout = dialog.preview.layout_
+    assert layout is not None
+    assert all(t.label.endswith(" %") and "." in t.label for t in layout.y.major)
+    assert all(t.value % 20 == 0 for t in layout.y.major)
+    # Back on the Y axis later, the options are shown again, and open.
+    dialog.axes_list.setCurrentRow(0)
+    assert dialog.major_step.text() == ""
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.major_step.text() == "20" and dialog.suffix.text() == " %"
+    assert dialog.ticks_section.expanded
+
+
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        ("0", "Enter a step above 0."),
+        ("x", "Enter a number for the step, or leave it empty for Auto."),
+        ("0.01", "This step gives more than 50 ticks. Enter a larger step."),
+    ],
+)
+def test_a_bad_step_is_refused_under_the_field(
+    qtbot: QtBot, context: Context, step: str, reason: str
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    dialog.ticks_section.set_expanded(True)
+    before = dialog.spec.y_axis
+    _type(dialog.major_step, step)
+    ok = dialog.skeleton.ok_button
+    assert ok is not None and not ok.isEnabled()
+    assert dialog.step_error.text() == reason and dialog.step_error.isVisibleTo(dialog)
+    assert not dialog.skeleton.feedback.text()  # said once, under the field
+    assert dialog.spec.y_axis == before
+    _type(dialog.major_step, "")
+    assert ok.isEnabled() and not dialog.step_error.isVisibleTo(dialog)
+
+
+def test_a_log_axis_offers_decades_and_powers_of_ten(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.linear.click()
+    assert dialog.number_format.findData(NumberFormat.POWERS.value) < 0
+    _type(dialog.major_step, "2.5")
+    _choose(dialog.minor_ticks, 4)
+    dialog.log.click()
+    # A step of 2.5 decades and 4 minor ticks have no meaning on a log axis: back to Auto.
+    x = dialog.spec.x_axis
+    assert x.scale is Scale.LOG and x.major_step is None and x.minor_ticks is None
+    assert dialog.minor_ticks.count() == 2  # Auto, None
+    _type(dialog.major_step, "1.5")
+    assert dialog.step_error.text() == "Enter a whole number of decades."
+    _type(dialog.major_step, "2")
+    _choose(dialog.number_format, NumberFormat.POWERS.value)
+    _choose(dialog.minor_ticks, 0)
+    x = dialog.spec.x_axis
+    assert (x.major_step, x.minor_ticks, x.number_format) == (2.0, 0, NumberFormat.POWERS)
+    layout = dialog.preview.layout_
+    assert layout is not None and layout.x.minor == ()
+    assert all(t.runs for t in layout.x.major)
+    dialog.linear.click()  # powers of ten are for log axes
+    assert dialog.spec.x_axis.number_format is NumberFormat.AUTO
+
+
+def test_category_axes_have_no_tick_options(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(AXES)
+    assert not dialog.ticks_section.content.isEnabled()
+    assert dialog.axis_note.text().endswith("It has no tick or number options.")
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.ticks_section.content.isEnabled()
