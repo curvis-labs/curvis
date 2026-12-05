@@ -812,6 +812,18 @@ Read CLAUDE.md, docs/SPEC.md (Graphs: axis breaks) and this step.
 Store the break in each axis of the chart spec, with a migration. Map values to the broken axis once, in pure Python, so both renderers draw the same parts, gaps and cuts. Make a plan first.
 ```
 
+### Step 5.5 — Axis line width and tick length
+
+**Done when**
+- [ ] The axis lines, the Box frame and the ticks share one line width, Auto (0.75 pt) or typed from 0.25 to 5 pt; major ticks are Auto (3.75 pt) or typed from 0 to 20 pt long, minor ticks two thirds as long; values outside the range are refused with a reason.
+- [ ] Axis lines and ticks look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 18).
+
+```text
+Read CLAUDE.md, docs/SPEC.md (Graphs: axis lines) and this step.
+
+Store the axis line width and the tick length in the chart spec, with a migration, and draw them alike in both renderers. Make a plan first.
+```
+
 ---
 
 ## Prompt for anything not covered above

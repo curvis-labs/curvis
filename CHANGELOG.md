@@ -3,6 +3,16 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+### New
+
+- The axis lines, the Box frame and the ticks can be thicker or thinner (0.25 to 5 pt),
+  and the ticks longer or shorter (0 to 20 pt; 0 draws none), in Format, Axes, Ticks,
+  numbers and lines. Minor ticks are two thirds as long. Auto keeps the look as before.
+- Projects use file format 18. Older projects open unchanged; Curvis 1.2 cannot open a
+  project saved with this version.
+
 ## 1.2.0 — 2026-12-05
 
 ### New

@@ -380,6 +380,8 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     formatted text, as the export draws them."""
     tick_fonts: RunFonts | None = None
     ticks_across = False
+    ticks_drawn = True
+    """False for ticks of length 0: Qt would draw a dot for each."""
     line_drawn = True
     """False when the plot's border draws the axis line (Frame.BOX), so it is drawn once."""
     """Ticks reach as far into the plot as out of it (TickDirection.ACROSS): the style's
@@ -498,7 +500,9 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         axis_spec, tick_specs, text_specs = specs
         if not self.line_drawn:
             axis_spec = (QPen(Qt.PenStyle.NoPen), *axis_spec[1:])
-        if self.ticks_across:
+        if not self.ticks_drawn:
+            tick_specs = []
+        elif self.ticks_across:
             tick_specs = [(pen, p1 - (p2 - p1), p2) for pen, p1, p2 in tick_specs]
         bounds = self.mapRectFromParent(self.geometry())
         if self.orientation == "bottom" and self.label_angle and text_specs:
@@ -683,7 +687,9 @@ class BreakLines(QGraphicsItem):
     ) -> None:
         rect = self._rect()
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.setPen(self.pen)
+        # The slanted marks end flat, as Matplotlib's markers do; the lines end square.
+        mark_pen = QPen(self.pen)
+        mark_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         m = self.mark
         sides = {"x": [rect.bottom()], "y": [rect.left()]}
         if self.box:
@@ -699,11 +705,13 @@ class BreakLines(QGraphicsItem):
                 pieces = [(lo, a), (b, hi)]
                 ends = [a, b]
             for at in across:
+                p.setPen(self.pen)
                 for start, stop in pieces:
                     if which == "x":
                         p.drawLine(QPointF(start, at), QPointF(stop, at))
                     else:
                         p.drawLine(QPointF(at, start), QPointF(at, stop))
+                p.setPen(mark_pen)
                 for e in ends:
                     if which == "x":
                         p.drawLine(
@@ -1165,24 +1173,28 @@ class ChartView(QWidget):
                 else None
             ),
         )
-        tick = max(1, round(self._px(TICK_LENGTH_PT)))
+        tick_px = self._px(spec.tick_length_pt)
+        tick = max(1, round(tick_px)) if tick_px > 0 else 0
         # pyqtgraph's tickLength is how far ticks reach out of the plot (negative: into
         # it); ChartAxis draws the inner half of ticks across.
         direction = spec.tick_direction
         if direction is TickDirection.IN:
             tick = -tick
         elif direction is TickDirection.ACROSS:
-            tick = max(1, round(self._px(TICK_LENGTH_PT) / 2))
+            tick = max(1, round(tick_px / 2)) if tick_px > 0 else 0
         broken = spec.x_axis.has_break or spec.y_axis.has_break
-        plot.vb.setBorder(
-            pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT))
-            if spec.frame is Frame.BOX and not broken
-            else None
-        )
+        # As on export: lines with square ends and corners, ticks with flat ends (pyqtgraph
+        # pens have round ones, which show on thick lines).
+        line_pen = pg.mkPen(ink, width=self._px(spec.axis_width_pt))
+        line_pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+        line_pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        tick_pen = QPen(line_pen)
+        tick_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        plot.vb.setBorder(line_pen if spec.frame is Frame.BOX and not broken else None)
         for name, axis_spec in (("bottom", spec.x_axis), ("left", spec.y_axis)):
             axis = plot.getAxis(name)
-            pen = pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT))
-            axis.setPen(pen)
+            axis.setPen(line_pen)
+            axis.setTickPen(tick_pen)
             axis.setTextPen(pg.mkPen(ink))
             axis.setTickFont(tick_font)
             axis.label.setFont(label_font)
@@ -1204,6 +1216,7 @@ class ChartView(QWidget):
             axis.setLogMode(False)  # plot coordinates are log10 already; ticks come from us
             axis._curvis_ticks = None
             axis.ticks_across = direction is TickDirection.ACROSS
+            axis.ticks_drawn = tick_px > 0
             # BreakLines draws the lines of a graph with a break (set in _apply_layout).
             axis.line_drawn = spec.frame is not Frame.BOX and not broken
             axis.setStyle(
@@ -1649,7 +1662,7 @@ class ChartView(QWidget):
             "x": layout.x.warp.gap if layout.x.warp is not None else None,
             "y": layout.y.warp.gap if layout.y.warp is not None else None,
         }
-        pen = pg.mkPen(QColor(spec.palette.ink), width=self._px(AXIS_WIDTH_PT))
+        pen = pg.mkPen(QColor(spec.palette.ink), width=self._px(spec.axis_width_pt))
         pen.setCapStyle(Qt.PenCapStyle.SquareCap)
         self.break_lines.set(gaps, spec.frame is Frame.BOX, pen, self._px(BREAK_MARK_PT))
         broken = has_break(layout)

@@ -19,6 +19,7 @@ place shows as a large miss; antialiasing and a pixel or two of offset do not.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
@@ -149,14 +150,21 @@ INSET = 3
 pyqtgraph's view box does not."""
 
 
-def crop(image: Image.Image, box: Box) -> Image.Image:
+def inset(spec: ChartSpec) -> int:
+    """:data:`INSET`, or more for axis lines whose inner half is wider (step 5.5): the
+    plot measure compares what is inside the lines, never the lines themselves."""
+    half = spec.axis_width_pt / 72 * 96 * SCALE / 2
+    return max(INSET, math.ceil(half) + 1)
+
+
+def crop(image: Image.Image, box: Box, pixels: int = INSET) -> Image.Image:
     left, top, width, height = box
     return image.crop(
         (
-            round(left) + INSET,
-            round(top) + INSET,
-            round(left + width) - INSET,
-            round(top + height) - INSET,
+            round(left) + pixels,
+            round(top) + pixels,
+            round(left + width) - pixels,
+            round(top + height) - pixels,
         )
     )
 
@@ -209,8 +217,8 @@ def compare(spec: ChartSpec, data: ChartData | None, *, mask_legend: bool = Fals
     if box is not None:
         plot_screen = _blank(screen, box, page_color)
         plot_export = _blank(export, box, page_color)
-    plot_screen = crop(plot_screen, screen_box)
-    plot_export = crop(plot_export, export_box)
+    plot_screen = crop(plot_screen, screen_box, inset(spec))
+    plot_export = crop(plot_export, export_box, inset(spec))
     plot = miss(plot_screen, plot_export, colors, PLOT_RADIUS, page_color)
     page = miss(screen, export, colors, PAGE_RADIUS, page_color)
     details = [f"plot area: screen {_box(screen_box)}, export {_box(export_box)}"]

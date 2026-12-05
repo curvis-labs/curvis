@@ -357,7 +357,7 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
     char = char_em(spec, TextElement.TICK_LABELS) * text
     axis_title = spec.axis_title_pt
     pad = 2 * PAGE_PAD_PT
-    ticks = TICK_LENGTH_PT * 1.8
+    ticks = TICK_LENGTH_PT * 0.8 + spec.tick_length_pt
     y_labels = (
         max((len(t.label) for t in layout.y.major), default=0) if spec.y_axis.show_labels else 0
     )

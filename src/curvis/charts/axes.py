@@ -48,6 +48,8 @@ from curvis.charts.fonts import FONTS, chart_font_info
 from curvis.charts.grouping import Entry, grouped_layout
 from curvis.charts.richtext import Run, Script, merge, plain_text
 from curvis.charts.spec import (
+    DEFAULT_AXIS_WIDTH_PT,
+    DEFAULT_TICK_LENGTH_PT,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     MAX_TICKS,
@@ -93,9 +95,10 @@ FONT_FAMILY = FONTS["dejavu_sans"].family
 """The default chart font; a graph names its own (``ChartSpec.font``)."""
 
 # Line widths and lengths in points, shared by both renderers.
-AXIS_WIDTH_PT = 0.75
-TICK_LENGTH_PT = 3.75
-MINOR_TICK_LENGTH_PT = 2.5
+AXIS_WIDTH_PT = DEFAULT_AXIS_WIDTH_PT
+"""Outlines of bars, boxes and legend keys (the axis lines use ``ChartSpec.axis_width_pt``)."""
+TICK_LENGTH_PT = DEFAULT_TICK_LENGTH_PT
+"""Auto tick length: also the pad between ticks and their labels."""
 GRID_WIDTH_PT = 0.5
 GRID_INK_SHARE = 0.2
 """Gridlines are this share of the ink on the page colour: light, behind the data."""

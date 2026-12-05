@@ -411,6 +411,34 @@ def _broken(case: str) -> tuple[ChartSpec, ChartData]:
 BREAK_CASES = ["line", "bars", "box", "x"]
 
 
+def _lines(case: str) -> tuple[ChartSpec, ChartData]:
+    """Axis line width and tick length (step 5.5): thick and thin lines, long, short and
+    no ticks, with each tick direction, the Box frame and a break."""
+    if case == "thick":  # thick lines and long ticks out, with minor ticks and a legend
+        spec, data = _line_with_fit()
+        y = replace(spec.y_axis, minor_ticks=1)
+        return replace(spec, y_axis=y, axis_width=2.5, tick_length=8.0, show_legend=True), data
+    if case == "box-in":  # a boxed bar graph with thick ticks in
+        spec, data = _bars(ChartVariant.BAR)
+        y = replace(spec.y_axis, minor_ticks=1)
+        spec = replace(spec, y_axis=y, frame=Frame.BOX, tick_direction=TickDirection.IN)
+        return replace(spec, axis_width=1.5, tick_length=6.0), data
+    if case == "none":  # the thinnest lines and no ticks
+        spec, data = _scatter()
+        return replace(spec, axis_width=0.25, tick_length=0.0), data
+    # long ticks across and thick lines on an axis with a break, in a box; X starts at
+    # -10 so the points at 0 keep clear of the ticks (where a thick tick crosses a point,
+    # the renderers' 1 px rounding of the plot's place shows as a miss)
+    spec, data = _scatter()
+    x = replace(spec.x_axis, minimum=-10.0)
+    y = replace(spec.y_axis, break_from=30.0, break_to=40.0, minor_ticks=1)
+    spec = replace(spec, x_axis=x, y_axis=y, frame=Frame.BOX, tick_direction=TickDirection.ACROSS)
+    return replace(spec, axis_width=2.0, tick_length=10.0), data
+
+
+LINE_CASES = ["thick", "box-in", "none", "break"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -462,6 +490,12 @@ def test_axis_extras_match(case: str, qapp: QApplication) -> None:
 def test_axis_breaks_match(case: str, qapp: QApplication) -> None:
     spec, data = _broken(case)
     _check(spec, data, f"break-{case}")
+
+
+@pytest.mark.parametrize("case", LINE_CASES)
+def test_axis_lines_match(case: str, qapp: QApplication) -> None:
+    spec, data = _lines(case)
+    _check(spec, data, f"lines-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

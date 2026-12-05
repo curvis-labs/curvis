@@ -36,7 +36,6 @@ from curvis.charts.axes import (
     LEGEND_GAP_EM,
     LEGEND_ROW_EM,
     LEGEND_SAMPLE_EM,
-    MINOR_TICK_LENGTH_PT,
     PAGE_PAD_PT,
     TICK_LENGTH_PT,
     TITLE_PAD_PT,
@@ -293,7 +292,7 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
         ax.spines[side].set_visible(box)
     for side in ("left", "bottom", "top", "right"):
         ax.spines[side].set_color(ink)
-        ax.spines[side].set_linewidth(AXIS_WIDTH_PT)
+        ax.spines[side].set_linewidth(spec.axis_width_pt)
         ax.spines[side].set_capstyle("projecting")
     if spec.title:
         runs = with_style(spec.title_runs, styles.title.bold, styles.title.italic)
@@ -326,7 +325,7 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     ax.tick_params(
         which="both",
         direction=_TICK_DIRECTIONS[spec.tick_direction],
-        width=AXIS_WIDTH_PT,
+        width=spec.axis_width_pt,
         colors=ink,
         labelsize=spec.tick_pt,
         pad=TICK_LENGTH_PT * 0.8,
@@ -340,8 +339,8 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     ):
         if axis_spec.show_labels:
             _rich_tick_labels(mpl_axis, axis_layout, styles.tick_labels, font)
-    ax.tick_params(which="major", length=TICK_LENGTH_PT)
-    ax.tick_params(which="minor", length=MINOR_TICK_LENGTH_PT)
+    ax.tick_params(which="major", length=spec.tick_length_pt)
+    ax.tick_params(which="minor", length=spec.minor_tick_length_pt)
     x_ends, y_ends = (layout.x.low, layout.x.high), (layout.y.low, layout.y.high)
     ax.set_xlim(*(x_ends[::-1] if layout.x.reversed else x_ends))
     ax.set_ylim(*(y_ends[::-1] if layout.y.reversed else y_ends))
@@ -381,7 +380,7 @@ def _breaks(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) 
                     ys,
                     transform=transform,
                     color=colors.ink,
-                    linewidth=AXIS_WIDTH_PT,
+                    linewidth=spec.axis_width_pt,
                     solid_capstyle="projecting",
                     clip_on=False,
                     zorder=2.5,
@@ -397,7 +396,7 @@ def _breaks(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) 
                 linestyle="None",
                 marker=mark,
                 markersize=BREAK_MARK_PT,
-                markeredgewidth=AXIS_WIDTH_PT,
+                markeredgewidth=spec.axis_width_pt,
                 markeredgecolor=colors.ink,
                 clip_on=False,
                 zorder=2.6,

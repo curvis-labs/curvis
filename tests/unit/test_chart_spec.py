@@ -1,6 +1,7 @@
 """Chart specs: validation, helpers and the JSON form stored in project files."""
 
 import json
+import math
 from dataclasses import replace
 
 import pytest
@@ -69,6 +70,8 @@ def full_spec() -> ChartSpec:
         show_legend=False,
         frame=Frame.BOX,
         tick_direction=TickDirection.IN,
+        axis_width=1.5,
+        tick_length=6.0,
     )
 
 
@@ -131,6 +134,13 @@ def test_json_fills_in_missing_style_keys() -> None:
         ("y_axis", {"break_from": 4, "break_to": 5, "break_share": 0.95}, "10% to 90%"),
         ("y_axis", {"minimum": 50, "break_from": 40, "break_to": 60}, "above the start"),
         ("y_axis", {"maximum": 50, "break_from": 10, "break_to": 60}, "below the end"),
+        ("axis_width", "thick", "axis_width must be a number"),
+        ("axis_width", 0.2, "axis line width is 0.25 to 5 pt"),
+        ("axis_width", 5.5, "axis line width is 0.25 to 5 pt"),
+        ("axis_width", 0, "axis line width is 0.25 to 5 pt"),
+        ("tick_length", -1, "tick length is 0 to 20 pt"),
+        ("tick_length", 20.5, "tick length is 0 to 20 pt"),
+        ("tick_length", True, "tick_length must be a number"),
     ],
 )
 def test_json_rejects_bad_values(key: str, value: object, message: str) -> None:
@@ -180,3 +190,18 @@ def test_page_sizes() -> None:
 def test_variant_labels() -> None:
     assert ChartVariant.SCATTER.label == "Scatter"
     assert ChartVariant.HORIZONTAL_BAR.label == "Horizontal bar"
+
+
+def test_axis_lines_are_auto_by_default_and_take_the_ends_of_their_ranges() -> None:
+    spec = ChartSpec("t", ChartFamily.XY, ChartVariant.SCATTER)
+    assert (spec.axis_width, spec.tick_length) == (None, None)
+    assert (spec.axis_width_pt, spec.tick_length_pt) == (0.75, 3.75)
+    assert spec.minor_tick_length_pt == pytest.approx(2.5)
+    for width, length in ((0.25, 0.0), (5.0, 20.0)):
+        typed = replace(spec, axis_width=width, tick_length=length)
+        assert (typed.axis_width_pt, typed.tick_length_pt) == (width, length)
+        assert typed.minor_tick_length_pt == pytest.approx(length * 2 / 3)
+    with pytest.raises(ValueError, match="axis line width"):
+        replace(spec, axis_width=math.nan)
+    with pytest.raises(ValueError, match="tick length"):
+        replace(spec, tick_length=math.inf)
