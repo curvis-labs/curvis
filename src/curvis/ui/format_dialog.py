@@ -97,15 +97,20 @@ from curvis.charts.spec import (
     ASPECT_LABELS,
     ASPECT_PRESETS,
     CUSTOM_ASPECT,
+    DEFAULT_AXIS_WIDTH_PT,
+    DEFAULT_TICK_LENGTH_PT,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     MAX_AFFIX,
+    MAX_AXIS_WIDTH_PT,
     MAX_BINS,
     MAX_BREAK_SHARE,
     MAX_DECIMALS,
     MAX_MINOR_TICKS,
     MAX_TEXT_SIZE,
+    MAX_TICK_LENGTH_PT,
     MAX_TICKS,
+    MIN_AXIS_WIDTH_PT,
     MIN_BREAK_SHARE,
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
@@ -135,6 +140,7 @@ from curvis.charts.spec import (
     TextElement,
     TextStyle,
     TickDirection,
+    axis_lines_problem,
 )
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
@@ -907,6 +913,8 @@ class FormatDialog(QDialog):
         graph_row.addWidget(self.tick_direction)
         graph_row.addStretch(1)
         form.addRow(buddy_label("Fr&ame", self.frame), graph_row)
+        lines_box = self._build_lines_row()
+        form.addRow(buddy_label("Line &width", self.axis_width), lines_box)
         self.ticks_section.content_layout.addLayout(form)
         self._fill_tick_choices(log=False)
         self.major_step.textEdited.connect(lambda _t: self._edit_axis())
@@ -920,6 +928,8 @@ class FormatDialog(QDialog):
         self.break_from.textEdited.connect(lambda _t: self._edit_axis())
         self.break_to.textEdited.connect(lambda _t: self._edit_axis())
         self.break_share.valueChanged.connect(lambda _v: self._edit_axis())
+        self.axis_width.textEdited.connect(lambda _t: self._edit_axis_lines())
+        self.tick_length.textEdited.connect(lambda _t: self._edit_axis_lines())
         self.frame.activated.connect(
             lambda _i: self._edit(frame=Frame(str(self.frame.currentData())))
         )
@@ -929,6 +939,58 @@ class FormatDialog(QDialog):
             )
         )
         return self.ticks_section
+
+    def _build_lines_row(self) -> QVBoxLayout:
+        """The width of the axis lines and the length of the ticks, both the whole
+        graph's (empty: Auto), and the reason a value is refused under them."""
+        row = QHBoxLayout()
+        self.axis_width = QLineEdit()
+        self.tick_length = QLineEdit()
+        for edit in (self.axis_width, self.tick_length):
+            edit.setPlaceholderText(AUTO)
+            edit.setMaximumWidth(FIELD_WIDTH)
+        self.axis_width.setToolTip(
+            f"Axis lines, frame and ticks, {MIN_AXIS_WIDTH_PT:g} to {MAX_AXIS_WIDTH_PT:g} pt"
+            f" (Auto: {DEFAULT_AXIS_WIDTH_PT:g} pt)"
+        )
+        self.tick_length.setToolTip(
+            f"Major ticks, 0 to {MAX_TICK_LENGTH_PT:g} pt (Auto: {DEFAULT_TICK_LENGTH_PT:g} pt);"
+            " minor ticks are two thirds as long"
+        )
+        row.addWidget(self.axis_width)
+        row.addWidget(QLabel("pt"))
+        row.addSpacing(SPACING)
+        row.addWidget(buddy_label("Tick lengt&h", self.tick_length))
+        row.addWidget(self.tick_length)
+        row.addWidget(QLabel("pt"))
+        row.addStretch(1)
+        box = QVBoxLayout()
+        box.setSpacing(0)
+        box.addLayout(row)
+        self.lines_error = error_label()
+        self.lines_error.setVisible(False)
+        box.addWidget(self.lines_error)
+        return box
+
+    def _edit_axis_lines(self) -> None:
+        """Apply the typed line width and tick length, or show why they are refused."""
+        try:
+            width = _number(self.axis_width.text())
+            length = _number(self.tick_length.text())
+        except ValueError:
+            problem: str | None = "Enter a number, or leave it empty for Auto."
+        else:
+            problem = axis_lines_problem(width, length)
+            if problem is not None:
+                problem = f"{problem.capitalize()}."
+        self.lines_error.setText(problem or "")
+        self.lines_error.setVisible(problem is not None)
+        if problem is not None:
+            self._problems["lines"] = problem
+            self._show_problem()
+            return
+        self._problems.pop("lines", None)
+        self._edit(axis_width=width, tick_length=length)
 
     def _build_break_row(self) -> QVBoxLayout:
         """From and to of the axis break (Off when both are empty), the lower part's
@@ -1016,6 +1078,14 @@ class FormatDialog(QDialog):
             self.break_share.setValue(AUTO_SHARE if share is None else round(share * 100))
         self.break_share.setEnabled(axis.has_break)
         self._show_break_problem(None)
+        for edit, points in (
+            (self.axis_width, self.spec.axis_width),
+            (self.tick_length, self.spec.tick_length),
+        ):
+            with QSignalBlocker(edit):
+                edit.setText(_format_limit(points))
+        self.lines_error.setVisible(False)
+        self._problems.pop("lines", None)
         auto = AxisSpec(scale=axis.scale)
         keys = (
             "major_step",
@@ -1028,7 +1098,12 @@ class FormatDialog(QDialog):
             "break_from",
             "break_to",
         )
-        graph = (self.spec.frame, self.spec.tick_direction) != (Frame.OPEN, TickDirection.OUT)
+        graph = (
+            self.spec.frame,
+            self.spec.tick_direction,
+            self.spec.axis_width,
+            self.spec.tick_length,
+        ) != (Frame.OPEN, TickDirection.OUT, None, None)
         if graph or any(getattr(axis, k) != getattr(auto, k) for k in keys):
             self.ticks_section.set_expanded(True)
 
@@ -1497,6 +1572,8 @@ class FormatDialog(QDialog):
                 self.break_share,
                 self.frame,
                 self.tick_direction,
+                self.axis_width,
+                self.tick_length,
             ]
         elif section == SERIES:
             widgets += [
@@ -2393,7 +2470,11 @@ class FormatDialog(QDialog):
 
     def _show_problem(self) -> None:
         key, problem = next(iter(self._problems.items()), (None, None))
-        shown_in = {"ticks": self.step_error, "break": self.break_error}.get(key or "")
+        shown_in = {
+            "ticks": self.step_error,
+            "break": self.break_error,
+            "lines": self.lines_error,
+        }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 
     def _refresh_preview(self) -> None:

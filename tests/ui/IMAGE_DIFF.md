@@ -54,6 +54,18 @@ display coordinates (`curvis.charts.breaks`); on screen `BreakLines` draws the a
 lines and marks of a graph with a break. Measured on Linux (offscreen): plot 0 in every
 case, page 0 to 0.021 (the line graph, from its legend).
 
+Step 5.5 added the axis line width and tick length: a line graph with a fit, 2.5 pt
+lines and 8 pt ticks out (with Y minor ticks and a legend); a boxed bar graph with
+1.5 pt lines and 6 pt ticks in; a scatter with 0.25 pt lines and no ticks; and a boxed
+scatter with 2 pt lines and 10 pt ticks across a Y break. The Graph panel now draws tick
+ends flat, the Box frame's corners square and the break marks' ends flat, as Matplotlib
+does (pyqtgraph's pens had round ends, which show on thick lines). The plot measure
+cuts off the inner half of the axis lines (`image_diff.inset`), at least 3 px as
+before, so thick lines are compared by the page measure only. In the last case X
+starts at -10: where a thick tick crosses a point, the renderers' 1 px rounding of the
+plot's place shows as a miss of about 0.02. Measured on Linux (offscreen): plot 0 in
+every case, page 0 to 0.009.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

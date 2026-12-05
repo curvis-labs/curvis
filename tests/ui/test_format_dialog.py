@@ -1127,3 +1127,63 @@ def test_category_axes_have_no_break(qtbot: QtBot, context: Context) -> None:
     assert not dialog.break_from.isEnabled() and not dialog.break_to.isEnabled()
     dialog.axes_list.setCurrentRow(1)
     assert dialog.break_from.isEnabled()
+
+
+# --- axis line width and tick length (step 5.5) ------------------------------------------
+
+
+def test_axis_line_width_and_tick_length_are_the_graphs(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    assert dialog.axis_width.placeholderText() == "Auto" == dialog.tick_length.placeholderText()
+    assert dialog.axis_width.text() == "" and dialog.tick_length.text() == ""
+    _type(dialog.axis_width, "1.5")
+    _type(dialog.tick_length, "6")
+    assert (dialog.spec.axis_width, dialog.spec.tick_length) == (1.5, 6.0)
+    assert not dialog.lines_error.isVisibleTo(dialog)
+    dialog.axes_list.setCurrentRow(1)  # the same on the other axis
+    assert dialog.axis_width.text() == "1.5" and dialog.tick_length.text() == "6"
+    _type(dialog.tick_length, "0")  # no ticks
+    assert dialog.spec.tick_length == 0.0
+    _type(dialog.axis_width, "")
+    _type(dialog.tick_length, "")
+    assert (dialog.spec.axis_width, dialog.spec.tick_length) == (None, None)
+
+
+def test_a_typed_axis_line_width_opens_the_section(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    _type(dialog.axis_width, "2")
+    dialog.ticks_section.set_expanded(False)
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.ticks_section.expanded
+
+
+@pytest.mark.parametrize(
+    ("width", "length", "message"),
+    [
+        ("thick", "", "Enter a number"),
+        ("0.1", "", "The axis line width is 0.25 to 5 pt."),
+        ("6", "", "The axis line width is 0.25 to 5 pt."),
+        ("", "-1", "The tick length is 0 to 20 pt."),
+        ("", "25", "The tick length is 0 to 20 pt."),
+    ],
+)
+def test_a_wrong_axis_line_width_or_tick_length_is_refused(
+    qtbot: QtBot, context: Context, width: str, length: str, message: str
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    before = dialog.spec
+    _type(dialog.axis_width, width)
+    _type(dialog.tick_length, length)
+    assert dialog.lines_error.isVisibleTo(dialog) and message in dialog.lines_error.text()
+    assert dialog.spec == before
+    assert not dialog.skeleton.ok_button.isEnabled()
+    _type(dialog.axis_width, "")
+    _type(dialog.tick_length, "")
+    assert not dialog.lines_error.isVisibleTo(dialog)
+    assert dialog.skeleton.ok_button.isEnabled()

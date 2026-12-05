@@ -58,7 +58,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -349,6 +349,18 @@ def _axis_breaks(data: dict[str, Any]) -> dict[str, Any]:
                 axis.setdefault("break_from", None)
                 axis.setdefault("break_to", None)
                 axis.setdefault("break_share", None)
+    return data
+
+
+@register_migration(17)
+def _axis_lines(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 18 stores the axis line width and tick length of each graph: Auto before."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if isinstance(graph, dict):
+            graph.setdefault("axis_width", None)
+            graph.setdefault("tick_length", None)
     return data
 
 

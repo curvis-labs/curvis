@@ -602,6 +602,12 @@ class ChartSpec:
     frame: Frame = Frame.OPEN
     tick_direction: TickDirection = TickDirection.OUT
     """The size, bold and italic of the title, axis titles, tick labels and legend."""
+    axis_width: float | None = None
+    """Width in points of the axis lines, the Box frame and the ticks (None: Auto,
+    :data:`DEFAULT_AXIS_WIDTH_PT`)."""
+    tick_length: float | None = None
+    """Length in points of the major ticks (None: Auto, :data:`DEFAULT_TICK_LENGTH_PT`);
+    minor ticks are :data:`MINOR_TICK_SHARE` of it."""
     id: str = field(default_factory=new_id)
 
     def __post_init__(self) -> None:
@@ -625,6 +631,20 @@ class ChartSpec:
     @property
     def title_runs(self) -> tuple[Run, ...]:
         return runs_of(self.title, self.title_spans)
+
+    @property
+    def axis_width_pt(self) -> float:
+        """The width of the axis lines, the frame and the ticks in points."""
+        return DEFAULT_AXIS_WIDTH_PT if self.axis_width is None else self.axis_width
+
+    @property
+    def tick_length_pt(self) -> float:
+        """The length of the major ticks in points."""
+        return DEFAULT_TICK_LENGTH_PT if self.tick_length is None else self.tick_length
+
+    @property
+    def minor_tick_length_pt(self) -> float:
+        return self.tick_length_pt * MINOR_TICK_SHARE
 
     def text_pt(self, element: TextElement) -> float:
         """The size of ``element``'s text in points (its own, or Auto's)."""
@@ -733,6 +753,28 @@ def spec_problem(spec: ChartSpec) -> str | None:
         return "a fit is overlaid twice"
     if spec.comparisons is not None and spec.family is not ChartFamily.BAR:
         return "only bar-family graphs show comparisons"
+    return axis_lines_problem(spec.axis_width, spec.tick_length)
+
+
+DEFAULT_AXIS_WIDTH_PT = 0.75
+MIN_AXIS_WIDTH_PT = 0.25
+MAX_AXIS_WIDTH_PT = 5.0
+DEFAULT_TICK_LENGTH_PT = 3.75
+MAX_TICK_LENGTH_PT = 20.0
+MINOR_TICK_SHARE = 2 / 3
+"""Minor ticks are this share of the length of the major ones."""
+
+
+def axis_lines_problem(width: float | None, tick_length: float | None) -> str | None:
+    """Why an axis line width or tick length is not valid, or None (None is Auto)."""
+    if width is not None and not (
+        math.isfinite(width) and MIN_AXIS_WIDTH_PT <= width <= MAX_AXIS_WIDTH_PT
+    ):
+        return f"the axis line width is {MIN_AXIS_WIDTH_PT:g} to {MAX_AXIS_WIDTH_PT:g} pt"
+    if tick_length is not None and not (
+        math.isfinite(tick_length) and 0 <= tick_length <= MAX_TICK_LENGTH_PT
+    ):
+        return f"the tick length is 0 to {MAX_TICK_LENGTH_PT:g} pt"
     return None
 
 
@@ -816,6 +858,8 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         "text_styles": {e.value: _text_style_to_json(spec.text_styles.of(e)) for e in TextElement},
         "frame": spec.frame.value,
         "tick_direction": spec.tick_direction.value,
+        "axis_width": spec.axis_width,
+        "tick_length": spec.tick_length,
         "overlays": [
             {"analysis_id": o.analysis_id, "show_band": o.show_band} for o in spec.overlays
         ],
@@ -1017,6 +1061,8 @@ def spec_from_json(data: Any) -> ChartSpec:
             tick_direction=_enum(
                 TickDirection, obj.get("tick_direction", TickDirection.OUT), "tick_direction"
             ),
+            axis_width=_optional_num(obj.get("axis_width"), "axis_width"),
+            tick_length=_optional_num(obj.get("tick_length"), "tick_length"),
             overlays=tuple(
                 FitOverlay(
                     _str(_obj(o, "overlay").get("analysis_id"), "overlay analysis_id"),
@@ -1058,6 +1104,10 @@ def _bins_from_json(data: Any) -> HistogramBins:
 
 def _optional_str(value: Any, name: str) -> str | None:
     return None if value is None else _str(value, name)
+
+
+def _optional_num(value: Any, name: str) -> float | None:
+    return None if value is None else _num(value, name)
 
 
 def _series_from_json(data: Any) -> SeriesSpec:
