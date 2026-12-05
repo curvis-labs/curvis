@@ -799,6 +799,19 @@ Read CLAUDE.md, docs/SPEC.md (Graphs: axis extras) and this step.
 Store the gridlines and the reversal in each axis and the frame and tick direction in the chart spec, with a migration, and draw them alike in both renderers. Make a plan first.
 ```
 
+### Step 5.4 — Axis breaks
+
+**Done when**
+- [ ] A linear number axis can skip a range of values: two parts with a gap and break marks, sized Auto or by a typed share of the lower part; invalid breaks are refused with a reason.
+- [ ] Ticks and gridlines follow each part; points in the skipped range are not drawn, and lines, bars, error bars and fitted curves that cross it are cut.
+- [ ] Broken axes look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 17).
+
+```text
+Read CLAUDE.md, docs/SPEC.md (Graphs: axis breaks) and this step.
+
+Store the break in each axis of the chart spec, with a migration. Map values to the broken axis once, in pure Python, so both renderers draw the same parts, gaps and cuts. Make a plan first.
+```
+
 ---
 
 ## Prompt for anything not covered above

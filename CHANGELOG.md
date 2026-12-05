@@ -27,7 +27,12 @@ version opens in every later version.
 - Gridlines (major, or major and minor) for each number axis, a Reverse option that
   runs an axis from high to low, a Box frame (lines on all four sides) and ticks that
   point in or across the axis, in Format, Axes. New graphs look as before.
-- Projects use file format 16. Older projects open unchanged; Curvis 1.1 cannot open a
+- A number axis can have a break, in Format, Axes, Ticks, numbers and lines: type the
+  values to leave out (from and to). The axis shows two parts with a small gap and two
+  slanted lines across the axis line. Lines, curves, error bars and bars that cross the
+  break are cut at the gap. The lower part's size is Auto (in proportion to the values
+  each part shows) or a typed share.
+- Projects use file format 17. Older projects open unchanged; Curvis 1.1 cannot open a
   project saved with this version.
 
 ### Fixed

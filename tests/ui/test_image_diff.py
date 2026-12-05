@@ -388,6 +388,29 @@ def _extras(case: str) -> tuple[ChartSpec, ChartData]:
 EXTRA_CASES = ["grid", "reversed", "brackets", "box-in", "across"]
 
 
+def _broken(case: str) -> tuple[ChartSpec, ChartData]:
+    """Axis breaks (step 5.4): cut lines, curves, error bars and bars, the gap in the
+    axis line with its slanted marks, on both sides with the Box frame."""
+    if case == "line":  # a fitted curve and error bars across a Y break, Auto share
+        spec, data = _line_with_fit()
+        y = replace(spec.y_axis, break_from=50.0, break_to=80.0)
+        return replace(spec, y_axis=y, show_legend=True), data
+    if case == "bars":  # bars cut at a Y break, with a typed share
+        spec, data = _bars(ChartVariant.BAR)
+        y = replace(spec.y_axis, break_from=3.0, break_to=5.0, break_share=0.3)
+        return replace(spec, y_axis=y), data
+    if case == "box":  # the Box frame's top line keeps its whole length; right one gaps
+        spec, data = _scatter()
+        y = replace(spec.y_axis, break_from=30.0, break_to=40.0, gridlines=Gridlines.MAJOR)
+        return replace(spec, y_axis=y, frame=Frame.BOX, tick_direction=TickDirection.IN), data
+    spec, data = _scatter()  # an X break on a reversed axis
+    x = replace(spec.x_axis, break_from=40.0, break_to=60.0, reversed=True, minor_ticks=1)
+    return replace(spec, x_axis=x), data
+
+
+BREAK_CASES = ["line", "bars", "box", "x"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -433,6 +456,12 @@ def test_tick_options_match(font: str, case: str, qapp: QApplication) -> None:
 def test_axis_extras_match(case: str, qapp: QApplication) -> None:
     spec, data = _extras(case)
     _check(spec, data, f"extras-{case}")
+
+
+@pytest.mark.parametrize("case", BREAK_CASES)
+def test_axis_breaks_match(case: str, qapp: QApplication) -> None:
+    spec, data = _broken(case)
+    _check(spec, data, f"break-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

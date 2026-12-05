@@ -505,6 +505,17 @@ class AxisSpec:
     """Number axes: lines across the plot at the ticks."""
     reversed: bool = False
     """Number axes: values run from high to low (right to left, top to bottom)."""
+    break_from: float | None = None
+    break_to: float | None = None
+    """Linear number axes: the values from ``break_from`` to ``break_to`` are skipped
+    (both None: no break)."""
+    break_share: float | None = None
+    """The share of the axis the part below the break gets (None: Auto, in proportion
+    to the values each part shows)."""
+
+    @property
+    def has_break(self) -> bool:
+        return self.break_from is not None and self.break_to is not None
 
     @property
     def title_runs(self) -> tuple[Run, ...]:
@@ -745,6 +756,34 @@ def axis_ticks_problem(axis: AxisSpec) -> str | None:
         return f"tick labels have 0 to {MAX_DECIMALS} decimals"
     if len(axis.prefix) > MAX_AFFIX or len(axis.suffix) > MAX_AFFIX:
         return f"a prefix or suffix has at most {MAX_AFFIX} characters"
+    return axis_break_problem(axis)
+
+
+MIN_BREAK_SHARE = 0.1
+MAX_BREAK_SHARE = 0.9
+
+
+def axis_break_problem(axis: AxisSpec) -> str | None:
+    """Why the break of ``axis`` is not valid, or None (whether it lies inside the axis
+    range depends on the data: curvis.charts.axes leaves out a break that does not)."""
+    if (axis.break_from is None) != (axis.break_to is None):
+        return "a break needs both a from and a to value"
+    if not axis.has_break:
+        return None
+    assert axis.break_from is not None and axis.break_to is not None
+    if not (math.isfinite(axis.break_from) and math.isfinite(axis.break_to)):
+        return "a break must be from one number to another"
+    if axis.break_from >= axis.break_to:
+        return "a break's from value must be below its to value"
+    if axis.scale is Scale.LOG:
+        return "a log axis cannot have a break"
+    share = axis.break_share
+    if share is not None and not MIN_BREAK_SHARE <= share <= MAX_BREAK_SHARE:
+        return "the part below a break gets 10% to 90% of the axis"
+    if axis.minimum is not None and axis.break_from <= axis.minimum:
+        return "a break must be above the start of its axis"
+    if axis.maximum is not None and axis.break_to >= axis.maximum:
+        return "a break must be below the end of its axis"
     return None
 
 
@@ -934,6 +973,9 @@ def _axis_to_json(axis: AxisSpec) -> dict[str, Any]:
         "suffix": axis.suffix,
         "gridlines": axis.gridlines.value,
         "reversed": axis.reversed,
+        "break_from": axis.break_from,
+        "break_to": axis.break_to,
+        "break_share": axis.break_share,
     }
 
 
@@ -1088,6 +1130,9 @@ def _axis_from_json(data: Any, where: str) -> AxisSpec:
         suffix=_str(obj.get("suffix", ""), f"{where} suffix"),
         gridlines=_enum(Gridlines, obj.get("gridlines", Gridlines.NONE), f"{where} gridlines"),
         reversed=_bool(obj.get("reversed", False), f"{where} reversed"),
+        break_from=limit("break_from"),
+        break_to=limit("break_to"),
+        break_share=limit("break_share"),
     )
 
 

@@ -47,8 +47,9 @@ from curvis.charts.axes import (
     wrap_to_fit,
     xy_error_bar_look,
 )
+from curvis.charts.breaks import cut, error_lines, has_break, warp_data, warp_marks
 from curvis.charts.colors import ColorScheme
-from curvis.charts.data import ChartData, XYSeriesData
+from curvis.charts.data import ChartData
 from curvis.charts.fonts import FONTS, ChartFont, chart_font_info
 from curvis.charts.legend import (
     LEGEND_INSET_EM,
@@ -73,6 +74,7 @@ from curvis.charts.spec import (
     TextStyle,
     TickDirection,
 )
+from curvis.charts.warp import BREAK_MARK_PT
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -165,13 +167,14 @@ def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
     _style(ax, spec, colors, layout)
     marks: Marks | None = None
     if data is not None:
+        shown = warp_data(data, layout)  # display coordinates on a broken axis
         if spec.variant in XY_VARIANTS:
-            _draw_xy(ax, spec, data, layout)
+            _draw_xy(ax, spec, shown, layout)
         elif spec.family is ChartFamily.BAR:
-            marks = bar_marks(spec, data, layout)
+            marks = warp_marks(bar_marks(spec, data, layout), layout)
             _draw_marks(ax, marks)
         elif spec.variant is ChartVariant.KAPLAN_MEIER:
-            _draw_survival(ax, spec, data)
+            _draw_survival(ax, spec, shown, layout)
         else:
             raise ValueError(UNSUPPORTED)
     if legend is not None:
@@ -343,9 +346,64 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     ax.set_xlim(*(x_ends[::-1] if layout.x.reversed else x_ends))
     ax.set_ylim(*(y_ends[::-1] if layout.y.reversed else y_ends))
     _gridlines(ax, colors, layout)
+    _breaks(ax, spec, colors, layout)
     # Ticks over the marks, as the Graph panel draws its axes over the plot: ticks that
     # point in show on a bar (Matplotlib draws them under the marks by default).
     ax.set_axisbelow(False)
+
+
+def _breaks(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -> None:
+    """The axis lines of a broken axis in two pieces, with two slanted lines across
+    them at the gap (and so the Box frame's line on the other side)."""
+    from matplotlib.path import Path
+    from matplotlib.transforms import blended_transform_factory
+
+    for which, axis in (("x", layout.x), ("y", layout.y)):
+        if axis.warp is None:
+            continue
+        gap_start, gap_end = axis.warp.gap
+        sides = (0.0, 1.0) if spec.frame is Frame.BOX else (0.0,)
+        if which == "x":
+            transform = blended_transform_factory(ax.transData, ax.transAxes)
+            mark = Path([(-0.25, -0.5), (0.25, 0.5)])
+            spines = ("bottom", "top")
+        else:
+            transform = blended_transform_factory(ax.transAxes, ax.transData)
+            mark = Path([(-0.5, -0.25), (0.5, 0.25)])
+            spines = ("left", "right")
+        for side, name in zip(sides, spines, strict=False):
+            ax.spines[name].set_visible(False)
+            for a, b in ((axis.low, gap_start), (gap_end, axis.high)):
+                along, across = [a, b], [side, side]
+                xs, ys = (along, across) if which == "x" else (across, along)
+                ax.plot(
+                    xs,
+                    ys,
+                    transform=transform,
+                    color=colors.ink,
+                    linewidth=AXIS_WIDTH_PT,
+                    solid_capstyle="projecting",
+                    clip_on=False,
+                    zorder=2.5,
+                    scalex=False,
+                    scaley=False,
+                )
+            at = [gap_start, gap_end]
+            xs, ys = (at, [side, side]) if which == "x" else ([side, side], at)
+            ax.plot(
+                xs,
+                ys,
+                transform=transform,
+                linestyle="None",
+                marker=mark,
+                markersize=BREAK_MARK_PT,
+                markeredgewidth=AXIS_WIDTH_PT,
+                markeredgecolor=colors.ink,
+                clip_on=False,
+                zorder=2.6,
+                scalex=False,
+                scaley=False,
+            )
 
 
 _TICK_DIRECTIONS = {TickDirection.OUT: "out", TickDirection.IN: "in", TickDirection.ACROSS: "inout"}
@@ -420,21 +478,15 @@ def _axis_ticks(ax: Axes, which: str, axis: AxisLayout, show_labels: bool) -> No
 def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> None:
 
     styles = {s.source: s for s in spec.series}
+    broken = has_break(layout)
     for curve in data.curves:
         style = styles.get(curve.series_source)
         if style is None or not style.visible or len(curve.px) == 0:
             continue
         if curve.show_band:
-            ax.fill_between(
-                curve.px,
-                np.where(np.isfinite(curve.low), curve.low, curve.py),
-                np.where(np.isfinite(curve.high), curve.high, curve.py),
-                color=style.color,
-                alpha=BAND_ALPHA,
-                linewidth=0,
-                zorder=1,
-            )
-        ax.plot(curve.px, curve.py, color=style.color, linewidth=style.line_width, zorder=2)
+            _band(ax, curve.px, curve.py, curve.low, curve.high, style.color)
+        cx, cy = cut(curve.px, curve.py, layout) if broken else (curve.px, curve.py)
+        ax.plot(cx, cy, color=style.color, linewidth=style.line_width, zorder=2)
     for z, series in enumerate(data.xy):
         style = styles[series.source]
         if not style.visible:
@@ -442,18 +494,34 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
         line = style.line_style
         if spec.variant in LINE_VARIANTS and line is LineStyle.NONE:
             line = LineStyle.SOLID
-        ax.plot(
-            series.px,
-            series.py,
-            linestyle=_linestyle(line),
-            linewidth=style.line_width,
-            color=style.color,
-            zorder=3 + 2 * z,
-            **_marker(style),
-        )
-        _dashes(ax.lines[-1], line, style.line_width)
+        if broken:
+            # The line is cut at the gap, which adds points: the symbols go on their own.
+            lx, ly = cut(series.px, series.py, layout)
+            ax.plot(
+                lx,
+                ly,
+                linestyle=_linestyle(line),
+                linewidth=style.line_width,
+                color=style.color,
+                zorder=3 + 2 * z,
+            )
+            _dashes(ax.lines[-1], line, style.line_width)
+            ax.plot(series.px, series.py, linestyle="None", zorder=3 + 2 * z, **_marker(style))
+        else:
+            ax.plot(
+                series.px,
+                series.py,
+                linestyle=_linestyle(line),
+                linewidth=style.line_width,
+                color=style.color,
+                zorder=3 + 2 * z,
+                **_marker(style),
+            )
+            _dashes(ax.lines[-1], line, style.line_width)
         color, width, cap = xy_error_bar_look(spec, style, layout)
-        xs, ys = _error_lines(series, cap)
+        xs, ys = error_lines(series, cap)
+        if broken:
+            xs, ys = cut(xs, ys, layout)
         if len(xs):
             # One line with gaps, not a collection of segments: a PDF writes it in one
             # go, where 12,000 separate segments take seconds.
@@ -477,26 +545,35 @@ def _survival_line(style: SeriesSpec) -> LineStyle:
     return LineStyle.SOLID if style.line_style is LineStyle.NONE else style.line_style
 
 
-def _draw_survival(ax: Axes, spec: ChartSpec, data: ChartData) -> None:
+def _band(
+    ax: Axes, px: np.ndarray, py: np.ndarray, low: np.ndarray, high: np.ndarray, color: str
+) -> None:
+    """A confidence band behind its curve (only where its X shows, on a broken axis)."""
+    keep = np.isfinite(px)
+    ax.fill_between(
+        px[keep],
+        np.where(np.isfinite(low), low, py)[keep],
+        np.where(np.isfinite(high), high, py)[keep],
+        color=color,
+        alpha=BAND_ALPHA,
+        linewidth=0,
+        zorder=1,
+    )
+
+
+def _draw_survival(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> None:
     styles = {s.source: s for s in spec.series}
     for z, curve in enumerate(data.survival):
         style = styles.get(curve.source)
         if style is None or not style.visible or len(curve.px) == 0:
             continue
         if spec.show_bands:
-            ax.fill_between(
-                curve.px,
-                np.where(np.isfinite(curve.low), curve.low, curve.py),
-                np.where(np.isfinite(curve.high), curve.high, curve.py),
-                color=style.color,
-                alpha=BAND_ALPHA,
-                linewidth=0,
-                zorder=1,
-            )
+            _band(ax, curve.px, curve.py, curve.low, curve.high, style.color)
         line = _survival_line(style)
+        px, py = cut(curve.px, curve.py, layout) if has_break(layout) else (curve.px, curve.py)
         ax.plot(
-            curve.px,
-            curve.py,
+            px,
+            py,
             color=style.color,
             linewidth=style.line_width,
             linestyle=_linestyle(line),
@@ -531,28 +608,6 @@ def _dashes(line: Any, style: LineStyle, width: float) -> None:
         pattern = (4.0, 2.0) if style is LineStyle.DASH else (1.0, 2.0)
         line.set_dashes([p * max(width, 0.1) for p in pattern])
         line.set_dash_capstyle("butt")
-
-
-def _error_lines(series: XYSeriesData, cap: float) -> tuple[np.ndarray, np.ndarray]:
-    """The error bars of ``series`` as one line broken by NaN: per point, the vertical
-    bar and a cap at each end it reaches (none where ``cap`` is 0)."""
-    has_low, has_high = np.isfinite(series.err_low), np.isfinite(series.err_high)
-    low = np.where(has_low, series.err_low, 0.0)
-    high = np.where(has_high, series.err_high, 0.0)
-    keep = has_low | has_high
-    x, y = series.px[keep], series.py[keep]
-    top, bottom = y + high[keep], y - low[keep]
-    half = cap / 2
-    gap = np.full(len(x), np.nan)
-    columns_x, columns_y = [x, x, gap], [bottom, top, gap]
-    if cap > 0:
-        # A cap is NaN (not drawn) at an end the bar does not reach.
-        top_cap = np.where(has_high[keep], top, np.nan)
-        bottom_cap = np.where(has_low[keep], bottom, np.nan)
-        columns_x += [x - half, x + half, gap, x - half, x + half, gap]
-        columns_y += [top_cap, top_cap, gap, bottom_cap, bottom_cap, gap]
-    # Per point: bar (2 vertices), gap, top cap (2), gap, bottom cap (2), gap.
-    return np.column_stack(columns_x).ravel(), np.column_stack(columns_y).ravel()
 
 
 # --- bar-family marks -----------------------------------------------------------------
