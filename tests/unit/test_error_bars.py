@@ -19,10 +19,10 @@ from curvis.charts.axes import (
     axes_layout,
     xy_error_bar_look,
 )
+from curvis.charts.breaks import error_lines as _error_lines
 from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import box_stats, compute, gather, row_quartiles
 from curvis.charts.marks import Lines, Rect, bar_marks
-from curvis.charts.render_mpl.figure import _error_lines
 from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
