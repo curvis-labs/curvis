@@ -118,13 +118,15 @@ class Points:
 @dataclass(frozen=True)
 class Label:
     """A line of text centred on ``x`` with its bottom at ``y`` (plot coordinates): the
-    text of a comparison bracket."""
+    text of a comparison bracket. On a reversed value axis it ``hangs``: its top is at
+    ``y``, so it still reads away from the bracket."""
 
     x: float
     y: float
     text: str
     color: str
     size_pt: float
+    hangs: bool = False
 
 
 @dataclass(frozen=True)
@@ -227,7 +229,8 @@ def _brackets(marks: Marks, spec: ChartSpec, layout: AxesLayout) -> None:
             ((b.x0, b.y), (b.x1, b.y)),
             ((b.x1, b.y), (b.x1, b.y_leg)),
         ]
-        marks.labels.append(Label(b.x_text, b.y_text, b.text, ink, spec.text_size))
+        hangs = layout.y.reversed
+        marks.labels.append(Label(b.x_text, b.y_text, b.text, ink, spec.text_size, hangs))
     marks.over.append(Lines(tuple(segments), ink, AXIS_WIDTH_PT))
 
 

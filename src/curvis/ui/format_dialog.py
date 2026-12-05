@@ -117,6 +117,8 @@ from curvis.charts.spec import (
     ErrorBarStyle,
     ErrorDirection,
     FitOverlay,
+    Frame,
+    Gridlines,
     Grouping,
     HistogramBins,
     LabelAngle,
@@ -130,12 +132,14 @@ from curvis.charts.spec import (
     Symbol,
     TextElement,
     TextStyle,
+    TickDirection,
 )
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
 from curvis.data import series as _table_series
 from curvis.ui.dialogs import (
     FIELD_WIDTH,
+    SPACING,
     CollapsibleSection,
     DialogSkeleton,
     FittedStack,
@@ -198,7 +202,7 @@ LEVEL_AXIS_NOTE = "The X axis of an interaction graph shows the levels of the fi
 BAR_LOG_NOTE = "Bars start at 0, which a log axis cannot show."
 HISTOGRAM_LOG_NOTE = "Histogram bins are equally wide, so this axis stays linear."
 Y_ANGLE_NOTE = "Y axis labels are always horizontal."
-CATEGORY_TICKS_NOTE = "It has no tick or number options."
+CATEGORY_TICKS_NOTE = "It has no gridlines, tick step or number options."
 NONE = "None"
 FIT_PREFIX = "fit:"
 """Item data of a fitted curve in the series list: the prefix and the analysis id."""
@@ -795,6 +799,10 @@ class FormatDialog(QDialog):
         self.scale_group.addButton(self.log)
         scale_row.addWidget(self.linear)
         scale_row.addWidget(self.log)
+        scale_row.addSpacing(SPACING)
+        self.reverse = QCheckBox("Re&verse")
+        self.reverse.setToolTip("Values run from high to low")
+        scale_row.addWidget(self.reverse)
         scale_row.addStretch(1)
         form.addRow(QLabel("Scale"), scale_row)
         layout.addLayout(form)
@@ -806,12 +814,13 @@ class FormatDialog(QDialog):
         self.axis_labels.toggled.connect(lambda _on: self._edit_axis())
         self.label_angle.activated.connect(lambda _i: self._edit_axis())
         self.linear.toggled.connect(lambda _on: self._edit_axis())
+        self.reverse.toggled.connect(lambda _on: self._edit_axis())
         return page
 
     def _build_tick_options(self) -> CollapsibleSection:
         """Ticks and number format of a number axis (SPEC.md, Graphs), collapsed: Auto
         is right for most graphs."""
-        self.ticks_section = CollapsibleSection("Tic&ks and numbers")
+        self.ticks_section = CollapsibleSection("Tic&ks, numbers and lines")
         form = form_layout()
         step_row = QHBoxLayout()
         self.major_step = QLineEdit()
@@ -861,6 +870,29 @@ class FormatDialog(QDialog):
         affix_row.addWidget(self.suffix)
         affix_row.addStretch(1)
         form.addRow(buddy_label("Pr&efix", self.prefix), affix_row)
+        self.gridlines = QComboBox()
+        self.gridlines.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        for grid in Gridlines:
+            self.gridlines.addItem(grid.label, grid.value)
+        self.gridlines.setToolTip("Lines across the plot at the ticks of this axis")
+        form.addRow(buddy_label("Gri&dlines", self.gridlines), self.gridlines)
+        # The frame and the ticks' direction are the whole graph's.
+        self.frame = QComboBox()
+        self.tick_direction = QComboBox()
+        for combo, choices in ((self.frame, Frame), (self.tick_direction, TickDirection)):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+            for choice in choices:
+                combo.addItem(choice.label, choice.value)
+        self.frame.setToolTip("Box adds lines on the top and the right (both axes)")
+        self.tick_direction.setToolTip("Which way the ticks of both axes point")
+        # One row for both, so the open section fits the dialog's minimum height.
+        graph_row = QHBoxLayout()
+        graph_row.addWidget(self.frame)
+        graph_row.addSpacing(SPACING)
+        graph_row.addWidget(buddy_label("Tick di&rection", self.tick_direction))
+        graph_row.addWidget(self.tick_direction)
+        graph_row.addStretch(1)
+        form.addRow(buddy_label("Fr&ame", self.frame), graph_row)
         self.ticks_section.content_layout.addLayout(form)
         self._fill_tick_choices(log=False)
         self.major_step.textEdited.connect(lambda _t: self._edit_axis())
@@ -870,6 +902,15 @@ class FormatDialog(QDialog):
         self.separator.activated.connect(lambda _i: self._edit_axis())
         self.prefix.textEdited.connect(lambda _t: self._edit_axis())
         self.suffix.textEdited.connect(lambda _t: self._edit_axis())
+        self.gridlines.activated.connect(lambda _i: self._edit_axis())
+        self.frame.activated.connect(
+            lambda _i: self._edit(frame=Frame(str(self.frame.currentData())))
+        )
+        self.tick_direction.activated.connect(
+            lambda _i: self._edit(
+                tick_direction=TickDirection(str(self.tick_direction.currentData()))
+            )
+        )
         return self.ticks_section
 
     def _fill_tick_choices(self, log: bool) -> None:
@@ -902,6 +943,9 @@ class FormatDialog(QDialog):
             (self.minor_ticks, axis.minor_ticks),
             (self.number_format, axis.number_format.value),
             (self.separator, axis.separator.value),
+            (self.gridlines, axis.gridlines.value),
+            (self.frame, self.spec.frame.value),
+            (self.tick_direction, self.spec.tick_direction.value),
         ):
             with QSignalBlocker(combo):
                 combo.setCurrentIndex(max(0, combo.findData(value)))
@@ -913,8 +957,17 @@ class FormatDialog(QDialog):
                 edit.setText(text)
         self._show_step_problem(None)
         auto = AxisSpec(scale=axis.scale)
-        keys = ("major_step", "minor_ticks", "number_format", "separator", "prefix", "suffix")
-        if any(getattr(axis, k) != getattr(auto, k) for k in keys):
+        keys = (
+            "major_step",
+            "minor_ticks",
+            "number_format",
+            "separator",
+            "prefix",
+            "suffix",
+            "gridlines",
+        )
+        graph = (self.spec.frame, self.spec.tick_direction) != (Frame.OPEN, TickDirection.OUT)
+        if graph or any(getattr(axis, k) != getattr(auto, k) for k in keys):
             self.ticks_section.set_expanded(True)
 
     def _show_step_problem(self, problem: str | None) -> None:
@@ -977,6 +1030,8 @@ class FormatDialog(QDialog):
             "separator": Separator(str(self.separator.currentData())),
             "prefix": self.prefix.text(),
             "suffix": self.suffix.text(),
+            "gridlines": Gridlines(str(self.gridlines.currentData())),
+            "reversed": self.reverse.isChecked(),
         }
 
     def _fit_ticks_to_scale(self, scale: Scale) -> None:
@@ -1322,6 +1377,7 @@ class FormatDialog(QDialog):
                 self.label_angle,
                 self.linear,
                 self.log,
+                self.reverse,
                 self.ticks_section.toggle,
                 self.major_step,
                 self.minor_ticks,
@@ -1330,6 +1386,9 @@ class FormatDialog(QDialog):
                 self.separator,
                 self.prefix,
                 self.suffix,
+                self.gridlines,
+                self.frame,
+                self.tick_direction,
             ]
         elif section == SERIES:
             widgets += [
@@ -1441,6 +1500,8 @@ class FormatDialog(QDialog):
                 edit.setText(_format_limit(value))
         with QSignalBlocker(self.axis_labels):
             self.axis_labels.setChecked(axis.show_labels)
+        with QSignalBlocker(self.reverse):
+            self.reverse.setChecked(axis.reversed)
         with QSignalBlocker(self.label_angle):
             self.label_angle.setCurrentIndex(
                 max(0, self.label_angle.findData(axis.label_angle.value))
@@ -1467,7 +1528,20 @@ class FormatDialog(QDialog):
         bars = variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR) and not categorical
         for widget in (self.axis_from, self.axis_to, self.linear, self.log):
             widget.setEnabled(not categorical)
-        self.ticks_section.content.setEnabled(not categorical)
+        number_only: tuple[QWidget, ...] = (
+            self.reverse,
+            self.major_step,
+            self.minor_ticks,
+            self.number_format,
+            self.separator,
+            self.prefix,
+            self.suffix,
+            self.gridlines,
+        )
+        for field in number_only:
+            field.setEnabled(not categorical)
+        if categorical:
+            self.decimals.setEnabled(False)
         self.log.setEnabled(not (categorical or bars or histogram))
         self.label_angle.setEnabled(key == "x_axis")
         axis_note = LEVEL_AXIS_NOTE if levels_x else CATEGORY_AXIS_NOTE

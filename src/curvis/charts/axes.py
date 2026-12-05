@@ -55,6 +55,7 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
+    Gridlines,
     Grouping,
     LabelAngle,
     NumberFormat,
@@ -94,6 +95,21 @@ FONT_FAMILY = FONTS["dejavu_sans"].family
 AXIS_WIDTH_PT = 0.75
 TICK_LENGTH_PT = 3.75
 MINOR_TICK_LENGTH_PT = 2.5
+GRID_WIDTH_PT = 0.5
+GRID_INK_SHARE = 0.2
+"""Gridlines are this share of the ink on the page colour: light, behind the data."""
+
+
+def grid_color(ink: str, page: str) -> str:
+    """The colour of gridlines: ``GRID_INK_SHARE`` of ``ink`` over ``page`` (#rrggbb)."""
+    a = [int(ink[i : i + 2], 16) for i in (1, 3, 5)]
+    b = [int(page[i : i + 2], 16) for i in (1, 3, 5)]
+    mixed = (
+        round(GRID_INK_SHARE * x + (1 - GRID_INK_SHARE) * y) for x, y in zip(a, b, strict=True)
+    )
+    return "#" + "".join(f"{v:02x}" for v in mixed)
+
+
 ERROR_BAR_WIDTH_PT = 0.75
 BOX_LINE_PT = 1.125
 TITLE_PAD_PT = 6.0
@@ -147,6 +163,10 @@ class AxisLayout:
     minor: tuple[float, ...] = ()
     label_angle: float = 0.0
     """Degrees the tick labels are turned (counter-clockwise; X axis only)."""
+    reversed: bool = False
+    """Values run from high to low (a number axis the user reversed)."""
+    gridlines: Gridlines = Gridlines.NONE
+    """Lines across the plot at the ticks (number axes only)."""
 
 
 @dataclass(frozen=True)
@@ -715,7 +735,9 @@ def _axis(
                     break
         if axis.minor_ticks == 0:
             minor = ()
-        return AxisLayout(low, high, label_ticks(major, axis, log=True), minor)
+        return AxisLayout(
+            low, high, label_ticks(major, axis, log=True), minor, 0.0, axis.reversed, axis.gridlines
+        )
     step = axis.major_step
     if step is not None and tick_count(low, high, step) <= MAX_TICKS:
         ticks = stepped_ticks(low, high, step)
@@ -725,7 +747,8 @@ def _axis(
             if len(ticks) <= 2 or _fits(ticks, room):
                 break
     minor = minor_ticks(ticks, low, high, axis.minor_ticks or 0)
-    return AxisLayout(low, high, label_ticks(ticks, axis, log=False), minor)
+    labelled = label_ticks(ticks, axis, log=False)
+    return AxisLayout(low, high, labelled, minor, 0.0, axis.reversed, axis.gridlines)
 
 
 # --- ticks -------------------------------------------------------------------------------

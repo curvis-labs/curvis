@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 15
+    assert data["schema_version"] == SCHEMA_VERSION == 16
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 15
+    assert SCHEMA_VERSION == 16
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -804,6 +804,37 @@ def test_version_12_graphs_have_plain_titles_and_auto_text(tmp_path: Path) -> No
     loaded = load(path).graphs
     assert all(g.title_spans == () and g.text_styles == TextStyles() for g in loaded)
     assert all(g.x_axis.title_spans == () == g.y_axis.title_spans for g in loaded)
+
+
+def test_version_15_graphs_have_no_gridlines_and_an_open_frame(tmp_path: Path) -> None:
+    """Format 16 stores the gridlines and reversal of each axis and the frame and tick
+    direction of each graph; older graphs have none, not reversed, open and out."""
+    from curvis.charts.spec import Frame, Gridlines, TickDirection
+
+    path = tmp_path / "v15.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    document.graphs[0] = dataclasses.replace(
+        graph,
+        x_axis=dataclasses.replace(graph.x_axis, gridlines=Gridlines.MAJOR, reversed=True),
+        frame=Frame.BOX,
+        tick_direction=TickDirection.ACROSS,
+    )
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    def to_v15(data: dict[str, Any]) -> None:
+        data["schema_version"] = 15
+        for graph in data["document"]["graphs"]:
+            del graph["frame"], graph["tick_direction"]
+            for key in ("x_axis", "y_axis"):
+                del graph[key]["gridlines"], graph[key]["reversed"]
+
+    _rewrite(path, to_v15)
+    for loaded in load(path).graphs:
+        assert (loaded.frame, loaded.tick_direction) == (Frame.OPEN, TickDirection.OUT)
+        for axis in (loaded.x_axis, loaded.y_axis):
+            assert axis.gridlines is Gridlines.NONE and not axis.reversed
 
 
 def test_version_13_axes_have_auto_ticks_and_numbers(tmp_path: Path) -> None:

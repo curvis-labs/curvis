@@ -30,6 +30,7 @@ from curvis.charts.axes import (
     BAND_ALPHA,
     CM_PER_INCH,
     FONT_FAMILY,
+    GRID_WIDTH_PT,
     LEGEND_BORDER_EM,
     LEGEND_COLUMN_GAP_EM,
     LEGEND_GAP_EM,
@@ -42,6 +43,7 @@ from curvis.charts.axes import (
     AxesLayout,
     AxisLayout,
     column_major,
+    grid_color,
     wrap_to_fit,
     xy_error_bar_look,
 )
@@ -63,10 +65,13 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
+    Frame,
+    Gridlines,
     LineStyle,
     SeriesSpec,
     Symbol,
     TextStyle,
+    TickDirection,
 )
 
 if TYPE_CHECKING:
@@ -280,9 +285,10 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     styles = spec.text_styles
     font = chart_font_info(spec.font)
     ax.set_facecolor(colors.page)
+    box = spec.frame is Frame.BOX
     for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
+        ax.spines[side].set_visible(box)
+    for side in ("left", "bottom", "top", "right"):
         ax.spines[side].set_color(ink)
         ax.spines[side].set_linewidth(AXIS_WIDTH_PT)
         ax.spines[side].set_capstyle("projecting")
@@ -316,7 +322,7 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     _axis_ticks(ax, "y", layout.y, spec.y_axis.show_labels)
     ax.tick_params(
         which="both",
-        direction="out",
+        direction=_TICK_DIRECTIONS[spec.tick_direction],
         width=AXIS_WIDTH_PT,
         colors=ink,
         labelsize=spec.tick_pt,
@@ -333,8 +339,47 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
             _rich_tick_labels(mpl_axis, axis_layout, styles.tick_labels, font)
     ax.tick_params(which="major", length=TICK_LENGTH_PT)
     ax.tick_params(which="minor", length=MINOR_TICK_LENGTH_PT)
-    ax.set_xlim(layout.x.low, layout.x.high)
-    ax.set_ylim(layout.y.low, layout.y.high)
+    x_ends, y_ends = (layout.x.low, layout.x.high), (layout.y.low, layout.y.high)
+    ax.set_xlim(*(x_ends[::-1] if layout.x.reversed else x_ends))
+    ax.set_ylim(*(y_ends[::-1] if layout.y.reversed else y_ends))
+    _gridlines(ax, colors, layout)
+    # Ticks over the marks, as the Graph panel draws its axes over the plot: ticks that
+    # point in show on a bar (Matplotlib draws them under the marks by default).
+    ax.set_axisbelow(False)
+
+
+_TICK_DIRECTIONS = {TickDirection.OUT: "out", TickDirection.IN: "in", TickDirection.ACROSS: "inout"}
+
+
+def _gridlines(ax: Axes, colors: ColorScheme, layout: AxesLayout) -> None:
+    """Lines across the plot at the ticks of each axis that has them, behind the data
+    (zorder 0.5: under every mark), minor ones dotted."""
+    color = grid_color(colors.ink, colors.page)
+    for which, axis in (("x", layout.x), ("y", layout.y)):
+        if axis.gridlines is Gridlines.NONE:
+            continue
+        across = layout.y if which == "x" else layout.x
+        lines: list[tuple[list[float], str]] = [([t.value for t in axis.major], "-")]
+        if axis.gridlines is Gridlines.MAJOR_MINOR:
+            lines.append((list(axis.minor), ":"))
+        for values, style in lines:
+            if not values:
+                continue
+            ends = [across.low, across.high]
+            for v in values:
+                xs, ys = ([v, v], ends) if which == "x" else (ends, [v, v])
+                ax.plot(
+                    xs,
+                    ys,
+                    color=color,
+                    linewidth=GRID_WIDTH_PT,
+                    linestyle=style,
+                    solid_capstyle="butt",
+                    dash_capstyle="butt",
+                    zorder=0.5,
+                    scalex=False,
+                    scaley=False,
+                )
 
 
 def _rich_tick_labels(mpl_axis: Any, axis: AxisLayout, style: TextStyle, font: ChartFont) -> None:
@@ -560,7 +605,7 @@ def _draw_marks(ax: Axes, marks: Marks) -> None:
             color=label.color,
             fontsize=label.size_pt,
             ha="center",
-            va="bottom",
+            va="top" if label.hangs else "bottom",
             zorder=6,
             clip_on=False,
         )

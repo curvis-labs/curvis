@@ -185,6 +185,22 @@ def test_inside_picks_another_corner_when_the_first_has_data() -> None:
     assert legend is not None and legend.corner is Corner.UPPER_LEFT
 
 
+def test_inside_follows_a_reversed_axis() -> None:
+    """Rising data fill the upper right; with X reversed they fill the upper left, so
+    the legend goes to the upper right."""
+    x = np.linspace(0, 10, 30)
+    table = Table(
+        "Rise",
+        [Column.new("X", ColumnRole.X, x)]
+        + [Column.new(f"S{i}", ColumnRole.Y, x**2 * (1 + 0.1 * i)) for i in range(3)],
+    )
+    spec = replace(default_spec(table, ChartFamily.XY), legend_position=LegendPosition.INSIDE)
+    spec = replace(spec, x_axis=replace(spec.x_axis, reversed=True))
+    data = compute(gather(table, spec, {}))
+    _layout, legend = graph_layout(spec, data, legend_names(spec, data))
+    assert legend is not None and legend.corner is Corner.UPPER_RIGHT
+
+
 def test_inside_stays_outside_when_every_corner_has_data() -> None:
     table = column_table()
     spec = replace(
