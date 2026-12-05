@@ -3,7 +3,7 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
-## Unreleased
+## 1.2.0 — 2026-12-05
 
 ### New
 
@@ -32,6 +32,9 @@ version opens in every later version.
   slanted lines across the axis line. Lines, curves, error bars and bars that cross the
   break are cut at the gap. The lower part's size is Auto (in proportion to the values
   each part shows) or a typed share.
+- Plot draws only the series of the whole columns selected in the table (one column of a
+  replicate group draws the whole group). With no whole column selected, every series is
+  drawn, as before.
 - Projects use file format 17. Older projects open unchanged; Curvis 1.1 cannot open a
   project saved with this version.
 
