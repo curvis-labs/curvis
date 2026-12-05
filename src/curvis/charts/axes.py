@@ -63,6 +63,7 @@ from curvis.charts.spec import (
     SeriesSpec,
     TextElement,
 )
+from curvis.charts.warp import Warp
 
 SCREEN_DPI = 96.0
 """Pixels per inch of a page drawn at scale 1 (Qt's logical dpi, and the image diffs)."""
@@ -167,6 +168,9 @@ class AxisLayout:
     """Values run from high to low (a number axis the user reversed)."""
     gridlines: Gridlines = Gridlines.NONE
     """Lines across the plot at the ticks (number axes only)."""
+    warp: Warp | None = None
+    """The axis' break, if it has one: ``low``, ``high``, the ticks and everything drawn
+    on it are then in display coordinates (curvis.charts.warp)."""
 
 
 @dataclass(frozen=True)
@@ -738,6 +742,18 @@ def _axis(
         return AxisLayout(
             low, high, label_ticks(major, axis, log=True), minor, 0.0, axis.reversed, axis.gridlines
         )
+    warp = axis_warp(axis, low, high)
+    if warp is not None:
+        return _broken_axis(axis, warp, room)
+    ticks, minor = _linear_part(axis, low, high, room)
+    labelled = label_ticks(ticks, axis, log=False)
+    return AxisLayout(low, high, labelled, minor, 0.0, axis.reversed, axis.gridlines)
+
+
+def _linear_part(
+    axis: AxisSpec, low: float, high: float, room: Room | None
+) -> tuple[tuple[Tick, ...], tuple[float, ...]]:
+    """The major and minor ticks of ``low``–``high`` on a linear axis."""
     step = axis.major_step
     if step is not None and tick_count(low, high, step) <= MAX_TICKS:
         ticks = stepped_ticks(low, high, step)
@@ -746,9 +762,48 @@ def _axis(
             ticks = linear_ticks(low, high, target)
             if len(ticks) <= 2 or _fits(ticks, room):
                 break
-    minor = minor_ticks(ticks, low, high, axis.minor_ticks or 0)
-    labelled = label_ticks(ticks, axis, log=False)
-    return AxisLayout(low, high, labelled, minor, 0.0, axis.reversed, axis.gridlines)
+    return ticks, minor_ticks(ticks, low, high, axis.minor_ticks or 0)
+
+
+def axis_warp(axis: AxisSpec, low: float, high: float) -> Warp | None:
+    """The warp of ``axis``' break on ``low``–``high``; None without a break, on a log
+    axis, or when the break is not inside the range (a typed break the data moved)."""
+    start, end = axis.break_from, axis.break_to
+    if start is None or end is None or axis.scale is Scale.LOG:
+        return None
+    if not low < start < end < high:
+        return None
+    return Warp.of(low, high, start, end, axis.break_share)
+
+
+def _broken_axis(axis: AxisSpec, warp: Warp, room: Room | None) -> AxisLayout:
+    """A linear axis with a break: each part has its own ticks (a typed step is the
+    same in both), with room for them in proportion to its length."""
+    gap_start, gap_end = warp.gap
+    span = warp.high - warp.low
+    parts = (
+        (warp.low, warp.start, (gap_start - warp.low) / span),
+        (warp.end, warp.high, (warp.high - gap_end) / span),
+    )
+    major: list[Tick] = []
+    minor: list[float] = []
+    for low, high, share in parts:
+        part_room = replace(room, length=room.length * share) if room is not None else None
+        ticks, part_minor = _linear_part(axis, low, high, part_room)
+        for tick in label_ticks(ticks, axis, log=False):
+            major.append(replace(tick, value=warp.value(tick.value)))
+        minor += [warp.value(v) for v in part_minor]
+    shown = [t for t in major if math.isfinite(t.value)]
+    return AxisLayout(
+        warp.low,
+        warp.high,
+        tuple(shown),
+        tuple(v for v in minor if math.isfinite(v)),
+        0.0,
+        axis.reversed,
+        axis.gridlines,
+        warp,
+    )
 
 
 # --- ticks -------------------------------------------------------------------------------
