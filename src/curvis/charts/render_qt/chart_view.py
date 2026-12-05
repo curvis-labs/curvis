@@ -127,6 +127,7 @@ from curvis.charts.tooltips import (
     describe_step,
     step_at,
 )
+from curvis.charts.warp import BREAK_MARK_PT
 
 pg.setConfigOptions(antialias=True)
 
@@ -631,6 +632,89 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
             p.restore()
 
 
+class BreakLines(QGraphicsItem):
+    """The axis lines of a graph with a broken axis, as the export draws them
+    (render_mpl's ``_breaks``): a broken axis' line in two pieces, with two slanted lines
+    across it at the gap, and the other lines whole. With the Box frame it draws all four
+    sides (the view box draws no border then), so the top or right line has its gap too.
+
+    It is a child of the plot item, over the view box and not clipped by it, and draws
+    in pixels from the view box's mapping, so it follows resizing and zoom."""
+
+    def __init__(self, plot: pg.PlotItem) -> None:
+        super().__init__(plot)
+        self._vb = plot.vb
+        self.setZValue(1000)
+        self.gaps: dict[str, tuple[float, float] | None] = {}
+        """The gap of each axis ("x", "y") in view coordinates; None: no break."""
+        self.box = False
+        self.pen = QPen()
+        self.mark = 0.0
+        """How far a slanted line reaches across the axis line, in pixels."""
+        self._vb.sigResized.connect(self._moved)
+        self._vb.sigRangeChanged.connect(self._moved)
+
+    def _moved(self, *_args: Any) -> None:
+        self.prepareGeometryChange()
+        self.update()
+
+    def set(
+        self, gaps: dict[str, tuple[float, float] | None], box: bool, pen: QPen, mark: float
+    ) -> None:
+        self.gaps, self.box, self.pen, self.mark = gaps, box, pen, mark
+        self.setVisible(any(g is not None for g in gaps.values()))
+        self._moved()
+
+    def _rect(self) -> QRectF:
+        return self.mapRectFromItem(self._vb, self._vb.rect())
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
+        reach = self.mark + self.pen.widthF()
+        return self._rect().adjusted(-reach, -reach, reach, reach)
+
+    def _at(self, which: str, v: float) -> float:
+        """The pixel position along the axis of view coordinate ``v``."""
+        if which == "x":
+            return float(self.mapFromItem(self._vb, self._vb.mapFromView(QPointF(v, 0))).x())
+        return float(self.mapFromItem(self._vb, self._vb.mapFromView(QPointF(0, v))).y())
+
+    def paint(
+        self, p: QPainter, _option: QStyleOptionGraphicsItem, _widget: QWidget | None = None
+    ) -> None:
+        rect = self._rect()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setPen(self.pen)
+        m = self.mark
+        sides = {"x": [rect.bottom()], "y": [rect.left()]}
+        if self.box:
+            sides["x"].append(rect.top())
+            sides["y"].append(rect.right())
+        for which, across in sides.items():
+            gap = self.gaps.get(which)
+            lo, hi = (rect.left(), rect.right()) if which == "x" else (rect.top(), rect.bottom())
+            pieces = [(lo, hi)]
+            ends: list[float] = []
+            if gap is not None:
+                a, b = sorted((self._at(which, gap[0]), self._at(which, gap[1])))
+                pieces = [(lo, a), (b, hi)]
+                ends = [a, b]
+            for at in across:
+                for start, stop in pieces:
+                    if which == "x":
+                        p.drawLine(QPointF(start, at), QPointF(stop, at))
+                    else:
+                        p.drawLine(QPointF(at, start), QPointF(at, stop))
+                for e in ends:
+                    if which == "x":
+                        p.drawLine(
+                            QPointF(e - 0.25 * m, at + 0.5 * m), QPointF(e + 0.25 * m, at - 0.5 * m)
+                        )
+                    else:
+                        p.drawLine(
+                            QPointF(at - 0.5 * m, e + 0.25 * m), QPointF(at + 0.5 * m, e - 0.25 * m)
+                        )
+
+
 class ChartTitle(QGraphicsWidget):
     """The graph's title, laid out as the export's (Matplotlib's ``Axes.set_title``).
 
@@ -905,6 +989,8 @@ class ChartView(QWidget):
         self.plot_item.vb.setMouseEnabled(False, False)
         self.plot_item.vb.disableAutoRange()
         self._grid_items: list[Any] = []
+        self.break_lines = BreakLines(self.plot_item)
+        self.break_lines.setVisible(False)
         # Our own title instead of pyqtgraph's (see ChartTitle), in the same place;
         # pyqtgraph's label is let go (setTitle must not be used).
         self.plot_item.layout.removeItem(self.plot_item.titleLabel)
@@ -1087,8 +1173,11 @@ class ChartView(QWidget):
             tick = -tick
         elif direction is TickDirection.ACROSS:
             tick = max(1, round(self._px(TICK_LENGTH_PT) / 2))
+        broken = spec.x_axis.has_break or spec.y_axis.has_break
         plot.vb.setBorder(
-            pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT)) if spec.frame is Frame.BOX else None
+            pg.mkPen(ink, width=self._px(AXIS_WIDTH_PT))
+            if spec.frame is Frame.BOX and not broken
+            else None
         )
         for name, axis_spec in (("bottom", spec.x_axis), ("left", spec.y_axis)):
             axis = plot.getAxis(name)
@@ -1115,7 +1204,8 @@ class ChartView(QWidget):
             axis.setLogMode(False)  # plot coordinates are log10 already; ticks come from us
             axis._curvis_ticks = None
             axis.ticks_across = direction is TickDirection.ACROSS
-            axis.line_drawn = spec.frame is not Frame.BOX
+            # BreakLines draws the lines of a graph with a break (set in _apply_layout).
+            axis.line_drawn = spec.frame is not Frame.BOX and not broken
             axis.setStyle(
                 showValues=axis_spec.show_labels,
                 tickLength=tick,
@@ -1316,10 +1406,8 @@ class ChartView(QWidget):
                 plot.addItem(half)
             if parts.broken:
                 # The line cut at the gap and the error bars as one cut line; the points
-                # item keeps only the symbols.
-                line_pen = item.opts["pen"]
-                item.setPen(None)
-                line = pg.PlotCurveItem(pen=line_pen if line_pen is not None else None)
+                # item shows only its symbols (it keeps its pen for the legend sample).
+                line = pg.PlotCurveItem(pen=item.opts["pen"])
                 plot.addItem(line)
                 parts.lines.append(line)
                 error_pen = pg.mkPen(QColor(ink), width=self._px(width))
@@ -1374,13 +1462,15 @@ class ChartView(QWidget):
             style = styles[series.source]
             shown = style.visible
             item.setData(series.px, series.py)
+            if parts.broken:
+                item.curve.hide()  # parts.lines draws the line, cut at the gap
             item.setVisible(shown)
             _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
             up, down = bars
             if parts.broken:
                 line, errors = parts.lines[i], parts.error_lines[i]
                 line.setData(*cut(series.px, series.py, layout), connect="finite")
-                line.setVisible(shown and line.opts["pen"] is not None)
+                line.setVisible(shown)
                 errors.setData(*cut(*error_lines(series, cap), layout), connect="finite")
                 errors.setVisible(shown)
                 up.setVisible(False)
@@ -1552,6 +1642,24 @@ class ChartView(QWidget):
         if plot.vb.yInverted() != layout.y.reversed:
             plot.vb.invertY(layout.y.reversed)
         self._draw_gridlines(spec, layout)
+        self._draw_break_lines(spec, layout)
+
+    def _draw_break_lines(self, spec: ChartSpec, layout: AxesLayout) -> None:
+        gaps = {
+            "x": layout.x.warp.gap if layout.x.warp is not None else None,
+            "y": layout.y.warp.gap if layout.y.warp is not None else None,
+        }
+        pen = pg.mkPen(QColor(spec.palette.ink), width=self._px(AXIS_WIDTH_PT))
+        pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+        self.break_lines.set(gaps, spec.frame is Frame.BOX, pen, self._px(BREAK_MARK_PT))
+        broken = has_break(layout)
+        for name in ("bottom", "left"):
+            axis = self._axis(name)
+            drawn = spec.frame is not Frame.BOX and not broken
+            if axis.line_drawn != drawn:
+                axis.line_drawn = drawn
+                axis.picture = None
+                axis.update()
 
     def _draw_gridlines(self, spec: ChartSpec, layout: AxesLayout) -> None:
         """Lines across the plot at the ticks, behind the data, minor ones dotted (as

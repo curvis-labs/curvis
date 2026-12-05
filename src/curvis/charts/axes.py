@@ -765,6 +765,14 @@ def _linear_part(
     return ticks, minor_ticks(ticks, low, high, axis.minor_ticks or 0)
 
 
+def _scaled(room: Room | None, above: list[Tick], below: list[Tick], span: float) -> Room | None:
+    """``room`` for the two ticks either side of a gap: as long as the stretch between
+    them (in proportion to the axis)."""
+    if room is None:
+        return None
+    return replace(room, length=room.length * (above[0].value - below[-1].value) / span)
+
+
 def axis_warp(axis: AxisSpec, low: float, high: float) -> Warp | None:
     """The warp of ``axis``' break on ``low``–``high``; None without a break, on a log
     axis, or when the break is not inside the range (a typed break the data moved)."""
@@ -785,15 +793,20 @@ def _broken_axis(axis: AxisSpec, warp: Warp, room: Room | None) -> AxisLayout:
         (warp.low, warp.start, (gap_start - warp.low) / span),
         (warp.end, warp.high, (warp.high - gap_end) / span),
     )
-    major: list[Tick] = []
+    labelled: list[list[Tick]] = []
     minor: list[float] = []
     for low, high, share in parts:
         part_room = replace(room, length=room.length * share) if room is not None else None
         ticks, part_minor = _linear_part(axis, low, high, part_room)
-        for tick in label_ticks(ticks, axis, log=False):
-            major.append(replace(tick, value=warp.value(tick.value)))
+        moved = [replace(t, value=warp.value(t.value)) for t in label_ticks(ticks, axis, log=False)]
+        labelled.append([t for t in moved if math.isfinite(t.value)])
         minor += [warp.value(v) for v in part_minor]
-    shown = [t for t in major if math.isfinite(t.value)]
+    below, above = labelled
+    if below and above and not _fits((below[-1], above[0]), _scaled(room, above, below, span)):
+        # The labels on either side of the gap would run into each other: the upper
+        # part's first tick keeps its mark but not its label.
+        above[0] = Tick(above[0].value, "")
+    shown = below + above
     return AxisLayout(
         warp.low,
         warp.high,
