@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import ExportFormat
@@ -1036,3 +1036,94 @@ def test_frame_and_tick_direction_are_the_graphs(qtbot: QtBot, context: Context)
     assert dialog.spec.tick_direction is TickDirection.ACROSS
     dialog.axes_list.setCurrentRow(1)  # the same on the other axis
     assert dialog.frame.currentText() == "Box" and dialog.tick_direction.currentText() == "Across"
+
+
+# --- axis breaks (step 5.4) -------------------------------------------------------------
+
+
+def _type(edit: QLineEdit, text: str) -> None:
+    edit.setText(text)
+    edit.textEdited.emit(text)
+
+
+def test_a_break_is_typed_on_the_y_axis(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.break_from.placeholderText() == "Off"
+    assert not dialog.break_share.isEnabled()
+    layout = dialog.preview.layout_
+    assert layout is not None
+    low, high = layout.y.low, layout.y.high
+    start, end = low + 0.3 * (high - low), low + 0.5 * (high - low)
+    _type(dialog.break_from, f"{start:g}")
+    assert dialog.break_error.isVisibleTo(dialog) and "both" in dialog.break_error.text()
+    assert not dialog.spec.y_axis.has_break
+    _type(dialog.break_to, f"{end:g}")
+    assert not dialog.break_error.isVisibleTo(dialog)
+    y = dialog.spec.y_axis
+    assert (y.break_from, y.break_to, y.break_share) == (
+        float(f"{start:g}"),
+        float(f"{end:g}"),
+        None,
+    )
+    assert dialog.break_share.isEnabled() and dialog.break_share.text() == "Auto"
+    assert dialog.preview.layout_ is not None and dialog.preview.layout_.y.warp is not None
+    assert dialog.preview.break_lines.isVisible()
+    dialog.break_share.setValue(30)
+    assert dialog.spec.y_axis.break_share == pytest.approx(0.3)
+    dialog.axes_list.setCurrentRow(0)  # the X axis has none
+    assert dialog.break_from.text() == "" and not dialog.break_share.isEnabled()
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.break_from.text() == f"{start:g}" and dialog.break_share.value() == 30
+    assert dialog.ticks_section.expanded
+    _type(dialog.break_from, "")
+    _type(dialog.break_to, "")
+    assert not dialog.spec.y_axis.has_break and dialog.spec.y_axis.break_share is None
+    assert not dialog.preview.break_lines.isVisible()
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        ("x", "5", "Enter numbers for the break"),
+        ("50", "40", "below its To value"),
+        ("-1000", "-900", "inside the axis range"),
+    ],
+)
+def test_a_wrong_break_is_refused_with_a_reason(
+    qtbot: QtBot, context: Context, start: str, end: str, message: str
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    dialog.axes_list.setCurrentRow(1)
+    before = dialog.spec
+    _type(dialog.break_from, start)
+    _type(dialog.break_to, end)
+    assert dialog.break_error.isVisibleTo(dialog) and message in dialog.break_error.text()
+    assert dialog.spec == before
+    assert not dialog.skeleton.ok_button.isEnabled()
+
+
+def test_a_log_axis_refuses_a_break(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    dialog.axes_list.setCurrentRow(0)
+    dialog.log.click()
+    _type(dialog.break_from, "1")
+    _type(dialog.break_to, "2")
+    assert "log axis cannot have a break" in dialog.break_error.text()
+    assert not dialog.spec.x_axis.has_break
+
+
+def test_category_axes_have_no_break(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(AXES)
+    dialog.ticks_section.set_expanded(True)
+    dialog.axes_list.setCurrentRow(0)
+    assert not dialog.break_from.isEnabled() and not dialog.break_to.isEnabled()
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.break_from.isEnabled()

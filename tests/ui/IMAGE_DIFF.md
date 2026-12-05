@@ -46,6 +46,14 @@ marks (`set_axisbelow(False)`), as the Graph panel draws its axes over the plot,
 that point in show alike. Measured on Linux (offscreen): plot 0 to 0.005, page 0 to
 0.009.
 
+Step 5.4 added axis breaks: a line graph with a fit and error bars across a Y break
+(Auto share, with a legend); a bar graph whose bars are cut at a Y break with a typed
+share; a boxed scatter with ticks in, Y gridlines and a Y break (the right line has its
+gap too); and a scatter with a break on a reversed X axis. Both renderers draw the same
+display coordinates (`curvis.charts.breaks`); on screen `BreakLines` draws the axis
+lines and marks of a graph with a break. Measured on Linux (offscreen): plot 0 in every
+case, page 0 to 0.021 (the line graph, from its legend).
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

@@ -101,10 +101,12 @@ from curvis.charts.spec import (
     HORIZONTAL_VARIANTS,
     MAX_AFFIX,
     MAX_BINS,
+    MAX_BREAK_SHARE,
     MAX_DECIMALS,
     MAX_MINOR_TICKS,
     MAX_TEXT_SIZE,
     MAX_TICKS,
+    MIN_BREAK_SHARE,
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
     AxisSpec,
@@ -170,6 +172,9 @@ DESCRIPTIONS = (
 )
 MIXED = "Mixed"
 AUTO = "Auto"
+OFF = "Off"
+AUTO_SHARE = round(MIN_BREAK_SHARE * 100) - 1
+"""The break share field's value that means Auto (shown as Auto)."""
 SIZE_STEP = 0.5
 """Step of the text size fields, in points; one step below the smallest size is Auto."""
 OTHER_COLOR = "Other…"
@@ -820,7 +825,7 @@ class FormatDialog(QDialog):
     def _build_tick_options(self) -> CollapsibleSection:
         """Ticks and number format of a number axis (SPEC.md, Graphs), collapsed: Auto
         is right for most graphs."""
-        self.ticks_section = CollapsibleSection("Tic&ks, numbers and lines")
+        self.ticks_section = CollapsibleSection("Ti&cks, numbers and lines")
         form = form_layout()
         step_row = QHBoxLayout()
         self.major_step = QLineEdit()
@@ -840,7 +845,6 @@ class FormatDialog(QDialog):
         self.minor_ticks = QComboBox()
         self.minor_ticks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.minor_ticks.setToolTip("Minor ticks between each two major ticks")
-        form.addRow(buddy_label("Minor tick&s", self.minor_ticks), self.minor_ticks)
         format_row = QHBoxLayout()
         self.number_format = QComboBox()
         self.number_format.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
@@ -875,7 +879,17 @@ class FormatDialog(QDialog):
         for grid in Gridlines:
             self.gridlines.addItem(grid.label, grid.value)
         self.gridlines.setToolTip("Lines across the plot at the ticks of this axis")
-        form.addRow(buddy_label("Gri&dlines", self.gridlines), self.gridlines)
+        # One row for the minor ticks and the gridlines, so the open section fits the
+        # dialog's minimum height.
+        minor_row = QHBoxLayout()
+        minor_row.addWidget(self.minor_ticks)
+        minor_row.addSpacing(SPACING)
+        minor_row.addWidget(buddy_label("Gri&dlines", self.gridlines))
+        minor_row.addWidget(self.gridlines)
+        minor_row.addStretch(1)
+        form.insertRow(1, buddy_label("Minor tick&s", self.minor_ticks), minor_row)
+        break_box = self._build_break_row()
+        form.addRow(buddy_label("Brea&k", self.break_from), break_box)
         # The frame and the ticks' direction are the whole graph's.
         self.frame = QComboBox()
         self.tick_direction = QComboBox()
@@ -903,6 +917,9 @@ class FormatDialog(QDialog):
         self.prefix.textEdited.connect(lambda _t: self._edit_axis())
         self.suffix.textEdited.connect(lambda _t: self._edit_axis())
         self.gridlines.activated.connect(lambda _i: self._edit_axis())
+        self.break_from.textEdited.connect(lambda _t: self._edit_axis())
+        self.break_to.textEdited.connect(lambda _t: self._edit_axis())
+        self.break_share.valueChanged.connect(lambda _v: self._edit_axis())
         self.frame.activated.connect(
             lambda _i: self._edit(frame=Frame(str(self.frame.currentData())))
         )
@@ -912,6 +929,41 @@ class FormatDialog(QDialog):
             )
         )
         return self.ticks_section
+
+    def _build_break_row(self) -> QVBoxLayout:
+        """From and to of the axis break (Off when both are empty), the lower part's
+        share, and the reason a break is refused under them."""
+        row = QHBoxLayout()
+        self.break_from = QLineEdit()
+        self.break_to = QLineEdit()
+        for edit, name in ((self.break_from, "Break from"), (self.break_to, "Break to")):
+            edit.setPlaceholderText(OFF)
+            edit.setMaximumWidth(FIELD_WIDTH)
+            edit.setAccessibleName(name)
+        self.break_from.setToolTip("Values from here to the To value are left out")
+        self.break_to.setToolTip("The first value shown above the break")
+        self.break_share = QSpinBox()
+        # The value below the lowest share is Auto: in proportion to the values shown.
+        self.break_share.setRange(AUTO_SHARE, round(MAX_BREAK_SHARE * 100))
+        self.break_share.setSpecialValueText(AUTO)
+        self.break_share.setSuffix("%")
+        self.break_share.setToolTip(
+            "How much of the axis the part below the break takes (Auto: in proportion)"
+        )
+        row.addWidget(self.break_from)
+        row.addWidget(QLabel("to"))
+        row.addWidget(self.break_to)
+        row.addSpacing(SPACING)
+        row.addWidget(buddy_label("&Lower part", self.break_share))
+        row.addWidget(self.break_share)
+        row.addStretch(1)
+        box = QVBoxLayout()
+        box.setSpacing(0)
+        box.addLayout(row)
+        self.break_error = error_label()
+        self.break_error.setVisible(False)
+        box.addWidget(self.break_error)
+        return box
 
     def _fill_tick_choices(self, log: bool) -> None:
         """The minor tick and number format choices of a linear or a log axis."""
@@ -956,6 +1008,14 @@ class FormatDialog(QDialog):
             with QSignalBlocker(edit):
                 edit.setText(text)
         self._show_step_problem(None)
+        for end, limit in ((self.break_from, axis.break_from), (self.break_to, axis.break_to)):
+            with QSignalBlocker(end):
+                end.setText(_format_limit(limit))
+        with QSignalBlocker(self.break_share):
+            share = axis.break_share
+            self.break_share.setValue(AUTO_SHARE if share is None else round(share * 100))
+        self.break_share.setEnabled(axis.has_break)
+        self._show_break_problem(None)
         auto = AxisSpec(scale=axis.scale)
         keys = (
             "major_step",
@@ -965,6 +1025,8 @@ class FormatDialog(QDialog):
             "prefix",
             "suffix",
             "gridlines",
+            "break_from",
+            "break_to",
         )
         graph = (self.spec.frame, self.spec.tick_direction) != (Frame.OPEN, TickDirection.OUT)
         if graph or any(getattr(axis, k) != getattr(auto, k) for k in keys):
@@ -977,6 +1039,49 @@ class FormatDialog(QDialog):
             self._problems.pop("ticks", None)
         else:
             self._problems["ticks"] = problem
+
+    def _show_break_problem(self, problem: str | None) -> None:
+        self.break_error.setText(problem or "")
+        self.break_error.setVisible(problem is not None)
+        if problem is None:
+            self._problems.pop("break", None)
+        else:
+            self._problems["break"] = problem
+
+    def _break_options(
+        self, key: str, minimum: float | None, maximum: float | None
+    ) -> dict[str, Any] | None:
+        """The break in the fields (None, None when both are empty: Off), or None if it
+        is refused (the reason is shown under it)."""
+        problem: str | None = None
+        start = end = None
+        try:
+            start = _number(self.break_from.text())
+            end = _number(self.break_to.text())
+        except ValueError:
+            problem = "Enter numbers for the break, or leave both empty for no break."
+        if problem is None and (start is None) != (end is None):
+            problem = "Enter both a From and a To value for the break."
+        if problem is None and start is not None and end is not None:
+            span = self._axis_range(key, minimum, maximum)
+            if self.log.isChecked():
+                problem = "A log axis cannot have a break. Clear the break or choose Linear."
+            elif start >= end:
+                problem = "Enter a break From value below its To value."
+            elif span is not None and not span[0] < start < end < span[1]:
+                low, high = (f"{v:.6g}" for v in span)
+                problem = f"Enter a break inside the axis range, {low} to {high}."
+        self._show_break_problem(problem)
+        on = start is not None and end is not None
+        self.break_share.setEnabled(on)
+        if problem is not None:
+            return None
+        share = self.break_share.value()
+        return {
+            "break_from": start,
+            "break_to": end,
+            "break_share": None if share == AUTO_SHARE or not on else share / 100,
+        }
 
     def _axis_range(
         self, key: str, minimum: float | None, maximum: float | None
@@ -1387,6 +1492,9 @@ class FormatDialog(QDialog):
                 self.prefix,
                 self.suffix,
                 self.gridlines,
+                self.break_from,
+                self.break_to,
+                self.break_share,
                 self.frame,
                 self.tick_direction,
             ]
@@ -1537,9 +1645,13 @@ class FormatDialog(QDialog):
             self.prefix,
             self.suffix,
             self.gridlines,
+            self.break_from,
+            self.break_to,
         )
         for field in number_only:
             field.setEnabled(not categorical)
+        axis: AxisSpec = getattr(self.spec, key)
+        self.break_share.setEnabled(not categorical and axis.has_break)
         if categorical:
             self.decimals.setEnabled(False)
         self.log.setEnabled(not (categorical or bars or histogram))
@@ -1979,6 +2091,11 @@ class FormatDialog(QDialog):
         if ticks is None:
             self._show_problem()
             return
+        axis_break = self._break_options(key, minimum, maximum)
+        if axis_break is None:
+            self._show_problem()
+            return
+        ticks.update(axis_break)
         problem: Problem = None
         if minimum is not None and maximum is not None and minimum >= maximum:
             problem = "Enter a From value below the To value."
@@ -2276,7 +2393,7 @@ class FormatDialog(QDialog):
 
     def _show_problem(self) -> None:
         key, problem = next(iter(self._problems.items()), (None, None))
-        shown_in = self.step_error if key == "ticks" else None
+        shown_in = {"ticks": self.step_error, "break": self.break_error}.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 
     def _refresh_preview(self) -> None:

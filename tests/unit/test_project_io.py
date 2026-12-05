@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 16
+    assert data["schema_version"] == SCHEMA_VERSION == 17
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 16
+    assert SCHEMA_VERSION == 17
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -804,6 +804,29 @@ def test_version_12_graphs_have_plain_titles_and_auto_text(tmp_path: Path) -> No
     loaded = load(path).graphs
     assert all(g.title_spans == () and g.text_styles == TextStyles() for g in loaded)
     assert all(g.x_axis.title_spans == () == g.y_axis.title_spans for g in loaded)
+
+
+def test_version_16_axes_have_no_break(tmp_path: Path) -> None:
+    """Format 17 stores the break of each axis; older axes have none."""
+    path = tmp_path / "v16.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    y = dataclasses.replace(graph.y_axis, break_from=20.0, break_to=40.0, break_share=0.3)
+    document.graphs[0] = dataclasses.replace(graph, y_axis=y)
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    def to_v16(data: dict[str, Any]) -> None:
+        data["schema_version"] = 16
+        for graph in data["document"]["graphs"]:
+            for key in ("x_axis", "y_axis"):
+                for name in ("break_from", "break_to", "break_share"):
+                    del graph[key][name]
+
+    _rewrite(path, to_v16)
+    for loaded in load(path).graphs:
+        for axis in (loaded.x_axis, loaded.y_axis):
+            assert not axis.has_break and axis.break_share is None
 
 
 def test_version_15_graphs_have_no_gridlines_and_an_open_frame(tmp_path: Path) -> None:
