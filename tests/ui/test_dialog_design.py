@@ -46,6 +46,7 @@ from curvis.ui.dialogs import (
     FittedStack,
     secondary_label,
 )
+from curvis.ui.format_dialog import FORMAT_HEIGHT, FORMAT_MINIMUM_HEIGHT
 from curvis.ui.theme import dark_palette, light_palette
 from tests.ui.dialog_samples import SAMPLES, Context, settle
 
@@ -243,6 +244,10 @@ def test_workbench_dialogs_have_the_design_sizes(
     name: str, qtbot: QtBot, context: Context, qapp: QApplication
 ) -> None:
     dialog = open_sample(name, qtbot, context, qapp)
+    if name.startswith("format_"):  # every option shown: taller (DESIGN.md §12)
+        assert dialog.size() == QSize(WORKBENCH_SIZE.width(), FORMAT_HEIGHT)
+        assert dialog.minimumSize() == QSize(WORKBENCH_MINIMUM.width(), FORMAT_MINIMUM_HEIGHT)
+        return
     assert dialog.size() == WORKBENCH_SIZE
     assert dialog.minimumSize() == WORKBENCH_MINIMUM
 

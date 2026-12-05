@@ -42,7 +42,7 @@ Format, Import).
 - **Advanced options** go in a collapsed `Advanced` section at the bottom of the options panel
   they extend (in Import, the options on the left). It is closed by default and stays closed
   every time the dialog opens. The common case never needs it. Use
-  `CollapsibleSection`.
+  `CollapsibleSection`. The Format dialog is the exception: it shows every option (section 12).
 
 ### The simple dialog
 
@@ -69,7 +69,8 @@ Inner layouts (pages, rows) have zero margins; only the dialog has a margin.
 
 | Dialog | Default size | Minimum size |
 | --- | --- | --- |
-| Workbench (Calculate, Analyze, Format, Import) | 900 × 640 | 820 × 540 |
+| Workbench (Calculate, Analyze, Import) | 900 × 640 | 820 × 540 |
+| Format (every option shown, section 12) | 900 × 680 | 820 × 650 |
 | Bulk rename | 720 × 520 | 600 × 420 |
 | Constants | 560 × 420 | 460 × 340 |
 | Simple dialog (Settings, constant editor) | its size hint | its size hint, at least 360 wide |
@@ -388,3 +389,34 @@ A workbench dialog (section 1) with one change of layout:
   never written in the dialog; the equation is rendered from the formula language.
 - **Height.** Extra height goes to the series list on the left and to *About this analysis*
   on the right. At 900 × 640 with Advanced open nothing is cut off.
+
+## 12. Format dialog
+
+Mockup: `docs/mockups/format-dialog.html`. A workbench dialog (section 1) whose sections are
+the tabs *Graph*, *Axes*, *Series* and *Colors and text*, with two changes:
+
+```
+┌ Format graph ────────────────────────────────────────────────────────┐
+│ [Graph] [Axes] [Series] [Colors and text]                            │
+│ One sentence on the section.                                         │
+│ Axis [X axis|Y axis]           ┌ Preview ───────────────────────────┐ │
+│ ┌ Title and scale ─────────┐   │                                    │ │
+│ ┌ Ticks and numbers ───────┐   │  the graph, as it will look        │ │
+│ ┌ Lines (both axes) ───────┐   │  (the same place on every tab)     │ │
+│                                └────────────────────────────────────┘ │
+│ ⚠ Feedback line                                    [Apply] [Cancel] │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **The preview never moves.** It fills the right column on every tab, so switching tabs
+  changes only the left.
+- **Every option is shown.** No collapsed sections: the options of a tab sit on the left in
+  group boxes, each named for what it sets. An option that does not apply is disabled, not
+  hidden (error-bar options while *Error bars* is None).
+- **Axes.** The axis is chosen with joined buttons (*X axis | Y axis*) above its options; the
+  arrow keys move between them. *Title and scale* and *Ticks and numbers* belong to the
+  chosen axis; *Lines (both axes)* holds what the whole graph shares (frame, tick direction,
+  line width, tick length).
+- **Series.** The series list is on top and takes the height the options leave, down to
+  three rows (it then scrolls); a taller dialog shows more rows. Under it, *Symbol and line*
+  and *Error bars*, or *Comparisons* when only the comparisons are selected.

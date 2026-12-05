@@ -8,10 +8,16 @@ version opens in every later version.
 ### New
 
 - The axis lines, the Box frame and the ticks can be thicker or thinner (0.25 to 5 pt),
-  and the ticks longer or shorter (0 to 20 pt; 0 draws none), in Format, Axes, Ticks,
-  numbers and lines. Minor ticks are two thirds as long. Auto keeps the look as before.
+  and the ticks longer or shorter (0 to 20 pt; 0 draws none), in Format, Axes, Lines.
+  Minor ticks are two thirds as long. Auto keeps the look as before.
 - Projects use file format 18. Older projects open unchanged; Curvis 1.2 cannot open a
   project saved with this version.
+
+### Changed
+
+- The Format dialog shows every option of the Axes and Series tabs at once, in boxes,
+  with nothing to open. The axis is chosen with *X axis* and *Y axis* buttons, and the
+  preview stays in the same place on every tab. The dialog is a little taller.
 
 ## 1.2.0 — 2026-12-05
 
