@@ -764,14 +764,21 @@ class FormatDialog(QDialog):
         for name in ("X axis", "Y axis"):
             self.axes_list.addItem(name)
         self.axes_list.setCurrentRow(0)
-        layout.addWidget(self.axes_list, 1)
+        # A graph has only a few axes: the list is as tall as its rows, no taller.
+        self.axes_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.axes_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rows = sum(self.axes_list.sizeHintForRow(i) for i in range(self.axes_list.count()))
+        self.axes_list.setFixedHeight(rows + 2 * self.axes_list.frameWidth())
+        layout.addWidget(self.axes_list)
+        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.axes_list.currentRowChanged.connect(lambda _r: self._load_axis())
-        # The tick options of the selected axis: under the list, where there is room.
+        # The tick options of the selected axis: right under the list.
         page = QWidget()
         page_layout = QVBoxLayout(page)
         page_layout.setContentsMargins(0, 0, 0, 0)
-        page_layout.addWidget(box, 1)
+        page_layout.addWidget(box)
         page_layout.addWidget(self._build_tick_options())
+        page_layout.addStretch(1)
         return page
 
     def _build_axis_options(self) -> QWidget:

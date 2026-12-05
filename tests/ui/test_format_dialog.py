@@ -1187,3 +1187,14 @@ def test_a_wrong_axis_line_width_or_tick_length_is_refused(
     _type(dialog.tick_length, "")
     assert not dialog.lines_error.isVisibleTo(dialog)
     assert dialog.skeleton.ok_button.isEnabled()
+
+
+def test_the_axes_list_is_only_as_tall_as_its_axes(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(AXES)
+    axes = dialog.axes_list
+    rows = sum(axes.sizeHintForRow(i) for i in range(axes.count()))
+    assert axes.height() == rows + 2 * axes.frameWidth()
+    # the tick options follow right under it
+    below = dialog.ticks_section.mapTo(dialog, dialog.ticks_section.rect().topLeft()).y()
+    assert below - axes.mapTo(dialog, axes.rect().bottomLeft()).y() < 40
