@@ -42,4 +42,11 @@ def test_main_window_starts_maximised(qapp: QApplication, window: MainWindow) ->
     window.showNormal()
     qapp.processEvents()
     assert not window.isMaximized()
-    assert (window.width(), window.height()) == (1200, 800)  # the size when un-maximised
+    # Un-maximised, the window has its normal size of 1200 × 800. On a smaller screen
+    # (the Windows CI runner is 1024 × 768) the system fits the window to the screen.
+    available = window.screen().availableGeometry()
+    if available.width() >= 1200 and available.height() >= 800:
+        assert (window.width(), window.height()) == (1200, 800)
+    else:
+        assert window.width() <= 1200
+        assert window.height() <= 800
