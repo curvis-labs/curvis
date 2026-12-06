@@ -73,6 +73,15 @@ def _freeze_startup_objects() -> None:
     gc_main_thread.freeze_startup_objects()
 
 
+def show_main_window(window: QWidget) -> None:
+    """Show the main window maximised, on every platform.
+
+    Un-maximising returns it to its normal size (1200 × 800). No window size or position
+    is restored from an earlier session: Curvis always starts maximised.
+    """
+    window.showMaximized()
+
+
 def project_paths(args: list[str]) -> list[Path]:
     """The project files named on the command line (e.g. by a file association)."""
     return [Path(a) for a in args if not a.startswith("-") and a.lower().endswith(PROJECT_SUFFIX)]
@@ -110,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     if os.environ.get(EXIT_AFTER_LAUNCHER):
         probe = _ExitWhenShown(window)
         window.launcher.installEventFilter(probe)
-    window.show()
+    show_main_window(window)
     # Start-up ends with the formula warm-up: freeze what is alive by then, so later
     # full garbage collections (on the main thread) stay short.
     window.warm_up_done.connect(_freeze_startup_objects)

@@ -7,6 +7,7 @@ version opens in every later version.
 
 ### New
 
+- Curvis starts with its window maximised, on Windows, macOS and Linux.
 - The axis lines, the Box frame and the ticks can be thicker or thinner (0.25 to 5 pt),
   and the ticks longer or shorter (0 to 20 pt; 0 draws none), in Format, Axes, Lines.
   Minor ticks are two thirds as long. Auto keeps the look as before.
