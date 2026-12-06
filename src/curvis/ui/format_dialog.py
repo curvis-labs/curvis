@@ -577,8 +577,11 @@ class FormatDialog(QDialog):
         size_workbench(self)
         # Every option is shown (DESIGN.md §12): the Format dialog is taller than the
         # other workbench dialogs.
-        self.setMinimumHeight(FORMAT_MINIMUM_HEIGHT)
-        self.resize(self.width(), FORMAT_HEIGHT)
+        # Fonts differ between systems (macOS needs a few pixels more): never less than
+        # the layout needs.
+        minimum = max(FORMAT_MINIMUM_HEIGHT, self.minimumSizeHint().height())
+        self.setMinimumHeight(minimum)
+        self.resize(self.width(), max(FORMAT_HEIGHT, minimum))
         if scheduler is not None:
             scheduler.finished.connect(self._on_job_finished)
         self._load()

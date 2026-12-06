@@ -245,8 +245,11 @@ def test_workbench_dialogs_have_the_design_sizes(
 ) -> None:
     dialog = open_sample(name, qtbot, context, qapp)
     if name.startswith("format_"):  # every option shown: taller (DESIGN.md §12)
-        assert dialog.size() == QSize(WORKBENCH_SIZE.width(), FORMAT_HEIGHT)
-        assert dialog.minimumSize() == QSize(WORKBENCH_MINIMUM.width(), FORMAT_MINIMUM_HEIGHT)
+        # at least the design sizes, more where the system's fonts need it
+        need = dialog.minimumSizeHint().height()
+        minimum = max(FORMAT_MINIMUM_HEIGHT, need)
+        assert dialog.minimumSize() == QSize(WORKBENCH_MINIMUM.width(), minimum)
+        assert dialog.size() == QSize(WORKBENCH_SIZE.width(), max(FORMAT_HEIGHT, minimum))
         return
     assert dialog.size() == WORKBENCH_SIZE
     assert dialog.minimumSize() == WORKBENCH_MINIMUM

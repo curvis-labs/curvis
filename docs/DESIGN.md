@@ -70,7 +70,7 @@ Inner layouts (pages, rows) have zero margins; only the dialog has a margin.
 | Dialog | Default size | Minimum size |
 | --- | --- | --- |
 | Workbench (Calculate, Analyze, Import) | 900 × 640 | 820 × 540 |
-| Format (every option shown, section 12) | 900 × 680 | 820 × 650 |
+| Format (every option shown, section 12) | 900 × 680 | 820 × 650, or what its layout needs with the system's fonts |
 | Bulk rename | 720 × 520 | 600 × 420 |
 | Constants | 560 × 420 | 460 × 340 |
 | Simple dialog (Settings, constant editor) | its size hint | its size hint, at least 360 wide |
