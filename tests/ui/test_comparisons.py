@@ -202,7 +202,7 @@ def test_add_comparisons_in_the_format_dialog(
     assert dialog.comparisons_selected()
     item = dialog.series_list.selectedItems()[0]
     assert item.text() == "Comparisons: One-way ANOVA"
-    assert dialog.options.currentIndex() == 2  # the comparison options
+    assert dialog.options.currentIndex() == 1  # the comparison options
     assert dialog.selection_note.text() == "The comparisons selected."
     dialog.comparison_label.setCurrentIndex(dialog.comparison_label.findData(PLabel.P_VALUE))
     dialog.comparison_label.activated.emit(dialog.comparison_label.currentIndex())

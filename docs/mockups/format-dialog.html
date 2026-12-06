@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Format dialog: options without collapsed sections</title>
+<!-- Proposal for the Axes and Series tabs of the Format dialog: every option visible, and a
+compact axis chooser. Drawn in the style of index.html (palette of curvis.ui.theme, 1:1). A
+picture, not code to copy. -->
+<style>
+  :root, :root[data-theme="light"] {
+    --window: #f4f6f8; --text: #1d3557; --base: #ffffff; --altbase: #e0f2f1;
+    --secondary: #667085; --error: #b3261e; --link: #007a7a; --highlight: #007a7a;
+    --hl-text: #ffffff; --button: #e9edf2; --border: #b9c1cc; --frame: #c3cad4;
+    --disabled: #9aa3b0; --canvas: #d5dbe3; --note: #1d3557; --mark: #e8590c;
+    --s1: #0072b2; --s2: #e69f00; --s3: #009e73;
+  }
+  :root[data-theme="dark"] {
+    --window: #152840; --text: #f4f6f8; --base: #0f1f33; --altbase: #1c3a4a;
+    --secondary: #9aa8bc; --error: #ff8080; --link: #00a6a6; --highlight: #00a6a6;
+    --hl-text: #0f1f33; --button: #1d3557; --border: #2e4a70; --frame: #0a1626;
+    --disabled: #5e7491; --canvas: #08111d; --note: #c8d2de; --mark: #ff922b;
+    --s1: #0072b2; --s2: #e69f00; --s3: #009e73;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --window: #152840; --text: #f4f6f8; --base: #0f1f33; --altbase: #1c3a4a;
+      --secondary: #9aa8bc; --error: #ff8080; --link: #00a6a6; --highlight: #00a6a6;
+      --hl-text: #0f1f33; --button: #1d3557; --border: #2e4a70; --frame: #0a1626;
+      --disabled: #5e7491; --canvas: #08111d; --note: #c8d2de; --mark: #ff922b;
+      --s1: #0072b2; --s2: #e69f00; --s3: #009e73;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--note);
+         font: 13px/1.4 system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  header.page { padding: 20px 24px 8px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header.page h1 { font-size: 20px; margin: 0; color: var(--note); }
+  header.page p { margin: 0; flex: 1 1 320px; }
+  .switch button { font: inherit; padding: 4px 12px; border: 1px solid var(--border);
+                   background: var(--button); color: var(--text); border-radius: 3px; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--highlight); color: var(--hl-text); border-color: var(--highlight); }
+  section.board { padding: 16px 24px 32px 40px; overflow-x: auto; }
+  section.board > h2 { font-size: 16px; margin: 8px 0 12px; color: var(--note); }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .notes { width: 300px; flex: none; }
+  .notes ol { margin: 0; padding-left: 22px; }
+  .notes li { margin-bottom: 6px; }
+  .notes li::marker { color: var(--mark); font-weight: 700; }
+
+  /* --- the drawn widgets (Fusion-like) --- */
+  .win { flex: none; background: var(--window); color: var(--text); border: 1px solid var(--frame);
+         box-shadow: 0 8px 28px rgba(0,0,0,.28); font-size: 13px; position: relative; }
+  .titlebar { height: 30px; display: flex; align-items: center; justify-content: center;
+              border-bottom: 1px solid var(--frame); font-weight: 600; }
+  .body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+  .tab { padding: 5px 14px; border: 1px solid var(--border); border-bottom: none; margin-right: -1px;
+         background: var(--button); border-radius: 3px 3px 0 0; }
+  .tab.on { background: var(--window); position: relative; top: 1px; font-weight: 600; }
+  .tab.hidden { display: none; }
+  u { text-decoration: underline; text-underline-offset: 2px; }
+  .secondary { color: var(--secondary); }
+  .cols { display: flex; gap: 16px; flex: 1; min-height: 0; }
+  .col { flex: 1 1 0; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .group { border: 1px solid var(--border); border-radius: 3px; padding: 14px 8px 8px; position: relative;
+           display: flex; flex-direction: column; gap: 8px; }
+  .group > .legend { position: absolute; top: -9px; left: 8px; background: var(--window); padding: 0 4px; }
+  .grow { flex: 1; }
+  .list { background: var(--base); border: 1px solid var(--border); overflow: hidden; }
+  .list .h { display: flex; background: var(--button); border-bottom: 1px solid var(--border); }
+  .list .h div, .list .r div { padding: 3px 6px; }
+  .list .r { display: flex; align-items: center; }
+  .list .r.sel { background: var(--highlight); color: var(--hl-text); }
+  .list .r.dim { color: var(--disabled); }
+  .c1 { flex: 1; } .c2 { width: 64px; } .c3 { width: 90px; text-align: right; }
+  .cb { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--border); background: var(--base);
+        vertical-align: -2px; margin-right: 6px; border-radius: 2px; position: relative; }
+  .cb.on::after { content: ""; position: absolute; left: 3px; top: 0px; width: 4px; height: 8px;
+                  border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .cb.part::after { content: ""; position: absolute; left: 2px; top: 5px; width: 7px; height: 2px; background: var(--text); }
+  .rb { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--border); background: var(--base);
+        border-radius: 50%; vertical-align: -2px; margin-right: 6px; position: relative; }
+  .rb.on::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--text); }
+  .btn { display: inline-block; text-align: center; padding: 4px 12px; min-width: 76px;
+         border: 1px solid var(--border); background: var(--button); border-radius: 3px; white-space: nowrap; }
+  .btn.def { border-color: var(--highlight); box-shadow: inset 0 0 0 1px var(--highlight); }
+  .btn.seg { min-width: 0; border-radius: 0; margin-right: -1px; }
+  .btn.seg.on { background: var(--highlight); color: var(--hl-text); border-color: var(--highlight); }
+  .btn.dis { color: var(--disabled); }
+  .field { display: inline-block; background: var(--base); border: 1px solid var(--border); border-radius: 2px;
+           padding: 3px 6px; min-width: 120px; }
+  .field.combo::after { content: "▾"; float: right; margin-left: 10px; color: var(--secondary); }
+  .field.w60 { min-width: 64px; }
+  .form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+  .indent { padding-left: 20px; }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .buttonrow { display: flex; align-items: center; gap: 8px; }
+  .buttonrow .spacer { flex: 1; }
+  .feedback { min-height: 19px; display: flex; gap: 6px; align-items: center; }
+  .warn::before { content: "⚠"; color: var(--text); }
+  .err { color: var(--error); }
+  .err::before { content: "⛔"; }
+  .advanced { display: flex; align-items: center; gap: 4px; }
+  .advanced::before { content: "▸"; color: var(--secondary); }
+  .summary { background: var(--base); border: 1px solid var(--border); padding: 8px; }
+  .m { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--mark); color: #fff;
+       font: 700 11px/18px system-ui, sans-serif; text-align: center; z-index: 2; box-shadow: 0 0 0 2px var(--window); }
+  .ref { color: var(--link); }
+
+
+  .win.fmt { width: 900px; height: 640px; display: flex; flex-direction: column; }
+  .win.fmt .body { flex: 1; min-height: 0; }
+  .seg-row { display: flex; align-items: center; gap: 0; }
+  .segbar { display: inline-flex; }
+  .segbar .btn { min-width: 92px; }
+  .segbar .btn:first-child { border-radius: 3px 0 0 3px; }
+  .segbar .btn:last-child { border-radius: 0 3px 3px 0; }
+  .form.tight { gap: 6px 10px; }
+  .form .lab { white-space: nowrap; }
+  .field.w48 { min-width: 52px; } .field.w90 { min-width: 90px; } .field.w140 { min-width: 140px; }
+  .field.ph { color: var(--secondary); }
+  .unit { color: var(--text); margin-left: -4px; }
+  .preview { background: var(--base); border: 1px solid var(--border); flex: 1; min-height: 120px;
+             display: flex; align-items: center; justify-content: center; }
+  .preview svg { width: 100%; height: 100%; }
+  .head { font-weight: 600; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--border); }
+  .head:first-child { margin-top: 0; }
+  .subtabs { display: flex; border-bottom: 1px solid var(--border); margin: 0 0 8px; }
+  .subtabs .tab { padding: 3px 14px; }
+  .sw { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
+  .eye { float: right; color: var(--secondary); }
+  .slist .r div { padding: 4px 6px; }
+  .legendrow { display: flex; gap: 28px; flex-wrap: wrap; margin: 4px 0 0; }
+  .form .line { display: block; white-space: nowrap; }
+  .form .line > span { margin-right: 4px; vertical-align: middle; }
+  .group.grow { min-height: 0; }
+  .preview { overflow: hidden; }
+  .preview { min-height: 0; }
+  .preview svg { max-height: 100%; }
+  .seg-row .segbar { margin-left: 4px; }
+  .pro { color: var(--note); }
+  .pro b { color: var(--note); }
+
+</style></head><body>
+<header class="page"><h1>Format dialog: options without collapsed sections</h1>
+<p>At the dialog's default size (900 × 640): every option is shown without opening a section, and the preview stays on the right on every tab. (Layout B, one sheet with X/Y tabs, no longer fit once the preview stayed on the right, so it was dropped.)</p>
+<div class="switch"><button data-set="light">Light</button> <button data-set="dark">Dark</button></div></header>
+<section class="board"><h2>A · Axes</h2><div class="row"><div class="win fmt"><div class="titlebar">Format graph</div><div class="body">
+<div class="tabs"><div class="tab">Graph</div><div class="tab on">Axes</div><div class="tab">Series</div><div class="tab">Colors and text</div></div><div class="secondary">Titles, ranges, ticks, numbers and lines of each axis.</div>
+<div class="cols">
+ <div class="col" style="gap:12px">
+  <div class="seg-row" style="gap:10px"><span>Axis</span><div class="segbar" style="position:relative"><span class="m" style="right:-26px;top:4px">1</span><span class="btn seg">X axis</span><span class="btn seg on">Y axis</span></div></div>
+  <div class="group" style=""><span class="legend">Title and scale</span><div class="form tight"><span class="lab"><u>T</u>itle</span><span class="line"><span class="field w140">Response (%)</span><span class="btn seg" style="min-width:0">x²</span><span class="btn seg" style="min-width:0">x₂</span><span class="btn seg" style="min-width:0"><b>B</b></span><span class="btn seg" style="min-width:0"><i>I</i></span><span class="btn seg" style="min-width:0">Ω</span></span><span class="lab"><u>F</u>rom</span><span class="line"><span class="field w90 ph">Auto</span> t<u>o</u> <span class="field w90 ph">Auto</span></span><span class="lab">Labels</span><span class="line"><span><span class="cb on"></span>Show</span>&nbsp; An<u>g</u>le <span class="field combo w90">Auto</span></span><span class="lab">Scale</span><span class="line"><span><span class="rb on"></span>L<u>i</u>near</span><span><span class="rb"></span>Lo<u>g</u></span><span><span class="cb"></span>Re<u>v</u>erse</span></span></div></div>
+  <div class="group" style=""><span class="legend">Ticks and numbers</span><div class="form tight"><span class="lab"><u>M</u>ajor step</span><span class="line"><span class="field w90 ph">Auto</span> Minor tick<u>s</u> <span class="field combo w48">Auto</span></span><span class="lab">Gri<u>d</u>lines</span><span><span class="field combo w90">None</span></span><span class="lab">N<u>u</u>mber format</span><span class="line"><span class="field combo w90">Auto</span> <span class="field w48">2</span></span><span class="lab">Se<u>p</u>arator</span><span><span class="field combo w90">None</span></span><span class="lab">Pr<u>e</u>fix</span><span class="line"><span class="field w48">&nbsp;</span> Suffi<u>x</u> <span class="field w48">&nbsp;</span></span><span class="lab">Brea<u>k</u></span><span class="line"><span class="field w48 ph">Off</span> to <span class="field w48 ph">Off</span> <u>L</u>ower part <span class="field w48 ph">Auto</span></span></div></div>
+  <div class="group" style=""><span class="legend">Lines (both axes)</span><div class="form tight"><span class="lab">Fr<u>a</u>me</span><span class="line"><span class="field combo w48">Open</span> Tick di<u>r</u>ection <span class="field combo w48">Out</span></span><span class="lab">Line <u>w</u>idth</span><span class="line"><span class="field w48 ph">Auto</span><span class="unit">pt</span> Tick lengt<u>h</u> <span class="field w48 ph">Auto</span><span class="unit">pt</span></span></div></div>
+ </div>
+ <div class="col"><div class="group grow"><span class="legend">Preview</span><div class="preview"><svg viewBox="0 0 350 260" preserveAspectRatio="xMidYMid meet">
+  <rect x="0" y="0" width="350" height="260" fill="#ffffff"/>
+  <text x="150" y="18" font-size="13" text-anchor="middle" fill="#1a1a1a">Data 1</text>
+  <line x1="36" y1="28" x2="36" y2="230" stroke="#1a1a1a" stroke-width="2.2"/>
+  <line x1="36" y1="230" x2="285" y2="230" stroke="#1a1a1a" stroke-width="2.2"/>
+  <line x1="28" y1="40" x2="36" y2="40" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="44" font-size="10" text-anchor="end" fill="#1a1a1a">60</text><line x1="28" y1="85" x2="36" y2="85" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="89" font-size="10" text-anchor="end" fill="#1a1a1a">50</text><line x1="28" y1="130" x2="36" y2="130" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="134" font-size="10" text-anchor="end" fill="#1a1a1a">40</text><line x1="28" y1="175" x2="36" y2="175" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="179" font-size="10" text-anchor="end" fill="#1a1a1a">30</text><line x1="28" y1="220" x2="36" y2="220" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="224" font-size="10" text-anchor="end" fill="#1a1a1a">20</text>
+  <line x1="40" y1="230" x2="40" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="40" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">0</text><line x1="120" y1="230" x2="120" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="120" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">10</text><line x1="200" y1="230" x2="200" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="200" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">20</text><line x1="280" y1="230" x2="280" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="280" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">30</text>
+  <circle cx="44" cy="212" r="4" fill="var(--s1)"/><circle cx="50" cy="208" r="4" fill="var(--s1)"/><circle cx="58" cy="204" r="4" fill="var(--s1)"/><circle cx="80" cy="200" r="4" fill="var(--s1)"/><circle cx="130" cy="196" r="4" fill="var(--s1)"/><circle cx="190" cy="194" r="4" fill="var(--s1)"/><circle cx="270" cy="192" r="4" fill="var(--s1)"/><rect x="40" y="76" width="8" height="8" fill="var(--s3)"/><rect x="46" y="70" width="8" height="8" fill="var(--s3)"/><rect x="54" y="66" width="8" height="8" fill="var(--s3)"/><rect x="76" y="62" width="8" height="8" fill="var(--s3)"/><rect x="126" y="58" width="8" height="8" fill="var(--s3)"/><rect x="186" y="56" width="8" height="8" fill="var(--s3)"/><rect x="266" y="54" width="8" height="8" fill="var(--s3)"/>
+  <circle cx="296" cy="40" r="4" fill="var(--s1)"/><text x="304" y="44" font-size="10" fill="#1a1a1a">Control</text>
+  <rect x="292" y="52" width="8" height="8" fill="var(--s3)"/><text x="304" y="60" font-size="10" fill="#1a1a1a">Drug</text>
+</svg></div></div></div>
+</div>
+<div class="buttonrow"><span class="spacer"></span><span class="btn def">Apply</span><span class="btn">Cancel</span></div>
+</div></div><div class="notes"><p><b>A. Boxes, X/Y buttons.</b> Nothing to expand. The preview takes the whole right side on every tab (as on the Graph tab today), so it never moves.</p><ol>
+<li>The axis is chosen with two buttons, <i>X axis | Y axis</i>, at the top of the left side (a <i>Right Y axis</i> button would fit if one is added). The arrow keys move between them.</li>
+</ol><ul><li>The boxes split what belongs to the chosen axis from the lines, which are the whole graph's.</li>
+<li>The preview gets bigger than today (about 420 × 470 px).</li></ul></div></div></section>
+<section class="board"><h2>A · Series</h2><div class="row"><div class="win fmt"><div class="titlebar">Format graph</div><div class="body">
+<div class="tabs"><div class="tab">Graph</div><div class="tab">Axes</div><div class="tab on">Series</div><div class="tab">Colors and text</div></div><div class="secondary">Symbols, lines, colors, error bars, fitted curves and comparisons. Select several series to change them together.</div>
+<div class="cols">
+ <div class="col" style="gap:12px">
+  <div class="group"><span class="legend">Series</span><div class="list slist"><div class="r sel"><div class="c1"><span class="sw" style="background:var(--s1)"></span>Control<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:var(--s3)"></span>Drug<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:var(--s2)"></span>Drug 1_norm<span class="eye">◉</span></div></div></div><div class="buttonrow"><span class="btn dis">Add… ▾</span><span class="btn">Remove</span><span class="btn">▲</span><span class="btn">▼</span><span class="secondary" style="margin-left:4px">1 selected</span></div></div>
+  <div class="group" style=""><span class="legend">Symbol and line</span><div class="form tight"><span class="lab"></span><span><span class="cb on"></span>Show in le<u>g</u>end</span><span class="lab"><u>S</u>ymbol</span><span class="line"><span class="field combo w90">● Circle</span> Si<u>z</u>e <span class="field w48">7 pt</span></span><span class="lab"><u>L</u>ine</span><span class="line"><span class="field combo w90">None</span> <u>W</u>idth <span class="field w48">1.5 pt</span></span><span class="lab"><u>C</u>olor</span><span><span class="field combo w140">■ #1d3557</span></span></div></div>
+  <div class="group" style=""><span class="legend">Error bars</span><div class="form tight"><span class="lab"><u>E</u>rror bars</span><span class="line"><span class="field combo w90">SD</span> Direc<u>t</u>ion <span class="field combo w48">Auto</span></span><span class="lab">Line w<u>i</u>dth</span><span class="line"><span class="field w48 ph">Auto</span> Ca<u>p</u>s <span class="field w48 ph">Auto</span></span><span class="lab">Colo<u>r</u></span><span><span class="field combo w90">Auto</span></span></div></div>
+ </div>
+ <div class="col"><div class="group grow"><span class="legend">Preview</span><div class="preview"><svg viewBox="0 0 350 260" preserveAspectRatio="xMidYMid meet">
+  <rect x="0" y="0" width="350" height="260" fill="#ffffff"/>
+  <text x="150" y="18" font-size="13" text-anchor="middle" fill="#1a1a1a">Data 1</text>
+  <line x1="36" y1="28" x2="36" y2="230" stroke="#1a1a1a" stroke-width="2.2"/>
+  <line x1="36" y1="230" x2="285" y2="230" stroke="#1a1a1a" stroke-width="2.2"/>
+  <line x1="28" y1="40" x2="36" y2="40" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="44" font-size="10" text-anchor="end" fill="#1a1a1a">60</text><line x1="28" y1="85" x2="36" y2="85" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="89" font-size="10" text-anchor="end" fill="#1a1a1a">50</text><line x1="28" y1="130" x2="36" y2="130" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="134" font-size="10" text-anchor="end" fill="#1a1a1a">40</text><line x1="28" y1="175" x2="36" y2="175" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="179" font-size="10" text-anchor="end" fill="#1a1a1a">30</text><line x1="28" y1="220" x2="36" y2="220" stroke="#1a1a1a" stroke-width="2.2"/><text x="24" y="224" font-size="10" text-anchor="end" fill="#1a1a1a">20</text>
+  <line x1="40" y1="230" x2="40" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="40" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">0</text><line x1="120" y1="230" x2="120" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="120" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">10</text><line x1="200" y1="230" x2="200" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="200" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">20</text><line x1="280" y1="230" x2="280" y2="238" stroke="#1a1a1a" stroke-width="2.2"/><text x="280" y="250" font-size="10" text-anchor="middle" fill="#1a1a1a">30</text>
+  <circle cx="44" cy="212" r="4" fill="var(--s1)"/><circle cx="50" cy="208" r="4" fill="var(--s1)"/><circle cx="58" cy="204" r="4" fill="var(--s1)"/><circle cx="80" cy="200" r="4" fill="var(--s1)"/><circle cx="130" cy="196" r="4" fill="var(--s1)"/><circle cx="190" cy="194" r="4" fill="var(--s1)"/><circle cx="270" cy="192" r="4" fill="var(--s1)"/><rect x="40" y="76" width="8" height="8" fill="var(--s3)"/><rect x="46" y="70" width="8" height="8" fill="var(--s3)"/><rect x="54" y="66" width="8" height="8" fill="var(--s3)"/><rect x="76" y="62" width="8" height="8" fill="var(--s3)"/><rect x="126" y="58" width="8" height="8" fill="var(--s3)"/><rect x="186" y="56" width="8" height="8" fill="var(--s3)"/><rect x="266" y="54" width="8" height="8" fill="var(--s3)"/>
+  <circle cx="296" cy="40" r="4" fill="var(--s1)"/><text x="304" y="44" font-size="10" fill="#1a1a1a">Control</text>
+  <rect x="292" y="52" width="8" height="8" fill="var(--s3)"/><text x="304" y="60" font-size="10" fill="#1a1a1a">Drug</text>
+</svg></div></div></div>
+</div>
+<div class="buttonrow"><span class="spacer"></span><span class="btn def">Apply</span><span class="btn">Cancel</span></div>
+</div></div><div class="notes"><p><b>A. Series.</b> Left, from the top: the series list (only as tall as its series; it scrolls past about 6), then the options in two boxes. The error-bar options are always shown, greyed out while <i>Error bars</i> is None. Preview on the right, as on every tab.</p></div></div></section>
+<section class="board"><h2>A · Series, 10 series</h2><div class="row"><div class="win fmt"><div class="titlebar">Format graph</div><div class="body">
+<div class="tabs"><div class="tab">Graph</div><div class="tab">Axes</div><div class="tab on">Series</div><div class="tab">Colors and text</div></div><div class="secondary">Symbols, lines, colors, error bars, fitted curves and comparisons. Select several series to change them together.</div>
+<div class="cols">
+ <div class="col" style="gap:12px">
+  <div class="group grow" style="min-height:0"><span class="legend">Series</span><div class="list slist" style="flex:1;min-height:0;position:relative;overflow:hidden;padding-right:12px"><div class="r sel"><div class="c1"><span class="sw" style="background:#0072b2"></span>Control<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#009e73"></span>Drug A 1 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#e69f00"></span>Drug A 10 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#cc79a7"></span>Drug A 100 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#56b4e9"></span>Drug B 1 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#d55e00"></span>Drug B 10 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#f0e442"></span>Drug B 100 µM<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#1d3557"></span>Vehicle<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#7f7f7f"></span>Untreated<span class="eye">◉</span></div></div><div class="r"><div class="c1"><span class="sw" style="background:#00a6a6"></span>Positive control<span class="eye">◉</span></div></div>
+<div style="position:absolute;right:1px;top:1px;bottom:1px;width:10px;background:var(--button);border-left:1px solid var(--border)">
+<div style="position:absolute;left:1px;right:1px;top:2px;height:52%;background:var(--border);border-radius:4px"></div></div></div><div class="buttonrow"><span class="btn dis">Add… ▾</span><span class="btn">Remove</span><span class="btn">▲</span><span class="btn">▼</span><span class="secondary" style="margin-left:4px">1 selected</span></div></div>
+  <div class="group" style=""><span class="legend">Symbol and line</span><div class="form tight"><span class="lab"></span><span><span class="cb on"></span>Show in le<u>g</u>end</span><span class="lab"><u>S</u>ymbol</span><span class="line"><span class="field combo w90">● Circle</span> Si<u>z</u>e <span class="field w48">7 pt</span></span><span class="lab"><u>L</u>ine</span><span class="line"><span class="field combo w90">None</span> <u>W</u>idth <span class="field w48">1.5 pt</span></span><span class="lab"><u>C</u>olor</span><span><span class="field combo w140">■ #1d3557</span></span></div></div>
+  <div class="group" style=""><span class="legend">Error bars</span><div class="form tight"><span class="lab"><u>E</u>rror bars</span><span class="line"><span class="field combo w90">SD</span> Direc<u>t</u>ion <span class="field combo w48">Auto</span></span><span class="lab">Line w<u>i</u>dth</span><span class="line"><span class="field w48 ph">Auto</span> Ca<u>p</u>s <span class="field w48 ph">Auto</span></span><span class="lab">Colo<u>r</u></span><span><span class="field combo w90">Auto</span></span></div></div>
+ </div>
+ <div class="col"><div class="group grow"><span class="legend">Preview</span><div class="preview"><svg viewBox="0 0 350 260" preserveAspectRatio="xMidYMid meet"><rect width="350" height="260" fill="#fff"/><text x="140" y="18" font-size="13" text-anchor="middle" fill="#1a1a1a">Data 1</text><line x1="36" y1="28" x2="36" y2="230" stroke="#1a1a1a" stroke-width="1"/><line x1="36" y1="230" x2="250" y2="230" stroke="#1a1a1a" stroke-width="1"/><circle cx="50" cy="215" r="3" fill="#0072b2"/><circle cx="80" cy="212" r="3" fill="#0072b2"/><circle cx="120" cy="209" r="3" fill="#0072b2"/><circle cx="170" cy="206" r="3" fill="#0072b2"/><circle cx="230" cy="203" r="3" fill="#0072b2"/><circle cx="260" cy="36" r="3" fill="#0072b2"/><text x="266" y="39" font-size="8" fill="#1a1a1a">Control</text><circle cx="50" cy="198" r="3" fill="#009e73"/><circle cx="80" cy="195" r="3" fill="#009e73"/><circle cx="120" cy="192" r="3" fill="#009e73"/><circle cx="170" cy="189" r="3" fill="#009e73"/><circle cx="230" cy="186" r="3" fill="#009e73"/><circle cx="260" cy="49" r="3" fill="#009e73"/><text x="266" y="52" font-size="8" fill="#1a1a1a">Drug A 1 µM</text><circle cx="50" cy="181" r="3" fill="#e69f00"/><circle cx="80" cy="178" r="3" fill="#e69f00"/><circle cx="120" cy="175" r="3" fill="#e69f00"/><circle cx="170" cy="172" r="3" fill="#e69f00"/><circle cx="230" cy="169" r="3" fill="#e69f00"/><circle cx="260" cy="62" r="3" fill="#e69f00"/><text x="266" y="65" font-size="8" fill="#1a1a1a">Drug A 10 µM</text><circle cx="50" cy="164" r="3" fill="#cc79a7"/><circle cx="80" cy="161" r="3" fill="#cc79a7"/><circle cx="120" cy="158" r="3" fill="#cc79a7"/><circle cx="170" cy="155" r="3" fill="#cc79a7"/><circle cx="230" cy="152" r="3" fill="#cc79a7"/><circle cx="260" cy="75" r="3" fill="#cc79a7"/><text x="266" y="78" font-size="8" fill="#1a1a1a">Drug A 100 µM</text><circle cx="50" cy="147" r="3" fill="#56b4e9"/><circle cx="80" cy="144" r="3" fill="#56b4e9"/><circle cx="120" cy="141" r="3" fill="#56b4e9"/><circle cx="170" cy="138" r="3" fill="#56b4e9"/><circle cx="230" cy="135" r="3" fill="#56b4e9"/><circle cx="260" cy="88" r="3" fill="#56b4e9"/><text x="266" y="91" font-size="8" fill="#1a1a1a">Drug B 1 µM</text><circle cx="50" cy="130" r="3" fill="#d55e00"/><circle cx="80" cy="127" r="3" fill="#d55e00"/><circle cx="120" cy="124" r="3" fill="#d55e00"/><circle cx="170" cy="121" r="3" fill="#d55e00"/><circle cx="230" cy="118" r="3" fill="#d55e00"/><circle cx="260" cy="101" r="3" fill="#d55e00"/><text x="266" y="104" font-size="8" fill="#1a1a1a">Drug B 10 µM</text><circle cx="50" cy="113" r="3" fill="#f0e442"/><circle cx="80" cy="110" r="3" fill="#f0e442"/><circle cx="120" cy="107" r="3" fill="#f0e442"/><circle cx="170" cy="104" r="3" fill="#f0e442"/><circle cx="230" cy="101" r="3" fill="#f0e442"/><circle cx="260" cy="114" r="3" fill="#f0e442"/><text x="266" y="117" font-size="8" fill="#1a1a1a">Drug B 100 µM</text><circle cx="50" cy="96" r="3" fill="#1d3557"/><circle cx="80" cy="93" r="3" fill="#1d3557"/><circle cx="120" cy="90" r="3" fill="#1d3557"/><circle cx="170" cy="87" r="3" fill="#1d3557"/><circle cx="230" cy="84" r="3" fill="#1d3557"/><circle cx="260" cy="127" r="3" fill="#1d3557"/><text x="266" y="130" font-size="8" fill="#1a1a1a">Vehicle</text><circle cx="50" cy="79" r="3" fill="#7f7f7f"/><circle cx="80" cy="76" r="3" fill="#7f7f7f"/><circle cx="120" cy="73" r="3" fill="#7f7f7f"/><circle cx="170" cy="70" r="3" fill="#7f7f7f"/><circle cx="230" cy="67" r="3" fill="#7f7f7f"/><circle cx="260" cy="140" r="3" fill="#7f7f7f"/><text x="266" y="143" font-size="8" fill="#1a1a1a">Untreated</text><circle cx="50" cy="62" r="3" fill="#00a6a6"/><circle cx="80" cy="59" r="3" fill="#00a6a6"/><circle cx="120" cy="56" r="3" fill="#00a6a6"/><circle cx="170" cy="53" r="3" fill="#00a6a6"/><circle cx="230" cy="50" r="3" fill="#00a6a6"/><circle cx="260" cy="153" r="3" fill="#00a6a6"/><text x="266" y="156" font-size="8" fill="#1a1a1a">Positive control</text></svg></div></div></div>
+</div>
+<div class="buttonrow"><span class="spacer"></span><span class="btn def">Apply</span><span class="btn">Cancel</span></div>
+</div></div><div class="notes"><p><b>A · Series with 10 series.</b> The list takes the height the options leave free: here 5 rows show, and it scrolls for the other 5. The options stay where they are. A taller dialog shows more rows (about 10 at 760 px high).</p></div></div></section>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var buttons = document.querySelectorAll(".switch button");
+    function show(theme) {
+      root.setAttribute("data-theme", theme);
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.set === theme)); });
+      try { localStorage.setItem("curvis-mockup-theme", theme); } catch (e) {}
+    }
+    var start = null;
+    try { start = localStorage.getItem("curvis-mockup-theme"); } catch (e) {}
+    if (!start) start = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    buttons.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.set); }); });
+    show(start);
+  })();
+</script>
+
+</body></html>

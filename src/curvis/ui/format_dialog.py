@@ -148,7 +148,6 @@ from curvis.data import series as _table_series
 from curvis.ui.dialogs import (
     FIELD_WIDTH,
     SPACING,
-    CollapsibleSection,
     DialogSkeleton,
     FittedStack,
     buddy_label,
@@ -290,6 +289,62 @@ def data_key(spec: ChartSpec) -> object:
         spec.comparisons,
         spec.grouping if spec.comparisons is not None else None,
     )
+
+
+FORMAT_HEIGHT = 680
+FORMAT_MINIMUM_HEIGHT = 650
+"""Height of the Format dialog by default and at least (it is as wide as any workbench)."""
+
+
+class AxisChooser(QWidget):
+    """The axes of a graph as a row of joined buttons, one checked (*X axis | Y axis*).
+
+    A graph has only a few axes, so a list would waste the room the options need. The
+    arrow keys move between the buttons, as in a group of radio buttons."""
+
+    currentRowChanged = Signal(int)  # noqa: N815 (as QListWidget's, which it replaces)
+
+    def __init__(self, names: Sequence[str]) -> None:
+        super().__init__()
+        self.setAccessibleName("Axis")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: list[QPushButton] = []
+        for row, name in enumerate(names):
+            button = QPushButton(name)
+            button.setCheckable(True)
+            button.setAccessibleName(name.replace("&", ""))
+            button.setMinimumWidth(FIELD_WIDTH // 2 + SPACING * 4)
+            self.group.addButton(button, row)
+            layout.addWidget(button)
+            self.buttons.append(button)
+        self.buttons[0].setChecked(True)
+        self.group.idToggled.connect(self._toggled)
+        for keys, by in (("Left", -1), ("Right", 1), ("Up", -1), ("Down", 1)):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(lambda by=by: self._step(by))
+
+    def _toggled(self, row: int, checked: bool) -> None:
+        if checked:
+            self.currentRowChanged.emit(row)
+
+    def _step(self, by: int) -> None:
+        row = min(max(self.currentRow() + by, 0), self.count() - 1)
+        self.setCurrentRow(row)
+        self.buttons[row].setFocus()
+
+    def count(self) -> int:
+        return len(self.buttons)
+
+    def currentRow(self) -> int:  # noqa: N802 (as QListWidget's)
+        return self.group.checkedId()
+
+    def setCurrentRow(self, row: int) -> None:  # noqa: N802 (as QListWidget's)
+        self.buttons[row].setChecked(True)
 
 
 class MixedSpinBox(QDoubleSpinBox):
@@ -520,6 +575,13 @@ class FormatDialog(QDialog):
         self.setWindowTitle("Format graph")
         self._build()
         size_workbench(self)
+        # Every option is shown (DESIGN.md §12): the Format dialog is taller than the
+        # other workbench dialogs.
+        # Fonts differ between systems (macOS needs a few pixels more): never less than
+        # the layout needs.
+        minimum = max(FORMAT_MINIMUM_HEIGHT, self.minimumSizeHint().height())
+        self.setMinimumHeight(minimum)
+        self.resize(self.width(), max(FORMAT_HEIGHT, minimum))
         if scheduler is not None:
             scheduler.finished.connect(self._on_job_finished)
         self._load()
@@ -538,22 +600,15 @@ class FormatDialog(QDialog):
         self.description = secondary_label(parent=self)
         body.addWidget(self.tabs)
         body.addWidget(self.description)
+        # Every option of a section is on the left, in boxes, none of them collapsed; the
+        # preview fills the right on every section, so it never moves (DESIGN.md §12).
         left, right = columns(body)
         self.left_stack = QStackedWidget()
         self.left_stack.addWidget(self._build_graph())
-        self.left_stack.addWidget(self._build_axes_list())
-        self.left_stack.addWidget(self._build_series_list())
+        self.left_stack.addWidget(self._build_axes_page())
+        self.left_stack.addWidget(self._build_series_page())
         self.left_stack.addWidget(self._build_colors())
         left.addWidget(self.left_stack, 1)
-        self.options_box = QGroupBox("Options")
-        self.options_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        options_layout = QVBoxLayout(self.options_box)
-        self.options = FittedStack()
-        self.options.addWidget(self._build_axis_options())
-        self.options.addWidget(self._build_series_options())
-        self.options.addWidget(self._build_comparison_options())
-        options_layout.addWidget(self.options)
-        right.addWidget(self.options_box)
         right.addWidget(self._build_preview(), 1)
         self.tabs.currentChanged.connect(self._on_section_changed)
 
@@ -756,29 +811,26 @@ class FormatDialog(QDialog):
         form.setRowVisible(self._bins_row, histogram)
         form.setRowVisible(self._width_row, histogram)
 
-    def _build_axes_list(self) -> QWidget:
-        box = QGroupBox("Axes")
-        layout = QVBoxLayout(box)
-        self.axes_list = QListWidget()
-        self.axes_list.setAccessibleName("Axes")
-        for name in ("X axis", "Y axis"):
-            self.axes_list.addItem(name)
-        self.axes_list.setCurrentRow(0)
-        # A graph has only a few axes: the list is as tall as its rows, no taller.
-        self.axes_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.axes_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        rows = sum(self.axes_list.sizeHintForRow(i) for i in range(self.axes_list.count()))
-        self.axes_list.setFixedHeight(rows + 2 * self.axes_list.frameWidth())
-        layout.addWidget(self.axes_list)
-        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        self.axes_list.currentRowChanged.connect(lambda _r: self._load_axis())
-        # The tick options of the selected axis: right under the list.
+    def _build_axes_page(self) -> QWidget:
+        """The axis chooser, then the chosen axis' options and the graph's lines."""
         page = QWidget()
-        page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(0, 0, 0, 0)
-        page_layout.addWidget(box)
-        page_layout.addWidget(self._build_tick_options())
-        page_layout.addStretch(1)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        chooser_row = QHBoxLayout()
+        self.axes_list = AxisChooser(("&X axis", "&Y axis"))
+        chooser_row.addWidget(QLabel("Axis"))
+        chooser_row.addWidget(self.axes_list)
+        chooser_row.addStretch(1)
+        layout.addLayout(chooser_row)
+        self.axes_list.currentRowChanged.connect(lambda _r: self._load_axis())
+        title_box = QGroupBox("Title and scale")
+        title_layout = QVBoxLayout(title_box)
+        title_layout.addWidget(self._build_axis_options())
+        layout.addWidget(title_box)
+        ticks_box, lines_box = self._build_tick_options()
+        layout.addWidget(ticks_box)
+        layout.addWidget(lines_box)
+        layout.addStretch(1)
         return page
 
     def _build_axis_options(self) -> QWidget:
@@ -802,13 +854,18 @@ class FormatDialog(QDialog):
         range_row.addStretch(1)
         form.addRow(buddy_label("&From", self.axis_from), range_row)
         self.axis_labels = QCheckBox("Show la&bels")
-        form.addRow("", self.axis_labels)
         self.label_angle = QComboBox()
         self.label_angle.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         for angle in LabelAngle:
             self.label_angle.addItem(angle.label, angle.value)
         self.label_angle.setToolTip("Auto turns the labels when they do not fit side by side")
-        form.addRow(buddy_label("Label a&ngle", self.label_angle), self.label_angle)
+        labels_row = QHBoxLayout()
+        labels_row.addWidget(self.axis_labels)
+        labels_row.addSpacing(SPACING)
+        labels_row.addWidget(buddy_label("Label a&ngle", self.label_angle))
+        labels_row.addWidget(self.label_angle)
+        labels_row.addStretch(1)
+        form.addRow("", labels_row)
         scale_row = QHBoxLayout()
         self.linear = QRadioButton("L&inear")
         self.log = QRadioButton("Lo&g")
@@ -835,18 +892,26 @@ class FormatDialog(QDialog):
         self.reverse.toggled.connect(lambda _on: self._edit_axis())
         return page
 
-    def _build_tick_options(self) -> CollapsibleSection:
-        """Ticks and number format of a number axis (SPEC.md, Graphs), collapsed: Auto
-        is right for most graphs."""
-        self.ticks_section = CollapsibleSection("Ti&cks, numbers and lines")
+    def _build_tick_options(self) -> tuple[QGroupBox, QGroupBox]:
+        """Ticks, number format and break of the chosen number axis (SPEC.md, Graphs),
+        and the frame and lines, which are the whole graph's."""
+        ticks_box = QGroupBox("Ticks and numbers")
+        lines_box = QGroupBox("Lines (both axes)")
         form = form_layout()
         step_row = QHBoxLayout()
         self.major_step = QLineEdit()
         self.major_step.setPlaceholderText(AUTO)
         self.major_step.setMaximumWidth(FIELD_WIDTH)
         self.step_unit = QLabel("decades")
+        self.minor_ticks = QComboBox()
+        self.minor_ticks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.minor_ticks.setToolTip("Minor ticks between each two major ticks")
+        # Related fields share a row, so the page fits the dialog without scrolling.
         step_row.addWidget(self.major_step)
         step_row.addWidget(self.step_unit)
+        step_row.addSpacing(SPACING)
+        step_row.addWidget(buddy_label("Minor ti&cks", self.minor_ticks))
+        step_row.addWidget(self.minor_ticks)
         step_row.addStretch(1)
         step_box = QVBoxLayout()
         step_box.setSpacing(0)
@@ -855,9 +920,6 @@ class FormatDialog(QDialog):
         self.step_error.setVisible(False)
         step_box.addWidget(self.step_error)
         form.addRow(buddy_label("&Major step", self.major_step), step_box)
-        self.minor_ticks = QComboBox()
-        self.minor_ticks.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.minor_ticks.setToolTip("Minor ticks between each two major ticks")
         format_row = QHBoxLayout()
         self.number_format = QComboBox()
         self.number_format.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
@@ -865,26 +927,28 @@ class FormatDialog(QDialog):
         self.decimals.setRange(0, MAX_DECIMALS)
         self.decimals.setAccessibleName("Decimals")
         self.decimals.setToolTip("Decimals of each label")
-        format_row.addWidget(self.number_format)
-        format_row.addWidget(self.decimals)
-        format_row.addStretch(1)
-        form.addRow(buddy_label("N&umber format", self.number_format), format_row)
         self.separator = QComboBox()
         self.separator.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         for separator in Separator:
             self.separator.addItem(separator.label, separator.value)
         self.separator.setToolTip("Between each three digits, from 10 000 on")
-        form.addRow(buddy_label("Se&parator", self.separator), self.separator)
+        format_row.addWidget(self.number_format)
+        format_row.addWidget(self.decimals)
+        format_row.addStretch(1)
+        form.addRow(buddy_label("N&umber format", self.number_format), format_row)
         affix_row = QHBoxLayout()
         self.prefix = QLineEdit()
         self.suffix = QLineEdit()
         for edit in (self.prefix, self.suffix):
             edit.setMaxLength(MAX_AFFIX)
-            edit.setMaximumWidth(FIELD_WIDTH)
+            edit.setMaximumWidth(FIELD_WIDTH // 2)  # usually a unit or a sign
         self.suffix.setToolTip("Added after every label, such as % or h")
         affix_row.addWidget(self.prefix)
-        affix_row.addWidget(buddy_label("Suffi&x", self.suffix))
+        affix_row.addWidget(buddy_label("&Suffix", self.suffix))
         affix_row.addWidget(self.suffix)
+        affix_row.addSpacing(SPACING)
+        affix_row.addWidget(buddy_label("Se&parator", self.separator))
+        affix_row.addWidget(self.separator)
         affix_row.addStretch(1)
         form.addRow(buddy_label("Pr&efix", self.prefix), affix_row)
         self.gridlines = QComboBox()
@@ -892,15 +956,10 @@ class FormatDialog(QDialog):
         for grid in Gridlines:
             self.gridlines.addItem(grid.label, grid.value)
         self.gridlines.setToolTip("Lines across the plot at the ticks of this axis")
-        # One row for the minor ticks and the gridlines, so the open section fits the
-        # dialog's minimum height.
-        minor_row = QHBoxLayout()
-        minor_row.addWidget(self.minor_ticks)
-        minor_row.addSpacing(SPACING)
-        minor_row.addWidget(buddy_label("Gri&dlines", self.gridlines))
-        minor_row.addWidget(self.gridlines)
-        minor_row.addStretch(1)
-        form.insertRow(1, buddy_label("Minor tick&s", self.minor_ticks), minor_row)
+        grid_row = QHBoxLayout()
+        grid_row.addWidget(self.gridlines)
+        grid_row.addStretch(1)
+        form.addRow(buddy_label("Gri&dlines", self.gridlines), grid_row)
         break_box = self._build_break_row()
         form.addRow(buddy_label("Brea&k", self.break_from), break_box)
         # The frame and the ticks' direction are the whole graph's.
@@ -912,17 +971,19 @@ class FormatDialog(QDialog):
                 combo.addItem(choice.label, choice.value)
         self.frame.setToolTip("Box adds lines on the top and the right (both axes)")
         self.tick_direction.setToolTip("Which way the ticks of both axes point")
-        # One row for both, so the open section fits the dialog's minimum height.
+        # One row for both, so the page fits the dialog's minimum height.
         graph_row = QHBoxLayout()
         graph_row.addWidget(self.frame)
         graph_row.addSpacing(SPACING)
         graph_row.addWidget(buddy_label("Tick di&rection", self.tick_direction))
         graph_row.addWidget(self.tick_direction)
         graph_row.addStretch(1)
-        form.addRow(buddy_label("Fr&ame", self.frame), graph_row)
-        lines_box = self._build_lines_row()
-        form.addRow(buddy_label("Line &width", self.axis_width), lines_box)
-        self.ticks_section.content_layout.addLayout(form)
+        QVBoxLayout(ticks_box).addLayout(form)
+        lines_form = form_layout()
+        lines_form.addRow(buddy_label("Fr&ame", self.frame), graph_row)
+        lines_row = self._build_lines_row()
+        lines_form.addRow(buddy_label("Line &width", self.axis_width), lines_row)
+        QVBoxLayout(lines_box).addLayout(lines_form)
         self._fill_tick_choices(log=False)
         self.major_step.textEdited.connect(lambda _t: self._edit_axis())
         self.minor_ticks.activated.connect(lambda _i: self._edit_axis())
@@ -945,7 +1006,7 @@ class FormatDialog(QDialog):
                 tick_direction=TickDirection(str(self.tick_direction.currentData()))
             )
         )
-        return self.ticks_section
+        return ticks_box, lines_box
 
     def _build_lines_row(self) -> QVBoxLayout:
         """The width of the axis lines and the length of the ticks, both the whole
@@ -1007,7 +1068,7 @@ class FormatDialog(QDialog):
         self.break_to = QLineEdit()
         for edit, name in ((self.break_from, "Break from"), (self.break_to, "Break to")):
             edit.setPlaceholderText(OFF)
-            edit.setMaximumWidth(FIELD_WIDTH)
+            edit.setMaximumWidth(FIELD_WIDTH * 2 // 3)
             edit.setAccessibleName(name)
         self.break_from.setToolTip("Values from here to the To value are left out")
         self.break_to.setToolTip("The first value shown above the break")
@@ -1093,26 +1154,6 @@ class FormatDialog(QDialog):
                 edit.setText(_format_limit(points))
         self.lines_error.setVisible(False)
         self._problems.pop("lines", None)
-        auto = AxisSpec(scale=axis.scale)
-        keys = (
-            "major_step",
-            "minor_ticks",
-            "number_format",
-            "separator",
-            "prefix",
-            "suffix",
-            "gridlines",
-            "break_from",
-            "break_to",
-        )
-        graph = (
-            self.spec.frame,
-            self.spec.tick_direction,
-            self.spec.axis_width,
-            self.spec.tick_length,
-        ) != (Frame.OPEN, TickDirection.OUT, None, None)
-        if graph or any(getattr(axis, k) != getattr(auto, k) for k in keys):
-            self.ticks_section.set_expanded(True)
 
     def _show_step_problem(self, problem: str | None) -> None:
         self.step_error.setText(problem or "")
@@ -1243,6 +1284,22 @@ class FormatDialog(QDialog):
             with QSignalBlocker(combo):
                 combo.setCurrentIndex(max(0, combo.findData(value)))
 
+    def _build_series_page(self) -> QWidget:
+        """The series list (it takes the height left), then the options of the selected
+        series, or of the comparisons."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_series_list(), 1)
+        self.options = FittedStack()
+        self.options.addWidget(self._build_series_options())
+        self.options.addWidget(self._build_comparison_options())
+        # The options keep their height; the list gives way, down to three rows (it
+        # scrolls), and takes any height the dialog gains.
+        self.options.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        layout.addWidget(self.options)
+        return page
+
     def _build_series_list(self) -> QGroupBox:
         box = QGroupBox("Series")
         layout = QVBoxLayout(box)
@@ -1264,7 +1321,11 @@ class FormatDialog(QDialog):
             space.setContext(Qt.ShortcutContext.WidgetShortcut)
             space.activated.connect(lambda: self.toggle_shown(self.selected_sources()))
         layout.addWidget(self.series_list, 1)
+        self.series_list.setMinimumHeight(3 * (EYE_SIZE + 4) + 2 * self.series_list.frameWidth())
         self.selection_note = secondary_label()
+        # One short line. A wrapping label would make the page's layout share its
+        # height out evenly, squeezing the options instead of the list.
+        self.selection_note.setWordWrap(False)
         layout.addWidget(self.selection_note)
         buttons = QHBoxLayout()
         self.add_button = QPushButton("&Add…")
@@ -1292,6 +1353,7 @@ class FormatDialog(QDialog):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
+        look_box = QGroupBox("Symbol and line")
         form = form_layout()
         self.in_legend = QCheckBox("Show in le&gend")
         form.addRow("", self.in_legend)
@@ -1317,25 +1379,23 @@ class FormatDialog(QDialog):
         form.addRow(buddy_label("&Line style", self.line_style), line_row)
         self.color = MixedCombo()
         form.addRow(buddy_label("C&olor", self.color), self.color)
-        self.error_bars = MixedCombo()
-        self.error_section = CollapsibleSection("&Format")
-        self.error_section.toggle.setToolTip("Direction, line width, caps and color")
-        self.error_section.toggle.setAccessibleName("Format error bars")
-        error_row = QHBoxLayout()
-        error_row.addWidget(self.error_bars)
-        # The section's title sits next to the menu, so the closed section takes no row.
-        error_row.addWidget(self.error_section.toggle)
-        error_row.addStretch(1)
-        form.addRow(buddy_label("&Error bars", self.error_bars), error_row)
-        layout.addLayout(form)
-        self.error_section.setVisible(False)
-        self.error_section.toggled.connect(self.error_section.setVisible)
+        QVBoxLayout(look_box).addLayout(form)
+        layout.addWidget(look_box)
+        # Always shown; off while the selected series have no error bars.
+        self.error_section = QGroupBox("Error bars")
         error_form = form_layout()
+        self.error_bars = MixedCombo()
         self.error_direction = MixedCombo()
         self.error_direction.setToolTip(
             "Auto: bars away from zero, points and column scatter both ways"
         )
-        error_form.addRow(buddy_label("Direc&tion", self.error_direction), self.error_direction)
+        error_row = QHBoxLayout()
+        error_row.addWidget(self.error_bars)
+        error_row.addSpacing(SPACING)
+        error_row.addWidget(buddy_label("Direc&tion", self.error_direction))
+        error_row.addWidget(self.error_direction)
+        error_row.addStretch(1)
+        error_form.addRow(buddy_label("&Error bars", self.error_bars), error_row)
         self.error_width = AutoSpinBox(0.25, 10.0, 0.25, " pt")
         self.error_width.setToolTip("Auto: as the graph type draws them")
         self.error_caps = AutoSpinBox(0.0, 30.0, 0.5, " pt")
@@ -1348,7 +1408,7 @@ class FormatDialog(QDialog):
         error_form.addRow(buddy_label("Line w&idth", self.error_width), look_row)
         self.error_color = MixedCombo()
         error_form.addRow(buddy_label("&Color", self.error_color), self.error_color)
-        self.error_section.content_layout.addLayout(error_form)
+        QVBoxLayout(self.error_section).addLayout(error_form)
         layout.addWidget(self.error_section)
         self.series_note = secondary_label()
         layout.addWidget(self.series_note)
@@ -1372,9 +1432,8 @@ class FormatDialog(QDialog):
         return page
 
     def _build_comparison_options(self) -> QWidget:
-        page = QWidget()
+        page = QGroupBox("Comparisons")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
         form = form_layout()
         self.comparison_label = QComboBox()
         for choice in PLabel:
@@ -1523,13 +1582,10 @@ class FormatDialog(QDialog):
     def _on_section_changed(self, section: int) -> None:
         self.description.setText(DESCRIPTIONS[section])
         self.left_stack.setCurrentIndex(section)
-        has_options = section in (AXES, SERIES)
-        self.options_box.setVisible(has_options)
         if section == AXES:
-            self.options.setCurrentIndex(0)
             self._load_axis()
         elif section == SERIES:
-            self.options.setCurrentIndex(1)
+            self.options.setCurrentIndex(0)
             self._load_series_options()
         self._set_focus_order(section)
 
@@ -1556,7 +1612,7 @@ class FormatDialog(QDialog):
             ]
         elif section == AXES:
             widgets += [
-                self.axes_list,
+                *self.axes_list.buttons,
                 self.axis_title,
                 self.axis_from,
                 self.axis_to,
@@ -1565,7 +1621,6 @@ class FormatDialog(QDialog):
                 self.linear,
                 self.log,
                 self.reverse,
-                self.ticks_section.toggle,
                 self.major_step,
                 self.minor_ticks,
                 self.number_format,
@@ -1596,6 +1651,10 @@ class FormatDialog(QDialog):
                 self.line_width,
                 self.color,
                 self.error_bars,
+                self.error_direction,
+                self.error_width,
+                self.error_caps,
+                self.error_color,
                 self.comparison_label,
                 self.show_ns,
             ]
@@ -1851,7 +1910,7 @@ class FormatDialog(QDialog):
         self.selection_note.setText(f"{picked} selected." if picked else "No series selected.")
         if self.tabs.currentIndex() == SERIES:
             only_comparisons = compared and not n and not fits
-            self.options.setCurrentIndex(2 if only_comparisons else 1)
+            self.options.setCurrentIndex(1 if only_comparisons else 0)
             if only_comparisons:
                 self._load_comparison_options()
         widgets: list[QWidget] = [
@@ -1944,7 +2003,6 @@ class FormatDialog(QDialog):
 
     def _error_style_widgets(self) -> list[QWidget]:
         return [
-            self.error_section.toggle,
             self.error_direction,
             self.error_width,
             self.error_caps,

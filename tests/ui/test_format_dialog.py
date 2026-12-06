@@ -153,7 +153,8 @@ def test_graph_tab_name_taken_by_another_graph(qtbot: QtBot, context: Context) -
 def test_axes_tab(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    assert dialog.options_box.isVisible()
+    assert dialog.axis_title.isVisible() and dialog.major_step.isVisible()  # nothing to open
+    assert dialog.axis_width.isVisible()
     dialog.axis_title.setText("Dose (nM)")
     dialog.axis_title.textEdited.emit("Dose (nM)")
     dialog.log.click()
@@ -837,10 +838,10 @@ def _type(edit: object, text: str) -> None:
     edit.textEdited.emit(text)
 
 
-def test_tick_options_start_collapsed_and_on_auto(qtbot: QtBot, context: Context) -> None:
+def test_tick_options_are_shown_and_start_on_auto(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    assert not dialog.ticks_section.expanded
+    assert dialog.major_step.isVisible()
     assert dialog.major_step.text() == "" and dialog.major_step.placeholderText() == "Auto"
     assert dialog.minor_ticks.currentText() == "Auto"
     assert dialog.number_format.currentText() == "Auto"
@@ -872,12 +873,11 @@ def test_a_typed_step_minor_ticks_and_number_format_are_applied(
     assert layout is not None
     assert all(t.label.endswith(" %") and "." in t.label for t in layout.y.major)
     assert all(t.value % 20 == 0 for t in layout.y.major)
-    # Back on the Y axis later, the options are shown again, and open.
+    # Back on the Y axis later, its options are shown again.
     dialog.axes_list.setCurrentRow(0)
     assert dialog.major_step.text() == ""
     dialog.axes_list.setCurrentRow(1)
     assert dialog.major_step.text() == "20" and dialog.suffix.text() == " %"
-    assert dialog.ticks_section.expanded
 
 
 @pytest.mark.parametrize(
@@ -894,7 +894,6 @@ def test_a_bad_step_is_refused_under_the_field(
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
     dialog.axes_list.setCurrentRow(1)
-    dialog.ticks_section.set_expanded(True)
     before = dialog.spec.y_axis
     _type(dialog.major_step, step)
     ok = dialog.skeleton.ok_button
@@ -956,10 +955,7 @@ def test_error_bar_types_and_format(qtbot: QtBot, context: Context, monkeypatch)
     dialog.error_bars.setCurrentIndex(dialog.error_bars.index_of(ErrorBars.IQR))
     dialog.error_bars.activated.emit(dialog.error_bars.currentIndex())
     assert dialog.spec.series[0].error_bars is ErrorBars.IQR
-    # The format section is closed until its title is clicked.
-    assert not dialog.error_section.isVisible()
-    dialog.error_section.toggle.click()
-    assert dialog.error_section.isVisible()
+    assert dialog.error_section.isVisible()  # always shown
     assert dialog.error_direction.currentText() == "Auto"
     assert dialog.error_width.text() == AUTO and dialog.error_caps.text() == AUTO
     dialog.error_direction.setCurrentIndex(dialog.error_direction.index_of(ErrorDirection.BOTH))
@@ -990,10 +986,10 @@ def test_error_bar_format_is_off_without_error_bars(qtbot: QtBot, context: Conte
     dialog, _doc = open_dialog(qtbot, context, "bar")
     dialog.set_section(SERIES)
     dialog.select_series([dialog.spec.series[0].source])
-    assert dialog.error_section.toggle.isEnabled()
+    assert dialog.error_direction.isEnabled()
     dialog.error_bars.setCurrentIndex(dialog.error_bars.index_of(ErrorBars.NONE))
     dialog.error_bars.activated.emit(dialog.error_bars.currentIndex())
-    assert not dialog.error_section.toggle.isEnabled()
+    assert not dialog.error_direction.isEnabled()
 
 
 def test_horizontal_bars_say_right_and_left(qtbot: QtBot, context: Context) -> None:
@@ -1023,7 +1019,7 @@ def test_gridlines_and_reverse_are_per_axis(qtbot: QtBot, context: Context) -> N
     dialog.axes_list.setCurrentRow(0)
     assert dialog.gridlines.currentText() == "None" and not dialog.reverse.isChecked()
     dialog.axes_list.setCurrentRow(1)
-    assert dialog.reverse.isChecked() and dialog.ticks_section.expanded
+    assert dialog.reverse.isChecked()
 
 
 def test_frame_and_tick_direction_are_the_graphs(qtbot: QtBot, context: Context) -> None:
@@ -1049,7 +1045,6 @@ def _type(edit: QLineEdit, text: str) -> None:
 def test_a_break_is_typed_on_the_y_axis(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     dialog.axes_list.setCurrentRow(1)
     assert dialog.break_from.placeholderText() == "Off"
     assert not dialog.break_share.isEnabled()
@@ -1077,7 +1072,6 @@ def test_a_break_is_typed_on_the_y_axis(qtbot: QtBot, context: Context) -> None:
     assert dialog.break_from.text() == "" and not dialog.break_share.isEnabled()
     dialog.axes_list.setCurrentRow(1)
     assert dialog.break_from.text() == f"{start:g}" and dialog.break_share.value() == 30
-    assert dialog.ticks_section.expanded
     _type(dialog.break_from, "")
     _type(dialog.break_to, "")
     assert not dialog.spec.y_axis.has_break and dialog.spec.y_axis.break_share is None
@@ -1097,7 +1091,6 @@ def test_a_wrong_break_is_refused_with_a_reason(
 ) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     dialog.axes_list.setCurrentRow(1)
     before = dialog.spec
     _type(dialog.break_from, start)
@@ -1110,7 +1103,6 @@ def test_a_wrong_break_is_refused_with_a_reason(
 def test_a_log_axis_refuses_a_break(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     dialog.axes_list.setCurrentRow(0)
     dialog.log.click()
     _type(dialog.break_from, "1")
@@ -1122,7 +1114,6 @@ def test_a_log_axis_refuses_a_break(qtbot: QtBot, context: Context) -> None:
 def test_category_axes_have_no_break(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context, "bar")
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     dialog.axes_list.setCurrentRow(0)
     assert not dialog.break_from.isEnabled() and not dialog.break_to.isEnabled()
     dialog.axes_list.setCurrentRow(1)
@@ -1135,7 +1126,6 @@ def test_category_axes_have_no_break(qtbot: QtBot, context: Context) -> None:
 def test_axis_line_width_and_tick_length_are_the_graphs(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     assert dialog.axis_width.placeholderText() == "Auto" == dialog.tick_length.placeholderText()
     assert dialog.axis_width.text() == "" and dialog.tick_length.text() == ""
     _type(dialog.axis_width, "1.5")
@@ -1151,14 +1141,12 @@ def test_axis_line_width_and_tick_length_are_the_graphs(qtbot: QtBot, context: C
     assert (dialog.spec.axis_width, dialog.spec.tick_length) == (None, None)
 
 
-def test_a_typed_axis_line_width_opens_the_section(qtbot: QtBot, context: Context) -> None:
+def test_the_lines_are_the_graphs_on_both_axes(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     _type(dialog.axis_width, "2")
-    dialog.ticks_section.set_expanded(False)
     dialog.axes_list.setCurrentRow(1)
-    assert dialog.ticks_section.expanded
+    assert dialog.axis_width.text() == "2" and dialog.spec.axis_width == 2.0
 
 
 @pytest.mark.parametrize(
@@ -1176,7 +1164,6 @@ def test_a_wrong_axis_line_width_or_tick_length_is_refused(
 ) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     before = dialog.spec
     _type(dialog.axis_width, width)
     _type(dialog.tick_length, length)
@@ -1189,12 +1176,56 @@ def test_a_wrong_axis_line_width_or_tick_length_is_refused(
     assert dialog.skeleton.ok_button.isEnabled()
 
 
-def test_the_axes_list_is_only_as_tall_as_its_axes(qtbot: QtBot, context: Context) -> None:
+# --- layout: every option shown, the preview in one place ---------------------------------
+
+
+def test_the_axis_is_chosen_with_buttons(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
-    axes = dialog.axes_list
-    rows = sum(axes.sizeHintForRow(i) for i in range(axes.count()))
-    assert axes.height() == rows + 2 * axes.frameWidth()
-    # the tick options follow right under it
-    below = dialog.ticks_section.mapTo(dialog, dialog.ticks_section.rect().topLeft()).y()
-    assert below - axes.mapTo(dialog, axes.rect().bottomLeft()).y() < 40
+    chooser = dialog.axes_list
+    assert [b.text() for b in chooser.buttons] == ["&X axis", "&Y axis"]
+    assert chooser.currentRow() == 0 and chooser.buttons[0].isChecked()
+    chooser.buttons[1].click()
+    assert chooser.currentRow() == 1 and not chooser.buttons[0].isChecked()
+    dialog.axis_title.setText("Response")
+    dialog.axis_title.textEdited.emit("Response")
+    assert dialog.spec.y_axis.title == "Response"
+    chooser.buttons[1].setFocus()
+    qtbot.keyClick(chooser.buttons[1], Qt.Key.Key_Left)
+    assert chooser.currentRow() == 0 and dialog.axis_title.text() != "Response"
+    qtbot.keyClick(chooser.buttons[0], Qt.Key.Key_Right)
+    assert chooser.currentRow() == 1 and dialog.axis_title.text() == "Response"
+
+
+@pytest.mark.parametrize("section", [GRAPH, AXES, SERIES, COLORS])
+def test_the_preview_stays_in_one_place(qtbot: QtBot, context: Context, section: int) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(GRAPH)
+    where = dialog.preview.mapTo(dialog, dialog.preview.rect().topLeft())
+    size = dialog.preview.size()
+    dialog.set_section(section)
+    QApplication.processEvents()
+    assert dialog.preview.mapTo(dialog, dialog.preview.rect().topLeft()) == where
+    assert dialog.preview.size() == size
+
+
+def test_error_bar_options_are_shown_and_off_without_error_bars(
+    qtbot: QtBot, context: Context
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    assert dialog.error_section.isVisible() and dialog.error_width.isVisible()
+    dialog.error_bars.setCurrentIndex(dialog.error_bars.index_of(ErrorBars.NONE))
+    dialog.error_bars.activated.emit(dialog.error_bars.currentIndex())
+    assert dialog.error_section.isVisible() and not dialog.error_width.isEnabled()
+
+
+def test_the_series_options_keep_their_height(qtbot: QtBot, context: Context) -> None:
+    """The list gives way; the option fields are never squeezed below their size."""
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    QApplication.processEvents()
+    for field in (dialog.symbol, dialog.symbol_size, dialog.error_bars, dialog.error_width):
+        assert field.height() >= field.sizeHint().height()
+    assert dialog.series_list.height() >= dialog.series_list.minimumHeight() > 0

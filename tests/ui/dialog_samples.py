@@ -390,7 +390,7 @@ def _format(section: int) -> Callable[[Context], QDialog]:
 
 
 def _format_axis_ticks(ctx: Context) -> QDialog:
-    """The Axes section with Ticks and numbers open, on a log axis (decades shown)."""
+    """The Axes section on a log axis (decades shown)."""
     from dataclasses import replace
 
     from curvis.charts.spec import NumberFormat, Scale
@@ -403,7 +403,6 @@ def _format_axis_ticks(ctx: Context) -> QDialog:
     doc.execute(edit_graph(doc, replace(graph, x_axis=x_axis)))
     dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
     dialog.set_section(AXES)
-    dialog.ticks_section.set_expanded(True)
     return dialog
 
 
