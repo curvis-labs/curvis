@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtGui import QFileOpenEvent
 from PySide6.QtWidgets import QApplication
 
-from curvis.app import FileOpenRouter, project_paths
+from curvis.app import FileOpenRouter, project_paths, show_main_window
 from curvis.ui.main_window import MainWindow
 
 
@@ -32,3 +32,14 @@ def test_file_open_events_reach_the_window(
         assert opened == [tmp_path / "early.cvp", tmp_path / "late.cvp"]
     finally:
         qapp.removeEventFilter(router)
+
+
+def test_main_window_starts_maximised(qapp: QApplication, window: MainWindow) -> None:
+    show_main_window(window)
+    qapp.processEvents()
+    assert window.isMaximized()
+    assert window.isVisible()
+    window.showNormal()
+    qapp.processEvents()
+    assert not window.isMaximized()
+    assert (window.width(), window.height()) == (1200, 800)  # the size when un-maximised
