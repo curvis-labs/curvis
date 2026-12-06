@@ -3,7 +3,7 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
-## Unreleased
+## 1.3.0 — 2026-12-06
 
 ### New
 
