@@ -5,7 +5,7 @@ tabs along the bottom)."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
@@ -42,7 +42,7 @@ from curvis.data import Table
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
 from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.results_panel import ResultsPanel
-from curvis.ui.table import TableModel, TableView
+from curvis.ui.table import TableModel, TableView, ViewPosition
 from curvis.ui.table_tabs import TableTabs
 
 if TYPE_CHECKING:
@@ -58,6 +58,16 @@ if TYPE_CHECKING:
 RESULTS_PANEL_WIDTH = 520
 """Starting width of the Results and Graph panels."""
 RESULTS_TAB, GRAPH_TAB = 0, 1
+
+
+@dataclass(frozen=True)
+class TableState:
+    """What a table showed when another table was selected: the place in the table and
+    the graph and analysis shown next to it. Selecting the table again brings it back."""
+
+    position: ViewPosition
+    graph_id: str | None
+    analysis_id: str | None
 
 
 class DocumentTab(QWidget):
@@ -174,6 +184,9 @@ class DocumentTab(QWidget):
         self._table_id: str | None = None
         self._table_index = 0
         self._side_width = RESULTS_PANEL_WIDTH
+        self._views: dict[str, TableState] = {}
+        """Per table, where the user was when another table was selected (this session
+        only; not saved with the project)."""
         # command that added a table -> the table selected before it (for its undo)
         self._selected_before: WeakKeyDictionary[Command, str | None] = WeakKeyDictionary()
         self._show_table(document.tables[0].id if document.tables else None)
@@ -875,6 +888,12 @@ class DocumentTab(QWidget):
 
     def _show_table(self, table_id: str | None) -> None:
         if self.table_view is not None:
+            shown = self.table_view.model().table_id
+            self._views[shown] = TableState(
+                self.table_view.position(),
+                self.graph_panel.current_id,
+                self.results_panel.current_id,
+            )
             sizes = self.splitter.sizes()
             if len(sizes) == 2 and sizes[1] > 0:
                 self._side_width = sizes[1]  # the side panel keeps its width
@@ -898,12 +917,15 @@ class DocumentTab(QWidget):
             self.splitter.setStretchFactor(1, 0)
             total = max(self.width(), 2 * self._side_width)
             self.splitter.setSizes([total - self._side_width, self._side_width])
+        state = self._views.get(table_id) if table_id is not None else None
+        if state is not None and self.table_view is not None:
+            self.table_view.restore_position(state.position)
         self.placeholder.setVisible(self.table_view is None)
         self.splitter.setVisible(self.table_view is not None)
         self.table_tabs.setVisible(self.table_view is not None)
         self._sync_tabs()
-        self.results_panel.set_table(table_id)
-        self.graph_panel.set_table(table_id)
+        self.results_panel.set_table(table_id, state.analysis_id if state else None)
+        self.graph_panel.set_table(table_id, state.graph_id if state else None)
         self.state_changed.emit()
 
 

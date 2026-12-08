@@ -290,9 +290,11 @@ class ResultsPanel(QWidget):
             self.p_display = display
             self._show()
 
-    def set_table(self, table_id: str | None) -> None:
+    def set_table(self, table_id: str | None, current: str | None = None) -> None:
+        """Show the analyses of ``table_id``, starting on ``current`` (the analysis last shown for
+        that table); without it, or when it is gone, on the first one."""
         self.table_id = table_id
-        self.refresh_list()
+        self._fill(current, switched=True)
 
     def set_current(self, analysis_id: str) -> None:
         index = self.combo.findData(analysis_id)
@@ -312,8 +314,12 @@ class ResultsPanel(QWidget):
     def refresh_list(self) -> None:
         """Fill the combo box with the analyses of the shown table, keeping the current one
         (or showing a newly added one)."""
-        previous = {self.combo.itemData(i) for i in range(self.combo.count())}
-        current = self.current_id
+        self._fill(self.current_id, switched=False)
+
+    def _fill(self, current: str | None, *, switched: bool) -> None:
+        # after a switch of table none of the old table's items count as newly added
+        items = range(0 if switched else self.combo.count())
+        previous = {self.combo.itemData(i) for i in items}
         analyses = self.document.analyses_of(self.table_id) if self.table_id else []
         table = self.document.table(self.table_id).name if analyses and self.table_id else ""
         self.combo.blockSignals(True)

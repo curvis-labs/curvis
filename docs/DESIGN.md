@@ -271,6 +271,10 @@ Mockup: `docs/mockups/table-tabs.html`.
 - **The side panel follows the selected table.** Results and Graph show that table's analyses
   and graphs. Import data and every table-toolbar action act on the selected table, and their
   status messages name it (“Imported 96 rows and 4 columns from plate.csv into Viability.”).
+- **Switching back is where you left.** Each table keeps the graph and the analysis last shown
+  for it, its selected cells and its scroll position while the project is open; selecting its
+  tab again restores them. A graph or analysis deleted since falls back to the first one. Not
+  saved in the `.cvp` file.
 - **New table**: a *+* after the last tab, drawn as one more (unselected) tab of the same
   height; *New table* in the File menu under *New project*, Ctrl+Shift+N and the command
   palette. There is no toolbar button; the *+* is

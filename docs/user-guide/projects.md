@@ -17,6 +17,8 @@ together in one `.cvp` file. Each open project is a tab in the main window.
 A project holds one or more tables, shown as tabs along the bottom of the project's tab,
 like the sheets of a spreadsheet. The Results and Graph panels show the analyses and graphs
 of the selected table, and Import data and the table toolbar act on it.
+When you switch back to a table, it shows the graph and the analysis you last looked at,
+with the same cells selected and scrolled to the same place (until the project is closed).
 
 - **New table** (File menu, the **+** after the last table tab, or Ctrl+Shift+N) adds a
   blank table after the selected one.
