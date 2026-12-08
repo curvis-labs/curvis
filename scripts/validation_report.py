@@ -160,6 +160,12 @@ REFERENCES: dict[str, Reference] = {
     "exp_decay": Reference("One-phase exponential decay fit", "minpack.lm::nlsLM", "Fit a curve"),
     "michaelis_menten": Reference("Michaelis-Menten fit", "minpack.lm::nlsLM", "Fit a curve"),
     "gaussian": Reference("Gaussian fit", "minpack.lm::nlsLM", "Fit a curve"),
+    "area_under_curve": Reference(
+        "Area under the curve (trapezoid rule; peaks; Bailer SE and 95% CI)",
+        "trapezoid rule in base R, checked against DescTools::AUC and "
+        "PK::auc (design = ssd, method = z)",
+        "Fit a curve",
+    ),
     "kaplan_meier": Reference(
         "Kaplan-Meier survival estimate (log-log CI)",
         "survival::survfit (conf.type = log-log)",
