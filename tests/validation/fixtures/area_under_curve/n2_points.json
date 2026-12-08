@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "n2_points",
+  "description": "Two points: a single trapezoid.",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [2, 5],
+    "replicates": [
+      [1, 4],
+      [1.5, 3.5]
+    ],
+    "baseline_mode": "value",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 2,
+    "baseline": 0,
+    "x_start": 2,
+    "x_end": 5,
+    "area_above": 7.5,
+    "area_below": -0,
+    "net_area": 7.5,
+    "total_peak_area": 7.5,
+    "n_peaks": 1,
+    "peak_start": [2],
+    "peak_end": [5],
+    "peak_x": [5],
+    "peak_y": [3.75],
+    "peak_area": [7.5],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": 0.53033008588991071,
+    "ci_lower": 6.4605721317377416,
+    "ci_upper": 8.5394278682622584,
+    "replicate_net_area": [7.5, 7.5]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}

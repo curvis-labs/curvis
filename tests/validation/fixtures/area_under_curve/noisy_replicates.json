@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "noisy_replicates",
+  "description": "Twelve time points, four noisy replicates starting at 0 (checked against PK).",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 24],
+    "replicates": [
+      [-2.0310000000000001, 13.380000000000001, 13.840999999999999, 31.855, 32.052, 31.324000000000002, 24.234999999999999, 20.306999999999999, 13.396000000000001, 9.6129999999999995, 3.2909999999999999, 1.099],
+      [2.5249999999999999, 16.876000000000001, 22.649999999999999, 30.260000000000002, 31.145, 31.620000000000001, 28.760000000000002, 23.164000000000001, 15.111000000000001, 9.8070000000000004, 3.5270000000000001, -1.464],
+      [2.6699999999999999, 15.209, 19.402999999999999, 30.125, 30.831, 30.864999999999998, 31.012, 20.172999999999998, 14.388999999999999, 14.212, 4.2400000000000002, -0.012999999999999999],
+      [-1.385, 16.763999999999999, 20.986000000000001, 31.300000000000001, 34.177, 32.377000000000002, 27.395, 22.443999999999999, 14.935, 8.0670000000000002, 6.2350000000000003, 2.5270000000000001]
+    ],
+    "baseline_mode": "value",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 12,
+    "baseline": 0,
+    "x_start": 0,
+    "x_end": 24,
+    "area_above": 224.41315624999999,
+    "area_below": -0,
+    "net_area": 224.41315624999999,
+    "total_peak_area": 224.41315625000001,
+    "n_peaks": 1,
+    "peak_start": [0],
+    "peak_end": [24],
+    "peak_x": [1.5],
+    "peak_y": [32.051249999999996],
+    "peak_area": [224.41315625000001],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": 8.6462343936408903,
+    "ci_lower": 207.46684823657233,
+    "ci_upper": 241.35946426342764,
+    "replicate_net_area": [206.97649999999999, 210.02687500000002, 231.56637499999999, 249.082875]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}

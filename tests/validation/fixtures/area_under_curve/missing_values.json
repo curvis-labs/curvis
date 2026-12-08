@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "missing_values",
+  "description": "Missing X, a row without values and single missing replicates.",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, "NaN", 3, 4, 5, 6],
+    "replicates": [
+      [1, 2, 9, 5, "NaN", 3, 1],
+      [1.2, "NaN", 9, 5.5, "NaN", 2.6000000000000001, 1.1000000000000001],
+      [0.80000000000000004, 2.3999999999999999, 9, 4.7000000000000002, "NaN", 3.2999999999999998, 0.90000000000000002]
+    ],
+    "baseline_mode": "value",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 5,
+    "baseline": 0,
+    "x_start": 0,
+    "x_end": 6,
+    "area_above": 18.883333333333333,
+    "area_below": -0,
+    "net_area": 18.883333333333333,
+    "total_peak_area": 18.883333333333333,
+    "n_peaks": 1,
+    "peak_start": [0],
+    "peak_end": [6],
+    "peak_x": [3],
+    "peak_y": [5.0666666666666664],
+    "peak_area": [18.883333333333333],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": 0.63595946761129696,
+    "ci_lower": 17.636875681187924,
+    "ci_upper": 20.129790985478742,
+    "replicate_net_area": [18.5, 20, 18.800000000000001]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}
