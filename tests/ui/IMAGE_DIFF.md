@@ -74,6 +74,13 @@ key colour except where it is opaque enough (the 45% band); the band's place was
 checked by eye in side-by-side images. Measured on Linux (offscreen): plot 0 in every
 case, page 0.005 to 0.010.
 
+Step 6.3 added fills to a baseline: one color on a line graph with a fit and a legend,
+two colors with opacities of their own across a baseline a series crosses, fills on a log
+Y axis, and fills cut at an X break. Both renderers fill the polygons of
+`curvis.charts.fill`. As with bands, the fills' place was also checked by eye in
+side-by-side images. Measured on Linux (offscreen): plot 0 in every case, page 0.005 to
+0.010.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

@@ -827,9 +827,9 @@ Store the axis line width and the tick length in the chart spec, with a migratio
 ### Step 6.1 — Error bands
 
 **Done when**
-- [ ] On XY graphs, the error bars of a series can be shown as a band (Format dialog, *Show as*: Bars or Band), for every error type and direction, with a gap where a point has no error bar and a cut at an axis break.
-- [ ] The band's color and opacity are set in the color picker (Auto: the series color at 18%); line width and caps are off for a band.
-- [ ] Bands look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 19).
+- [x] On XY graphs, the error bars of a series can be shown as a band (Format dialog, *Show as*: Bars or Band), for every error type and direction, with a gap where a point has no error bar and a cut at an axis break.
+- [x] The band's color and opacity are set in the color picker (Auto: the series color at 18%); line width and caps are off for a band.
+- [x] Bands look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 19).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: error bands) and this step.
@@ -840,9 +840,9 @@ Store how error bars are shown in the chart spec, with a migration, and draw the
 ### Step 6.2 — Area under the curve
 
 **Done when**
-- [ ] The R script and fixtures (trapezoid areas, baseline crossings, peaks, SE and 95% CI, edge cases) are reviewed by the project owner before the Python implementation.
-- [ ] *Area under the curve* runs from the *Fit a curve* tab (section *Area*) with one click for the common case and matches every fixture within the CLAUDE.md tolerances.
-- [ ] The validation report has a section for it; AUC of 10,000 points takes under 20 ms.
+- [x] The R script and fixtures (trapezoid areas, baseline crossings, peaks, SE and 95% CI, edge cases) are reviewed by the project owner before the Python implementation.
+- [x] *Area under the curve* runs from the *Fit a curve* tab (section *Area*) with one click for the common case and matches every fixture within the CLAUDE.md tolerances.
+- [x] The validation report has a section for it; AUC of 10,000 points takes under 20 ms.
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Analyses: area under the curve) and this step.
@@ -853,9 +853,9 @@ Write the R script and fixtures first and show them to me. Then implement the an
 ### Step 6.3 — Fill to a baseline
 
 **Done when**
-- [ ] On XY graphs, the area between a series' line and a baseline can be shaded in one color, or in two (above and below), split exactly where the line crosses the baseline, with the same crossing code as the AUC analysis.
-- [ ] Each color has its own opacity (Auto 18%); a baseline at or below 0 on a log Y axis is refused with a reason.
-- [ ] Fills look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 20).
+- [x] On XY graphs, the area between a series' line and a baseline can be shaded in one color, or in two (above and below), split exactly where the line crosses the baseline, with the same crossing code as the AUC analysis.
+- [x] Each color has its own opacity (Auto 18%); a baseline at or below 0 on a log Y axis is refused with a reason.
+- [x] Fills look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 20).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: fill to a baseline) and this step.

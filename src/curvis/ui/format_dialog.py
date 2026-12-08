@@ -114,6 +114,7 @@ from curvis.charts.spec import (
     MIN_BREAK_SHARE,
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
+    AreaFill,
     AxisSpec,
     BinMode,
     ChartFamily,
@@ -268,6 +269,26 @@ def _number(text: str) -> float | None:
     if not math.isfinite(value):
         raise ValueError(text)
     return value
+
+
+def _set_check(box: QCheckBox, on: bool, mixed: bool) -> None:
+    """Tick ``box``, or show it partly ticked for a mixed selection."""
+    with QSignalBlocker(box):
+        box.setTristate(mixed)
+        box.setCheckState(
+            Qt.CheckState.PartiallyChecked
+            if mixed
+            else Qt.CheckState.Checked
+            if on
+            else Qt.CheckState.Unchecked
+        )
+
+
+def _fill_log_problem(y_axis: AxisSpec, series: Sequence[SeriesSpec]) -> str | None:
+    """Why a log Y axis cannot draw the fills of ``series``, or None."""
+    if y_axis.scale is Scale.LOG and any(s.fill.on and s.fill.baseline <= 0 for s in series):
+        return "On a log Y axis the baseline must be above 0. Enter a baseline above 0."
+    return None
 
 
 def _format_limit(value: float | None) -> str:
@@ -1423,6 +1444,7 @@ class FormatDialog(QDialog):
         error_form.addRow(buddy_label("&Color", self.error_color), self.error_color)
         QVBoxLayout(self.error_section).addLayout(error_form)
         layout.addWidget(self.error_section)
+        layout.addWidget(self._build_fill_box())
         self.series_note = secondary_label()
         layout.addWidget(self.series_note)
         self.in_legend.clicked.connect(lambda on: self._edit_series(in_legend=bool(on)))
@@ -1446,6 +1468,190 @@ class FormatDialog(QDialog):
             lambda _i: self._edit_error_style(show_as=self.error_show_as.value())
         )
         return page
+
+    def _build_fill_box(self) -> QWidget:
+        """The Fill box (XY graphs only): the area between the line and a baseline."""
+        self.fill_section = QGroupBox("Fill")
+        form = form_layout()
+        self.fill_on = QCheckBox("Fill to a &baseline")
+        self.fill_on.setToolTip("Shade the area between the line and a horizontal baseline")
+        form.addRow("", self.fill_on)
+        self.fill_baseline = QLineEdit()
+        self.fill_baseline.setToolTip("The Y value of the baseline")
+        self.fill_baseline.setMaximumWidth(FIELD_WIDTH)
+        self.fill_baseline_label = buddy_label("Baseli&ne", self.fill_baseline)
+        baseline_row = QHBoxLayout()
+        baseline_row.addWidget(self.fill_baseline)
+        baseline_row.addStretch(1)
+        form.addRow(self.fill_baseline_label, baseline_row)
+        self.fill_color = MixedCombo()
+        self.fill_color.setToolTip("Choose Other… to set the opacity in the color picker")
+        self.fill_color_label = buddy_label("&Fill color", self.fill_color)
+        form.addRow(self.fill_color_label, self.fill_color)
+        self.fill_below = QCheckBox("Ot&her color below")
+        self.fill_below.setToolTip("Shade the area below the baseline in a second color")
+        self.fill_below_color = MixedCombo()
+        self.fill_below_color.setAccessibleName("Color below the baseline")
+        below_row = QHBoxLayout()
+        below_row.addWidget(self.fill_below)
+        below_row.addWidget(self.fill_below_color)
+        below_row.addStretch(1)
+        form.addRow("", below_row)
+        box = QVBoxLayout(self.fill_section)
+        box.addLayout(form)
+        self.fill_error = error_label()
+        self.fill_error.setVisible(False)
+        box.addWidget(self.fill_error)
+        self.fill_section.setVisible(self.original.family is ChartFamily.XY)
+        self.fill_on.clicked.connect(lambda on: self._edit_fill(on=bool(on)))
+        self.fill_baseline.textEdited.connect(lambda _t: self._on_fill_baseline())
+        self.fill_color.activated.connect(lambda _i: self._on_fill_color_chosen(below=False))
+        self.fill_below.clicked.connect(self._on_fill_below)
+        self.fill_below_color.activated.connect(lambda _i: self._on_fill_color_chosen(below=True))
+        return self.fill_section
+
+    def _fill_widgets(self) -> list[QWidget]:
+        return [
+            self.fill_baseline_label,
+            self.fill_baseline,
+            self.fill_color_label,
+            self.fill_color,
+            self.fill_below,
+            self.fill_below_color,
+        ]
+
+    def _load_fill(self, styles: Sequence[SeriesSpec]) -> None:
+        """Show the fill of the selected series."""
+        self.fill_section.setVisible(self.spec.family is ChartFamily.XY)
+        fills = [s.fill for s in styles]
+        if not fills:
+            self.fill_on.setEnabled(False)
+            for widget in self._fill_widgets():
+                widget.setEnabled(False)
+            return
+        self.fill_on.setEnabled(True)
+
+        def common(get: Callable[[AreaFill], Any]) -> tuple[Any, bool]:
+            values = {get(f) for f in fills}
+            return next(iter(values)), len(values) > 1
+
+        on, mixed_on = common(lambda f: f.on)
+        _set_check(self.fill_on, on, mixed_on)
+        if "fill" not in self._problems:
+            baseline, mixed = common(lambda f: f.baseline)
+            try:
+                typed = _number(self.fill_baseline.text())
+            except ValueError:
+                typed = None
+            if mixed or typed != baseline:  # keep the text as typed ("12." while typing)
+                with QSignalBlocker(self.fill_baseline):
+                    self.fill_baseline.setText("" if mixed else f"{baseline:.10g}")
+            self.fill_baseline.setPlaceholderText(MIXED if mixed else "")
+        two, mixed_two = common(lambda f: f.below_color is not None)
+        _set_check(self.fill_below, two, mixed_two)
+        self._fill_fill_colors(styles, below=False)
+        self._fill_fill_colors(styles, below=True)
+        filled = any(f.on for f in fills)
+        for widget in self._fill_widgets():
+            widget.setEnabled(filled)
+        self.fill_below_color.setEnabled(filled and all(f.below_color for f in fills))
+
+    def _fill_fill_colors(self, styles: Sequence[SeriesSpec], *, below: bool) -> None:
+        """The choices of a fill colour combo, each with its opacity ("#1d3557, 40%")."""
+        combo = self.fill_below_color if below else self.fill_color
+        colors = {(s.fill.below_color if below else s.fill.color) for s in styles}
+        opacities = {(s.fill.below_opacity if below else s.fill.opacity) for s in styles}
+        opacity = next(iter(opacities))
+        shown = BAND_ALPHA if opacity is None else opacity
+        suffix = "" if len(opacities) > 1 else f", {round(shown * 100)}%"
+        with QSignalBlocker(combo):
+            combo.clear_choices()
+            if not below:
+                combo.add_choice(f"{AUTO} ({round(shown * 100)}%)" if suffix else AUTO, None)
+            chosen = sorted(c for c in colors if c is not None)
+            for color in dict.fromkeys([*self.spec.palette.series, *chosen]):
+                combo.add_choice(f"{color}{suffix}", color, _swatch(color))
+            combo.add_choice(OTHER_COLOR, OTHER_COLOR)
+        combo.set_value(next(iter(colors)), mixed=len(colors) > 1)
+
+    def _edit_fill(self, **changes: Any) -> None:
+        """Change the fill of the selected series; a fill a log Y axis cannot draw is
+        refused with the reason under the box."""
+        if any(v is MIXED for v in changes.values()):
+            return
+        chosen = set(self.selected_sources())
+        styles = tuple(
+            replace(s, fill=replace(s.fill, **changes)) if s.source in chosen else s
+            for s in self.spec.series
+        )
+        problem = _fill_log_problem(self.spec.y_axis, styles)
+        self._show_fill_problem(problem)
+        if problem is None:
+            self._apply(replace(self.spec, series=styles))
+        else:
+            self._show_problem()
+        self._load_series_options()
+
+    def _show_fill_problem(self, problem: str | None) -> None:
+        self.fill_error.setText(problem or "")
+        self.fill_error.setVisible(problem is not None)
+        if problem is None:
+            self._problems.pop("fill", None)
+        else:
+            self._problems["fill"] = problem
+
+    def _on_fill_baseline(self) -> None:
+        try:
+            value = _number(self.fill_baseline.text())
+        except ValueError:
+            value = math.nan
+        if value is None or not math.isfinite(value):
+            self._show_fill_problem("Enter a number for the baseline.")
+            self._show_problem()
+            return
+        self._edit_fill(baseline=value)
+
+    def _on_fill_below(self, on: bool) -> None:
+        if not on:
+            self._edit_fill(below_color=None, below_opacity=None)
+            return
+        # Each series takes the palette colour after its own fill colour.
+        chosen = set(self.selected_sources())
+        palette = list(self.spec.palette.series)
+        styles = []
+        for s in self.spec.series:
+            if s.source in chosen and s.fill.below_color is None:
+                above = s.fill.color or s.color
+                at = palette.index(above) if above in palette else -1
+                after = [palette[(at + k) % len(palette)] for k in range(1, len(palette) + 1)]
+                below = next((c for c in after if c != above), self.spec.palette.ink)
+                s = replace(s, fill=replace(s.fill, below_color=below))
+            styles.append(s)
+        self._apply(replace(self.spec, series=tuple(styles)))
+        self._load_series_options()
+
+    def _on_fill_color_chosen(self, *, below: bool) -> None:
+        combo = self.fill_below_color if below else self.fill_color
+        if combo.currentData() == -1:
+            return  # "Mixed"
+        value = combo.value()
+        key, alpha_key = ("below_color", "below_opacity") if below else ("color", "opacity")
+        if value == OTHER_COLOR:
+            styles = self._selected_styles()
+            if not styles:
+                return
+            first = styles[0]
+            color = (first.fill.below_color if below else first.fill.color) or first.color
+            opacity = first.fill.below_opacity if below else first.fill.opacity
+            start = QColor(color)
+            start.setAlphaF(BAND_ALPHA if opacity is None else opacity)
+            picked = self._ask_band_color(start)
+            if picked is None:
+                self._load_series_options()
+                return
+            self._edit_fill(**{key: picked[0], alpha_key: picked[1]})
+            return
+        self._edit_fill(**{key: value})
 
     def _build_comparison_options(self) -> QWidget:
         page = QGroupBox("Comparisons")
@@ -1944,6 +2150,7 @@ class FormatDialog(QDialog):
             widget.setEnabled(n > 0)
         self._update_series_buttons()
         if not styles:
+            self._load_fill(styles)
             self.series_note.setText(FIT_NOTE if fits else "")
             self.series_note.setVisible(bool(fits))
             return
@@ -1979,6 +2186,7 @@ class FormatDialog(QDialog):
         self._fill_colors(styles)
         self._fill_error_bars(styles)
         self._fill_error_style(styles)
+        self._load_fill(styles)
         variant = self.spec.variant
         category = self.spec.family is ChartFamily.BAR
         box = variant in (ChartVariant.BOX, ChartVariant.VIOLIN)
@@ -2296,6 +2504,11 @@ class FormatDialog(QDialog):
             problem = "Enter a From value below the To value."
         elif scale is Scale.LOG and minimum is not None and minimum <= 0:
             problem = "A log axis must start above 0. Enter a From value above 0."
+        elif key == "y_axis" and _fill_log_problem(replace(axis, scale=scale), self.spec.series):
+            problem = (
+                "A log Y axis needs each fill's baseline above 0. "
+                "Change the baseline in Series, Fill."
+            )
         if problem is not None:
             self._problems["axis"] = problem
             self._show_problem()
@@ -2601,6 +2814,7 @@ class FormatDialog(QDialog):
             "ticks": self.step_error,
             "break": self.break_error,
             "lines": self.lines_error,
+            "fill": self.fill_error,
         }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 

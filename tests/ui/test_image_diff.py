@@ -18,6 +18,7 @@ from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.fonts import FONTS
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
+    AreaFill,
     BinMode,
     ChartFamily,
     ChartSpec,
@@ -480,6 +481,36 @@ def _with_band(spec: ChartSpec) -> ChartSpec:
 BAND_CASES = ["sd", "above", "log", "x-break"]
 
 
+def _fill(case: str) -> tuple[ChartSpec, ChartData]:
+    """Fills to a baseline (step 6.3): one colour on a line graph with a fit and a legend,
+    two colours of their own opacity across a baseline the line crosses, a fill on a log
+    Y axis, and fills cut at an X break."""
+    if case == "one":
+        spec, data = _line_with_fit()
+        spec = _with_fill(spec, AreaFill(on=True))
+        return replace(spec, show_legend=True), data
+    table = replicate_table()
+    spec = default_spec(table, ChartFamily.XY)
+    if case == "two":
+        fill = AreaFill(on=True, baseline=56.0, color="#2ca02c", below_color="#d62728")
+        fill = replace(fill, opacity=0.35, below_opacity=0.6)
+        spec = _with_fill(spec, fill)
+    elif case == "log":
+        spec = _with_fill(spec, AreaFill(on=True, baseline=20.0))
+        spec = replace(spec, y_axis=replace(spec.y_axis, scale=Scale.LOG))
+    else:
+        spec = _with_fill(spec, AreaFill(on=True, baseline=30.0, below_color="#9467bd"))
+        spec = replace(spec, x_axis=replace(spec.x_axis, break_from=40.0, break_to=60.0))
+    return spec, compute(gather(table, spec, {}))
+
+
+def _with_fill(spec: ChartSpec, fill: AreaFill) -> ChartSpec:
+    return replace(spec, series=tuple(replace(s, fill=fill) for s in spec.series))
+
+
+FILL_CASES = ["one", "two", "log", "x-break"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -543,6 +574,12 @@ def test_axis_lines_match(case: str, qapp: QApplication) -> None:
 def test_error_bands_match(case: str, qapp: QApplication) -> None:
     spec, data = _band(case)
     _check(spec, data, f"band-{case}")
+
+
+@pytest.mark.parametrize("case", FILL_CASES)
+def test_fills_match(case: str, qapp: QApplication) -> None:
+    spec, data = _fill(case)
+    _check(spec, data, f"fill-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

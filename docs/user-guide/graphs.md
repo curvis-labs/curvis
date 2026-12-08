@@ -99,6 +99,15 @@ from the mean up only). The band takes the error bar *Color* (Auto: the series c
 Choose *Other…* to set its opacity in the color picker; Auto is 18%. A point without an
 error bar (fewer than two values) leaves a gap in the band.
 
+**Fill to a baseline.** On XY graphs, tick *Fill to a baseline* in the *Fill* box to shade
+the area between a series' line and a horizontal *Baseline* (0 by default). The fill takes
+the *Fill color* (Auto: the series color). Tick *Other color below* to shade the part
+below the baseline in a second color; where the line crosses the baseline the fill is
+split exactly at the crossing. Choose *Other…* in either color list to set its opacity in
+the color picker; Auto is 18%. On a log Y axis the baseline must be above 0. Fills are
+drawn behind lines, symbols and error bars. To get the area as a number, use the *Area
+under the curve* analysis (see [Analyses](analyses.md#area-under-the-curve)).
+
 **Colors and text**: the color scheme, the chart font (DejaVu Sans, Liberation Sans,
 Liberation Serif or Inter) and the chart text size. The fonts come with Curvis, so a graph
 looks the same on screen, in an export and on every computer.

@@ -236,6 +236,28 @@ class ErrorBarStyle:
     """Opacity of a band, from 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
 
 
+@dataclass(frozen=True)
+class AreaFill:
+    """XY graphs: the area between a series' line and a horizontal baseline, shaded.
+
+    One colour, or two when ``below_color`` is set: ``color`` above the baseline and
+    ``below_color`` below it, split where the line crosses it. A colour of None is Auto
+    (the series colour); an opacity of None is Auto (``curvis.charts.axes.BAND_ALPHA``).
+    """
+
+    on: bool = False
+    baseline: float = 0.0
+    """In the units of the Y axis."""
+    color: str | None = None
+    """``#rrggbb``."""
+    below_color: str | None = None
+    """``#rrggbb``; None: one colour on both sides."""
+    opacity: float | None = None
+    """From 0 to 1."""
+    below_opacity: float | None = None
+    """From 0 to 1."""
+
+
 class Symbol(StrEnum):
     CIRCLE = "circle"
     SQUARE = "square"
@@ -485,6 +507,8 @@ class SeriesSpec:
     error_bars: ErrorBars = ErrorBars.SD
     error_column: str | None = None
     error_style: ErrorBarStyle = ErrorBarStyle()
+    fill: AreaFill = AreaFill()
+    """XY graphs: the area between the line and a baseline."""
     visible: bool = True
     """False when the series is toggled off (legend click)."""
     in_legend: bool = True
@@ -705,6 +729,20 @@ class ChartSpec:
         return replace(self, overlays=(*self.overlays, overlay))
 
 
+def _fill_problem(fill: AreaFill, y_axis: AxisSpec) -> str | None:
+    for color in (fill.color, fill.below_color):
+        if color is not None and not _HEX_COLOR.match(color):
+            return f"fill colour {color!r} is not #rrggbb"
+    for opacity in (fill.opacity, fill.below_opacity):
+        if opacity is not None and not (math.isfinite(opacity) and 0 <= opacity <= 1):
+            return "fill opacity must be from 0 to 1"
+    if not math.isfinite(fill.baseline):
+        return "a fill baseline must be a number"
+    if fill.on and y_axis.scale is Scale.LOG and fill.baseline <= 0:
+        return "a fill baseline must be above 0 on a log Y axis"
+    return None
+
+
 def spec_problem(spec: ChartSpec) -> str | None:
     """Why ``spec`` is not a valid chart spec, or None."""
     if spec.variant.family is not spec.family:
@@ -730,6 +768,9 @@ def spec_problem(spec: ChartSpec) -> str | None:
             return "error bar cap width must be 0 or more"
         if e.opacity is not None and not (math.isfinite(e.opacity) and 0 <= e.opacity <= 1):
             return "error band opacity must be from 0 to 1"
+        problem = _fill_problem(s.fill, spec.y_axis)
+        if problem is not None:
+            return problem
     problem = spans_problem(spec.title, spec.title_spans)
     if problem is not None:
         return problem
@@ -994,6 +1035,14 @@ def _series_to_json(s: SeriesSpec) -> dict[str, Any]:
             "show_as": s.error_style.show_as.value,
             "opacity": s.error_style.opacity,
         },
+        "fill": {
+            "on": s.fill.on,
+            "baseline": s.fill.baseline,
+            "color": s.fill.color,
+            "below_color": s.fill.below_color,
+            "opacity": s.fill.opacity,
+            "below_opacity": s.fill.below_opacity,
+        },
         "visible": s.visible,
         "in_legend": s.in_legend,
     }
@@ -1145,6 +1194,7 @@ def _series_from_json(data: Any) -> SeriesSpec:
         error_bars=_enum(ErrorBars, obj.get("error_bars", default.error_bars), "error_bars"),
         error_column=None if error_column is None else _str(error_column, "error_column"),
         error_style=_error_style_from_json(obj.get("error_style", {})),
+        fill=_fill_from_json(obj.get("fill", {})),
         visible=_bool(obj.get("visible", True), "visible"),
         in_legend=_bool(obj.get("in_legend", True), "in_legend"),
     )
@@ -1166,6 +1216,18 @@ def _error_style_from_json(data: Any) -> ErrorBarStyle:
         cap_width=optional_num("cap_width"),
         show_as=_enum(ErrorDisplay, obj.get("show_as", ErrorDisplay.BARS), "error bars shown as"),
         opacity=optional_num("opacity"),
+    )
+
+
+def _fill_from_json(data: Any) -> AreaFill:
+    obj = _obj(data, "fill")
+    return AreaFill(
+        on=_bool(obj.get("on", False), "fill on"),
+        baseline=_num(obj.get("baseline", 0.0), "fill baseline"),
+        color=_optional_str(obj.get("color"), "fill color"),
+        below_color=_optional_str(obj.get("below_color"), "fill below_color"),
+        opacity=_optional_num(obj.get("opacity"), "fill opacity"),
+        below_opacity=_optional_num(obj.get("below_opacity"), "fill below_opacity"),
     )
 
 
