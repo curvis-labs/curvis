@@ -20,7 +20,7 @@ from curvis.formula.constants import BUILTIN_VALUES
 from curvis.formula.display import render_equation, split_equation
 
 SECTIONS = {
-    Family.FIT: ["Linear", "Dose-response", "Kinetics", "Shape-based"],
+    Family.FIT: ["Linear", "Dose-response", "Kinetics", "Shape-based", "Area"],
     Family.COMPARE: ["Describe", "Two groups", "Three or more groups"],
     Family.SURVIVAL: ["Survival"],
 }

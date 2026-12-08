@@ -47,6 +47,7 @@ BUILTIN_MODULES = (
     "curvis.analysis.compare.mann_whitney_analysis",
     "curvis.analysis.compare.kruskal_analysis",
     "curvis.analysis.fit.analyses",
+    "curvis.analysis.area_analysis",
     "curvis.analysis.survival.kaplan_meier",
 )
 """Modules that register the built-in analysis types when imported."""
