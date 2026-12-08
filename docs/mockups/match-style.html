@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curvis: Match style</title>
+<!--
+  Mockup of Match style (graph style cloning): the Graph panel button, the dialog and Save style.
+  Drawn at 1:1 with the theme palette; a picture, not code to copy.
+-->
+<style>
+  :root, :root[data-theme="light"] {
+    --window: #f4f6f8; --text: #1d3557; --base: #ffffff; --altbase: #e0f2f1;
+    --secondary: #667085; --link: #007a7a; --highlight: #007a7a; --hl-text: #ffffff;
+    --button: #e9edf2; --border: #c3cad4; --grid: #cdd3da; --disabled: #9aa3b0;
+    --tip-bg: #1d3557; --tip-text: #f4f6f8; --canvas: #d5dbe3; --note: #1d3557; --mark: #e8590c;
+    --hover: rgba(29, 53, 87, .14); --press: rgba(29, 53, 87, .25);
+  }
+  :root[data-theme="dark"] {
+    --window: #152840; --text: #f4f6f8; --base: #0f1f33; --altbase: #1c3a4a;
+    --secondary: #9aa8bc; --link: #00a6a6; --highlight: #00a6a6; --hl-text: #0f1f33;
+    --button: #1d3557; --border: #2e4a70; --grid: #3e4c5d; --disabled: #5e7491;
+    --tip-bg: #1d3557; --tip-text: #f4f6f8; --canvas: #08111d; --note: #c8d2de; --mark: #ff922b;
+    --hover: rgba(244, 246, 248, .14); --press: rgba(244, 246, 248, .25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --window: #152840; --text: #f4f6f8; --base: #0f1f33; --altbase: #1c3a4a;
+      --secondary: #9aa8bc; --link: #00a6a6; --highlight: #00a6a6; --hl-text: #0f1f33;
+      --button: #1d3557; --border: #2e4a70; --grid: #3e4c5d; --disabled: #5e7491;
+      --tip-bg: #1d3557; --tip-text: #f4f6f8; --canvas: #08111d; --note: #c8d2de; --mark: #ff922b;
+      --hover: rgba(244, 246, 248, .14); --press: rgba(244, 246, 248, .25);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--note);
+         font: 13px/1.4 system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  header.page { padding: 20px 24px 8px 40px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header.page h1 { font-size: 20px; margin: 0; }
+  header.page p { margin: 0; flex: 1 1 320px; }
+  .switch button { font: inherit; padding: 4px 12px; border: 1px solid var(--border);
+                   background: var(--button); color: var(--text); border-radius: 3px; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--highlight); color: var(--hl-text); border-color: var(--highlight); }
+  section.board { padding: 16px 24px 32px 40px; overflow-x: auto; }
+  section.board > h2 { font-size: 16px; margin: 8px 0 12px; }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .notes { width: 320px; flex: none; }
+  .notes ol { margin: 0; padding-left: 22px; } .notes li { margin-bottom: 6px; }
+  .notes li::marker { color: var(--mark); font-weight: 700; }
+
+  .win { flex: none; background: var(--window); color: var(--text); border: 1px solid var(--border);
+         box-shadow: 0 8px 28px rgba(0,0,0,.28); position: relative; }
+  .titlebar { height: 30px; display: flex; align-items: center; justify-content: center;
+              border-bottom: 1px solid var(--border); font-weight: 600; }
+  .menubar { display: flex; gap: 16px; padding: 4px 10px; }
+  u { text-underline-offset: 2px; }
+  .toolbars { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border);
+              white-space: nowrap; overflow: hidden; }
+  .tb { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 5px; border-radius: 3px;
+        color: var(--text); flex: none; }
+  .tb.icon { width: 28px; justify-content: center; padding: 0; }
+  .tb.hover { background: var(--hover); }
+  .tb.press { background: var(--press); }
+  .tb.dis { color: var(--disabled); }
+  .tb svg { width: 20px; height: 20px; flex: none; }
+  svg .a { stroke: var(--link); }
+  .dis svg .a { stroke: var(--disabled); }
+  .menu .hl svg .a { stroke: currentColor; }
+  .tb .arrow { margin-left: -2px; font-size: 10px; color: var(--secondary); }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; flex: none; }
+  .gap { width: 12px; flex: none; }
+  .tabs { display: flex; padding: 4px 8px 0; gap: 2px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 4px 10px; border: 1px solid var(--border); border-bottom: none; border-radius: 3px 3px 0 0;
+         background: var(--button); display: flex; gap: 8px; align-items: center; }
+  .tab.on { background: var(--window); position: relative; top: 1px; }
+  .tab .x { color: var(--secondary); font-size: 12px; }
+  .grid { background: var(--base); overflow: hidden; }
+  .grid table { border-collapse: collapse; }
+  .grid th { background: var(--button); border: 1px solid var(--border); font-weight: 400; padding: 2px 8px; min-width: 90px; }
+  .grid th.rh { min-width: 24px; text-align: left; }
+  .grid th small { display: block; }
+  .grid td { border: 1px solid var(--grid); padding: 2px 8px; text-align: right; min-width: 90px; height: 23px; }
+  .grid td.calc { background: var(--altbase); }
+  .grid tr.sel td.c { background: var(--highlight); color: var(--hl-text); }
+  .tip { position: absolute; background: var(--tip-bg); color: var(--tip-text); padding: 3px 8px; border-radius: 3px;
+         font-size: 12px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 3; }
+  .menu { position: absolute; background: var(--base); border: 1px solid var(--border); border-radius: 3px;
+          box-shadow: 0 6px 18px rgba(0,0,0,.3); padding: 4px 0; z-index: 3; min-width: 200px; }
+  .menu div { padding: 4px 12px 4px 10px; display: flex; gap: 8px; align-items: center; }
+  .menu div.hl { background: var(--highlight); color: var(--hl-text); }
+  .menu div.dis { color: var(--disabled); }
+  .menu svg { width: 20px; height: 20px; }
+  .menu small { margin-left: auto; color: var(--secondary); padding-left: 16px; }
+  .m { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--mark); color: #fff;
+       font: 700 11px/18px system-ui, sans-serif; text-align: center; z-index: 4; box-shadow: 0 0 0 2px var(--window); }
+  .sheet { display: grid; grid-template-columns: repeat(6, 150px); gap: 4px; }
+  .sheet .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; }
+  .sheet .big svg { width: 40px; height: 40px; }
+  .sheet .label { font-size: 12px; text-align: center; }
+
+  .panel { width: 460px; background: var(--window); display: flex; flex-direction: column; }
+  .ph { display: flex; align-items: center; gap: 8px; padding: 8px; }
+  .ph b { font-weight: 600; }
+  .combo { flex: 1; min-width: 0; background: var(--button); border: 1px solid var(--border); border-radius: 3px; padding: 3px 8px;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .combo::after { content: " ▾"; float: right; color: var(--secondary); }
+  .combo.dis { color: var(--disabled); }
+  .icons { display: flex; gap: 4px; }
+  .page { margin: 0 8px; background: var(--window); flex: 1; display: flex; align-items: center; justify-content: center; }
+  .page svg { background: #fff; }
+  .empty { color: var(--secondary); text-align: center; flex: 1; display: flex; align-items: center; justify-content: center; }
+  .menu .check { width: 12px; }
+  .menu small { white-space: nowrap; }
+</style>
+<style>
+  .notes { width: 300px; }
+  .body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .secondary { color: var(--secondary); }
+  .cols { display: flex; gap: 16px; flex: 1; min-height: 0; }
+  .col { flex: 1 1 0; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .group { border: 1px solid var(--border); border-radius: 3px; padding: 14px 8px 8px; position: relative;
+           display: flex; flex-direction: column; gap: 8px; }
+  .group > .legend { position: absolute; top: -9px; left: 8px; background: var(--window); padding: 0 4px; }
+  .grow { flex: 1; min-height: 0; }
+  .list { background: var(--base); border: 1px solid var(--border); overflow: hidden; }
+  .list .sec { padding: 4px 6px 2px; color: var(--secondary); font-size: 12px; }
+  .list .r { display: flex; align-items: center; gap: 6px; padding: 3px 6px; white-space: nowrap; }
+  .list .r.sel { background: var(--highlight); color: var(--hl-text); }
+  .list .r.sel .secondary { color: var(--hl-text); opacity: .85; }
+  .list .r .right { margin-left: auto; }
+  .list .r.dim { color: var(--disabled); }
+  .list .h { display: flex; align-items: center; padding: 3px 6px; background: var(--button); border-bottom: 1px solid var(--border); }
+  .cb { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--border); background: var(--base);
+        vertical-align: -2px; margin-right: 6px; border-radius: 2px; position: relative; flex: none; }
+  .cb.on::after { content: ""; position: absolute; left: 3px; top: 0px; width: 4px; height: 8px;
+                  border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .cb.part::after { content: ""; position: absolute; left: 2px; top: 5px; width: 7px; height: 2px; background: var(--text); }
+  .rb { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--border); background: var(--base);
+        border-radius: 50%; vertical-align: -2px; margin-right: 6px; position: relative; }
+  .rb.on::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--text); }
+  .btn { display: inline-block; text-align: center; padding: 4px 12px; min-width: 76px;
+         border: 1px solid var(--border); background: var(--button); border-radius: 3px; white-space: nowrap; }
+  .btn.def { border-color: var(--highlight); box-shadow: inset 0 0 0 1px var(--highlight); }
+  .btn.dis { color: var(--disabled); }
+  .field { display: inline-block; background: var(--base); border: 1px solid var(--border); border-radius: 2px; padding: 3px 6px; min-width: 120px; }
+  .field.combo::after { content: "▾"; float: right; margin-left: 10px; color: var(--secondary); }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .buttonrow { display: flex; align-items: center; gap: 8px; }
+  .buttonrow .spacer { flex: 1; }
+  .feedback { min-height: 19px; display: flex; gap: 6px; align-items: center; }
+  .warn::before { content: "⚠"; }
+  .thumbs { display: flex; gap: 8px; align-items: center; }
+  .thumb { flex: 1; display: flex; flex-direction: column; gap: 2px; align-items: center; }
+  .thumb svg { background: #fff; border: 1px solid var(--border); width: 100%; height: auto; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .map .r { gap: 8px; }
+  .map .c1 { width: 92px; } .map .c2 { width: 120px; display: flex; gap: 6px; align-items: center; }
+  .win.dlg { width: 900px; height: 640px; display: flex; flex-direction: column; }
+  .win.dlg .body { flex: 1; min-height: 0; }
+  .form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Match style</h1>
+  <p>Make graphs look like another graph or a saved style. Mockup for review before any code; drawn 1:1 in the theme palette, following <code>docs/DESIGN.md</code>. Orange numbers point to the notes.</p>
+  <div class="switch" role="group" aria-label="Theme">
+    <button type="button" data-set="light">Light</button>
+    <button type="button" data-set="dark">Dark</button>
+  </div>
+</header>
+
+<section class="board">
+  <h2>1 · Graph panel: the Match style button (hovered)</h2>
+  <div class="row">
+    <div class="win panel" style="height:150px;width:500px">
+      <span class="m" style="left:-26px;top:14px">1</span>
+      <div class="ph"><b>Graph</b><span class="combo">Bar graph 2 · Viability</span>
+        <span class="icons"><span class="tb icon"><i data-icon="graph_type"></i></span><span class="tb icon"><i data-icon="comparisons"></i></span><span class="tb icon"><i data-icon="format_graph"></i></span><span class="tb icon hover"><i data-icon="match_style"></i></span><span class="tb icon"><i data-icon="delete_graph"></i></span><span class="tb icon"><i data-icon="export_graph"></i></span></span></div>
+      <div class="tip" style="left:300px;top:44px">Match style… (Ctrl+Shift+L)</div>
+      <div class="empty" style="padding-top:40px">…the graph…</div>
+    </div>
+    <div class="notes"><ol>
+      <li><b>Where:</b> right after <i>Format graph</i>, since both change how a graph looks. Same 28 px icon button as the others; it opens the dialog directly (no menu).</li>
+      <li><b>Also</b> in the Graph menu, the graph list's context menu and the command palette. Shortcut Ctrl+Shift+L (“look”), which is free.</li>
+      <li><b>Disabled</b> with a reason when there is nothing to match: “There is no graph to match”, or “Needs another graph or a saved style”.</li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="board">
+  <h2>2 · The Match style dialog (900 × 640)</h2>
+  <div class="row">
+    <div class="win dlg">
+      <div class="titlebar">Match style</div>
+      <div class="body">
+        <div class="secondary">Make the ticked graphs look like the graph or saved style you pick. Data, titles and analyses stay as they are.</div>
+        <div class="cols">
+          <div class="col">
+            <div class="group" style="height:220px">
+              <span class="m" style="left:-30px;top:4px">4</span>
+              <span class="legend"><u>L</u>ook like</span>
+              <div class="list grow">
+                <div class="sec">Saved styles</div>
+                <div class="r">Lab figures <span class="right secondary">All projects</span></div>
+                <div class="r">Poster 2027 <span class="right secondary">This project</span></div>
+                <div class="sec">Graphs</div>
+                <div class="r sel">XY graph 1 · Dose response <span class="right secondary">Assay</span></div>
+                <div class="r">Bar graph 1 · Cell count <span class="right secondary">Viability</span></div>
+              </div>
+              <div class="line"><span class="btn">Save as st<u>y</u>le…</span><span class="btn dis"><u>D</u>elete</span></div>
+            </div>
+            <div class="group grow">
+              <span class="m" style="left:-30px;top:4px">5</span>
+              <span class="legend">Apply <u>t</u>o</span>
+              <div class="list grow">
+                <div class="h"><span class="cb part"></span>All graphs</div>
+                <div class="sec">Viability</div>
+                <div class="r"><span class="cb on"></span>Bar graph 2 · Viability <span class="right secondary">Bar</span></div>
+                <div class="r"><span class="cb on"></span>Box graph 1 · Spread <span class="right secondary">Box</span></div>
+                <div class="r"><span class="cb"></span>Bar graph 1 · Cell count <span class="right secondary">Bar</span></div>
+                <div class="sec">Assay</div>
+                <div class="r"><span class="cb on"></span>XY graph 2 · Repeat <span class="right secondary">XY</span></div>
+                <div class="r dim"><span class="cb"></span>XY graph 1 · Dose response <span class="right">Source</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="group">
+              <span class="m" style="left:-30px;top:4px">6</span>
+              <span class="legend"><u>W</u>hat to match</span>
+              <div class="two">
+                <div><span class="cb on"></span><u>S</u>ize and legend</div>
+                <div><span class="cb on"></span><u>C</u>olors</div>
+                <div><span class="cb on"></span><u>A</u>xes and ticks</div>
+                <div><span class="cb on"></span>S<u>e</u>ries styles</div>
+                <div><span class="cb on"></span><u>F</u>ont and text sizes</div>
+                <div><span class="cb on"></span>Compar<u>i</u>son labels</div>
+              </div>
+              <div class="line" style="margin-top:2px"><span>Axis range</span></div>
+              <div style="padding-left:20px;display:flex;flex-direction:column;gap:4px">
+                <div><span class="rb on"></span><u>K</u>eep each graph's own</div>
+                <div><span class="rb"></span>Same as the s<u>o</u>urce</div>
+                <div><span class="rb"></span>One range that fits all the <u>g</u>raphs</div>
+              </div>
+            </div>
+            <div class="group grow">
+              <span class="m" style="left:-30px;top:4px">7</span>
+              <span class="legend">Preview</span>
+              <div class="line"><span>Pre<u>v</u>iew</span><span class="field combo" style="flex:1">Bar graph 2 · Viability (1 of 3)</span></div>
+              <div class="thumbs">
+                <div class="thumb"><i data-graph="now"></i><span class="secondary">Now</span></div>
+                <div style="color:var(--secondary)">→</div>
+                <div class="thumb"><i data-graph="after"></i><span class="secondary">After</span></div>
+              </div>
+              <div class="list map" style="position:relative;overflow:visible">
+                <span class="m" style="left:-38px;top:2px">8</span>
+                <div class="r"><span class="c1">Control</span><span class="c2"><span class="sw" style="background:#1a1a1a"></span>Control</span><span class="secondary">same name</span></div>
+                <div class="r"><span class="c1">Drug A</span><span class="c2"><span class="sw" style="background:#d55e00"></span>Drug</span><span class="secondary">2nd series</span></div>
+                <div class="r"><span class="c1">Drug B</span><span class="c2"><span class="sw" style="background:#0072b2"></span>Next in pattern</span><span class="secondary">the source has 2</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="feedback"><span class="m" style="position:static;margin-right:2px">9</span>3 graphs will change. Error bands are skipped on Box graph 1, which has none.</div>
+        <div class="buttonrow"><span class="spacer"></span><span class="btn def">Match</span><span class="btn">Cancel</span></div>
+      </div>
+    </div>
+    <div class="notes"><ol start="4">
+      <li><b>Look like</b> lists saved styles first (with where they are kept), then every graph in the project with its table. The graph shown in the panel is never the source by default: the last-used source is selected, else the first other graph. Double-click a saved style or the context menu to rename it.</li>
+      <li><b>Apply to</b> lists every graph in the project, grouped by table, with its type. The graph shown in the panel is ticked; the header box ticks all. The source graph is dimmed and cannot be ticked.</li>
+      <li><b>What to match</b>: the Format dialog's parts. All ticked by default, so one click on Match works. Titles, data, fitted curves and comparison links are never copied. <i>Axis range</i> defaults to <i>Keep each graph's own</i>; <i>One range that fits all</i> gives every ticked graph the same range that shows all their data (for figure panels). A graph type is never changed.</li>
+      <li><b>Preview</b> shows one ticked graph before and after, live; the list picks which one.</li>
+      <li><b>Series</b> are matched by name first, then by position. A target with more series than the source continues the source's pattern (next palette colour, next symbol). Shown for the previewed graph.</li>
+      <li><b>Feedback line</b>: how many graphs change, and what is skipped because it does not apply (error bands on a bar graph, comparison labels on an XY graph). <i>Match</i> is one undo step for all graphs (“Match style of 3 graphs to XY graph 1”), written to the change log. Disabled with a reason when nothing is ticked: “Tick a graph to change.”</li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="board">
+  <h2>3 · Save as style</h2>
+  <div class="row">
+    <div class="win" style="width:380px">
+      <div class="titlebar">Save style</div>
+      <div class="body">
+        <div class="form">
+          <span><u>N</u>ame</span><span class="field">Lab figures</span>
+          <span>Keep in</span><span><span class="rb on"></span><u>T</u>his project</span>
+          <span></span><span><span class="rb"></span><u>A</u>ll projects (Settings)</span>
+        </div>
+        <div class="secondary" style="font-size:12px">From XY graph 1 · Dose response.</div>
+        <div class="feedback"></div>
+        <div class="buttonrow"><span class="spacer"></span><span class="btn def">Save</span><span class="btn">Cancel</span></div>
+      </div>
+    </div>
+    <div class="notes"><ol start="10">
+      <li><b>Save as style…</b> saves the selected source graph's look under a name. <i>This project</i> keeps it in the .cvp file (it travels with the project); <i>All projects</i> keeps it in the Settings, like palettes. A name already used in that place asks to replace it.</li>
+      <li>A saved style can also be picked as the default for new graphs in Settings › New graphs (extends the existing graph defaults).</li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="board">
+  <h2>4 · The icon (normal, disabled, 2×)</h2>
+  <div class="row">
+    <div class="win" style="padding:12px"><div class="sheet" id="sheet" style="grid-template-columns:repeat(1,150px)"></div></div>
+    <div class="notes"><ol start="12"><li><b>A graph and a brush</b>: the axes and the brush handle are the object (navy); the brush tip and the data point are the action (teal). Two tones never touch, as in the other icons.</li></ol></div>
+  </div>
+</section>
+<script>
+  var ICONS = {
+    "graph_type": "<rect x=\"2.75\" y=\"2.75\" width=\"7\" height=\"7\" rx=\"1\"/> <rect x=\"10.25\" y=\"10.25\" width=\"7\" height=\"7\" rx=\"1\"/> <path class=\"a\" d=\"M5 7.5V6M7.5 7.5V4.75\"/> <path class=\"a\" d=\"M12.5 15l1.5-2 1.25.75 1-1.75\"/> <path class=\"a\" d=\"M12.25 4h2.5a1 1 0 0 1 1 1v2.5M14.5 6.25l1.25 1.25L17 6.25\"/> <path class=\"a\" d=\"M7.75 16H5.25a1 1 0 0 1-1-1v-2.5M3 13.75l1.25-1.25 1.25 1.25\"/>",
+    "comparisons": "<path d=\"M2.75 17.25h14.5\"/><rect x=\"4\" y=\"11\" width=\"3.5\" height=\"6.25\"/><rect x=\"12.5\" y=\"9\" width=\"3.5\" height=\"8.25\"/><path class=\"a\" d=\"M5.75 9V6.25h8.5V7.25\"/><path class=\"a\" d=\"M10 1.5v2.75M8.8 2.2l2.4 1.35M11.2 2.2l-2.4 1.35\"/>",
+    "format_graph": "<path d=\"M3.25 5.5h6M13.75 5.5h3M3.25 10h1.5M9.25 10h7.5M3.25 14.5h7M15 14.5h1.75\"/> <circle class=\"a\" cx=\"11.5\" cy=\"5.5\" r=\"1.5\"/> <circle class=\"a\" cx=\"7\" cy=\"10\" r=\"1.5\"/> <circle class=\"a\" cx=\"12.75\" cy=\"14.5\" r=\"1.5\"/>",
+    "match_style": "<path d=\"M3.25 6.75v10h10\"/><circle class=\"a\" cx=\"6.5\" cy=\"13.5\" r=\"1.25\"/><path d=\"M17 3l-3.25 3.25\"/><path class=\"a\" d=\"M12.5 7.75l-2.75 2.75a1.9 1.9 0 0 0 0 2.75a1.9 1.9 0 0 0 2.75 0L15.25 10.5z\"/>",
+    "delete_graph": "<path d=\"M5 7.25l.75 9.5h8.5l.75-9.5M8.5 9.75v4.5M11.5 9.75v4.5\"/> <path class=\"a\" d=\"M3.75 4.75h12.5M8 4.75v-1.5h4v1.5\"/>",
+    "export_graph": "<path d=\"M12.5 7.5V6.25L9.25 3H4.25v14h8.25v-2.5M9.25 3v3.25h3.25\"/> <path class=\"a\" d=\"M8.5 11h8.25M14.25 8.5l2.5 2.5-2.5 2.5\"/>"
+  };
+  function svg(name) {
+    return '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+  }
+  function graph(after) {
+    var c = after ? ["#1a1a1a", "#d55e00", "#0072b2"] : ["#0072b2", "#e69f00", "#009e73"];
+    var h = [70, 46, 30], s = '<svg viewBox="0 0 220 140" role="img" aria-label="Graph"><g font-family="DejaVu Sans, sans-serif" font-size="9" fill="#1a1a1a">';
+    s += '<text x="120" y="134" text-anchor="middle"' + (after ? ' font-weight="700"' : '') + '>Treatment</text>';
+    s += '<text x="12" y="65" transform="rotate(-90 12 65)" text-anchor="middle"' + (after ? ' font-weight="700"' : '') + '>Viability (%)</text>';
+    [0, 50, 100].forEach(function (v, i) { s += '<text x="36" y="' + (113 - i * 45) + '" text-anchor="end">' + v + '</text>'; });
+    ["Control", "Drug A", "Drug B"].forEach(function (n, i) { s += '<text x="' + (75 + i * 50) + '" y="122" text-anchor="middle">' + n + '</text>'; });
+    s += '</g>';
+    if (after) s += '<g stroke="#e3e3e3">' + [20, 65].map(function (y) { return '<path d="M40 ' + y + 'h170"/>'; }).join("") + '</g>';
+    h.forEach(function (v, i) { var x = 60 + i * 50, y = 110 - v; s += '<rect x="' + x + '" y="' + y + '" width="30" height="' + v + '" fill="' + c[i] + '"/>' +
+      '<path stroke="#1a1a1a" d="M' + (x + 15) + ' ' + y + 'v-10M' + (x + 10) + ' ' + (y - 10) + 'h10"/>'; });
+    var t = after ? 3 : -3;
+    s += '<g stroke="#1a1a1a" fill="none"><path d="M40 12v98h170"/><path d="M40 110h' + t + 'M40 65h' + t + 'M40 20h' + t + '"/></g></svg>';
+    return s;
+  }
+  document.querySelectorAll("i[data-icon]").forEach(function (el) { el.outerHTML = svg(el.dataset.icon); });
+  document.querySelectorAll("i[data-graph]").forEach(function (el) { el.outerHTML = graph(el.dataset.graph === "after"); });
+  var sheet = document.getElementById("sheet");
+  sheet.insertAdjacentHTML("beforeend",
+    '<div class="cell"><div style="display:flex;gap:10px"><span class="tb icon">' + svg("match_style") + '</span><span class="tb icon dis">' + svg("match_style") +
+    '</span></div><span class="big tb">' + svg("match_style") + '</span><span class="label">Match style</span></div>');
+  (function () {
+    var root = document.documentElement, buttons = document.querySelectorAll(".switch button");
+    function show(theme) {
+      root.setAttribute("data-theme", theme);
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.set === theme)); });
+      try { localStorage.setItem("curvis-mockup-theme", theme); } catch (e) {}
+    }
+    var start = null;
+    try { start = localStorage.getItem("curvis-mockup-theme"); } catch (e) {}
+    if (!start) start = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    buttons.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.set); }); });
+    show(start);
+  })();
+</script>
+</body>
+</html>
