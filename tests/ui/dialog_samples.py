@@ -416,6 +416,25 @@ def _format_bar_series(ctx: Context) -> QDialog:
     return dialog
 
 
+def _format_error_band(ctx: Context) -> QDialog:
+    """The Series section of an XY graph whose first series draws an SD band."""
+    from dataclasses import replace
+
+    from curvis.charts.spec import ErrorDisplay
+    from curvis.core import edit_graph
+    from curvis.ui.format_dialog import SERIES, FormatDialog
+
+    doc, graph_id = graph_document()
+    graph = doc.graph(graph_id)
+    first = graph.series[0]
+    banded = replace(first, error_style=replace(first.error_style, show_as=ErrorDisplay.BAND))
+    doc.execute(edit_graph(doc, replace(graph, series=(banded, *graph.series[1:]))))
+    dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+    dialog.set_section(SERIES)
+    dialog.select_series([first.source])
+    return dialog
+
+
 def _format_interaction_series(ctx: Context) -> QDialog:
     from curvis.charts.builder import default_spec
     from curvis.charts.spec import ChartFamily
@@ -547,6 +566,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_series": _format(2),
     "format_colors": _format(3),
     "format_bar_series": _format_bar_series,
+    "format_error_band": _format_error_band,
     "format_grouped_bar": _format_variant("bar"),
     "format_violin": _format_variant("violin"),
     "format_histogram": _format_variant("histogram"),

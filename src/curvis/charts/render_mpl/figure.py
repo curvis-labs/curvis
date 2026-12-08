@@ -43,9 +43,12 @@ from curvis.charts.axes import (
     AxisLayout,
     column_major,
     grid_color,
+    shows_band,
     wrap_to_fit,
+    xy_band_look,
     xy_error_bar_look,
 )
+from curvis.charts.bands import error_band
 from curvis.charts.breaks import cut, error_lines, has_break, warp_data, warp_marks
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData
@@ -517,6 +520,11 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
                 **_marker(style),
             )
             _dashes(ax.lines[-1], line, style.line_width)
+        if shows_band(spec, style):
+            fill, opacity = xy_band_look(style)
+            for bx, by in error_band(series, layout):
+                ax.fill(bx, by, color=fill, alpha=opacity, linewidth=0, zorder=1)
+            continue
         color, width, cap = xy_error_bar_look(spec, style, layout)
         xs, ys = error_lines(series, cap)
         if broken:

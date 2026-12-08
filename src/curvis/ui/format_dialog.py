@@ -71,7 +71,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
-from curvis.charts.axes import BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
+from curvis.charts.axes import BAND_ALPHA, BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     GRAPH_TYPES,
     INTERACTION_ONLY,
@@ -123,6 +123,7 @@ from curvis.charts.spec import (
     ErrorBars,
     ErrorBarStyle,
     ErrorDirection,
+    ErrorDisplay,
     FitOverlay,
     Frame,
     Gridlines,
@@ -1396,6 +1397,18 @@ class FormatDialog(QDialog):
         error_row.addWidget(self.error_direction)
         error_row.addStretch(1)
         error_form.addRow(buddy_label("&Error bars", self.error_bars), error_row)
+        self.error_show_as = MixedCombo()
+        for display in ErrorDisplay:
+            self.error_show_as.add_choice(display.label, display)
+        self.error_show_as.setToolTip(
+            "Band: a shaded area from the lower to the upper end of each error bar (XY graphs)"
+        )
+        show_row = QHBoxLayout()
+        show_row.addWidget(self.error_show_as)
+        show_row.addStretch(1)
+        error_form.addRow(buddy_label("Show a&s", self.error_show_as), show_row)
+        # Only XY graphs draw bands; other graphs keep the box as it was.
+        error_form.setRowVisible(show_row, self.original.family is ChartFamily.XY)
         self.error_width = AutoSpinBox(0.25, 10.0, 0.25, " pt")
         self.error_width.setToolTip("Auto: as the graph type draws them")
         self.error_caps = AutoSpinBox(0.0, 30.0, 0.5, " pt")
@@ -1429,6 +1442,9 @@ class FormatDialog(QDialog):
             lambda _v: self._edit_error_style(cap_width=self.error_caps.auto_value())
         )
         self.error_color.activated.connect(self._on_error_color_chosen)
+        self.error_show_as.activated.connect(
+            lambda _i: self._edit_error_style(show_as=self.error_show_as.value())
+        )
         return page
 
     def _build_comparison_options(self) -> QWidget:
@@ -1652,6 +1668,7 @@ class FormatDialog(QDialog):
                 self.color,
                 self.error_bars,
                 self.error_direction,
+                self.error_show_as,
                 self.error_width,
                 self.error_caps,
                 self.error_color,
@@ -1978,6 +1995,11 @@ class FormatDialog(QDialog):
         drawn = has_errors and any(s.error_bars is not ErrorBars.NONE for s in styles)
         for widget in self._error_style_widgets():
             widget.setEnabled(drawn)
+        self.error_show_as.setEnabled(drawn and self.spec.family is ChartFamily.XY)
+        if self._shows_band(styles):
+            # A band has no lines or caps.
+            self.error_width.setEnabled(False)
+            self.error_caps.setEnabled(False)
         if histogram:
             note = HISTOGRAM_NOTE
         elif scatter:
@@ -2003,6 +2025,7 @@ class FormatDialog(QDialog):
 
     def _error_style_widgets(self) -> list[QWidget]:
         return [
+            self.error_show_as,
             self.error_direction,
             self.error_width,
             self.error_caps,
@@ -2024,6 +2047,8 @@ class FormatDialog(QDialog):
                 self.error_direction.add_choice(text, direction)
         value, mixed = common(lambda e: e.direction)
         self.error_direction.set_value(value, mixed=mixed)
+        value, mixed = common(lambda e: e.show_as)
+        self.error_show_as.set_value(value, mixed=mixed)
         for spin, get in (
             (self.error_width, lambda e: e.line_width),
             (self.error_caps, lambda e: e.cap_width),
@@ -2034,14 +2059,30 @@ class FormatDialog(QDialog):
             else:
                 spin.set_auto_value(value)
         current = {e.color for e in looks}
+        opacity, mixed_opacity = common(lambda e: e.opacity)
+        band = self._shows_band(styles)
+        # A band's colour shows its opacity: "Auto (18%)", "#1d3557, 40%".
+        shown = BAND_ALPHA if opacity is None else opacity
+        suffix = f", {round(shown * 100)}%" if band and not mixed_opacity else ""
         with QSignalBlocker(self.error_color):
             self.error_color.clear_choices()
-            self.error_color.add_choice(AUTO, None)
+            self.error_color.add_choice(f"{AUTO} ({round(shown * 100)}%)" if suffix else AUTO, None)
             chosen = sorted(c for c in current if c is not None)
             for color in dict.fromkeys([*self.spec.palette.series, *chosen]):
-                self.error_color.add_choice(color, color, _swatch(color))
+                self.error_color.add_choice(f"{color}{suffix}", color, _swatch(color))
             self.error_color.add_choice(OTHER_COLOR, OTHER_COLOR)
         self.error_color.set_value(next(iter(current)), mixed=len(current) > 1)
+        self.error_color.setToolTip(
+            "Choose Other… to set the band's opacity in the color picker" if band else ""
+        )
+
+    def _shows_band(self, styles: Sequence[SeriesSpec]) -> bool:
+        """True when every one of ``styles`` draws its error bars as a band."""
+        return (
+            self.spec.family is ChartFamily.XY
+            and bool(styles)
+            and all(s.error_style.show_as is ErrorDisplay.BAND for s in styles)
+        )
 
     def _edit_error_style(self, **changes: Any) -> None:
         """Change the error bar style of the selected series."""
@@ -2077,8 +2118,20 @@ class FormatDialog(QDialog):
         value = self.error_color.value()
         if value == OTHER_COLOR:
             styles = self._selected_styles()
-            start = styles[0].error_style.color if styles else None
-            chosen = self._ask_color(QColor(start or self.spec.palette.ink))
+            if self._shows_band(styles):
+                first = styles[0]
+                start = QColor(first.error_style.color or first.color)
+                opacity = first.error_style.opacity
+                start.setAlphaF(BAND_ALPHA if opacity is None else opacity)
+                picked = self._ask_band_color(start)
+                if picked is None:
+                    self._fill_error_style(styles)
+                    return
+                color, alpha = picked
+                self._edit_error_style(color=color, opacity=alpha)
+                return
+            start_color = styles[0].error_style.color if styles else None
+            chosen = self._ask_color(QColor(start_color or self.spec.palette.ink))
             if chosen is None:
                 self._fill_error_style(styles)
                 return
@@ -2302,6 +2355,15 @@ class FormatDialog(QDialog):
         """Ask for a colour (tests replace this)."""
         color = QColorDialog.getColor(start, self, "Series color")
         return color.name() if color.isValid() else None
+
+    def _ask_band_color(self, start: QColor) -> tuple[str, float] | None:
+        """Ask for a band's colour and opacity (tests replace this)."""
+        color = QColorDialog.getColor(
+            start, self, "Band color", QColorDialog.ColorDialogOption.ShowAlphaChannel
+        )
+        if not color.isValid():
+            return None
+        return color.name(), round(color.alphaF(), 3)
 
     def _on_error_bars_chosen(self, _index: int) -> None:
         value = self.error_bars.value()

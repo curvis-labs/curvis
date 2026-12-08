@@ -3,6 +3,16 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+### New
+
+- XY graphs can show a series' error bars as a shaded band instead of bars (Format,
+  Series, Error bars, *Show as*), for every error type and direction. The band's color
+  and opacity are set in the color picker (Auto: the series color at 18%).
+- Projects use file format 19. Older projects open unchanged; Curvis 1.3 cannot open a
+  project saved with this version.
+
 ## 1.3.0 — 2026-12-06
 
 ### New

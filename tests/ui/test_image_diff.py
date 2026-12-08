@@ -23,6 +23,8 @@ from curvis.charts.spec import (
     ChartSpec,
     ChartVariant,
     ErrorBars,
+    ErrorDirection,
+    ErrorDisplay,
     FitOverlay,
     Frame,
     Gridlines,
@@ -439,6 +441,45 @@ def _lines(case: str) -> tuple[ChartSpec, ChartData]:
 LINE_CASES = ["thick", "box-in", "none", "break"]
 
 
+def _band(case: str) -> tuple[ChartSpec, ChartData]:
+    """Error bands (step 6.1): SD bands on a line graph, a 95% CI band above only in a
+    colour and opacity of its own, IQR bands on a log axis, and bands cut at an X break."""
+    if case == "sd":
+        spec, data = _line_with_fit()
+        spec = _with_band(spec)
+        return replace(spec, show_legend=True), data
+    table = replicate_table()
+    spec = _with_band(default_spec(table, ChartFamily.XY))
+    if case == "above":
+        style = spec.series[0]
+        look = replace(
+            style.error_style,
+            direction=ErrorDirection.ABOVE,
+            color="#d62728",
+            opacity=0.45,
+        )
+        series = (replace(style, error_bars=ErrorBars.CI95, error_style=look), *spec.series[1:])
+        spec = replace(spec, series=series)
+    elif case == "log":
+        series = tuple(replace(s, error_bars=ErrorBars.IQR) for s in spec.series)
+        spec = replace(spec, series=series, y_axis=replace(spec.y_axis, scale=Scale.LOG))
+    else:
+        x = replace(spec.x_axis, break_from=40.0, break_to=60.0)
+        spec = replace(spec, x_axis=x)
+    return spec, compute(gather(table, spec, {}))
+
+
+def _with_band(spec: ChartSpec) -> ChartSpec:
+    series = tuple(
+        replace(s, error_style=replace(s.error_style, show_as=ErrorDisplay.BAND))
+        for s in spec.series
+    )
+    return replace(spec, series=series)
+
+
+BAND_CASES = ["sd", "above", "log", "x-break"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -496,6 +537,12 @@ def test_axis_breaks_match(case: str, qapp: QApplication) -> None:
 def test_axis_lines_match(case: str, qapp: QApplication) -> None:
     spec, data = _lines(case)
     _check(spec, data, f"lines-{case}")
+
+
+@pytest.mark.parametrize("case", BAND_CASES)
+def test_error_bands_match(case: str, qapp: QApplication) -> None:
+    spec, data = _band(case)
+    _check(spec, data, f"band-{case}")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

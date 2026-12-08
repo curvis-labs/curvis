@@ -57,6 +57,7 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
+    ErrorDisplay,
     Gridlines,
     Grouping,
     LabelAngle,
@@ -222,6 +223,19 @@ def xy_error_bar_look(
     page_pt = spec.page_size_cm[0] / CM_PER_INCH * 72.0
     across = page_pt * max(AXIS_SHARE - layout.legend_room[0], 0.1)
     return color, width, e.cap_width * span / max(across, 1.0)
+
+
+def xy_band_look(style: SeriesSpec) -> tuple[str, float]:
+    """The colour and opacity of an XY series' error band: the error bar colour (Auto:
+    the series colour) and its opacity (Auto: :data:`BAND_ALPHA`)."""
+    e = style.error_style
+    color = e.color if e.color is not None else style.color
+    return color, BAND_ALPHA if e.opacity is None else e.opacity
+
+
+def shows_band(spec: ChartSpec, style: SeriesSpec) -> bool:
+    """True when ``style``'s error bars are drawn as a band (XY graphs only)."""
+    return spec.family is ChartFamily.XY and style.error_style.show_as is ErrorDisplay.BAND
 
 
 # --- page --------------------------------------------------------------------------------
