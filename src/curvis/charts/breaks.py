@@ -122,6 +122,14 @@ def cut(xs: FloatArray, ys: FloatArray, layout: AxesLayout) -> tuple[FloatArray,
     return xs, ys
 
 
+def cut_x(xs: FloatArray, ys: FloatArray, layout: AxesLayout) -> tuple[FloatArray, FloatArray]:
+    """Like :func:`cut`, but only at the gap of a broken X axis."""
+    xs, ys = np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64)
+    if layout.x.warp is None:
+        return xs, ys
+    return _cut_along(xs, ys, layout.x.warp.gap)
+
+
 def _cut_along(
     a: FloatArray, b: FloatArray, gap: tuple[float, float]
 ) -> tuple[FloatArray, FloatArray]:
@@ -247,4 +255,4 @@ def _warp_hit(hit: Hit, wx: Warp | None, wy: Warp | None) -> Hit:
     return replace(hit, x0=float(x0), x1=float(x1), y0=float(y0), y1=float(y1))
 
 
-__all__ = ("cut", "error_lines", "has_break", "warp_data", "warp_marks")
+__all__ = ("cut", "cut_x", "error_lines", "has_break", "warp_data", "warp_marks")

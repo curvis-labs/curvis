@@ -52,7 +52,9 @@ from curvis.charts.axes import (
     axes_layout,
     char_em,
     legend_entry_width,
+    shows_band,
 )
+from curvis.charts.bands import band_edges
 from curvis.charts.data import ChartData
 from curvis.charts.marks import Marks, Polygon, Rect, bar_marks
 from curvis.charts.spec import (
@@ -535,6 +537,10 @@ def occupancy(
             biggest = max(biggest, style.size)
             if spec.variant in LINE_VARIANTS or style.line_style is not LineStyle.NONE:
                 found.polyline(series.px, series.py)
+            if shows_band(spec, style):
+                band_low, band_high = band_edges(series)
+                found.band(series.px, band_low, band_high, series.py)
+                continue
             low = np.where(np.isfinite(series.err_low), series.err_low, 0.0)
             high = np.where(np.isfinite(series.err_high), series.err_high, 0.0)
             found.segments(series.px, series.py - low, series.px, series.py + high)

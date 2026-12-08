@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 
 from curvis.analysis.result import FittedCurve, Result
 from curvis.charts.builder import default_spec
-from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, FitOverlay
+from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, ErrorDisplay, FitOverlay
 from curvis.compute import Scheduler
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.graph_engine import GraphEngine
@@ -76,12 +76,26 @@ class PaintCounter(QObject):
 
 
 class GraphBench:
-    def __init__(self, scheduler: Scheduler, family: ChartFamily, variant: ChartVariant) -> None:
+    def __init__(
+        self,
+        scheduler: Scheduler,
+        family: ChartFamily,
+        variant: ChartVariant,
+        band: bool = False,
+    ) -> None:
         self.doc = Document()
         self.table = big_table()
         self.doc.execute(AddTable(self.table))
         spec: ChartSpec = default_spec(self.table, family)
         spec = replace(spec, variant=variant)
+        if band:
+            spec = replace(
+                spec,
+                series=tuple(
+                    replace(s, error_style=replace(s.error_style, show_as=ErrorDisplay.BAND))
+                    for s in spec.series
+                ),
+            )
         analyses = _Results()
         if family is ChartFamily.XY:
             grid = np.logspace(-3, 2, 200)
@@ -142,9 +156,13 @@ class GraphBench:
 
 
 def run_redraw(
-    benchmark: Any, scheduler: Scheduler, family: ChartFamily, variant: ChartVariant
+    benchmark: Any,
+    scheduler: Scheduler,
+    family: ChartFamily,
+    variant: ChartVariant,
+    band: bool = False,
 ) -> None:
-    bench = GraphBench(scheduler, family, variant)
+    bench = GraphBench(scheduler, family, variant, band)
     try:
         benchmark.pedantic(bench.edit_and_redraw, rounds=30, warmup_rounds=3)
         chart = bench.panel.chart
@@ -158,6 +176,11 @@ def test_xy_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None
     """XY: mean ± SD of 4 replicate groups × 3 columns × 1,000 rows, and a fit curve with
     its confidence band."""
     run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER)
+
+
+def test_xy_band_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """XY as above, with the SD of each group drawn as a band (step 6.1)."""
+    run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, band=True)
 
 
 def test_bar_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QPoint, QSettings, Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
@@ -1229,3 +1229,57 @@ def test_the_series_options_keep_their_height(qtbot: QtBot, context: Context) ->
     for field in (dialog.symbol, dialog.symbol_size, dialog.error_bars, dialog.error_width):
         assert field.height() >= field.sizeHint().height()
     assert dialog.series_list.height() >= dialog.series_list.minimumHeight() > 0
+
+
+# --- error bands (step 6.1) -------------------------------------------------------------
+
+
+def test_error_bars_can_be_shown_as_a_band(qtbot: QtBot, context: Context, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from curvis.charts.spec import ErrorDisplay
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    first = dialog.spec.series[0].source
+    dialog.select_series([first])
+    assert dialog.error_show_as.isEnabled() and dialog.error_show_as.currentText() == "Bars"
+    assert dialog.error_width.isEnabled() and dialog.error_caps.isEnabled()
+    dialog.error_show_as.setCurrentIndex(dialog.error_show_as.index_of(ErrorDisplay.BAND))
+    dialog.error_show_as.activated.emit(dialog.error_show_as.currentIndex())
+    style = dialog.spec.series[0].error_style
+    assert style.show_as is ErrorDisplay.BAND and style.opacity is None
+    # A band has no lines or caps; its colour shows the opacity.
+    assert not dialog.error_width.isEnabled() and not dialog.error_caps.isEnabled()
+    assert dialog.error_color.currentText() == "Auto (18%)"
+    # Other… asks for a colour with its opacity.
+    asked: list[tuple[str, float]] = []
+
+    def ask(start: QColor) -> tuple[str, float]:
+        asked.append((start.name(), round(start.alphaF(), 2)))
+        return "#d62728", 0.4
+
+    monkeypatch.setattr(dialog, "_ask_band_color", ask)
+    dialog.error_color.setCurrentIndex(dialog.error_color.index_of("Other…"))
+    dialog.error_color.activated.emit(dialog.error_color.currentIndex())
+    assert asked == [(dialog.spec.series[0].color, 0.18)]
+    style = dialog.spec.series[0].error_style
+    assert (style.color, style.opacity) == ("#d62728", 0.4)
+    assert dialog.error_color.currentText() == "#d62728, 40%"
+    # A palette colour keeps the opacity.
+    palette_color = dialog.spec.palette.series[1]
+    dialog.error_color.setCurrentIndex(dialog.error_color.index_of(palette_color))
+    dialog.error_color.activated.emit(dialog.error_color.currentIndex())
+    style = dialog.spec.series[0].error_style
+    assert (style.color, style.opacity) == (palette_color, 0.4)
+    # With a series that draws bars: Mixed, and the line options are on again.
+    dialog.select_series([s.source for s in dialog.spec.series[:2]])
+    assert dialog.error_show_as.currentText() == MIXED
+    assert dialog.error_width.isEnabled()
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+
+
+def test_bar_graphs_have_no_error_bands(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    assert dialog.error_direction.isEnabled()
+    assert not dialog.error_show_as.isEnabled() and not dialog.error_show_as.isVisible()

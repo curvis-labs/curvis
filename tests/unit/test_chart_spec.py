@@ -12,6 +12,8 @@ from curvis.charts.spec import (
     ChartSpec,
     ChartVariant,
     ErrorBars,
+    ErrorBarStyle,
+    ErrorDisplay,
     FitOverlay,
     Frame,
     Gridlines,
@@ -34,7 +36,16 @@ def full_spec() -> ChartSpec:
         family=ChartFamily.XY,
         variant=ChartVariant.LINE,
         series=(
-            SeriesSpec("g1", "#1d3557", Symbol.SQUARE, 9.0, LineStyle.DASH, 2.0, ErrorBars.SEM),
+            SeriesSpec(
+                "g1",
+                "#1d3557",
+                Symbol.SQUARE,
+                9.0,
+                LineStyle.DASH,
+                2.0,
+                ErrorBars.SEM,
+                error_style=ErrorBarStyle(show_as=ErrorDisplay.BAND, opacity=0.4),
+            ),
             SeriesSpec(
                 "c2",
                 "#00a6a6",
@@ -141,6 +152,16 @@ def test_json_fills_in_missing_style_keys() -> None:
         ("tick_length", -1, "tick length is 0 to 20 pt"),
         ("tick_length", 20.5, "tick length is 0 to 20 pt"),
         ("tick_length", True, "tick_length must be a number"),
+        (
+            "series",
+            [{"source": "s", "color": "#123456", "error_style": {"show_as": "x"}}],
+            "cannot be 'x'",
+        ),
+        (
+            "series",
+            [{"source": "s", "color": "#123456", "error_style": {"opacity": 1.5}}],
+            "0 to 1",
+        ),
     ],
 )
 def test_json_rejects_bad_values(key: str, value: object, message: str) -> None:

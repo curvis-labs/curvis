@@ -46,12 +46,14 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPolygonF,
     QResizeEvent,
     QTransform,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QGraphicsItem,
+    QGraphicsPathItem,
     QGraphicsTextItem,
     QGraphicsWidget,
     QSizePolicy,
@@ -80,9 +82,12 @@ from curvis.charts.axes import (
     grid_color,
     page_px,
     points_to_px,
+    shows_band,
     wrap_to_fit,
+    xy_band_look,
     xy_error_bar_look,
 )
+from curvis.charts.bands import error_band
 from curvis.charts.breaks import cut, error_lines, has_break, warp_data, warp_marks
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import CategoryData, ChartData, SurvivalCurveData, XYSeriesData
@@ -890,6 +895,8 @@ class _XYParts:
     error bars are one cut line (``error_lines``)."""
     lines: list[Any] = field(default_factory=list)
     error_lines: list[Any] = field(default_factory=list)
+    bands: list[Any] = field(default_factory=list)
+    """Per series: the item that fills its error band, or None when it draws bars."""
 
 
 _QT_DASHES = {LineStyle.DASH: [4.0, 2.0], LineStyle.DOT: [1.0, 2.0]}
@@ -1413,6 +1420,17 @@ class ChartView(QWidget):
                 CrispErrorBars(pen=pg.mkPen(QColor(ink), width=1)),
             )
             plot.addItem(item)
+            band = None
+            if shows_band(spec, style):
+                fill_color, opacity = xy_band_look(style)
+                fill = QColor(fill_color)
+                fill.setAlphaF(opacity)
+                band = QGraphicsPathItem()
+                band.setPen(QPen(Qt.PenStyle.NoPen))
+                band.setBrush(fill)
+                band.setZValue(-1)
+                plot.addItem(band)
+            parts.bands.append(band)
             for half in bars:
                 # Whole device pixels, rounded down (1 px until the page is zoomed to 2x).
                 half.width = max(1, math.floor(self._px(width) + 1e-6))
@@ -1480,7 +1498,18 @@ class ChartView(QWidget):
             item.setVisible(shown)
             _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
             up, down = bars
-            if parts.broken:
+            band = parts.bands[i]
+            if band is not None:
+                band.setPath(_polygons_path(error_band(series, layout)))
+                band.setVisible(shown)
+                up.setVisible(False)
+                down.setVisible(False)
+                if parts.broken:
+                    line, errors = parts.lines[i], parts.error_lines[i]
+                    line.setData(*cut(series.px, series.py, layout), connect="finite")
+                    line.setVisible(shown)
+                    errors.setVisible(False)
+            elif parts.broken:
                 line, errors = parts.lines[i], parts.error_lines[i]
                 line.setData(*cut(series.px, series.py, layout), connect="finite")
                 line.setVisible(shown)
@@ -1936,6 +1965,17 @@ def _censor_tick() -> QPainterPath:
     path = QPainterPath()
     path.moveTo(0.0, -0.5)
     path.lineTo(0.0, 0.5)
+    return path
+
+
+def _polygons_path(polygons: list[tuple[Any, Any]]) -> QPainterPath:
+    """Closed polygons (plot coordinates) as one path."""
+    path = QPainterPath()
+    for xs, ys in polygons:
+        path.addPolygon(
+            QPolygonF([QPointF(float(x), float(y)) for x, y in zip(xs, ys, strict=True)])
+        )
+        path.closeSubpath()
     return path
 
 

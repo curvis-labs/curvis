@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 18
+    assert data["schema_version"] == SCHEMA_VERSION == 19
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 18
+    assert SCHEMA_VERSION == 19
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1092,3 +1092,34 @@ def test_equal_plain_names_are_still_damage(tmp_path: Path) -> None:
     write_zip(path, edit_json(members, _set(("document", "tables", 0, "columns", 1, "name"), "a")))
     with pytest.raises(CorruptProjectError, match="already a column called"):
         load(path)
+
+
+def test_version_18_series_show_error_bars_as_bars(tmp_path: Path) -> None:
+    """Format 19 stores how each series shows its error bars and the band's opacity;
+    older series draw bars, with Auto opacity."""
+    from curvis.charts.spec import ErrorDisplay
+
+    path = tmp_path / "v18.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    banded = dataclasses.replace(
+        graph.series[0],
+        error_style=dataclasses.replace(
+            graph.series[0].error_style, show_as=ErrorDisplay.BAND, opacity=0.3
+        ),
+    )
+    document.graphs[0] = dataclasses.replace(graph, series=(banded, *graph.series[1:]))
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    def to_v18(data: dict[str, Any]) -> None:
+        data["schema_version"] = 18
+        for graph in data["document"]["graphs"]:
+            for series in graph["series"]:
+                del series["error_style"]["show_as"], series["error_style"]["opacity"]
+
+    _rewrite(path, to_v18)
+    for loaded in load(path).graphs:
+        for series in loaded.series:
+            assert series.error_style.show_as is ErrorDisplay.BARS
+            assert series.error_style.opacity is None

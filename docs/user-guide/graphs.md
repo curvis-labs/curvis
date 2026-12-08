@@ -91,6 +91,14 @@ test (see [Comparisons](#comparisons)).
 
 ![Format graph: the Series section](images/format-series.png)
 
+**Error bands.** On XY graphs, *Show as* in the *Error bars* box draws a series' error
+bars as **Bars** (the default) or as a **Band**: a shaded area from the lower to the upper
+end of each error bar, joined from point to point. It works with every error type (SD,
+SEM, 95% CI, range, interquartile range or an Error column) and direction (*Above* shades
+from the mean up only). The band takes the error bar *Color* (Auto: the series color).
+Choose *Other…* to set its opacity in the color picker; Auto is 18%. A point without an
+error bar (fewer than two values) leaves a gap in the band.
+
 **Colors and text**: the color scheme, the chart font (DejaVu Sans, Liberation Sans,
 Liberation Serif or Inter) and the chart text size. The fonts come with Curvis, so a graph
 looks the same on screen, in an export and on every computer.

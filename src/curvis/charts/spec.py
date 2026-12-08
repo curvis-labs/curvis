@@ -205,6 +205,19 @@ class ErrorDirection(StrEnum):
     """Below (left of a horizontal bar)."""
 
 
+class ErrorDisplay(StrEnum):
+    """How an XY series' error bars are shown."""
+
+    BARS = "bars"
+    BAND = "band"
+    """A shaded band from the lower to the upper end of each error bar, joined point to
+    point."""
+
+    @property
+    def label(self) -> str:
+        return {"bars": "Bars", "band": "Band"}[self.value]
+
+
 @dataclass(frozen=True)
 class ErrorBarStyle:
     """How a series' error bars are drawn. None means Auto: the look of the graph type
@@ -217,6 +230,10 @@ class ErrorBarStyle:
     """``#rrggbb``."""
     cap_width: float | None = None
     """Width of the caps in points (0: no caps)."""
+    show_as: ErrorDisplay = ErrorDisplay.BARS
+    """XY graphs: bars, or a band (other graph types always draw bars)."""
+    opacity: float | None = None
+    """Opacity of a band, from 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
 
 
 class Symbol(StrEnum):
@@ -711,6 +728,8 @@ def spec_problem(spec: ChartSpec) -> str | None:
             return "error bar line width must be a positive number"
         if e.cap_width is not None and not _positive(e.cap_width, zero=True):
             return "error bar cap width must be 0 or more"
+        if e.opacity is not None and not (math.isfinite(e.opacity) and 0 <= e.opacity <= 1):
+            return "error band opacity must be from 0 to 1"
     problem = spans_problem(spec.title, spec.title_spans)
     if problem is not None:
         return problem
@@ -972,6 +991,8 @@ def _series_to_json(s: SeriesSpec) -> dict[str, Any]:
             "line_width": s.error_style.line_width,
             "color": s.error_style.color,
             "cap_width": s.error_style.cap_width,
+            "show_as": s.error_style.show_as.value,
+            "opacity": s.error_style.opacity,
         },
         "visible": s.visible,
         "in_legend": s.in_legend,
@@ -1143,6 +1164,8 @@ def _error_style_from_json(data: Any) -> ErrorBarStyle:
         line_width=optional_num("line_width"),
         color=_optional_str(obj.get("color"), "error bar color"),
         cap_width=optional_num("cap_width"),
+        show_as=_enum(ErrorDisplay, obj.get("show_as", ErrorDisplay.BARS), "error bars shown as"),
+        opacity=optional_num("opacity"),
     )
 
 

@@ -66,6 +66,14 @@ starts at -10: where a thick tick crosses a point, the renderers' 1 px rounding 
 plot's place shows as a miss of about 0.02. Measured on Linux (offscreen): plot 0 in
 every case, page 0 to 0.009.
 
+Step 6.1 added error bands: SD bands on a line graph with a fit and a legend, a 95% CI
+band above the mean only in a colour of its own at 45% opacity, interquartile-range bands
+on a log Y axis, and bands cut at an X break. Both renderers fill the polygons of
+`curvis.charts.bands`. A see-through band blends with the page, so its pixels have no
+key colour except where it is opaque enough (the 45% band); the band's place was also
+checked by eye in side-by-side images. Measured on Linux (offscreen): plot 0 in every
+case, page 0.005 to 0.010.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

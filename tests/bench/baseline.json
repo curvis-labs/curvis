@@ -819,6 +819,39 @@
       ]
     },
     {
+      "name": "test_xy_band_redraw_after_data_edit",
+      "fullname": "tests/bench/test_graph.py::test_xy_band_redraw_after_data_edit",
+      "stats": {
+        "min": 0.016247164159828
+      },
+      "runs": [
+        {
+          "min": 0.016599043331960845,
+          "median": 0.01694386063081859
+        },
+        {
+          "min": 0.016611649263257436,
+          "median": 0.01682494203057228
+        },
+        {
+          "min": 0.0163786892932031,
+          "median": 0.016608118326624163
+        },
+        {
+          "min": 0.016492028327422494,
+          "median": 0.016685948186769467
+        },
+        {
+          "min": 0.016489562028067777,
+          "median": 0.016764027204571118
+        },
+        {
+          "min": 0.016247164159828,
+          "median": 0.016731754672290253
+        }
+      ]
+    },
+    {
       "name": "test_bar_redraw_after_data_edit",
       "fullname": "tests/bench/test_graph.py::test_bar_redraw_after_data_edit",
       "stats": {
