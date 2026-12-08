@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from curvis.charts.spec import (
+    AreaFill,
     AxisSpec,
     ChartFamily,
     ChartSpec,
@@ -45,6 +46,7 @@ def full_spec() -> ChartSpec:
                 2.0,
                 ErrorBars.SEM,
                 error_style=ErrorBarStyle(show_as=ErrorDisplay.BAND, opacity=0.4),
+                fill=AreaFill(True, 2.5, "#112233", "#445566", 0.3, None),
             ),
             SeriesSpec(
                 "c2",
@@ -162,6 +164,21 @@ def test_json_fills_in_missing_style_keys() -> None:
             [{"source": "s", "color": "#123456", "error_style": {"opacity": 1.5}}],
             "0 to 1",
         ),
+        (
+            "series",
+            [{"source": "s", "color": "#123456", "fill": {"below_opacity": -0.1}}],
+            "fill opacity must be from 0 to 1",
+        ),
+        (
+            "series",
+            [{"source": "s", "color": "#123456", "fill": {"color": "red"}}],
+            "fill colour 'red' is not #rrggbb",
+        ),
+        (
+            "series",
+            [{"source": "s", "color": "#123456", "fill": {"on": 1}}],
+            "fill on must be true or false",
+        ),
     ],
 )
 def test_json_rejects_bad_values(key: str, value: object, message: str) -> None:
@@ -226,3 +243,27 @@ def test_axis_lines_are_auto_by_default_and_take_the_ends_of_their_ranges() -> N
         replace(spec, axis_width=math.nan)
     with pytest.raises(ValueError, match="tick length"):
         replace(spec, tick_length=math.inf)
+
+
+def test_a_fill_on_a_log_y_axis_needs_a_baseline_above_0() -> None:
+    spec = full_spec()
+    log = replace(
+        spec.y_axis,
+        scale=Scale.LOG,
+        minimum=None,
+        maximum=None,
+        minor_ticks=None,
+        major_step=None,
+        break_from=None,
+        break_to=None,
+    )
+    first = spec.series[0]
+    with pytest.raises(ValueError, match="above 0 on a log Y axis"):
+        replace(spec, y_axis=log, series=(replace(first, fill=AreaFill(on=True)), *spec.series[1:]))
+    # Off, or above 0: fine.
+    replace(spec, y_axis=log, series=(replace(first, fill=AreaFill()), *spec.series[1:]))
+    replace(
+        spec,
+        y_axis=log,
+        series=(replace(first, fill=AreaFill(on=True, baseline=1.0)), *spec.series[1:]),
+    )
