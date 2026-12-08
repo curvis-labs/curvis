@@ -44,14 +44,17 @@ from curvis.charts.axes import (
     column_major,
     grid_color,
     shows_band,
+    shows_fill,
     wrap_to_fit,
     xy_band_look,
     xy_error_bar_look,
+    xy_fill_look,
 )
 from curvis.charts.bands import error_band
 from curvis.charts.breaks import cut, error_lines, has_break, warp_data, warp_marks
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData
+from curvis.charts.fill import fill_baseline, fill_polygons
 from curvis.charts.fonts import FONTS, ChartFont, chart_font_info
 from curvis.charts.legend import (
     LEGEND_INSET_EM,
@@ -520,6 +523,12 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
                 **_marker(style),
             )
             _dashes(ax.lines[-1], line, style.line_width)
+        if shows_fill(spec, style):
+            # Behind every line, symbol and band of every series.
+            sides = fill_polygons(series, fill_baseline(spec, style), layout)
+            for polygons, (fill, opacity) in zip(sides, xy_fill_look(style), strict=True):
+                for fx, fy in polygons:
+                    ax.fill(fx, fy, color=fill, alpha=opacity, linewidth=0, zorder=0.9)
         if shows_band(spec, style):
             fill, opacity = xy_band_look(style)
             for bx, by in error_band(series, layout):
