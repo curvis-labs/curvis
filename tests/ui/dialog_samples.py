@@ -435,6 +435,26 @@ def _format_error_band(ctx: Context) -> QDialog:
     return dialog
 
 
+def _format_fill(ctx: Context) -> QDialog:
+    """The Series section of an XY graph whose first series fills to a baseline in two
+    colours."""
+    from dataclasses import replace
+
+    from curvis.charts.spec import AreaFill
+    from curvis.core import edit_graph
+    from curvis.ui.format_dialog import SERIES, FormatDialog
+
+    doc, graph_id = graph_document()
+    graph = doc.graph(graph_id)
+    first = graph.series[0]
+    filled = replace(first, fill=AreaFill(on=True, baseline=2.0, below_color="#d62728"))
+    doc.execute(edit_graph(doc, replace(graph, series=(filled, *graph.series[1:]))))
+    dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+    dialog.set_section(SERIES)
+    dialog.select_series([first.source])
+    return dialog
+
+
 def _format_interaction_series(ctx: Context) -> QDialog:
     from curvis.charts.builder import default_spec
     from curvis.charts.spec import ChartFamily
@@ -567,6 +587,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_colors": _format(3),
     "format_bar_series": _format_bar_series,
     "format_error_band": _format_error_band,
+    "format_fill": _format_fill,
     "format_grouped_bar": _format_variant("bar"),
     "format_violin": _format_variant("violin"),
     "format_histogram": _format_variant("histogram"),
