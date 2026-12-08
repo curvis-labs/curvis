@@ -59,6 +59,23 @@ fitted in one run, each on its own.
 A fit that cannot converge says so in the results instead of showing numbers that do not
 hold.
 
+### Area under the curve
+
+**Area under the curve** (section *Area*) adds up the area between a series and a
+baseline by the trapezoid rule: straight lines between the points, with the means where
+a series has replicates. It reports the area above and below the baseline, the net area
+(above minus below), the total area of the peaks, and for replicates the standard error
+and 95% confidence interval of the net area (Bailer's method).
+
+- **Baseline**: *A value* (0 by default) or *Y at the first X*, for an area relative to
+  the starting level.
+- **Only X from … to …**: the area over part of the curve; the ends are interpolated.
+- **Advanced**: ignore peaks lower than a percentage of the Y span (10% by default),
+  count regions below the baseline as peaks too, and report the net area of each replicate.
+
+Where the curve crosses the baseline, the area is split at the crossing point, and the
+results say that the net area mixes both sides.
+
 ## Survival
 
 **Kaplan-Meier survival** estimates a survival curve with its 95% confidence interval for

@@ -718,3 +718,57 @@ def error_bars(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     median, low, high, _n = run(ErrorBars.IQR)
     result.update(median=median, iqr_low=low, iqr_high=high)
     return result
+
+
+# --- area under the curve ---------------------------------------------------------------
+
+
+def _area_options(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    from curvis.analysis.area import BaselineMode
+
+    return {
+        "baseline_mode": BaselineMode(inputs["baseline_mode"]),
+        "baseline": float(inputs["baseline"]),
+        "x_from": float(inputs["x_from"]),
+        "x_to": float(inputs["x_to"]),
+    }
+
+
+@adapter("area_under_curve")
+def area_under_curve(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/area_under_curve.R: areas, peaks, SE and CI, and the net area
+    of each replicate."""
+    from curvis.analysis import area
+
+    columns = list(inputs["replicates"])
+    r = area.area_under_curve(
+        inputs["x"],
+        columns,
+        min_peak_percent=float(inputs["min_peak_percent"]),
+        peaks_below=bool(inputs["peaks_below"]),
+        **_area_options(inputs),
+    )
+    return {
+        "n_points": r.n_points,
+        "baseline": r.baseline,
+        "x_start": r.x_start,
+        "x_end": r.x_end,
+        "area_above": r.area_above,
+        "area_below": r.area_below,
+        "net_area": r.net_area,
+        "total_peak_area": r.total_peak_area,
+        "n_peaks": len(r.peaks),
+        "peak_start": [p.start for p in r.peaks],
+        "peak_end": [p.end for p in r.peaks],
+        "peak_x": [p.x for p in r.peaks],
+        "peak_y": [p.y for p in r.peaks],
+        "peak_area": [p.area for p in r.peaks],
+        "peak_percent": [p.percent for p in r.peaks],
+        "peak_sign": [p.sign for p in r.peaks],
+        "se": r.se,
+        "ci_lower": r.ci_lower,
+        "ci_upper": r.ci_upper,
+        "replicate_net_area": area.replicate_net_areas(
+            inputs["x"], columns, **_area_options(inputs)
+        ),
+    }

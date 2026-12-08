@@ -53,7 +53,14 @@ def type_into(qtbot: QtBot, edit: QLineEdit, text: str) -> None:
 
 def test_fits_are_grouped_in_the_sections_of_their_types(fit_dialog: AnalyzeDialog) -> None:
     sections = [s.text(0) for s in fit_dialog._sections()]
-    assert sections == ["Recent", "Linear", "Dose-response", "Kinetics", "Shape-based"]
+    assert sections == [
+        "Recent",
+        "Linear",
+        "Dose-response",
+        "Kinetics",
+        "Shape-based",
+        "Area",
+    ]
     assert fit_dialog.recent_types() == ["gaussian", "hill_4pl"]
     assert fit_dialog.listed_types()[:3] == [
         "linear_regression",

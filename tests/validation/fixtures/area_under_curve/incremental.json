@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "incremental",
+  "description": "Baseline Y at the first X (incremental AUC, as for a glucose tolerance test).",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 15, 30, 60, 90, 120],
+    "replicates": [
+      [5.0999999999999996, 9.8000000000000007, 11.199999999999999, 8.9000000000000004, 7, 5.9000000000000004],
+      [4.7999999999999998, 10.4, 12, 9.5999999999999996, 6.5999999999999996, 5.5],
+      [5.2999999999999998, 9.0999999999999996, 10.699999999999999, 8.1999999999999993, 7.4000000000000004, 6.0999999999999996]
+    ],
+    "baseline_mode": "first_y",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 6,
+    "baseline": 5.0666666666666664,
+    "x_start": 0,
+    "x_end": 120,
+    "area_above": 395.25,
+    "area_below": -0,
+    "net_area": 395.25,
+    "total_peak_area": 395.25,
+    "n_peaks": 1,
+    "peak_start": [0],
+    "peak_end": [120],
+    "peak_x": [30],
+    "peak_y": [11.299999999999999],
+    "peak_area": [395.25],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": 23.947860029656102,
+    "ci_lower": 348.31305683506775,
+    "ci_upper": 442.18694316493225,
+    "replicate_net_area": [390.75000000000006, 454.5, 340.5]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}

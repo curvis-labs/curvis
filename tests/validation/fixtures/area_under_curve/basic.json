@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "basic",
+  "description": "Even spacing, one column, baseline 0: one peak, the whole curve.",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    "replicates": [
+      [0, 1, 3, 6, 8, 6, 3, 1, 0]
+    ],
+    "baseline_mode": "value",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 9,
+    "baseline": 0,
+    "x_start": 0,
+    "x_end": 8,
+    "area_above": 28,
+    "area_below": -0,
+    "net_area": 28,
+    "total_peak_area": 28,
+    "n_peaks": 1,
+    "peak_start": [0],
+    "peak_end": [8],
+    "peak_x": [4],
+    "peak_y": [8],
+    "peak_area": [28],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": "NaN",
+    "ci_lower": "NaN",
+    "ci_upper": "NaN",
+    "replicate_net_area": [28]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}

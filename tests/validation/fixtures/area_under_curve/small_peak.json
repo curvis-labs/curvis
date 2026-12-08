@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "analysis": "area_under_curve",
+  "case": "small_peak",
+  "description": "A small peak under 10% of the Y span is left out; with 0% it counts.",
+  "generated_by": {
+    "script": "validation/r/scripts/area_under_curve.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "PK": "1.3.6",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "replicates": [
+      [0, 0.29999999999999999, 0, 0, 2, 6, 9, 6, 2, 0, 0]
+    ],
+    "baseline_mode": "value",
+    "baseline": 0,
+    "x_from": "NaN",
+    "x_to": "NaN",
+    "min_peak_percent": 10,
+    "peaks_below": false
+  },
+  "expected": {
+    "n_points": 11,
+    "baseline": 0,
+    "x_start": 0,
+    "x_end": 10,
+    "area_above": 25.300000000000001,
+    "area_below": -0,
+    "net_area": 25.300000000000001,
+    "total_peak_area": 25,
+    "n_peaks": 1,
+    "peak_start": [3],
+    "peak_end": [9],
+    "peak_x": [6],
+    "peak_y": [9],
+    "peak_area": [25],
+    "peak_percent": [100],
+    "peak_sign": [1],
+    "se": "NaN",
+    "ci_lower": "NaN",
+    "ci_upper": "NaN",
+    "replicate_net_area": [25.300000000000001]
+  },
+  "kinds": {
+    "n_points": "exact",
+    "baseline": "statistic",
+    "x_start": "statistic",
+    "x_end": "statistic",
+    "area_above": "statistic",
+    "area_below": "statistic",
+    "net_area": "statistic",
+    "total_peak_area": "statistic",
+    "n_peaks": "exact",
+    "peak_start": "statistic",
+    "peak_end": "statistic",
+    "peak_x": "statistic",
+    "peak_y": "statistic",
+    "peak_area": "statistic",
+    "peak_percent": "statistic",
+    "peak_sign": "exact",
+    "se": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "replicate_net_area": "statistic"
+  }
+}

@@ -142,3 +142,18 @@ def test_kruskal_wallis_with_dunn_10k_points(benchmark: Any) -> None:
 
 def test_kruskal_wallis_with_dunn_vs_control_10k_points(benchmark: Any) -> None:
     run_kruskal(benchmark, "control")
+
+
+def test_area_under_curve_10k_points(benchmark: Any) -> None:
+    """Area under the curve of 10,000 X values with 3 replicates, a noisy curve that
+    crosses its baseline hundreds of times (many regions and peaks), with the SE and the
+    area of each replicate (step 6.2)."""
+    rng = np.random.default_rng(0)
+    x = np.linspace(0, 100, N_POINTS)
+    columns = tuple(np.sin(x * 3) * 5 + rng.normal(0, 1, N_POINTS) for _ in range(3))
+    data = AnalysisInputs("T", N_POINTS, (SeriesData("s", "S", columns),), x, "X")
+    kind = base.get("area_under_curve")
+    params = replace(kind.default_params(), peaks_below=True)
+    result = benchmark(kind.run, data, params)
+    assert result.method == "Area under the curve (trapezoid rule)"
+    assert benchmark.stats.stats.mean < TARGET_S
