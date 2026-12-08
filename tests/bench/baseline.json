@@ -429,6 +429,27 @@
       ]
     },
     {
+      "name": "test_area_under_curve_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_area_under_curve_10k_points",
+      "stats": {
+        "min": 0.012967168464551712
+      },
+      "runs": [
+        {
+          "min": 0.012967168464551712,
+          "median": 0.013356183518488263
+        },
+        {
+          "min": 0.012967168464551712,
+          "median": 0.013356183518488263
+        },
+        {
+          "min": 0.012967168464551712,
+          "median": 0.013356183518488263
+        }
+      ]
+    },
+    {
       "name": "test_one_way_anova_10k_points",
       "fullname": "tests/bench/test_stats.py::test_one_way_anova_10k_points",
       "stats": {
