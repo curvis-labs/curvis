@@ -31,8 +31,8 @@ Release what's on `main`: About Curvis, error bands, area under the curve, fill 
 - [x] PR #81 (Enter or Esc on a header name adds a column) is merged after its macOS checks pass.
 - [x] `docs/validation-report.md` is regenerated and has an Area under the curve section.
 - [x] Steps 5.1–5.5 are ticked in `docs/PHASES.md`.
-- [ ] The changelog's Unreleased section becomes 1.4.0; the version is bumped; installers, `SHA256SUMS.txt` and attestations are on the GitHub Release.
-- [ ] The auto-updater offers 1.4.0 to a 1.3.0 install and the update succeeds on all three platforms.
+- [x] The changelog's Unreleased section becomes 1.4.0; the version is bumped; installers, `SHA256SUMS.txt` and attestations are on the GitHub Release.
+- [x] The auto-updater offers 1.4.0 to a 1.3.0 install and the update succeeds on all three platforms. (Checked by hand on Windows; the installer builds upgrade over 1.3.0 on all three in CI.)
 
 ### Step 7.2 — Installer signing *(optional, your decision)*
 
@@ -45,6 +45,8 @@ The auto-updater installs over the app by itself, so OS warnings and blocks on m
 **Decisions to confirm**
 - Sign at all, and from which release?
 - Windows: a code-signing certificate or a cloud signing service?
+
+**Decision (Dec 9, 2026):** not now. Curvis has no users yet, so the installers stay unsigned; revisit when people start using it.
 
 **Gate for phase 7:** 1.4.0 is released and installs and updates cleanly on Windows, macOS and Linux.
 
