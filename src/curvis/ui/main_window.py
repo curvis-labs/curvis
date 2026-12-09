@@ -338,6 +338,13 @@ class MainWindow(QMainWindow):
             menu_role=QAction.MenuRole.ApplicationSpecificRole,
         )
         r.register(
+            "help.about",
+            "&About Curvis",
+            self.show_about,
+            category="Help",
+            menu_role=QAction.MenuRole.AboutRole,
+        )
+        r.register(
             "view.command_palette",
             "&Command palette…",
             self.show_command_palette,
@@ -370,6 +377,8 @@ class MainWindow(QMainWindow):
         self._view_menu = view_menu
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction(a("help.check_updates"))
+        help_menu.addSeparator()
+        help_menu.addAction(a("help.about"))
         self._help_menu = help_menu
 
     def _create_table_actions(self) -> None:
@@ -1332,6 +1341,11 @@ class MainWindow(QMainWindow):
         from curvis.ui.settings_dialog import SettingsDialog
 
         SettingsDialog(self.settings, self).exec()
+
+    def show_about(self) -> None:
+        from curvis.ui.about_dialog import AboutDialog
+
+        AboutDialog(self).exec()
 
     # --- updates ----------------------------------------------------------------------
 
