@@ -198,6 +198,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+F | Format graph |
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
+  | Ctrl+Shift+L | Match style |
   | — | Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
@@ -248,9 +249,10 @@ Mockup: `docs/mockups/toolbars.html`.
   data | columns | results groups).
 - **Keyboard.** The toolbars are not in the Tab order, because every button has a shortcut or
   menu entry. The tooltips name the shortcut.
-- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Five icon-only
+- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Six icon-only
   buttons at the right of the Graph panel's header, after the graph list: *Change graph
-  type*, *Show comparisons*, *Format graph…*, *Delete graph*, *Export graph…*. Same buttons, states and icon
+  type*, *Show comparisons*, *Format graph…*, *Match style…* (section 13), *Delete graph*,
+  *Export graph…*. Same buttons, states and icon
   rules as the main toolbar (28 px, 4 px apart, two tones, tooltip with name and shortcut,
   disabled with the reason: “There is no graph to format”). *Change graph type* opens a
   menu of Scatter, Line, Bar and Box with a check at the current type; a type the table
@@ -424,3 +426,32 @@ the tabs *Graph*, *Axes*, *Series* and *Colors and text*, with two changes:
 - **Series.** The series list is on top and takes the height the options leave, down to
   three rows (it then scrolls); a taller dialog shows more rows. Under it, *Symbol and line*
   and *Error bars*, or *Comparisons* when only the comparisons are selected.
+
+## 13. Match style dialog
+
+Mockup: `docs/mockups/match-style.html`. A workbench dialog (section 1) without choice tabs,
+900 × 640 like the workbench dialogs; the OK button is *Match*.
+
+- **Left column.** *Look like* (the source): a list with the sections *Saved styles* (with
+  where each is kept at the right, in `PlaceholderText`) and *Graphs* (with their table), then
+  *Save as style…*, *Edit…*, *Import…* and *Delete*. *Edit…* and *Delete* act on a saved
+  style and are disabled with a reason while a graph is picked. Under it, *Apply to* (the
+  targets, stretch 1): every graph of the project with a check box, grouped by table, with its
+  type at the right, and a header check box that ticks all (partly ticked when some are).
+  The source is shown with the disabled text colour and cannot be ticked.
+- **Right column.** *What to match*: six check boxes in two columns, then *Axis range* with
+  three radio buttons, indented. Under it, *Preview* (stretch 1): a list to pick the ticked
+  graph shown, *Now* and *After* side by side, and a three-column list of how its series are
+  matched (series, the source series or *Next in pattern* with a colour swatch, and why, in
+  `PlaceholderText`).
+- **Feedback line**: how many graphs will change and what is skipped (“3 graphs will change.
+  Error bands are skipped on Box graph 1, which has none.”); with nothing ticked, *Match* is
+  disabled with “Tick a graph to change.”
+- **Edit style** is the Format dialog (section 12) titled “Edit style · <name>”, with *Preview
+  with* above the preview, *Export…* at the left of the button row, and *Save* as OK. Its
+  *Series* tab lists the style's series in order (*Add series*, *Remove*) and ends with a dim
+  row “Further series continue the pattern”.
+- **Save style** is a simple dialog: *Name*, and *Keep in* with *This project* (the default)
+  and *All projects (Settings)*. A name used in that place asks to replace it.
+- **Icon** (`match_style.svg`): a stamp tilted clockwise (object) above the imprint of three
+  bars on a baseline, tallest at the left (action).
