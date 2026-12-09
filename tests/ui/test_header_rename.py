@@ -172,6 +172,20 @@ def test_escape_on_the_added_column_keeps_it(
     assert names(tab)[-1] == "A"
 
 
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape])
+def test_enter_or_esc_on_the_last_column_adds_no_column(
+    qtbot: QtBot, view: TableView, tab: DocumentTab, key: Qt.Key
+) -> None:
+    # A real double-click on the header first selects the column, so the current cell
+    # is in the last column. Closing the field must not reach the table as a Tab.
+    current = view.model().index(1, 4)
+    view.setCurrentIndex(current)
+    type_name(qtbot, double_click(qtbot, view, 4), "Drug B", key)
+    assert len(names(tab)) == 5
+    assert view.currentIndex() == current
+    assert view.hasFocus()
+
+
 def test_esc_after_tab_keeps_the_names_already_kept(
     qtbot: QtBot, view: TableView, tab: DocumentTab
 ) -> None:

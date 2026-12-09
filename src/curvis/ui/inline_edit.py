@@ -100,11 +100,13 @@ class InlineEditor(QLineEdit):
 
     def _close(self) -> None:
         self._closed = True
-        had_focus = self.hasFocus()
-        self.hide()
-        target = self._focus_target() if had_focus else None
+        # Give the focus away before hiding: hiding the focus widget makes Qt move the
+        # focus on as if Tab were pressed, and a table view takes that as a real Tab
+        # (it moves the cursor right, and adds a column from the last one).
+        target = self._focus_target() if self.hasFocus() else None
         if target is not None:
             target.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.hide()
         self.deleteLater()
 
     def _focus_target(self) -> QWidget | None:
