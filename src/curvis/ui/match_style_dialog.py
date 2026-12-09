@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QTreeWidget,
     QTreeWidgetItem,
     QTreeWidgetItemIterator,
@@ -289,6 +290,9 @@ class MatchStyleDialog(QDialog):
         )
         layout.addLayout(ranges)
         self.range_group.buttonToggled.connect(self._on_range_toggled)
+        # Always its full height: at the minimum size the preview gives up the room, so
+        # the check boxes are never squeezed (macOS styles allow them 1 px less).
+        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         return box
 
     def _on_range_toggled(self, _button: QRadioButton, on: bool) -> None:
