@@ -866,10 +866,10 @@ Store the fill in the chart spec, with a migration, and turn it into polygons on
 ### Step 6.4 — Match style and saved styles
 
 **Done when**
-- [ ] *Match style…* (Graph panel toolbar, Graph menu, context menu, command palette, Ctrl+Shift+L) makes the ticked graphs of any table look like another graph or a saved style, for the parts ticked, in one undo step, as in `docs/mockups/match-style.html`.
-- [ ] Series are matched by name, then by position, and continue the source's pattern; *One range that fits all the graphs* gives every ticked graph the same range; what does not apply is skipped and named in the feedback line; data, titles, names, fitted curves and comparison links never change (property tests).
-- [ ] Styles can be saved in the project or in the Settings, edited in the Format dialog, renamed, deleted, exported to and imported from `.cvstyle` files, and picked as the style for new graphs.
-- [ ] Matching 20 graphs takes under 50 ms before redraw; projects saved before this step open unchanged (format 21).
+- [x] *Match style…* (Graph panel toolbar, Graph menu, context menu, command palette, Ctrl+Shift+L) makes the ticked graphs of any table look like another graph or a saved style, for the parts ticked, in one undo step, as in `docs/mockups/match-style.html`.
+- [x] Series are matched by name, then by position, and continue the source's pattern; *One range that fits all the graphs* gives every ticked graph the same range; what does not apply is skipped and named in the feedback line; data, titles, names, fitted curves and comparison links never change (property tests).
+- [x] Styles can be saved in the project or in the Settings, edited in the Format dialog, renamed, deleted, exported to and imported from `.cvstyle` files, and picked as the style for new graphs.
+- [x] Matching 20 graphs takes under 50 ms before redraw; projects saved before this step open unchanged (format 21).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: match style, saved styles), docs/DESIGN.md (section 13), docs/mockups/match-style.html and this step.
