@@ -507,6 +507,12 @@ ValueError: series 'Drug' is not in this graph
 """
 
 
+def _about(_ctx: Context) -> QDialog:
+    from curvis.ui.about_dialog import AboutDialog
+
+    return AboutDialog(version="1.3.0")
+
+
 def _crash(_ctx: Context) -> QDialog:
     from curvis.ui.crash_dialog import CrashDialog
 
@@ -681,6 +687,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_bad_range": _format_bad_range,
     "export_graph": _export,
     "crash": _crash,
+    "about": _about,
     "update_checking": _update("checking"),
     "update_up_to_date": _update("up_to_date"),
     "update_available": _update("available"),

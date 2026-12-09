@@ -7,6 +7,7 @@ version opens in every later version.
 
 ### New
 
+- **About Curvis** in the Help menu shows which version of Curvis is running.
 - XY graphs can show a series' error bars as a shaded band instead of bars (Format,
   Series, Error bars, *Show as*), for every error type and direction. The band's color
   and opacity are set in the color picker (Auto: the series color at 18%).
