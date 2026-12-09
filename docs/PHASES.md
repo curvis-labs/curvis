@@ -762,10 +762,10 @@ Steps that add features to a released Curvis. Each adds its text to SPEC.md firs
 ### Step 5.1 — Formatted titles and text styles
 
 **Done when**
-- [ ] The graph title and the axis titles can have superscript, subscript, bold and italic parts, set with buttons and shortcuts in the Format dialog, and a Symbol button inserts Greek letters and common symbols.
-- [ ] The title, axis titles, tick labels and legend each have a size (Auto by default) and bold and italic, and every bundled chart font has its bold, italic and bold italic files.
-- [ ] Formatted text looks the same on screen and in PNG, SVG and PDF exports (image-diff tests); a "$" in a title is drawn as typed.
-- [ ] Projects saved before this step open unchanged (format 13).
+- [x] The graph title and the axis titles can have superscript, subscript, bold and italic parts, set with buttons and shortcuts in the Format dialog, and a Symbol button inserts Greek letters and common symbols.
+- [x] The title, axis titles, tick labels and legend each have a size (Auto by default) and bold and italic, and every bundled chart font has its bold, italic and bold italic files.
+- [x] Formatted text looks the same on screen and in PNG, SVG and PDF exports (image-diff tests); a "$" in a title is drawn as typed.
+- [x] Projects saved before this step open unchanged (format 13).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: formatted titles, text styles) and this step.
@@ -776,9 +776,9 @@ Store the formatting of the titles and the text styles in the chart spec, with a
 ### Step 5.2 — Tick spacing and number format
 
 **Done when**
-- [ ] Each number axis has a major tick step (Auto or typed, every N decades on a log axis) and minor ticks (Auto, None or 1 to 9), and refuses a step that gives more than 50 ticks.
-- [ ] Tick labels can have a fixed number of decimals, scientific notation or powers of ten, a thousands separator, and a prefix and a suffix.
-- [ ] Ticks and labels look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 14).
+- [x] Each number axis has a major tick step (Auto or typed, every N decades on a log axis) and minor ticks (Auto, None or 1 to 9), and refuses a step that gives more than 50 ticks.
+- [x] Tick labels can have a fixed number of decimals, scientific notation or powers of ten, a thousands separator, and a prefix and a suffix.
+- [x] Ticks and labels look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 14).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: ticks, number format) and this step.
@@ -789,9 +789,9 @@ Store the tick and number options in each axis of the chart spec, with a migrati
 ### Step 5.3 — Axis extras
 
 **Done when**
-- [ ] Each number axis has gridlines (None, Major, or Major and minor) and can be reversed; category axes have no gridlines.
-- [ ] The frame is Open or Box, and ticks point Out, In or Across.
-- [ ] They look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 16).
+- [x] Each number axis has gridlines (None, Major, or Major and minor) and can be reversed; category axes have no gridlines.
+- [x] The frame is Open or Box, and ticks point Out, In or Across.
+- [x] They look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 16).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: axis extras) and this step.
@@ -802,9 +802,9 @@ Store the gridlines and the reversal in each axis and the frame and tick directi
 ### Step 5.4 — Axis breaks
 
 **Done when**
-- [ ] A linear number axis can skip a range of values: two parts with a gap and break marks, sized Auto or by a typed share of the lower part; invalid breaks are refused with a reason.
-- [ ] Ticks and gridlines follow each part; points in the skipped range are not drawn, and lines, bars, error bars and fitted curves that cross it are cut.
-- [ ] Broken axes look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 17).
+- [x] A linear number axis can skip a range of values: two parts with a gap and break marks, sized Auto or by a typed share of the lower part; invalid breaks are refused with a reason.
+- [x] Ticks and gridlines follow each part; points in the skipped range are not drawn, and lines, bars, error bars and fitted curves that cross it are cut.
+- [x] Broken axes look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 17).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: axis breaks) and this step.
@@ -815,8 +815,8 @@ Store the break in each axis of the chart spec, with a migration. Map values to 
 ### Step 5.5 — Axis line width and tick length
 
 **Done when**
-- [ ] The axis lines, the Box frame and the ticks share one line width, Auto (0.75 pt) or typed from 0.25 to 5 pt; major ticks are Auto (3.75 pt) or typed from 0 to 20 pt long, minor ticks two thirds as long; values outside the range are refused with a reason.
-- [ ] Axis lines and ticks look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 18).
+- [x] The axis lines, the Box frame and the ticks share one line width, Auto (0.75 pt) or typed from 0.25 to 5 pt; major ticks are Auto (3.75 pt) or typed from 0 to 20 pt long, minor ticks two thirds as long; values outside the range are refused with a reason.
+- [x] Axis lines and ticks look the same on screen and in exports (image-diff tests); projects saved before this step open unchanged (format 18).
 
 ```text
 Read CLAUDE.md, docs/SPEC.md (Graphs: axis lines) and this step.
