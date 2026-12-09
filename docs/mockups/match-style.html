@@ -159,6 +159,9 @@
   .win.dlg { width: 900px; height: 640px; display: flex; flex-direction: column; }
   .win.dlg .body { flex: 1; min-height: 0; }
   .form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+  .tabsrow { display: flex; border-bottom: 1px solid var(--border); }
+  .tabsrow .tab { padding: 5px 14px; border: 1px solid var(--border); border-bottom: none; margin-right: -1px; background: var(--button); border-radius: 3px 3px 0 0; }
+  .tabsrow .tab.on { background: var(--window); position: relative; top: 1px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -209,7 +212,7 @@
                 <div class="r sel">XY graph 1 · Dose response <span class="right secondary">Assay</span></div>
                 <div class="r">Bar graph 1 · Cell count <span class="right secondary">Viability</span></div>
               </div>
-              <div class="line"><span class="btn">Save as st<u>y</u>le…</span><span class="btn dis"><u>D</u>elete</span></div>
+              <div class="line"><span class="btn">Save as st<u>y</u>le…</span><span class="btn dis"><u>E</u>dit…</span><span class="btn">I<u>m</u>port…</span><span class="btn dis"><u>D</u>elete</span></div>
             </div>
             <div class="group grow">
               <span class="m" style="left:-30px;top:4px">5</span>
@@ -234,7 +237,7 @@
                 <div><span class="cb on"></span><u>S</u>ize and legend</div>
                 <div><span class="cb on"></span><u>C</u>olors</div>
                 <div><span class="cb on"></span><u>A</u>xes and ticks</div>
-                <div><span class="cb on"></span>S<u>e</u>ries styles</div>
+                <div><span class="cb on"></span>Se<u>r</u>ies styles</div>
                 <div><span class="cb on"></span><u>F</u>ont and text sizes</div>
                 <div><span class="cb on"></span>Compar<u>i</u>son labels</div>
               </div>
@@ -268,7 +271,7 @@
       </div>
     </div>
     <div class="notes"><ol start="4">
-      <li><b>Look like</b> lists saved styles first (with where they are kept), then every graph in the project with its table. The graph shown in the panel is never the source by default: the last-used source is selected, else the first other graph. Double-click a saved style or the context menu to rename it.</li>
+      <li><b>Look like</b> lists saved styles first (with where they are kept), then every graph in the project with its table. The graph shown in the panel is never the source by default: the last-used source is selected, else the first other graph. <i>Edit…</i> and <i>Delete</i> work on a saved style, so they are disabled while a graph is picked (tooltip: “Pick a saved style to edit”). <i>Import…</i> opens a style file (board 3).</li>
       <li><b>Apply to</b> lists every graph in the project, grouped by table, with its type. The graph shown in the panel is ticked; the header box ticks all. The source graph is dimmed and cannot be ticked.</li>
       <li><b>What to match</b>: the Format dialog's parts. All ticked by default, so one click on Match works. Titles, data, fitted curves and comparison links are never copied. <i>Axis range</i> defaults to <i>Keep each graph's own</i>; <i>One range that fits all</i> gives every ticked graph the same range that shows all their data (for figure panels). A graph type is never changed.</li>
       <li><b>Preview</b> shows one ticked graph before and after, live; the list picks which one.</li>
@@ -279,7 +282,88 @@
 </section>
 
 <section class="board">
-  <h2>3 · Save as style</h2>
+  <h2>3 · Opening saved styles: Edit, Import, Export</h2>
+  <div class="row">
+    <div class="win" style="width:440px;padding:20px 12px 12px">
+      <div class="group" style="height:236px">
+        <span class="legend"><u>L</u>ook like</span>
+        <div class="list grow">
+          <div class="sec">Saved styles</div>
+          <div class="r sel">Lab figures <span class="right secondary">All projects</span></div>
+          <div class="r">Poster 2027 <span class="right secondary">This project</span></div>
+          <div class="sec">Graphs</div>
+          <div class="r">XY graph 1 · Dose response <span class="right secondary">Assay</span></div>
+          <div class="r">Bar graph 1 · Cell count <span class="right secondary">Viability</span></div>
+        </div>
+        <div class="line"><span class="btn">Save as st<u>y</u>le…</span><span class="btn"><u>E</u>dit…</span><span class="btn">I<u>m</u>port…</span><span class="btn"><u>D</u>elete</span></div>
+      </div>
+      <div class="menu" style="left:150px;top:62px;min-width:190px">
+        <div class="hl">Edit…</div><div>Rename</div><div>Export…</div><div>Delete</div>
+      </div>
+      <span class="m" style="left:-26px;top:20px">10</span>
+    </div>
+    <div class="notes"><ol start="10">
+      <li><b>Edit…</b> (or double-click, or the context menu) opens the saved style in the Format dialog (board 4). <b>Rename</b> edits the name in place, like table tabs.</li>
+      <li><b>Export…</b> writes the style to a <code>.cvstyle</code> file (small JSON, the same data as in the project), to share with the lab. <b>Import…</b> opens such a file and asks where to keep it (this project or all projects), with the Save style dialog of board 5 filled in with the file's name.</li>
+      <li><b>Also outside this dialog:</b> <i>Graph › Styles › Edit style…, Import style…</i> and both in the command palette, so a style can be opened without matching anything.</li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="board">
+  <h2>4 · Edit style: the Format dialog, for a saved style</h2>
+  <div class="row">
+    <div class="win dlg">
+      <div class="titlebar">Edit style · Lab figures</div>
+      <div class="body">
+        <div class="tabsrow"><span class="tab">Graph</span><span class="tab">Axes</span><span class="tab on">Series</span><span class="tab">Colors and text</span></div>
+        <div class="secondary">Symbols, lines and error bars of each series. Series are matched by name first, then by position.</div>
+        <div class="cols">
+          <div class="col">
+            <div class="list">
+              <div class="r sel"><span class="sw" style="background:#1a1a1a"></span>1 · Control <span class="right">● solid</span></div>
+              <div class="r"><span class="sw" style="background:#d55e00"></span>2 · Drug <span class="right secondary">■ solid</span></div>
+              <div class="r dim"><span class="sw" style="background:#0072b2"></span>Further series continue the pattern</div>
+            </div>
+            <div class="line"><span class="btn">Add series</span><span class="btn">Remove</span></div>
+            <div class="group">
+              <span class="legend">Symbol and line</span>
+              <div class="form">
+                <span>Color</span><span class="field combo">■ Black</span>
+                <span>Symbol</span><span class="field combo">● Circle</span>
+                <span>Line</span><span class="field combo">Solid, 1.5 pt</span>
+              </div>
+            </div>
+            <div class="group">
+              <span class="legend">Error bars</span>
+              <div class="form">
+                <span>Show as</span><span class="field combo">Bars</span>
+              </div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="group grow">
+              <span class="legend">Preview</span>
+              <div class="line"><span>Preview with</span><span class="field combo" style="flex:1">Bar graph 2 · Viability</span></div>
+              <div class="thumb" style="flex:1"><i data-graph="after"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="feedback">Saving changes this style only. Graphs that matched it before keep their look.</div>
+        <div class="buttonrow"><span class="btn">E<u>x</u>port…</span><span class="spacer"></span><span class="btn def">Save</span><span class="btn">Cancel</span></div>
+      </div>
+    </div>
+    <div class="notes"><ol start="13">
+      <li><b>The same Format dialog</b>, with the same tabs, options and fixed preview, so there is nothing new to learn. What a style does not hold is left out: titles, data, fitted curves, comparison links, and the axis range unless the style keeps one.</li>
+      <li><b>Series</b> lists the style's slots in order. Each keeps the name of the series it came from: a graph's series takes the slot with its name, else the slot at its position. Series past the last slot continue the pattern (next palette colour, next symbol). Slots can be added, removed and renamed.</li>
+      <li><b>Preview with</b> draws the style on any graph of the project, or on a sample graph of the matching family when the project has none, without changing that graph.</li>
+      <li><b>Save</b> is one undo step for a project style; a style kept in Settings saves like other settings (no undo). <i>Export…</i> sits with the secondary settings, at the left.</li>
+    </ol></div>
+  </div>
+</section>
+
+<section class="board">
+  <h2>5 · Save as style</h2>
   <div class="row">
     <div class="win" style="width:380px">
       <div class="titlebar">Save style</div>
@@ -294,7 +378,7 @@
         <div class="buttonrow"><span class="spacer"></span><span class="btn def">Save</span><span class="btn">Cancel</span></div>
       </div>
     </div>
-    <div class="notes"><ol start="10">
+    <div class="notes"><ol start="17">
       <li><b>Save as style…</b> saves the selected source graph's look under a name. <i>This project</i> keeps it in the .cvp file (it travels with the project); <i>All projects</i> keeps it in the Settings, like palettes. A name already used in that place asks to replace it.</li>
       <li>A saved style can also be picked as the default for new graphs in Settings › New graphs (extends the existing graph defaults).</li>
     </ol></div>
@@ -302,10 +386,10 @@
 </section>
 
 <section class="board">
-  <h2>4 · The icon (normal, disabled, 2×)</h2>
+  <h2>6 · The icon (normal, disabled, 2×)</h2>
   <div class="row">
     <div class="win" style="padding:12px"><div class="sheet" id="sheet" style="grid-template-columns:repeat(1,150px)"></div></div>
-    <div class="notes"><ol start="12"><li><b>A graph and a brush</b>: the axes and the brush handle are the object (navy); the brush tip and the data point are the action (teal). Two tones never touch, as in the other icons.</li></ol></div>
+    <div class="notes"><ol start="19"><li><b>A flat paintbrush</b>, tilted as if painting: the handle and the metal band are the object (navy); the bristles are the action (teal). Two tones never touch, as in the other icons. The SVG file draws the tilt as plain paths (no transform).</li></ol></div>
   </div>
 </section>
 <script>
@@ -313,7 +397,7 @@
     "graph_type": "<rect x=\"2.75\" y=\"2.75\" width=\"7\" height=\"7\" rx=\"1\"/> <rect x=\"10.25\" y=\"10.25\" width=\"7\" height=\"7\" rx=\"1\"/> <path class=\"a\" d=\"M5 7.5V6M7.5 7.5V4.75\"/> <path class=\"a\" d=\"M12.5 15l1.5-2 1.25.75 1-1.75\"/> <path class=\"a\" d=\"M12.25 4h2.5a1 1 0 0 1 1 1v2.5M14.5 6.25l1.25 1.25L17 6.25\"/> <path class=\"a\" d=\"M7.75 16H5.25a1 1 0 0 1-1-1v-2.5M3 13.75l1.25-1.25 1.25 1.25\"/>",
     "comparisons": "<path d=\"M2.75 17.25h14.5\"/><rect x=\"4\" y=\"11\" width=\"3.5\" height=\"6.25\"/><rect x=\"12.5\" y=\"9\" width=\"3.5\" height=\"8.25\"/><path class=\"a\" d=\"M5.75 9V6.25h8.5V7.25\"/><path class=\"a\" d=\"M10 1.5v2.75M8.8 2.2l2.4 1.35M11.2 2.2l-2.4 1.35\"/>",
     "format_graph": "<path d=\"M3.25 5.5h6M13.75 5.5h3M3.25 10h1.5M9.25 10h7.5M3.25 14.5h7M15 14.5h1.75\"/> <circle class=\"a\" cx=\"11.5\" cy=\"5.5\" r=\"1.5\"/> <circle class=\"a\" cx=\"7\" cy=\"10\" r=\"1.5\"/> <circle class=\"a\" cx=\"12.75\" cy=\"14.5\" r=\"1.5\"/>",
-    "match_style": "<path d=\"M3.25 6.75v10h10\"/><circle class=\"a\" cx=\"6.5\" cy=\"13.5\" r=\"1.25\"/><path d=\"M17 3l-3.25 3.25\"/><path class=\"a\" d=\"M12.5 7.75l-2.75 2.75a1.9 1.9 0 0 0 0 2.75a1.9 1.9 0 0 0 2.75 0L15.25 10.5z\"/>",
+    "match_style": "<g transform=\"rotate(35 10 10)\"><rect x=\"8.5\" y=\"-0.25\" width=\"3\" height=\"7.5\" rx=\"1.5\"/><path d=\"M6.5 10v-2.5h7v2.5z\"/><path class=\"a\" d=\"M6.5 12h7v3.5q-1 2.5-3.5 4.25q-2.5-1.75-3.5-4.25z\"/></g>",
     "delete_graph": "<path d=\"M5 7.25l.75 9.5h8.5l.75-9.5M8.5 9.75v4.5M11.5 9.75v4.5\"/> <path class=\"a\" d=\"M3.75 4.75h12.5M8 4.75v-1.5h4v1.5\"/>",
     "export_graph": "<path d=\"M12.5 7.5V6.25L9.25 3H4.25v14h8.25v-2.5M9.25 3v3.25h3.25\"/> <path class=\"a\" d=\"M8.5 11h8.25M14.25 8.5l2.5 2.5-2.5 2.5\"/>"
   };
