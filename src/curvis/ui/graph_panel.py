@@ -144,9 +144,11 @@ class GraphPanel(QWidget):
         data = self.combo.currentData()
         return str(data) if data else None
 
-    def set_table(self, table_id: str | None) -> None:
+    def set_table(self, table_id: str | None, current: str | None = None) -> None:
+        """Show the graphs of ``table_id``, starting on ``current`` (the graph last shown for
+        that table); without it, or when it is gone, on the first one."""
         self.table_id = table_id
-        self.refresh_list()
+        self._fill(current, switched=True)
 
     def name_of(self, graph_id: str) -> str:
         """The graph's name as the combo box lists it ("XY graph 2 · Title", or the name
@@ -197,8 +199,12 @@ class GraphPanel(QWidget):
     def refresh_list(self) -> None:
         """Fill the combo box with the graphs of the shown table, keeping the current one
         (or showing a newly added one)."""
-        previous = {self.combo.itemData(i) for i in range(self.combo.count())}
-        current = self.current_id
+        self._fill(self.current_id, switched=False)
+
+    def _fill(self, current: str | None, *, switched: bool) -> None:
+        # after a switch of table none of the old table's items count as newly added
+        items = range(0 if switched else self.combo.count())
+        previous = {self.combo.itemData(i) for i in items}
         graphs = self.document.graphs_of(self.table_id) if self.table_id else []
         self.combo.blockSignals(True)
         self.combo.clear()

@@ -13,7 +13,10 @@ version opens in every later version.
 - New analysis: **Area under the curve** (Fit a curve, Area). The net area above and
   below a baseline (a value or the Y at the first X), its peaks, and with replicates the
   SE and 95% CI of the net area. Optionally over part of the X range. Checked against R.
-- Projects use file format 19. Older projects open unchanged; Curvis 1.3 cannot open a
+- XY graphs can shade the area between a series' line and a baseline (Format, Series,
+  Fill), in one color or in a second color below the baseline, split exactly where the
+  line crosses it. Each color's opacity is set in the color picker (Auto: 18%).
+- Projects use file format 20. Older projects open unchanged; Curvis 1.3 cannot open a
   project saved with this version.
 
 ## 1.3.0 — 2026-12-06

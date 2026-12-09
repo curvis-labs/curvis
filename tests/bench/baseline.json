@@ -873,6 +873,19 @@
       ]
     },
     {
+      "name": "test_xy_fill_redraw_after_data_edit",
+      "fullname": "tests/bench/test_graph.py::test_xy_fill_redraw_after_data_edit",
+      "stats": {
+        "min": 0.022837
+      },
+      "runs": [
+        {
+          "min": 0.022837,
+          "median": 0.023294
+        }
+      ]
+    },
+    {
       "name": "test_bar_redraw_after_data_edit",
       "fullname": "tests/bench/test_graph.py::test_bar_redraw_after_data_edit",
       "stats": {

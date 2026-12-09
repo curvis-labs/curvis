@@ -14,7 +14,15 @@ from curvis.analysis.base import Analysis
 from curvis.analysis.fit.analyses import LinearParams
 from curvis.charts.builder import default_spec
 from curvis.charts.spec import ChartFamily
-from curvis.core import LAST_TABLE, AddTable, Document, SetCellValue, add_analysis, add_graph
+from curvis.core import (
+    LAST_TABLE,
+    AddTable,
+    Document,
+    SetCellValue,
+    add_analysis,
+    add_graph,
+    remove_graph,
+)
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.close_table_dialog import CloseTableDialog
 from curvis.ui.document_tab import DocumentTab
@@ -163,6 +171,80 @@ def test_panels_follow_the_selected_table(project: DocumentTab) -> None:
     assert project.current_analysis_id is None and project.current_graph_id is None
     project.select_table("tV")
     assert project.current_analysis_id == "fitV" and project.current_graph_id == graph
+
+
+def test_each_table_remembers_its_graph_and_analysis(project: DocumentTab) -> None:
+    doc = project.document
+    first = doc.graphs[0].id
+    for table_id in ("tV", "tS"):
+        doc.execute(add_graph(doc, default_spec(doc.table(table_id), ChartFamily.BAR, [])))
+        fit = Analysis("linear_regression", table_id, (f"{table_id}y",), LinearParams())
+        doc.execute(add_analysis(doc, fit))
+    project.select_table("tV")
+    viability = [g.id for g in doc.graphs_of("tV")]
+    assert len(viability) == 2
+    project.graph_panel.set_current(first)
+    project.results_panel.set_current("fitV")
+    project.select_table("tS")
+    survival = [g.id for g in doc.graphs_of("tS")]
+    assert project.current_graph_id == survival[0]  # a table not seen before: its first
+    project.graph_panel.set_current(survival[0])
+    project.select_table("tV")
+    assert project.current_graph_id == first and project.current_analysis_id == "fitV"
+    project.graph_panel.set_current(viability[1])
+    project.select_table("tS")
+    project.select_table("tV")
+    assert project.current_graph_id == viability[1]
+    # a remembered graph that was deleted gives the first one
+    project.select_table("tS")
+    doc.execute(remove_graph(doc, viability[1]))
+    project.select_table("tV")
+    assert project.current_graph_id == first
+
+
+def test_each_table_remembers_where_it_was(qtbot: QtBot, project: DocumentTab) -> None:
+    doc = project.document
+    long = Table(
+        "Long",
+        [Column.new(f"C{i}", ColumnRole.Y, list(range(2000)), id=f"tLc{i}") for i in range(30)],
+        id="tL",
+    )
+    doc.execute(AddTable(long))
+    project.resize(900, 600)
+    project.show()
+    qtbot.waitExposed(project)
+    view = project.table_view
+    assert view is not None and view.model().table_id == "tL"
+    model = view.model()
+    view.setCurrentIndex(model.index(1500, 20))
+    view.scrollTo(model.index(1500, 20))
+    rows, columns = view.verticalScrollBar().value(), view.horizontalScrollBar().value()
+    assert rows > 0 and columns > 0
+    project.select_table("tV")
+    view = project.table_view
+    assert view is not None and view.currentIndex().row() == 0
+    assert view.verticalScrollBar().value() == 0
+    project.select_table("tL")
+    view = project.table_view
+    assert view is not None
+    assert (view.currentIndex().row(), view.currentIndex().column()) == (1500, 20)
+    assert [(i.row(), i.column()) for i in view.selectedIndexes()] == [(1500, 20)]
+    assert view.verticalScrollBar().value() == rows
+    assert view.horizontalScrollBar().value() == columns
+
+
+def test_a_remembered_place_past_the_end_is_kept_inside_the_table(
+    project: DocumentTab,
+) -> None:
+    from curvis.ui.table import ViewPosition
+
+    view = project.table_view
+    assert view is not None
+    view.restore_position(ViewPosition((10_000, 50), ((9_000, 40, 10_000, 50),), (0, 0)))
+    model = view.model()
+    current = view.currentIndex()
+    assert (current.row(), current.column()) == (model.rowCount() - 1, model.columnCount() - 1)
+    assert view.selectedIndexes() == [current]
 
 
 def test_selection_is_kept_when_commands_change_the_document(project: DocumentTab) -> None:

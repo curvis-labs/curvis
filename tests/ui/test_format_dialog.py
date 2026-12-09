@@ -1283,3 +1283,96 @@ def test_bar_graphs_have_no_error_bands(qtbot: QtBot, context: Context) -> None:
     dialog.select_series([dialog.spec.series[0].source])
     assert dialog.error_direction.isEnabled()
     assert not dialog.error_show_as.isEnabled() and not dialog.error_show_as.isVisible()
+
+
+# --- fill to a baseline (step 6.3) ------------------------------------------------------
+
+
+def test_a_series_can_fill_to_a_baseline_in_two_colors(  # type: ignore[no-untyped-def]
+    qtbot: QtBot, context: Context, monkeypatch
+) -> None:
+    from curvis.charts.spec import AreaFill
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    first = dialog.spec.series[0]
+    dialog.select_series([first.source])
+    assert dialog.fill_section.isVisible()
+    assert dialog.fill_on.isEnabled() and not dialog.fill_on.isChecked()
+    assert not dialog.fill_baseline.isEnabled() and not dialog.fill_color.isEnabled()
+    dialog.fill_on.click()
+    assert dialog.spec.series[0].fill == AreaFill(on=True)
+    assert dialog.fill_baseline.isEnabled() and dialog.fill_baseline.text() == "0"
+    assert dialog.fill_color.currentText() == "Auto (18%)"
+    assert not dialog.fill_below_color.isEnabled()
+    # A baseline that is not a number is refused under the box.
+    dialog.fill_baseline.clear()
+    qtbot.keyClicks(dialog.fill_baseline, "abc")
+    assert dialog.fill_error.isVisible() and not dialog.skeleton.ok_button.isEnabled()
+    assert dialog.spec.series[0].fill.baseline == 0
+    dialog.fill_baseline.clear()
+    qtbot.keyClicks(dialog.fill_baseline, "12.5")
+    assert not dialog.fill_error.isVisible() and dialog.skeleton.ok_button.isEnabled()
+    assert dialog.spec.series[0].fill.baseline == 12.5
+    # A second colour below: the palette colour after the series colour.
+    dialog.fill_below.click()
+    fill = dialog.spec.series[0].fill
+    palette = list(dialog.spec.palette.series)
+    expected = palette[(palette.index(first.color) + 1) % len(palette)]
+    assert fill.below_color == expected and fill.below_opacity is None
+    assert dialog.fill_below_color.isEnabled()
+    assert dialog.fill_below_color.currentText() == f"{expected}, 18%"
+    # Other… sets a colour with its opacity.
+    monkeypatch.setattr(dialog, "_ask_band_color", lambda _start: ("#123456", 0.5))
+    dialog.fill_below_color.setCurrentIndex(dialog.fill_below_color.index_of("Other…"))
+    dialog.fill_below_color.activated.emit(dialog.fill_below_color.currentIndex())
+    fill = dialog.spec.series[0].fill
+    assert (fill.below_color, fill.below_opacity) == ("#123456", 0.5)
+    assert dialog.fill_below_color.currentText() == "#123456, 50%"
+    # Back to one colour.
+    dialog.fill_below.click()
+    assert dialog.spec.series[0].fill.below_color is None
+    # With a series without a fill: Mixed.
+    dialog.select_series([s.source for s in dialog.spec.series[:2]])
+    assert dialog.fill_on.checkState() == Qt.CheckState.PartiallyChecked
+    assert dialog.fill_baseline.text() == "" and dialog.fill_baseline.placeholderText() == MIXED
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+
+
+def test_a_log_y_axis_needs_a_fill_baseline_above_0(qtbot: QtBot, context: Context) -> None:
+    from curvis.charts.spec import AreaFill, Scale
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    dialog.fill_on.click()
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    dialog.log.setChecked(True)
+    assert dialog.spec.y_axis.scale is Scale.LINEAR
+    assert not dialog.skeleton.ok_button.isEnabled()
+    assert "fill's baseline above 0" in dialog.skeleton.feedback.text()
+    dialog.linear.setChecked(True)
+    assert dialog.skeleton.ok_button.isEnabled()
+    # With a baseline above 0, the log axis is fine; a baseline of 0 is then refused.
+    dialog.set_section(SERIES)
+    dialog.fill_baseline.clear()
+    qtbot.keyClicks(dialog.fill_baseline, "1")
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    dialog.log.setChecked(True)
+    assert dialog.spec.y_axis.scale is Scale.LOG and dialog.skeleton.ok_button.isEnabled()
+    dialog.set_section(SERIES)
+    dialog.fill_baseline.clear()
+    qtbot.keyClicks(dialog.fill_baseline, "0")
+    assert dialog.spec.series[0].fill == AreaFill(on=True, baseline=1.0)
+    assert dialog.fill_error.isVisible() and "above 0" in dialog.fill_error.text()
+    assert not dialog.skeleton.ok_button.isEnabled()
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+
+
+def test_bar_graphs_have_no_fill(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context, "bar")
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[0].source])
+    assert not dialog.fill_section.isVisible()

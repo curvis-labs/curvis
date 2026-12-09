@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 19
+    assert data["schema_version"] == SCHEMA_VERSION == 20
     assert set(data["document"]) == {
         "id",
         "name",
@@ -392,7 +392,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 19
+    assert SCHEMA_VERSION == 20
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1123,3 +1123,29 @@ def test_version_18_series_show_error_bars_as_bars(tmp_path: Path) -> None:
         for series in loaded.series:
             assert series.error_style.show_as is ErrorDisplay.BARS
             assert series.error_style.opacity is None
+
+
+def test_version_19_series_have_no_fill(tmp_path: Path) -> None:
+    """Format 20 stores each series' fill to a baseline; older series have none."""
+    from curvis.charts.spec import AreaFill
+
+    path = tmp_path / "v19.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    filled = dataclasses.replace(
+        graph.series[0], fill=AreaFill(True, 1.5, "#112233", "#445566", 0.3, 0.6)
+    )
+    document.graphs[0] = dataclasses.replace(graph, series=(filled, *graph.series[1:]))
+    save(document, path)
+    assert load(path).graphs[0] == document.graphs[0]
+
+    def to_v19(data: dict[str, Any]) -> None:
+        data["schema_version"] = 19
+        for graph in data["document"]["graphs"]:
+            for series in graph["series"]:
+                del series["fill"]
+
+    _rewrite(path, to_v19)
+    for loaded in load(path).graphs:
+        for series in loaded.series:
+            assert series.fill == AreaFill()

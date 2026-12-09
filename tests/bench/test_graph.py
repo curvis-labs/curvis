@@ -19,7 +19,14 @@ from PySide6.QtWidgets import QApplication
 
 from curvis.analysis.result import FittedCurve, Result
 from curvis.charts.builder import default_spec
-from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, ErrorDisplay, FitOverlay
+from curvis.charts.spec import (
+    AreaFill,
+    ChartFamily,
+    ChartSpec,
+    ChartVariant,
+    ErrorDisplay,
+    FitOverlay,
+)
 from curvis.compute import Scheduler
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.graph_engine import GraphEngine
@@ -82,6 +89,7 @@ class GraphBench:
         family: ChartFamily,
         variant: ChartVariant,
         band: bool = False,
+        fill: bool = False,
     ) -> None:
         self.doc = Document()
         self.table = big_table()
@@ -96,6 +104,10 @@ class GraphBench:
                     for s in spec.series
                 ),
             )
+        if fill:
+            # Two colours across a baseline inside the data, so the lines cross it.
+            area = AreaFill(on=True, baseline=50.0, below_color="#d62728")
+            spec = replace(spec, series=tuple(replace(s, fill=area) for s in spec.series))
         analyses = _Results()
         if family is ChartFamily.XY:
             grid = np.logspace(-3, 2, 200)
@@ -161,8 +173,9 @@ def run_redraw(
     family: ChartFamily,
     variant: ChartVariant,
     band: bool = False,
+    fill: bool = False,
 ) -> None:
-    bench = GraphBench(scheduler, family, variant, band)
+    bench = GraphBench(scheduler, family, variant, band, fill)
     try:
         benchmark.pedantic(bench.edit_and_redraw, rounds=30, warmup_rounds=3)
         chart = bench.panel.chart
@@ -181,6 +194,11 @@ def test_xy_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None
 def test_xy_band_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
     """XY as above, with the SD of each group drawn as a band (step 6.1)."""
     run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, band=True)
+
+
+def test_xy_fill_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """XY as above, each group filled to a baseline in two colours (step 6.3)."""
+    run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, fill=True)
 
 
 def test_bar_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:

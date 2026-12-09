@@ -46,7 +46,6 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QPolygonF,
     QResizeEvent,
     QTransform,
 )
@@ -83,14 +82,17 @@ from curvis.charts.axes import (
     page_px,
     points_to_px,
     shows_band,
+    shows_fill,
     wrap_to_fit,
     xy_band_look,
     xy_error_bar_look,
+    xy_fill_look,
 )
-from curvis.charts.bands import error_band
+from curvis.charts.bands import band_outline, error_band
 from curvis.charts.breaks import cut, error_lines, has_break, warp_data, warp_marks
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import CategoryData, ChartData, SurvivalCurveData, XYSeriesData
+from curvis.charts.fill import fill_baseline, fill_polygons
 from curvis.charts.fonts import ChartFont, chart_font_info
 from curvis.charts.legend import (
     LEGEND_INSET_EM,
@@ -897,6 +899,8 @@ class _XYParts:
     error_lines: list[Any] = field(default_factory=list)
     bands: list[Any] = field(default_factory=list)
     """Per series: the item that fills its error band, or None when it draws bars."""
+    fills: list[Any] = field(default_factory=list)
+    """Per series: the items that fill above and below its baseline, or None."""
 
 
 _QT_DASHES = {LineStyle.DASH: [4.0, 2.0], LineStyle.DOT: [1.0, 2.0]}
@@ -1431,6 +1435,19 @@ class ChartView(QWidget):
                 band.setZValue(-1)
                 plot.addItem(band)
             parts.bands.append(band)
+            fills = None
+            if shows_fill(spec, style):
+                fills = []
+                for fill_color, opacity in xy_fill_look(style):
+                    brush = QColor(fill_color)
+                    brush.setAlphaF(opacity)
+                    side = QGraphicsPathItem()
+                    side.setPen(QPen(Qt.PenStyle.NoPen))
+                    side.setBrush(brush)
+                    side.setZValue(-2)  # behind every line, symbol and band
+                    plot.addItem(side)
+                    fills.append(side)
+            parts.fills.append(fills)
             for half in bars:
                 # Whole device pixels, rounded down (1 px until the page is zoomed to 2x).
                 half.width = max(1, math.floor(self._px(width) + 1e-6))
@@ -1498,6 +1515,12 @@ class ChartView(QWidget):
             item.setVisible(shown)
             _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
             up, down = bars
+            fills = parts.fills[i]
+            if fills is not None:
+                sides = fill_polygons(series, fill_baseline(spec, style), layout)
+                for side, polygons in zip(fills, sides, strict=True):
+                    side.setPath(_polygons_path(polygons))
+                    side.setVisible(shown)
             band = parts.bands[i]
             if band is not None:
                 band.setPath(_polygons_path(error_band(series, layout)))
@@ -1969,13 +1992,11 @@ def _censor_tick() -> QPainterPath:
 
 
 def _polygons_path(polygons: list[tuple[Any, Any]]) -> QPainterPath:
-    """Closed polygons (plot coordinates) as one path."""
-    path = QPainterPath()
-    for xs, ys in polygons:
-        path.addPolygon(
-            QPolygonF([QPointF(float(x), float(y)) for x, y in zip(xs, ys, strict=True)])
-        )
-        path.closeSubpath()
+    """Closed polygons (plot coordinates) as one path, built in one vectorised call."""
+    if not polygons:
+        return QPainterPath()
+    xs, ys = band_outline(polygons)
+    path: QPainterPath = pg.arrayToQPath(xs, ys, connect="finite")
     return path
 
 

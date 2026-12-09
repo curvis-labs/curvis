@@ -58,7 +58,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -377,6 +377,29 @@ def _error_bands(data: dict[str, Any]) -> dict[str, Any]:
             if isinstance(style, dict):
                 style.setdefault("show_as", "bars")
                 style.setdefault("opacity", None)
+    return data
+
+
+@register_migration(19)
+def _area_fills(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 20 stores each series' fill to a baseline: none before."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        series = graph.get("series") if isinstance(graph, dict) else None
+        for s in series if isinstance(series, list) else []:
+            if isinstance(s, dict):
+                s.setdefault(
+                    "fill",
+                    {
+                        "on": False,
+                        "baseline": 0.0,
+                        "color": None,
+                        "below_color": None,
+                        "opacity": None,
+                        "below_opacity": None,
+                    },
+                )
     return data
 
 

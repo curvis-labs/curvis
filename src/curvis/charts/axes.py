@@ -233,6 +233,26 @@ def xy_band_look(style: SeriesSpec) -> tuple[str, float]:
     return color, BAND_ALPHA if e.opacity is None else e.opacity
 
 
+def xy_fill_look(style: SeriesSpec) -> tuple[tuple[str, float], tuple[str, float]]:
+    """The colour and opacity of an XY series' fill above and below its baseline: the
+    fill colour (Auto: the series colour) at its opacity (Auto: :data:`BAND_ALPHA`);
+    below, the same unless a below colour is set."""
+    f = style.fill
+    above = (
+        f.color if f.color is not None else style.color,
+        BAND_ALPHA if f.opacity is None else f.opacity,
+    )
+    if f.below_color is None:
+        return above, above
+    below = (f.below_color, BAND_ALPHA if f.below_opacity is None else f.below_opacity)
+    return above, below
+
+
+def shows_fill(spec: ChartSpec, style: SeriesSpec) -> bool:
+    """True when ``style`` fills the area to its baseline (XY graphs only)."""
+    return spec.family is ChartFamily.XY and style.fill.on
+
+
 def shows_band(spec: ChartSpec, style: SeriesSpec) -> bool:
     """True when ``style``'s error bars are drawn as a band (XY graphs only)."""
     return spec.family is ChartFamily.XY and style.error_style.show_as is ErrorDisplay.BAND
