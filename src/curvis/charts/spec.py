@@ -22,12 +22,15 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from curvis.charts.colors import CURVIS, ColorScheme, palette_problem
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
 from curvis.charts.richtext import Run, Script, TextSpan, runs_of, spans_problem
 from curvis.data.ids import new_id
+
+if TYPE_CHECKING:
+    from curvis.charts.style import GraphStyle
 
 
 class ChartFamily(StrEnum):
@@ -482,6 +485,8 @@ class GraphDefaults:
     palette: ColorScheme = CURVIS
     font: str = DEFAULT_FONT
     text_size: float = DEFAULT_TEXT_SIZE
+    style: GraphStyle | None = None
+    """A saved style new graphs take on top of these (None: none)."""
 
 
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")

@@ -120,6 +120,24 @@ class ChartInputs:
     """How P values are shown (Settings), for brackets labelled with their P value."""
 
 
+def data_key(spec: ChartSpec) -> object:
+    """What decides the plot data of ``spec`` (curvis.charts.data reads these)."""
+    return (
+        spec.family,
+        spec.variant,
+        tuple((s.source, s.error_bars, s.error_column) for s in spec.series),
+        spec.x_axis.scale,
+        spec.y_axis.scale,
+        tuple((o.analysis_id, o.show_band) for o in spec.overlays),
+        spec.analysis_id,
+        spec.show_points,
+        spec.violin_trim,
+        spec.bins,
+        spec.comparisons,
+        spec.grouping if spec.comparisons is not None else None,
+    )
+
+
 def gather(
     table: Table,
     spec: ChartSpec,
