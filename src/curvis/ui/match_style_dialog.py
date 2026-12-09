@@ -59,7 +59,6 @@ from curvis.charts.style import (
 from curvis.compute import Scheduler
 from curvis.core import CommandError, Document, graph_names
 from curvis.ui.dialogs import (
-    INDENT,
     SPACING,
     DialogSkeleton,
     buddy_label,
@@ -274,16 +273,18 @@ class MatchStyleDialog(QDialog):
             self.part_boxes[part] = check
             grid.addWidget(check, i // 2, i % 2)
         layout.addLayout(grid)
-        layout.addWidget(QLabel("Axis range"))
         self.range_group = QButtonGroup(self)
         self.range_buttons: dict[RangeMode, QRadioButton] = {}
-        ranges = QVBoxLayout()
-        ranges.setContentsMargins(INDENT, 0, 0, 0)
-        for mode, text in RANGE_TEXTS.items():
+        # The label beside the choices, not above them: the dialog must fit 540 px.
+        ranges = QGridLayout()
+        ranges.setHorizontalSpacing(2 * SPACING)
+        ranges.addWidget(QLabel("Axis range"), 0, 0)
+        for row, (mode, text) in enumerate(RANGE_TEXTS.items()):
             button = QRadioButton(text)
             self.range_group.addButton(button)
             self.range_buttons[mode] = button
-            ranges.addWidget(button)
+            ranges.addWidget(button, row, 1)
+        ranges.setColumnStretch(1, 1)
         self.range_buttons[RangeMode.KEEP].setChecked(True)
         self.range_buttons[RangeMode.FIT_ALL].setToolTip(
             "Every ticked graph and the source get the same range, which shows all their data"
@@ -317,8 +318,11 @@ class MatchStyleDialog(QDialog):
         self.after_view.setAccessibleName("The graph after Match")
         for title, view in (("Now", self.now_view), ("After", self.after_view)):
             column = QVBoxLayout()
-            column.addWidget(secondary_label(title))
-            view.setMinimumHeight(24)
+            label = secondary_label(title)
+            # One word: wrapping would make the preview ask for its full height.
+            label.setWordWrap(False)
+            column.addWidget(label)
+            view.setMinimumHeight(2 * view.fontMetrics().lineSpacing())
             column.addWidget(view, 1)
             charts.addLayout(column, 1)
         layout.addLayout(charts, 1)
