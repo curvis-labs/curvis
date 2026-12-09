@@ -38,6 +38,12 @@ from curvis.charts.spec import (
     palette_from_json,
     palette_to_json,
 )
+from curvis.charts.style import (
+    MAX_STYLES,
+    SavedStyle,
+    saved_style_from_json,
+    saved_style_to_json,
+)
 from curvis.core.constants import ProjectConstant
 
 ORGANIZATION = "Curvis"
@@ -123,6 +129,8 @@ class Settings(QObject):
     GRAPH_FONT = "graphs/font"
     GRAPH_TEXT_SIZE = "graphs/text_size"
     PALETTES = "graphs/palettes"
+    STYLES = "graphs/styles"
+    NEW_GRAPH_STYLE = "graphs/new_graph_style"
     P_DISPLAY = "results/p_display"
     EXPORT_FORMAT = "export/format"
     PNG_DPI = "export/png_dpi"
@@ -140,6 +148,8 @@ class Settings(QObject):
         GRAPH_FONT,
         GRAPH_TEXT_SIZE,
         PALETTES,
+        STYLES,
+        NEW_GRAPH_STYLE,
         P_DISPLAY,
         EXPORT_FORMAT,
         PNG_DPI,
@@ -273,6 +283,45 @@ class Settings(QObject):
         self._set(self.PALETTES, json.dumps(data))
 
     @property
+    def styles(self) -> list[SavedStyle]:
+        """The styles kept in all projects (Match style), in the order they were saved.
+        A damaged entry is left out."""
+        raw = self._store.value(self.STYLES, "[]")
+        try:
+            items = json.loads(str(raw))
+        except ValueError:
+            return []
+        if not isinstance(items, list):
+            return []
+        found: list[SavedStyle] = []
+        for item in items[:MAX_STYLES]:
+            try:
+                found.append(saved_style_from_json(item))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return found
+
+    @styles.setter
+    def styles(self, styles: list[SavedStyle]) -> None:
+        data = [saved_style_to_json(s) for s in styles[:MAX_STYLES]]
+        self._set(self.STYLES, json.dumps(data))
+
+    @property
+    def new_graph_style_id(self) -> str | None:
+        """The id of the saved style (kept in all projects) new graphs take, or None."""
+        value = str(self._store.value(self.NEW_GRAPH_STYLE, "") or "")
+        return value if any(s.id == value for s in self.styles) else None
+
+    @new_graph_style_id.setter
+    def new_graph_style_id(self, style_id: str | None) -> None:
+        self._set(self.NEW_GRAPH_STYLE, style_id or "")
+
+    @property
+    def new_graph_style(self) -> SavedStyle | None:
+        style_id = str(self._store.value(self.NEW_GRAPH_STYLE, "") or "")
+        return next((s for s in self.styles if s.id == style_id), None) if style_id else None
+
+    @property
     def graph_size(self) -> tuple[str, tuple[float, float] | None]:
         """(page preset, custom size in cm or None) new graphs start with."""
         preset = str(self._store.value(self.GRAPH_SIZE, DEFAULT_ASPECT))
@@ -341,6 +390,7 @@ class Settings(QObject):
             palette=self.graph_palette,
             font=self.graph_font,
             text_size=self.graph_text_size,
+            style=saved.style if (saved := self.new_graph_style) is not None else None,
         )
 
     def _palette(self, raw: object) -> ColorScheme | None:
