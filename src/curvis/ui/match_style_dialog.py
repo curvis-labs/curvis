@@ -314,7 +314,7 @@ class MatchStyleDialog(QDialog):
         for title, view in (("Now", self.now_view), ("After", self.after_view)):
             column = QVBoxLayout()
             column.addWidget(secondary_label(title))
-            view.setMinimumHeight(50)
+            view.setMinimumHeight(32)
             column.addWidget(view, 1)
             charts.addLayout(column, 1)
         layout.addLayout(charts, 1)
@@ -325,7 +325,7 @@ class MatchStyleDialog(QDialog):
         self.series_view.setRootIsDecorated(False)
         self.series_view.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.series_view.setMaximumHeight(80)
-        self.series_view.setMinimumHeight(48)
+        self.series_view.setMinimumHeight(44)
         layout.addWidget(self.series_view)
         self.preview_combo.activated.connect(lambda _i: self._update_preview())
         return box
