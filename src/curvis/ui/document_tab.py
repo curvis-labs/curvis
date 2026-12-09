@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay
 from curvis.charts.colors import ColorScheme
 from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, GraphDefaults
+from curvis.charts.style import SavedStyle
 from curvis.core import (
     LAST_TABLE,
     AddTable,
@@ -42,6 +43,7 @@ from curvis.data import Table
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
 from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.results_panel import ResultsPanel
+from curvis.ui.style_actions import StyleActions
 from curvis.ui.table import TableModel, TableView, ViewPosition
 from curvis.ui.table_tabs import TableTabs
 
@@ -70,7 +72,7 @@ class TableState:
     analysis_id: str | None
 
 
-class DocumentTab(QWidget):
+class DocumentTab(QWidget, StyleActions):
     """The tab of one document: the view of its selected table, or a placeholder.
 
     The table tabs along the bottom select the table. The table view, the Results and
@@ -103,6 +105,8 @@ class DocumentTab(QWidget):
         recent_analyses: Callable[[], Sequence[str]] = list,
         graph_defaults: Callable[[], GraphDefaults] = GraphDefaults,
         palettes: Callable[[], Sequence[ColorScheme]] = list,
+        styles: Callable[[], list[SavedStyle]] = list,
+        set_styles: Callable[[list[SavedStyle]], None] | None = None,
         export_defaults: Callable[[], tuple[str, int]] = lambda: ("png", 300),
         p_display: PDisplay = DEFAULT_P_DISPLAY,
     ) -> None:
@@ -111,6 +115,12 @@ class DocumentTab(QWidget):
         self._graph_defaults = graph_defaults
         """What a new graph copies from the Settings, read when the graph is made."""
         self._palettes = palettes
+        self._styles = styles
+        """The styles kept in all projects (the Settings)."""
+        self._set_styles = set_styles
+        self._last_match_source: str | None = None
+        """The source of this tab's last Match style (picked first next time)."""
+        self._style_folder: Path | None = path.parent if path is not None else None
         self._export_defaults = export_defaults
         self.path = path
         self.file_mtime_ns: int | None = None
@@ -164,6 +174,7 @@ class DocumentTab(QWidget):
         self.graph_panel.toggle_requested.connect(self._toggle_series)
         self.graph_panel.format_requested.connect(self.format_graph)
         self.graph_panel.rename_requested.connect(self.rename_graph)
+        self.graph_panel.match_requested.connect(self.match_style)
         self.side_tabs.addTab(self.results_panel, "Results")
         self.side_tabs.addTab(self.graph_panel, "Graph")
         self.side_tabs.currentChanged.connect(lambda _i: self.state_changed.emit())
@@ -443,14 +454,21 @@ class DocumentTab(QWidget):
             self.message.emit(f"{problem}.")
             return False
         calculated = {c.column_id for calc in self.document.calculations for c in calc.columns}
+        defaults = self._graph_defaults()
         spec = default_spec(
             table,
             family,
             self.document.analyses,
-            defaults=self._graph_defaults(),
+            defaults=defaults,
             calculated=calculated,
             selected=selected,
         )
+        if defaults.style is not None:
+            from curvis.charts.builder import graph_series_names
+            from curvis.charts.style import ALL_PARTS, apply_style
+
+            names = graph_series_names(table, spec)
+            spec = apply_style(spec, defaults.style, ALL_PARTS, names).spec
         try:
             self.document.execute(add_graph(self.document, spec))
         except CommandError as exc:

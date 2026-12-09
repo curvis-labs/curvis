@@ -66,7 +66,9 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QPlainTextE
 
 # Buttons that act on a selection in a crowded dialog may go without a mnemonic when
 # no letter is free (DESIGN.md, section 4).
-NO_MNEMONIC_NEEDED = {"Set role A", "Set role B"}
+# The Edit style dialog is the Format dialog, which uses every letter but J on some tab:
+# its own two controls go without one.
+NO_MNEMONIC_NEEDED = {"Set role A", "Set role B", "Preview with", "Export…"}
 
 WORKBENCH = {
     "import",
@@ -83,6 +85,10 @@ WORKBENCH = {
     "format_axis_ticks",
     "format_series",
     "format_colors",
+    "format_edit_style",
+    "format_edit_style_series",
+    "match_style",
+    "match_style_saved",
 }
 
 

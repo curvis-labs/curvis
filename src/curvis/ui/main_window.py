@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from curvis.charts.spec import ChartFamily, ChartVariant
+from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
 from curvis.settings import Settings
@@ -123,6 +124,9 @@ NO_GRAPH_TO_FORMAT = "There is no graph to format"
 NO_GRAPH_TO_EXPORT = "There is no graph to export"
 NO_GRAPH_TO_CHANGE = "There is no graph to change"
 NO_GRAPH_TO_RENAME = "There is no graph to rename"
+NO_GRAPH_TO_MATCH = "There is no graph to match"
+NOTHING_TO_MATCH = "Needs another graph or a saved style"
+NO_SAVED_STYLE = "There is no saved style to edit"
 NO_GRAPH_TO_COMPARE = "There is no graph to show comparisons on"
 NO_COMPARISONS = (
     "Run a t-test, Mann-Whitney U test, one-way ANOVA or Kruskal-Wallis test on this table first"
@@ -543,6 +547,25 @@ class MainWindow(QMainWindow):
             shortcut="Ctrl+Shift+F",
         )
         r.register(
+            "graph.match_style",
+            "&Match style…",
+            self._tab_call(DocumentTab.match_style),
+            category="Graph",
+            shortcut="Ctrl+Shift+L",
+        )
+        r.register(
+            "graph.edit_style",
+            "&Edit style…",
+            self._tab_call(DocumentTab.edit_style),
+            category="Graph",
+        )
+        r.register(
+            "graph.import_style",
+            "&Import style…",
+            self._tab_call(DocumentTab.import_style_action),
+            category="Graph",
+        )
+        r.register(
             "graph.export",
             "&Export graph…",
             self._tab_call(DocumentTab.export_graph),
@@ -710,9 +733,12 @@ class MainWindow(QMainWindow):
                 a("graph.comparisons"),
                 a("graph.rename"),
                 a("graph.format"),
+                a("graph.match_style"),
                 a("graph.export"),
             ]
         )
+        styles_menu = graph_menu.addMenu("&Styles")
+        styles_menu.addActions([a("graph.edit_style"), a("graph.import_style")])
         graph_menu.addSeparator()
         graph_menu.addAction(a("graph.delete"))
         self._view_menu.insertActions(
@@ -892,6 +918,8 @@ class MainWindow(QMainWindow):
             recent_analyses=lambda: self.settings.recent_analyses,
             graph_defaults=self.settings.graph_defaults,
             palettes=lambda: self.settings.palettes,
+            styles=lambda: self.settings.styles,
+            set_styles=self._set_settings_styles,
             export_defaults=lambda: (self.settings.export_format, self.settings.png_dpi),
             p_display=self.settings.p_display,
         )
@@ -1270,6 +1298,9 @@ class MainWindow(QMainWindow):
             menu.addSeparator()
             menu.addAction(HIDE_COMPARISONS, functools.partial(tab.set_comparisons, None, graph_id))
 
+    def _set_settings_styles(self, styles: list[SavedStyle]) -> None:
+        self.settings.styles = styles
+
     def _tab_call(self, method: Callable[..., object]) -> Callable[[], None]:
         """A callback that runs ``method`` on the current document tab, if any."""
 
@@ -1467,6 +1498,14 @@ class MainWindow(QMainWindow):
         ):
             a(action_id).setEnabled(has_graph)
             reasons[action_id] = reason
+        saved = bool(tab is not None and (tab.document.styles or self.settings.styles))
+        matchable = has_graph and tab is not None and (len(tab.document.graphs) > 1 or saved)
+        a("graph.match_style").setEnabled(matchable)
+        reasons["graph.match_style"] = NOTHING_TO_MATCH if has_graph else NO_GRAPH_TO_MATCH
+        a("graph.edit_style").setEnabled(saved)
+        reasons["graph.edit_style"] = NO_SAVED_STYLE if tab is not None else NO_PROJECT
+        a("graph.import_style").setEnabled(tab is not None)
+        reasons["graph.import_style"] = NO_PROJECT
         self._update_type_actions(tab if has_graph else None, reasons)
         self._update_comparisons_action(tab if has_graph else None, reasons)
         if view is not None:
