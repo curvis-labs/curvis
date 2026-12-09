@@ -12,22 +12,29 @@ then stays open with its text selected, so it can be corrected. ``step`` is 1 fo
 -1 for Shift+Tab and 0 otherwise. When the field loses the focus with a refused name,
 it closes and keeps the old name (``on_cancel`` is called), so a click elsewhere never
 leaves a field behind.
+
+``restore_focus`` may be a widget or a function that returns one, asked when the field
+closes: the owner's widget can be replaced while the field is open (the table view is,
+when another table is selected), and focus must never go to a deleted widget.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
+import shiboken6
 from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 Commit = Callable[[str, int], bool]
+FocusTarget = QWidget | Callable[[], QWidget | None]
 
 
 class InlineEditor(QLineEdit):
     """A line edit shown over ``rect`` of ``parent`` with ``text`` selected. When it
-    closes while it has the focus, the focus goes to ``restore_focus``."""
+    closes while it has the focus, the focus goes to ``restore_focus`` (a widget, or a
+    function returning the widget to use at that moment), if it still exists."""
 
     def __init__(
         self,
@@ -36,7 +43,7 @@ class InlineEditor(QLineEdit):
         text: str,
         on_commit: Commit,
         on_cancel: Callable[[], None] | None = None,
-        restore_focus: QWidget | None = None,
+        restore_focus: FocusTarget | None = None,
     ) -> None:
         super().__init__(text, parent)
         self.setObjectName("inlineEditor")
@@ -95,9 +102,16 @@ class InlineEditor(QLineEdit):
         self._closed = True
         had_focus = self.hasFocus()
         self.hide()
-        if had_focus and self._restore_focus is not None:
-            self._restore_focus.setFocus(Qt.FocusReason.OtherFocusReason)
+        target = self._focus_target() if had_focus else None
+        if target is not None:
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
         self.deleteLater()
+
+    def _focus_target(self) -> QWidget | None:
+        target = self._restore_focus
+        if target is not None and not isinstance(target, QWidget):
+            target = target()
+        return target if target is not None and shiboken6.isValid(target) else None
 
     def event(self, event: QEvent) -> bool:
         # Tab and Shift+Tab would move the focus before keyPressEvent sees them.

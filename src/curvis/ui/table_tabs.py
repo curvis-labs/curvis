@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.ui.inline_edit import InlineEditor
+from curvis.ui.inline_edit import FocusTarget, InlineEditor
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
 
@@ -224,7 +224,7 @@ class TableTabs(QWidget):
             self._syncing = False
 
     def edit_name(
-        self, table_id: str, commit: Callable[[str], bool], restore_focus: QWidget | None
+        self, table_id: str, commit: Callable[[str], bool], restore_focus: FocusTarget | None
     ) -> InlineEditor | None:
         """Edit the name of the tab of ``table_id`` in place; ``commit`` gets the text and
         returns False to keep the field open."""
