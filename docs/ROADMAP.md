@@ -28,9 +28,9 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 Release what's on `main`: About Curvis, error bands, area under the curve, fill to a baseline, Match style and saved styles (format 21).
 
 **Done when**
-- [ ] PR #81 (Enter or Esc on a header name adds a column) is merged after its macOS checks pass.
-- [ ] `docs/validation-report.md` is regenerated and has an Area under the curve section.
-- [ ] Steps 5.1–5.5 are ticked in `docs/PHASES.md`.
+- [x] PR #81 (Enter or Esc on a header name adds a column) is merged after its macOS checks pass.
+- [x] `docs/validation-report.md` is regenerated and has an Area under the curve section.
+- [x] Steps 5.1–5.5 are ticked in `docs/PHASES.md`.
 - [ ] The changelog's Unreleased section becomes 1.4.0; the version is bumped; installers, `SHA256SUMS.txt` and attestations are on the GitHub Release.
 - [ ] The auto-updater offers 1.4.0 to a 1.3.0 install and the update succeeds on all three platforms.
 
