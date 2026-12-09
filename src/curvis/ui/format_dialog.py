@@ -91,7 +91,7 @@ from curvis.charts.builder import (
     with_variant,
 )
 from curvis.charts.colors import SCHEMES, ColorScheme
-from curvis.charts.data import ChartData, compute, gather
+from curvis.charts.data import ChartData, compute, data_key, gather
 from curvis.charts.fonts import FONTS
 from curvis.charts.spec import (
     ASPECT_LABELS,
@@ -293,24 +293,6 @@ def _fill_log_problem(y_axis: AxisSpec, series: Sequence[SeriesSpec]) -> str | N
 
 def _format_limit(value: float | None) -> str:
     return "" if value is None else f"{value:.10g}"
-
-
-def data_key(spec: ChartSpec) -> object:
-    """What decides the plot data of ``spec`` (curvis.charts.data reads these)."""
-    return (
-        spec.family,
-        spec.variant,
-        tuple((s.source, s.error_bars, s.error_column) for s in spec.series),
-        spec.x_axis.scale,
-        spec.y_axis.scale,
-        tuple((o.analysis_id, o.show_band) for o in spec.overlays),
-        spec.analysis_id,
-        spec.show_points,
-        spec.violin_trim,
-        spec.bins,
-        spec.comparisons,
-        spec.grouping if spec.comparisons is not None else None,
-    )
 
 
 FORMAT_HEIGHT = 680
@@ -592,7 +574,7 @@ class FormatDialog(QDialog):
         self._node = f"{PREVIEW_NODE}:{graph_id}"
         self._pending_key: object = None
         self._problems: dict[str, str] = {}
-        self._names = graph_series_names(self.table, self.original)
+        self._names = self._series_names()
         self._labels = analysis_labels(document.analyses_of(self.table.id))
         self.setWindowTitle("Format graph")
         self._build()
@@ -610,6 +592,14 @@ class FormatDialog(QDialog):
         self.set_section(GRAPH)
         self.title_edit.setFocus()
         self._refresh_preview()
+
+    def _series_names(self) -> dict[str, str]:
+        """The names of what the graph can draw, by source."""
+        return graph_series_names(self.table, self.original)
+
+    def _shows_eyes(self) -> bool:
+        """Whether the series list has eyes (hiding a series is a legend click)."""
+        return self.original.family in (ChartFamily.XY, ChartFamily.SURVIVAL)
 
     # --- building --------------------------------------------------------------------------
 
@@ -1330,7 +1320,7 @@ class FormatDialog(QDialog):
         self.series_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         # hiding a series is a legend click on XY and survival graphs; the eyes in the
         # list do the same, also from the keyboard (Space)
-        self.eyes = self.original.family in (ChartFamily.XY, ChartFamily.SURVIVAL)
+        self.eyes = self._shows_eyes()
         self.series_delegate = SeriesListDelegate(self.series_list)
         self.series_delegate.eye_clicked.connect(lambda source: self.toggle_shown([source]))
         self.series_list.setItemDelegate(self.series_delegate)
@@ -2818,20 +2808,25 @@ class FormatDialog(QDialog):
         }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 
+    def _preview_spec(self) -> ChartSpec:
+        """The spec the preview draws."""
+        return self.spec
+
     def _refresh_preview(self) -> None:
         """Redraw the preview; recompute the plot data first if the spec needs it."""
-        key = data_key(self.spec)
+        spec = self._preview_spec()
+        key = data_key(spec)
         if self._data is not None and key == self._data_key:
-            self.preview.render_chart(self.spec, self._data)
+            self.preview.render_chart(spec, self._data)
             return
-        inputs = gather(self.table, self.spec, self._results, self._p_display)
+        inputs = gather(self.table, spec, self._results, self._p_display)
         self._pending_key = key
         if self._scheduler is None:
             self._set_data(compute(inputs), key)
             return
         from curvis.compute import Job
 
-        self.preview.render_chart(self.spec, self._data if self._data_key == key else None)
+        self.preview.render_chart(spec, self._data if self._data_key == key else None)
         self._scheduler.submit(self._node, Job(compute, (inputs,)), delay_ms=0)
 
     def _on_job_finished(self, node: str, result: object) -> None:
@@ -2841,7 +2836,8 @@ class FormatDialog(QDialog):
 
     def _set_data(self, data: ChartData, key: object) -> None:
         self._data, self._data_key = data, key
-        self.preview.render_chart(self.spec, data if key == data_key(self.spec) else None)
+        spec = self._preview_spec()
+        self.preview.render_chart(spec, data if key == data_key(spec) else None)
 
     @property
     def changed(self) -> bool:
@@ -2855,7 +2851,7 @@ class FormatDialog(QDialog):
 
     def preview_ready(self) -> bool:
         """True when the preview shows the current spec's plot data (for tests)."""
-        return self._data is not None and self._data_key == data_key(self.spec)
+        return self._data is not None and self._data_key == data_key(self._preview_spec())
 
 
 __all__ = ("FormatDialog", "data_key")

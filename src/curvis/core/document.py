@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from curvis.analysis.base import Analysis
 from curvis.charts.spec import ChartSpec
+from curvis.charts.style import SavedStyle
 from curvis.core.calculations import Calculation
 from curvis.core.change_log import ChangeLog
 from curvis.core.commands import Command
@@ -25,6 +26,8 @@ class Document:
     analyses: list[Analysis] = field(default_factory=list)
     graphs: list[ChartSpec] = field(default_factory=list)
     settings: dict[str, JsonValue] = field(default_factory=dict)
+    styles: list[SavedStyle] = field(default_factory=list)
+    """The styles saved in this project (Match style), in the order they were saved."""
     change_log: ChangeLog = field(default_factory=ChangeLog)
     id: str = field(default_factory=new_id)
     undo_stack: UndoStack = field(init=False, repr=False, compare=False)
@@ -100,6 +103,13 @@ class Document:
             if graph.id == graph_id:
                 return graph
         raise KeyError(graph_id)
+
+    def style(self, style_id: str) -> SavedStyle:
+        """The project's saved style ``style_id``; raises ``KeyError`` if there is none."""
+        for style in self.styles:
+            if style.id == style_id:
+                return style
+        raise KeyError(style_id)
 
     def graphs_of(self, table_id: str) -> list[ChartSpec]:
         """The graphs of the table ``table_id``, in the order they were made."""

@@ -41,6 +41,7 @@ from curvis.charts.spec import (
     spec_from_json,
     spec_to_json,
 )
+from curvis.charts.style import SavedStyle, saved_style_from_json, saved_style_to_json
 from curvis.core.calculations import CalculatedColumn, Calculation, CalculationKind
 from curvis.core.change_log import ChangeLog, ChangeLogEntry
 from curvis.core.constants import JsonValue, ProjectConstant
@@ -58,7 +59,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -403,6 +404,15 @@ def _area_fills(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(20)
+def _saved_styles(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 21 stores the styles saved in the project (Match style): none before."""
+    document = data.get("document")
+    if isinstance(document, dict):
+        document.setdefault("styles", [])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -502,6 +512,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             "calculations": [_calculation_dict(c) for c in document.calculations],
             "analyses": [_analysis_dict(a) for a in document.analyses],
             "graphs": [spec_to_json(g) for g in document.graphs],
+            "styles": [saved_style_to_json(s) for s in document.styles],
             "settings": document.settings,
         },
         "change_log": [
@@ -668,6 +679,11 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         for i, g in enumerate(_list(doc_data.get("graphs"), "graphs"))
     ]
     _check_unique([g.id for g in graphs], "graph ids")
+    styles = [
+        _read_style(s, f"style {i + 1}")
+        for i, s in enumerate(_list(doc_data.get("styles", []), "styles"))
+    ]
+    _check_unique([s.id for s in styles], "style ids")
     settings: dict[str, JsonValue] = _obj(doc_data.get("settings"), "settings")
     change_log = ChangeLog()
     for i, e in enumerate(_list(data.get("change_log"), "change_log")):
@@ -680,6 +696,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         analyses=analyses,
         graphs=graphs,
         settings=settings,
+        styles=styles,
         change_log=change_log,
         id=_str(doc_data.get("id"), "document id"),
     )
@@ -864,6 +881,13 @@ def _read_graph(value: Any, where: str, tables: list[Table]) -> ChartSpec:
     if not any(t.id == graph.table_id for t in tables):
         raise _ContentError(f"{where} refers to a table that does not exist")
     return graph
+
+
+def _read_style(value: Any, where: str) -> SavedStyle:
+    try:
+        return saved_style_from_json(value)
+    except ValueError as e:
+        raise _ContentError(f"{where}: {e}") from None
 
 
 def _read_log_entry(value: Any, where: str) -> ChangeLogEntry:

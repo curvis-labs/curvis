@@ -1118,6 +1118,19 @@
           "median": 0.0022675449999951525
         }
       ]
+    },
+    {
+      "name": "test_match_style_of_20_graphs",
+      "fullname": "tests/bench/test_match_style.py::test_match_style_of_20_graphs",
+      "stats": {
+        "min": 0.012588
+      },
+      "runs": [
+        {
+          "min": 0.012588,
+          "median": 0.014594
+        }
+      ]
     }
   ]
 }

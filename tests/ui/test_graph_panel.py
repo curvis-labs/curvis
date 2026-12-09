@@ -335,8 +335,9 @@ def test_graph_list_context_menu_renames(window: MainWindow, tab: DocumentTab) -
     two_graphs(window, tab)
     menu = tab.graph_panel.context_menu()
     assert menu is not None
-    (rename,) = menu.actions()
+    rename, match = menu.actions()  # Match style… since step 6.4
     assert rename.text() == "&Rename graph"
+    assert match.text() == "Match st&yle…"
     rename.trigger()
     editor = tab.graph_panel.editor
     assert editor is not None and editor.text() == "XY graph 2"

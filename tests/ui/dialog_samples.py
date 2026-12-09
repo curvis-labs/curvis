@@ -547,7 +547,92 @@ def _update(state: str) -> Callable[[Context], QDialog]:
     return make
 
 
+def style_document() -> tuple[Document, str, str]:
+    """The grouped sample document with an XY and a bar graph and a saved style; returns
+    it, the bar graph's id and the style's id."""
+    from curvis.charts.builder import default_spec, graph_series_names
+    from curvis.charts.spec import ChartFamily
+    from curvis.charts.style import extract_style
+    from curvis.core import add_graph, save_style
+
+    doc, xy_id = graph_document()
+    calculated = {c.column_id for calc in doc.calculations for c in calc.columns}
+    bar = default_spec(doc.table("t"), ChartFamily.BAR, calculated=calculated)
+    doc.execute(add_graph(doc, bar))
+    xy = doc.graph(xy_id)
+    style = extract_style(xy, graph_series_names(doc.table("t"), xy))
+    doc.execute(save_style(doc, "Lab figures", style))
+    doc.undo_stack.clear()
+    return doc, bar.id, doc.styles[0].id
+
+
+def _match_style(pick_style: bool) -> Callable[[Context], QDialog]:
+    def make(ctx: Context) -> QDialog:
+        from curvis.ui.match_style_dialog import STYLE, MatchStyleDialog
+
+        doc, bar_id, style_id = style_document()
+        dialog = MatchStyleDialog(doc, bar_id, scheduler=ctx.scheduler)
+        if pick_style:
+            dialog.pick_source(STYLE, style_id)
+        return dialog
+
+    return make
+
+
+def _match_nothing_ticked(ctx: Context) -> QDialog:
+    from curvis.ui.match_style_dialog import MatchStyleDialog
+
+    doc, bar_id, _ = style_document()
+    dialog = MatchStyleDialog(doc, bar_id, scheduler=ctx.scheduler)
+    dialog.set_ticked([])
+    return dialog
+
+
+def _save_style(replace: bool) -> Callable[[Context], QDialog]:
+    def make(_ctx: Context) -> QDialog:
+        from curvis.charts.style import StyleLocation
+        from curvis.ui.style_dialogs import SaveStyleDialog
+
+        taken = {StyleLocation.PROJECT: ["Lab figures"], StyleLocation.SETTINGS: []}
+        name = "Lab figures" if replace else "Poster 2027"
+        return SaveStyleDialog(name, taken, origin="From XY graph · Dose response.")
+
+    return make
+
+
+def _edit_style(section: int) -> Callable[[Context], QDialog]:
+    def make(ctx: Context) -> QDialog:
+        from curvis.core import graph_names
+        from curvis.ui.style_dialogs import EditStyleDialog
+
+        doc, _bar_id, style_id = style_document()
+        names = graph_names(doc, "t")
+        graphs = [(g.id, names[g.id]) for g in doc.graphs]
+        dialog = EditStyleDialog(doc, doc.style(style_id), graphs, scheduler=ctx.scheduler)
+        dialog.set_section(section)
+        return dialog
+
+    return make
+
+
+def _pick_style(_ctx: Context) -> QDialog:
+    from curvis.charts.style import StyleLocation
+    from curvis.ui.style_dialogs import PickStyleDialog
+
+    doc, _bar_id, style_id = style_document()
+    return PickStyleDialog([(doc.style(style_id), StyleLocation.PROJECT)])
+
+
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
+    "match_style": _match_style(False),
+    "match_style_saved": _match_style(True),
+    "match_nothing_ticked": _match_nothing_ticked,
+    "save_style": _save_style(False),
+    "save_style_replace": _save_style(True),
+    "pick_style": _pick_style,
+    "format_edit_style": _edit_style(0),
+    "format_edit_style_axes": _edit_style(1),
+    "format_edit_style_series": _edit_style(2),
     "import": _import,
     "import_excel": _import_excel,
     "import_prism": _import_prism,

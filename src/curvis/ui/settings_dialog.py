@@ -2,9 +2,9 @@
 
 A simple dialog (docs/DESIGN.md §1) with its settings in three tabs, as SPEC.md groups
 them: **General** (theme, decimal places, the import decimal mark, recent projects, how
-often to autosave, the crash log, update checks), **New graphs** (palette, size, font and text size
-that new graphs copy) and **Results and export** (how P values are shown, the Export
-dialog's starting format and PNG resolution).
+often to autosave, the crash log, update checks), **New graphs** (palette, size, font,
+text size and style that new graphs copy) and **Results and export** (how P values are
+shown, the Export dialog's starting format and PNG resolution).
 
 *Clear recent projects…* and *Reset to defaults…* ask first and act at once. Reset
 restores every setting here; recent projects, global constants and recovery copies are
@@ -221,6 +221,11 @@ class SettingsDialog(QDialog):
         self.text_size.setSuffix(" pt")
         self.text_size.setMaximumWidth(FIELD_WIDTH)
         form.addRow(buddy_label("Chart te&xt size", self.text_size), self.text_size)
+        self.style_combo = QComboBox(page)
+        self.style_combo.setToolTip(
+            "A saved style new graphs take on top of these. Save styles in the Match style dialog."
+        )
+        form.addRow(buddy_label("St&yle", self.style_combo), self.style_combo)
         layout.addLayout(form)
         layout.addWidget(secondary_label(NEW_GRAPHS_NOTE, page))
         layout.addStretch(1)
@@ -274,6 +279,14 @@ class SettingsDialog(QDialog):
         self._update_size()
         self.font_combo.setCurrentIndex(self.font_combo.findData(s.graph_font))
         self.text_size.setValue(s.graph_text_size)
+        self.style_combo.clear()
+        self.style_combo.addItem("None", "")
+        for saved in s.styles:
+            self.style_combo.addItem(saved.name, saved.id)
+        self.style_combo.setCurrentIndex(
+            max(0, self.style_combo.findData(s.new_graph_style_id or ""))
+        )
+        self.style_combo.setEnabled(self.style_combo.count() > 1)
         self.p_display.setCurrentIndex(self.p_display.findData(s.p_display))
         self.export_format.setCurrentIndex(self.export_format.findData(s.export_format))
         self.png_dpi.setValue(s.png_dpi)
@@ -420,6 +433,9 @@ class SettingsDialog(QDialog):
             s.graph_font = font
         if self.text_size.value() != s.graph_text_size:
             s.graph_text_size = self.text_size.value()
+        style_id = str(self.style_combo.currentData() or "") or None
+        if style_id != s.new_graph_style_id:
+            s.new_graph_style_id = style_id
         display = PDisplay(self.p_display.currentData())
         if display is not s.p_display:
             s.p_display = display

@@ -131,7 +131,30 @@ moves to another corner.
 
 A new graph takes its palette, size, font and text size from
 [Settings](projects.md#settings), then keeps its own copy: changing the settings later does
-not change existing graphs, so a project looks the same on every computer.
+not change existing graphs, so a project looks the same on every computer. In Settings,
+New graphs, *Style* picks a saved style for every new graph instead.
+
+## Matching the style of other graphs
+
+**Match style…** (Ctrl+Shift+L, the stamp on the Graph panel toolbar, **Graph › Match
+style…**, or right-click the graph) makes graphs look like another graph or a saved style.
+Pick what they should look like, tick the graphs to change (of any table), and tick what to
+match: size and legend, colors, axes and ticks, series styles, font and text sizes, and
+comparison labels. The preview shows a graph now and after. OK changes all the ticked graphs
+in one step, so one Undo takes it back.
+
+Series are matched by name first, then by position. A graph with more series than the
+source continues its pattern: the next palette color and the next symbol. Axis ranges stay
+as they are, unless you pick *Same as the source* or *One range that fits all the graphs*,
+which gives every ticked graph (and the source graph) the same range. What a graph cannot
+take, such as error bands on a bar graph or a log scale on an axis with values at or below
+0, is skipped, and the line under the preview says so. Data, titles, series names, fitted
+curves and comparisons never change.
+
+**Save as style…** keeps the look of a graph under a name, in this project or for all
+projects (Settings). **Edit…** opens a saved style in the Format dialog, previewed on a
+graph of your choice. Saved styles can be renamed (F2), deleted, exported to a `.cvstyle`
+file to share, and imported again (**Graph › Styles**).
 
 ## Exporting
 

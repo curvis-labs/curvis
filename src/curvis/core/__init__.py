@@ -65,6 +65,15 @@ from curvis.core.graph_commands import (
     rename_graph,
     set_series_visible,
 )
+from curvis.core.style_commands import (
+    SetStyle,
+    add_style,
+    edit_style,
+    match_graphs,
+    remove_style,
+    rename_style,
+    save_style,
+)
 from curvis.core.undo_stack import UNDO_LIMIT, UndoEvent, UndoStack
 
 __all__ = [
@@ -107,12 +116,14 @@ __all__ = [
     "SetCellValue",
     "SetColumnRole",
     "SetGraph",
+    "SetStyle",
     "UndoEvent",
     "UndoStack",
     "UngroupColumns",
     "add_analysis",
     "add_calculation",
     "add_graph",
+    "add_style",
     "compared_on",
     "constant_node",
     "default_graph_names",
@@ -120,13 +131,18 @@ __all__ = [
     "edit_analysis",
     "edit_calculation",
     "edit_graph",
+    "edit_style",
     "fix_name_clashes",
     "graph_name",
     "graph_names",
+    "match_graphs",
     "new_table_name",
     "overlaid_on",
     "remove_analysis",
     "remove_graph",
+    "remove_style",
     "rename_graph",
+    "rename_style",
+    "save_style",
     "set_series_visible",
 ]

@@ -61,6 +61,8 @@ class GraphPanel(QWidget):
     current_changed = Signal()
     rename_requested = Signal(str)
     """(graph id): *Rename graph* was chosen in the graph list's context menu."""
+    match_requested = Signal(str)
+    """(graph id): *Match style…* was chosen in the graph list's context menu."""
 
     def __init__(
         self,
@@ -177,12 +179,14 @@ class GraphPanel(QWidget):
         return self.editor
 
     def context_menu(self) -> QMenu | None:
-        """The graph list's menu: *Rename graph* (None while no graph is shown)."""
+        """The graph list's menu: *Rename graph* and *Match style…* (None while no graph
+        is shown)."""
         graph_id = self.current_id
         if graph_id is None:
             return None
         menu = QMenu(self)
         menu.addAction("&Rename graph", lambda: self.rename_requested.emit(graph_id))
+        menu.addAction("Match st&yle…", lambda: self.match_requested.emit(graph_id))
         return menu
 
     def _show_menu(self) -> None:

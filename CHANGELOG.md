@@ -16,7 +16,12 @@ version opens in every later version.
 - XY graphs can shade the area between a series' line and a baseline (Format, Series,
   Fill), in one color or in a second color below the baseline, split exactly where the
   line crosses it. Each color's opacity is set in the color picker (Auto: 18%).
-- Projects use file format 20. Older projects open unchanged; Curvis 1.3 cannot open a
+- **Match style…** (Ctrl+Shift+L) makes the ticked graphs, of any table, look like another
+  graph or a saved style, for the parts you tick, in one undo step. Series are matched by
+  name, then by position; *One range that fits all the graphs* gives them the same range.
+- Saved styles, in the project or in the Settings: edit them in the Format dialog, rename,
+  delete, export to and import from `.cvstyle` files, and pick one for new graphs.
+- Projects use file format 21. Older projects open unchanged; Curvis 1.3 cannot open a
   project saved with this version.
 
 ## 1.3.0 — 2026-12-06

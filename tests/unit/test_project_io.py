@@ -222,7 +222,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 20
+    assert data["schema_version"] == SCHEMA_VERSION == 21
     assert set(data["document"]) == {
         "id",
         "name",
@@ -231,6 +231,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "calculations",
         "analyses",
         "graphs",
+        "styles",
         "settings",
     }
     assert data["change_log"] == []
@@ -392,7 +393,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 20
+    assert SCHEMA_VERSION == 21
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1149,3 +1150,43 @@ def test_version_19_series_have_no_fill(tmp_path: Path) -> None:
     for loaded in load(path).graphs:
         for series in loaded.series:
             assert series.fill == AreaFill()
+
+
+def test_saved_styles_round_trip_and_version_20_has_none(tmp_path: Path) -> None:
+    """Format 21 stores the project's saved styles (Match style); older projects have
+    none and open unchanged."""
+    from curvis.charts.style import SavedStyle, extract_style
+
+    path = tmp_path / "v20.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    document.styles = [SavedStyle("Lab figures", extract_style(graph, {}))]
+    save(document, path)
+    loaded = load(path)
+    assert loaded.styles == document.styles
+    assert loaded.graphs == document.graphs
+
+    def to_v20(data: dict[str, Any]) -> None:
+        data["schema_version"] = 20
+        del data["document"]["styles"]
+
+    _rewrite(path, to_v20)
+    old = load(path)
+    assert old.styles == []
+    assert old.graphs == document.graphs
+
+
+def test_a_damaged_style_is_refused(tmp_path: Path) -> None:
+    from curvis.charts.style import SavedStyle, extract_style
+
+    path = tmp_path / "bad.cvp"
+    document = _graph_document()
+    document.styles = [SavedStyle("Lab", extract_style(document.graphs[0], {}))]
+    save(document, path)
+
+    def damage(data: dict[str, Any]) -> None:
+        data["document"]["styles"][0]["style"]["text_size"] = "big"
+
+    _rewrite(path, damage)
+    with pytest.raises(CorruptProjectError, match="style 1"):
+        load(path)

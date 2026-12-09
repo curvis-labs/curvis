@@ -442,9 +442,11 @@ def test_graph_toolbar_buttons_are_registered_actions(window: MainWindow, tab: D
     assert [a.objectName() for a in actions] == [b.action_id for b in GRAPH_BUTTONS]
     for action in actions:
         assert window.registry.action(action.objectName()) is action
-        # an XY graph cannot show comparisons: that button says why
-        assert action.isEnabled() is (action.objectName() != "graph.comparisons")
+        # an XY graph cannot show comparisons, and a lone graph has nothing to match
+        disabled = ("graph.comparisons", "graph.match_style")
+        assert action.isEnabled() is (action.objectName() not in disabled)
     assert "bar, box, violin" in window.registry.action("graph.comparisons").toolTip()
+    assert "Needs another graph" in window.registry.action("graph.match_style").toolTip()
     for action_id, name, keys in (
         ("graph.format", "Format graph", "Ctrl+Shift+F"),
         ("graph.export", "Export graph", "Ctrl+Shift+X"),
