@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtGui import QFocusEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog
 from pytestqt.qtbot import QtBot
@@ -279,6 +279,46 @@ def test_rename_a_tab_in_place(qtbot: QtBot, project: DocumentTab) -> None:
     assert project.document.undo_stack.count == 1
     project.document.undo()
     assert tab_texts(project) == ["Viability", "Survival"]
+
+
+def delete_later_now() -> None:
+    """Run the deleteLater calls that the event loop would run before the next key."""
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    QApplication.processEvents()
+
+
+def test_renaming_a_table_that_is_not_shown_keeps_the_focus_safe(
+    qtbot: QtBot, project: DocumentTab
+) -> None:
+    # Crash report from 1.1.0: Enter in a tab's name field moved the focus to the table
+    # view that was shown when the field opened, which selecting the table had deleted.
+    project.rename_table("tS")
+    delete_later_now()
+    editor = project.table_tabs.editor
+    assert editor is not None and shown(project) == "Survival"
+    qtbot.keyClicks(editor, "Survival 24 h")
+    qtbot.keyClick(editor, Qt.Key.Key_Return)
+    assert editor.is_closed and names(project) == ["Viability", "Survival 24 h"]
+    assert project.table_view is not None and project.table_view.hasFocus()
+
+
+def test_switching_tables_while_a_tab_name_is_edited_keeps_the_focus_safe(
+    qtbot: QtBot, project: DocumentTab, window: MainWindow
+) -> None:
+    window.show()
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+    project.rename_table()
+    editor = project.table_tabs.editor
+    assert editor is not None
+    qtbot.waitUntil(editor.hasFocus)
+    qtbot.keyClick(editor, Qt.Key.Key_PageDown, Qt.KeyboardModifier.ControlModifier)
+    delete_later_now()
+    assert shown(project) == "Survival" and not editor.is_closed
+    qtbot.keyClicks(editor, "Viability 2")
+    qtbot.keyClick(editor, Qt.Key.Key_Return)
+    assert editor.is_closed and names(project) == ["Viability 2", "Survival"]
+    assert project.table_view is not None and project.table_view.hasFocus()
 
 
 def test_esc_cancels_a_tab_rename(qtbot: QtBot, project: DocumentTab) -> None:

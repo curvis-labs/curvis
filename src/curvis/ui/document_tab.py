@@ -824,7 +824,10 @@ class DocumentTab(QWidget, StyleActions):
                     self._execute(RenameTable(table_id, name))
             return True
 
-        return self.table_tabs.edit_name(table_id, commit, self.table_view) is not None
+        # The view shown when the field closes: selecting a table replaces the view, and
+        # edit_name itself selects ``table_id``.
+        editor = self.table_tabs.edit_name(table_id, commit, lambda: self.table_view)
+        return editor is not None
 
     def move_selected_table(self, step: int = 1) -> bool:
         """Move the selected table one place right (``step`` 1) or left (-1)."""
