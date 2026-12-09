@@ -20,6 +20,8 @@ The view only sends commands through its :class:`TableModel`; it computes nothin
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from PySide6.QtCore import (
     QAbstractItemModel,
     QEvent,
@@ -102,6 +104,17 @@ def _is_tab(event: QKeyEvent) -> bool:
     """True for Tab without Shift (Shift+Tab moves left)."""
     shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
     return event.key() == Qt.Key.Key_Tab and not shift
+
+
+@dataclass(frozen=True)
+class ViewPosition:
+    """Where the user was in a table: the current cell, the selected ranges (top, left,
+    bottom, right; inclusive) and the scroll offsets. Kept while another table is shown."""
+
+    current: tuple[int, int] = (0, 0)
+    ranges: tuple[tuple[int, int, int, int], ...] = ()
+    scroll: tuple[int, int] = (0, 0)
+    """(horizontal, vertical) scroll bar values."""
 
 
 class CellDelegate(QStyledItemDelegate):
@@ -208,6 +221,49 @@ class TableView(QTableView):
         model.error.connect(self.error)
         model.bands_changed.connect(self._on_bands_changed)
         self.setCurrentIndex(model.index(0, 0))
+
+    # --- position --------------------------------------------------------------------------
+
+    def position(self) -> ViewPosition:
+        """The current cell, the selection and the scroll offsets."""
+        current = self.currentIndex()
+        selection = self.selectionModel().selection()
+        ranges = tuple(
+            (r.top(), r.left(), r.bottom(), r.right())
+            for r in (selection.at(i) for i in range(selection.count()))
+        )
+        return ViewPosition(
+            (current.row(), current.column()) if current.isValid() else (0, 0),
+            ranges,
+            (self.horizontalScrollBar().value(), self.verticalScrollBar().value()),
+        )
+
+    def restore_position(self, position: ViewPosition) -> None:
+        """Go back to ``position``: cells past the end of the table (which may have
+        shrunk since) are left out, and the current cell is kept inside it."""
+        model = self.model()
+        rows, columns = model.rowCount(), model.columnCount()
+        if rows == 0 or columns == 0:
+            return
+        row = min(max(position.current[0], 0), rows - 1)
+        column = min(max(position.current[1], 0), columns - 1)
+        selection = QItemSelection()
+        for top, left, bottom, right in position.ranges:
+            if top >= rows or left >= columns:
+                continue
+            selection.select(
+                model.index(top, left), model.index(min(bottom, rows - 1), min(right, columns - 1))
+            )
+        selections = self.selectionModel()
+        selections.setCurrentIndex(
+            model.index(row, column), QItemSelectionModel.SelectionFlag.NoUpdate
+        )
+        if selection.isEmpty():
+            selection.select(model.index(row, column), model.index(row, column))
+        selections.select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self.updateGeometries()  # the scroll bars get their ranges before their values
+        self.horizontalScrollBar().setValue(position.scroll[0])
+        self.verticalScrollBar().setValue(position.scroll[1])
 
     def model(self) -> TableModel:
         model = super().model()
