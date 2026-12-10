@@ -13,13 +13,16 @@ the full definitions; in short:
   distribution of V given the tied ranks); otherwise the normal approximation with
   continuity correction and the tie-corrected variance, as R's ``wilcox.test``.
 - Hodges-Lehmann estimate: the median of the Walsh averages (d_i + d_j) / 2, i <= j,
-  of all differences (zeros included). Its 95% interval inverts the exact conditional
-  signed-rank test, 2.5% in each tail, over the segments between distinct Walsh
+  of all differences (zeros included). Below 200 pairs its 95% interval inverts the
+  exact conditional signed-rank test, 2.5% in each tail, over the segments between distinct Walsh
   averages; ``ci_level`` is the coverage achieved (exactly 1 - 2 P(V <= q - 1) without
   ties, which is below 95% for few pairs, and 100% with (-inf, inf) for 5 pairs or
   fewer). Without ties among the differences the ranks are 1..n on every segment, so
   the interval is the order-statistic interval [W_(q), W_(M + 1 - q)] of R's exact
   ``wilcox.test(conf.int = TRUE)``, computed directly.
+- From 200 pairs the critical rank q comes from the normal approximation of V
+  (tie-corrected variance, continuity correction) instead, and the Walsh averages are
+  selected rather than listed, so 10,000 pairs take a fraction of a second.
 """
 
 from __future__ import annotations
@@ -35,6 +38,10 @@ from curvis.analysis.compare.samples import FloatArray
 
 EXACT_LIMIT = 50
 """The exact P value is used when fewer differences than this are ranked."""
+
+EXACT_CI_LIMIT = 200
+"""The exact interval is used for fewer pairs than this; from this many, the normal
+approximation of the critical value (as GraphPad Prism's limit for exact values)."""
 
 METHOD = "Wilcoxon matched-pairs signed rank test"
 EXACT = "exact"
@@ -173,6 +180,8 @@ def hodges_lehmann(d: FloatArray) -> tuple[float, float, float, float]:
     """Estimate, 95% interval and its coverage for the differences ``d`` (see the
     module docstring)."""
     n = len(d)
+    if n >= EXACT_CI_LIMIT:
+        return _normal_interval(d)
     i, j = np.triu_indices(n)
     walsh = np.sort((d[i] + d[j]) / 2)
     estimate = float(np.median(walsh))
@@ -181,6 +190,84 @@ def hodges_lehmann(d: FloatArray) -> tuple[float, float, float, float]:
     else:
         lower, upper, level = _conditional_interval(d, np.unique(walsh))
     return estimate, lower, upper, level
+
+
+def _normal_interval(d: FloatArray) -> tuple[float, float, float, float]:
+    """From EXACT_CI_LIMIT pairs: [W_(q), W_(M + 1 - q)] with q from the normal
+    approximation of V (tie-corrected variance, continuity correction):
+    q = floor(mu - 1/2 - z sigma) + 1, z the 97.5% normal quantile; coverage
+    1 - 2 Phi((q - 1/2 - mu) / sigma). The Walsh averages are selected, not stored."""
+    from scipy import special
+
+    n = len(d)
+    walsh = WalshAverages(d)
+    m = n * (n + 1) // 2
+    upper_middle = walsh.kth(m // 2 + 1)
+    estimate = upper_middle if m % 2 else (walsh.kth(m // 2) + upper_middle) / 2
+    _, counts = np.unique(d, return_counts=True)
+    ties = float(np.sum(counts.astype(np.float64) ** 3 - counts))
+    mu = n * (n + 1) / 4
+    sigma = math.sqrt(n * (n + 1) * (2 * n + 1) / 24 - ties / 48)
+    z = float(special.ndtri(1 - ALPHA / 2))
+    q = max(0, math.floor(mu - 0.5 - z * sigma) + 1)
+    if q == 0:
+        return estimate, -math.inf, math.inf, 1.0
+    level = 1 - 2 * float(special.ndtr((q - 0.5 - mu) / sigma))
+    return estimate, walsh.kth(q), walsh.kth(m + 1 - q), level
+
+
+class WalshAverages:
+    """The Walsh averages (d_i + d_j) / 2, i <= j, of ``d`` (computed in floating point
+    exactly as when they are all listed), with selection of the k-th smallest in
+    O(n log n) time per step and O(n) memory."""
+
+    def __init__(self, d: FloatArray) -> None:
+        self.d = np.sort(np.asarray(d, dtype=np.float64))
+
+    def count_le(self, t: float) -> int:
+        """The number of averages <= t."""
+        d = self.d
+        n = len(d)
+        # For each i, the number of j (any j) with (d_i + d_j) / 2 <= t: a prefix of d,
+        # because the rounded average never decreases as d_j grows. searchsorted finds
+        # it up to rounding; the loops below settle the last steps exactly.
+        j = np.searchsorted(d, 2 * t - d, side="right")
+        while True:
+            up = (j < n) & ((d + d[np.minimum(j, n - 1)]) / 2 <= t)
+            if not up.any():
+                break
+            j = j + up
+        while True:
+            down = (j > 0) & ((d + d[np.maximum(j - 1, 0)]) / 2 > t)
+            if not down.any():
+                break
+            j = j - down
+        # Each pair i != j is counted twice, each i == j once (d_i itself).
+        diagonal = int(np.count_nonzero(d <= t))
+        return (int(np.sum(j)) + diagonal) // 2
+
+    def kth(self, k: int) -> float:
+        """The k-th smallest average (1-based)."""
+        lo, hi = _key(float(self.d[0])), _key(float(self.d[-1]))
+        while lo < hi:  # the smallest key whose value has at least k averages <= it
+            mid = lo + (hi - lo) // 2
+            if self.count_le(_value(mid)) >= k:
+                hi = mid
+            else:
+                lo = mid + 1
+        return _value(lo)
+
+
+def _key(x: float) -> int:
+    """An integer that orders doubles as their values (both zeros map to 0)."""
+    bits = int(np.float64(x).view(np.int64))
+    return bits if bits >= 0 else -(bits & 0x7FFFFFFFFFFFFFFF)
+
+
+def _value(key: int) -> float:
+    if key >= 0:
+        return float(np.int64(key).view(np.float64))
+    return -float(np.int64(-key).view(np.float64))
 
 
 def _order_statistic_interval(walsh: FloatArray, n: int) -> tuple[float, float, float]:

@@ -68,6 +68,18 @@
 #     leaves out the probability of the limit itself; it is not used as the reference
 #     there (approved by the project owner, Dec 10, 2026). R's estimate is compared in
 #     every case.
+#   * From 200 pairs (n = n_pairs, zeros included; GraphPad Prism's limit for exact
+#     values) the critical value comes from the normal approximation of V instead:
+#     mu = n (n + 1) / 4, sigma^2 = n (n + 1) (2n + 1) / 24 - sum(t^3 - t) / 48 over
+#     the groups of equal differences, q = floor(mu - 1/2 - z sigma) + 1 with z the
+#     97.5% normal quantile, the interval [W_(q), W_(M + 1 - q)] of the sorted Walsh
+#     averages (duplicates kept), and ci_level = 1 - 2 Phi((q - 1/2 - mu) / sigma)
+#     (approved by the project owner, Dec 10, 2026: the exact path takes seconds to
+#     minutes for many tied pairs). V on a segment is always the number of Walsh
+#     averages above theta (tied |d - theta| come from equal d, which have the same
+#     sign), so the order statistics apply with ties too. There is no R function for
+#     this interval: wilcox.test's asymptotic interval solves for the limits with a
+#     root search (tolerance 1e-4), so it is only reported next to ours.
 #   With no pair there is no interval (NaN). R is not asked for the interval when every
 #   difference is 0 (its exact path has no ranks left).
 
@@ -135,14 +147,24 @@ hl_interval <- function(d, alpha = 0.05) {
   w <- outer(d, d, "+") / 2
   w <- sort(w[!lower.tri(w)])
   limit <- alpha / 2 + 10 * .Machine$double.eps
+  n <- length(d)
+  m <- length(w)
+  if (n >= 200L) {
+    # Normal approximation of the critical value (header).
+    t <- as.vector(table(d))
+    mu <- n * (n + 1) / 4
+    sigma <- sqrt(n * (n + 1) * (2 * n + 1) / 24 - sum(t^3 - t) / 48)
+    q <- max(0, floor(mu - 0.5 - qnorm(1 - alpha / 2) * sigma) + 1)
+    stopifnot(q >= 1)
+    return(list(estimate = median(w), lower = w[q], upper = w[m + 1 - q],
+                level = 1 - 2 * pnorm((q - 0.5 - mu) / sigma)))
+  }
   if (!anyDuplicated(d)) {
     # No tied differences: the ranks are 1..n on every segment, and the scan below
     # comes to the order-statistic interval (in exact arithmetic; rounding can tie
     # |d - theta| for values far apart in magnitude), so that interval is used.
-    n <- length(d)
     q <- sum(psignrank(0:(n * (n + 1) / 2), n) <= limit)
     if (q == 0) return(list(estimate = median(w), lower = -Inf, upper = Inf, level = 1))
-    m <- length(w)
     return(list(estimate = median(w), lower = w[q], upper = w[m + 1 - q],
                 level = 1 - 2 * psignrank(q - 1, n)))
   }
@@ -220,7 +242,12 @@ wilcoxon_fixture <- function(case, description, a, b) {
       ci <- suppressWarnings(wilcox.test(d, mu = 0, exact = TRUE, conf.int = TRUE,
                                          conf.level = 0.95))
       stopifnot(near(unname(ci$estimate), hl$estimate, tolerance = 1e-12))
-      if (n_ranked == n_pairs && !anyDuplicated(abs(d))) {
+      if (n_pairs >= 200L) {
+        asym <- suppressWarnings(wilcox.test(d, mu = 0, exact = FALSE, conf.int = TRUE,
+                                             conf.level = 0.95))
+        cat(sprintf("  wilcoxon_signed_rank/%s: CI %.6g to %.6g; wilcox.test (asymptotic) %.6g to %.6g\n",
+                    case, hl$lower, hl$upper, asym$conf.int[1], asym$conf.int[2]))
+      } else if (n_ranked == n_pairs && !anyDuplicated(abs(d))) {
         # R's order-statistic interval, [W_(q), W_(M + 1 - q)] (or (-Inf, Inf)).
         stopifnot(near(ci$conf.int[1], hl$lower, tolerance = 1e-12),
                   near(ci$conf.int[2], hl$upper, tolerance = 1e-12),
@@ -321,3 +348,19 @@ wilcoxon_fixture("large_ties", "150 pairs of rounded values: normal approximatio
 base <- rnorm(15, 1e6, 1)
 wilcoxon_fixture("large_offset", "Small differences on a large offset.",
                  base, base + rnorm(15, 0.2, 0.3))
+
+base <- rnorm(250, 30, 5)
+wilcoxon_fixture("ci_normal", "250 pairs: the interval from the normal critical value.",
+                 base, base + rnorm(250, 0.4, 1.5))
+
+base <- rnorm(199, 30, 5)
+wilcoxon_fixture("ci_exact_199", "199 pairs: the last exact interval (no ties).",
+                 base, base + rnorm(199, 0.4, 1.5))
+
+base <- round(rnorm(200, 30, 5))
+wilcoxon_fixture("ci_normal_200_ties", "200 pairs of whole numbers: normal critical value with ties.",
+                 base, base + round(rnorm(200, 0.4, 1.5)))
+
+base <- round(rnorm(320, 12, 3), 1)
+wilcoxon_fixture("ci_normal_zeros", "320 pairs rounded to 0.1, with zeros and ties.",
+                 base, base + round(rnorm(320, 0.1, 0.4), 1))

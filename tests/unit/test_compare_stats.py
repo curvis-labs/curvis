@@ -302,3 +302,35 @@ def test_friedman_of_two_treatments_is_a_sign_test_statistic() -> None:
     b = a + rng.normal(0.3, 1, 15)
     plus = int(np.sum(b > a))
     assert friedman([a, b]).q == pytest.approx((plus - (15 - plus)) ** 2 / 15, rel=1e-12)
+
+
+@given(
+    st.lists(st.integers(-30, 30), min_size=1, max_size=40),
+    st.sampled_from([1.0, 0.1, 1e-7, 3.7e5]),
+)
+@settings(max_examples=80, deadline=None)
+def test_walsh_selection_equals_sorting(values: list[int], scale: float) -> None:
+    from curvis.analysis.compare.wilcoxon import WalshAverages
+
+    d = np.array(values, dtype=np.float64) * scale
+    i, j = np.triu_indices(len(d))
+    walsh = np.sort((d[i] + d[j]) / 2)
+    selector = WalshAverages(d)
+    for k in sorted({1, len(walsh), (len(walsh) + 1) // 2, max(1, len(walsh) // 3)}):
+        assert selector.kth(k) == walsh[k - 1]
+
+
+def test_wilcoxon_interval_from_200_pairs_is_close_to_the_exact_one() -> None:
+    from curvis.analysis.compare import wilcoxon as w
+
+    rng = np.random.default_rng(6)
+    d = rng.normal(0.3, 1, 200)
+    i, j = np.triu_indices(200)
+    walsh = np.sort((d[i] + d[j]) / 2)
+    exact = w._order_statistic_interval(walsh, 200)
+    estimate, lower, upper, level = w._normal_interval(d)
+    assert estimate == float(np.median(walsh))
+    assert level == pytest.approx(exact[2], abs=2e-3)
+    # the critical rank differs by at most one
+    assert abs(np.searchsorted(walsh, lower) - np.searchsorted(walsh, exact[0])) <= 1
+    assert abs(np.searchsorted(walsh, upper) - np.searchsorted(walsh, exact[1])) <= 1

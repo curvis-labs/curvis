@@ -13,8 +13,8 @@ version opens in every later version.
 - Prism import keeps the values Prism marks as excluded as excluded values, instead of
   leaving their cells empty.
 - **Wilcoxon signed-rank test** for two matched groups: the median of the differences
-  and the Hodges-Lehmann estimate with its exact 95% confidence interval (and the
-  confidence it actually reaches). The result says whether the P value is exact.
+  and the Hodges-Lehmann estimate with its 95% confidence interval (exact below 200
+  pairs, with the confidence it actually reaches). The result says whether the P value is exact.
 - **Friedman test** for three or more matched groups, with Dunn's test of every pair or
   against a control. Both new tests can show comparison brackets on graphs.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a

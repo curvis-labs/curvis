@@ -25,7 +25,7 @@ from curvis.analysis.compare.common import (
     pair_ps,
     significant,
 )
-from curvis.analysis.compare.wilcoxon import EXACT_LIMIT, METHOD, WilcoxonStats
+from curvis.analysis.compare.wilcoxon import EXACT_CI_LIMIT, EXACT_LIMIT, METHOD, WilcoxonStats
 from curvis.analysis.compare.wilcoxon import wilcoxon_signed_rank as wilcoxon_test
 from curvis.analysis.result import Kind, Result, Value
 from curvis.data import Table
@@ -159,11 +159,18 @@ def _notes(r: WilcoxonStats) -> list[str]:
             f"{r.n_zero} {rows} equal in both series (difference 0); the test leaves them "
             "out (Wilcoxon's method). The median and confidence interval include them."
         )
-    notes.append(
-        "The 95% confidence interval is that of the Hodges-Lehmann estimate (the median of "
-        "the averages of all pairs of differences). It is exact, so its actual confidence is "
-        f"{_percent(r.ci_level)}: at least 95%, as close as the data allow."
-    )
+    if r.n_pairs < EXACT_CI_LIMIT:
+        notes.append(
+            "The 95% confidence interval is that of the Hodges-Lehmann estimate (the median "
+            "of the averages of all pairs of differences). It is exact, so its actual "
+            f"confidence is {_percent(r.ci_level)}: at least 95%, as close as the data allow."
+        )
+    else:
+        notes.append(
+            "The 95% confidence interval is that of the Hodges-Lehmann estimate (the median "
+            "of the averages of all pairs of differences), from the normal approximation "
+            f"because there are {EXACT_CI_LIMIT} or more pairs."
+        )
     if _unbounded(r):
         notes.append(
             "With 5 or fewer pairs no interval bounded on either side has 95% confidence, so "

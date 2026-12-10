@@ -181,3 +181,18 @@ def test_wilcoxon_exact_49_tied_pairs(benchmark: Any) -> None:
     kind = base.get("wilcoxon_signed_rank")
     result = benchmark.pedantic(kind.run, (data, kind.default_params()), rounds=5, iterations=1)
     assert result.notes[0].startswith("The P value is exact")
+
+
+def test_wilcoxon_10k_pairs(benchmark: Any) -> None:
+    """10,000 pairs: normal P value, and the interval selects 3 of the 50 million
+    Walsh averages without storing them."""
+    rng = np.random.default_rng(3)
+    a = rng.normal(5, 2, 10_000)
+    data = AnalysisInputs(
+        "T",
+        10_000,
+        (SeriesData("a", "A", (a,)), SeriesData("b", "B", (a + rng.normal(0.1, 1, 10_000),))),
+    )
+    kind = base.get("wilcoxon_signed_rank")
+    result = benchmark.pedantic(kind.run, (data, kind.default_params()), rounds=5, iterations=1)
+    assert result.notes[0].startswith("The P value uses the normal approximation")
