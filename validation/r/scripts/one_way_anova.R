@@ -150,8 +150,8 @@ anova_case <- function(case, description, groups, control = 0L) {
   f <- if (defined) ms_b / ms_w else NaN
   p <- if (defined) pf(f, df_b, df_w, lower.tail = FALSE) else NaN
   if (defined && ss_b > 1e-6 * ss_scale) {
-    stopifnot(isTRUE(all.equal(f, tab[["F value"]][1], tolerance = 1e-8)),
-              isTRUE(all.equal(p, tab[["Pr(>F)"]][1], tolerance = 1e-8)))
+    stopifnot(near(f, tab[["F value"]][1], tolerance = 1e-8),
+              near(p, tab[["Pr(>F)"]][1], tolerance = 1e-8))
   }
   inputs <- list(groups = groups, control = scalar(as.integer(control)))
 
@@ -188,8 +188,8 @@ anova_case <- function(case, description, groups, control = 0L) {
     # TukeyHSD takes the differences from the model coefficients, which carry rounding
     # error relative to the size of the means.
     scale <- max(abs(means))
-    stopifnot(isTRUE(all.equal(unname(hsd[, "diff"]), diff, tolerance = 1e-12,
-                               scale = scale)))
+    stopifnot(near(unname(hsd[, "diff"]), diff, tolerance = 1e-12,
+                   scale = scale))
     # ptukey's own accuracy (see above); report how far it is. Below P = 1e-6 ptukey can
     # be wrong by orders of magnitude, so those are not compared.
     usable <- tukey_p >= 1e-6
@@ -232,8 +232,8 @@ anova_case <- function(case, description, groups, control = 0L) {
     sm <- summary(gl, test = adjusted("single-step"))
     order_mc <- match(as.character(others), levels(g2)[-1])
     est <- unname(sm$test$coefficients)[order_mc]
-    stopifnot(isTRUE(all.equal(est, d_diff, tolerance = 1e-12, scale = max(abs(means)))),
-              isTRUE(all.equal(unname(sm$test$sigma)[order_mc], d_se, tolerance = 1e-8)))
+    stopifnot(near(est, d_diff, tolerance = 1e-12, scale = max(abs(means))),
+              near(unname(sm$test$sigma)[order_mc], d_se, tolerance = 1e-8))
     err <- attr(sm$test$pvalues, "error")
     mc_p <- unname(as.numeric(sm$test$pvalues))[order_mc]
     # Allowed: 3 times multcomp's integration error, rounding in its t statistics (from
@@ -269,8 +269,8 @@ anova_case <- function(case, description, groups, control = 0L) {
     pw_adj <- pairwise.t.test(y, g, p.adjust.method = "holm", pool.sd = TRUE)$p.value
     # pairwise.t.test pools per-group SDs, a different rounding path: with a large
     # offset the two agree to ~1e-9 relative, not to the last digit.
-    stopifnot(isTRUE(all.equal(pw_raw[cbind(pj - 1L, pi)], raw, tolerance = 1e-8)),
-              isTRUE(all.equal(pw_adj[cbind(pj - 1L, pi)], adj, tolerance = 1e-8)))
+    stopifnot(near(pw_raw[cbind(pj - 1L, pi)], raw, tolerance = 1e-8),
+              near(pw_adj[cbind(pj - 1L, pi)], adj, tolerance = 1e-8))
   } else {
     h_t <- raw <- adj <- rep(NaN, length(diff))
   }

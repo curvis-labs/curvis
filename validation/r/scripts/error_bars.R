@@ -34,7 +34,7 @@ ci95 <- function(x, m, sem) {
   formula <- m + c(-1, 1) * qt(0.975, df = n - 1) * sem
   if (sqrt(var(x) / n) < 10 * .Machine$double.eps * abs(m)) return(formula)
   tested <- as.numeric(t.test(x, conf.level = 0.95)$conf.int)
-  stopifnot(isTRUE(all.equal(tested, formula, tolerance = 1e-13)))
+  stopifnot(near(tested, formula, tolerance = 1e-13))
   tested
 }
 
