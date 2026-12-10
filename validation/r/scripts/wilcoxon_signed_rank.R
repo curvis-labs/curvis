@@ -67,7 +67,9 @@
 #     instead of P(V >= v), so it ends one step inside the interval above and its level
 #     leaves out the probability of the limit itself; it is not used as the reference
 #     there (approved by the project owner, Dec 10, 2026). R's estimate is compared in
-#     every case.
+#     every case below 200 pairs; from 200 pairs (where R's exact path with ties takes
+#     very long) the estimate is checked against the median of the Walsh averages built
+#     separately with outer().
 #   * From 200 pairs (n = n_pairs, zeros included; GraphPad Prism's limit for exact
 #     values) the critical value comes from the normal approximation of V instead:
 #     mu = n (n + 1) / 4, sigma^2 = n (n + 1) (2n + 1) / 24 - sum(t^3 - t) / 48 over
@@ -238,10 +240,17 @@ wilcoxon_fixture <- function(case, description, a, b) {
     out$ci_lower <- scalar(hl$lower)
     out$ci_upper <- scalar(hl$upper)
     out$ci_level <- scalar(hl$level)
-    if (n_ranked >= 1L) {
+    if (n_pairs >= 200L) {
+      # R's exact path with ties is very slow for this many pairs, and its asymptotic
+      # estimate is a root search, so check against Walsh averages built separately.
+      w <- outer(d, d, "+") / 2
+      stopifnot(near(median(w[upper.tri(w, diag = TRUE)]), hl$estimate, tolerance = 1e-12))
+    } else if (n_ranked >= 1L) {
       ci <- suppressWarnings(wilcox.test(d, mu = 0, exact = TRUE, conf.int = TRUE,
                                          conf.level = 0.95))
       stopifnot(near(unname(ci$estimate), hl$estimate, tolerance = 1e-12))
+    }
+    if (n_ranked >= 1L) {
       if (n_pairs >= 200L) {
         asym <- suppressWarnings(wilcox.test(d, mu = 0, exact = FALSE, conf.int = TRUE,
                                              conf.level = 0.95))
