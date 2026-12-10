@@ -7,6 +7,8 @@
 # Each case writes three fixtures: friedman, friedman_dunn_all_pairs and
 # friedman_dunn_control.
 #
+# Random cases rely on generate_all.R, which sets the same seed before every script.
+#
 # Definitions (step 8.2, decisions to confirm in the PR):
 # - Input: k treatments (columns), each a vector over the same rows (subjects), as for
 #   the repeated-measures ANOVA (rm_anova.R). A row with no values is ignored; a row
@@ -42,6 +44,13 @@ if (!requireNamespace("PMCMRplus", quietly = TRUE)) {
   stop("friedman.R needs the PMCMRplus package in the renv library")
 }
 
+# Element-by-element relative check (all.equal on vectors uses one mean relative
+# difference, so it would miss an error in a tiny P value next to large ones).
+near <- function(x, y, tol = 1e-12) {
+  length(x) == length(y) &&
+    all(mapply(function(a, b) isTRUE(all.equal(a, b, tolerance = tol)), x, y))
+}
+
 # Unadjusted two-sided P values of a PMCMRplus test for the given rows of (i, j)
 # pairs, checked against z and P from the formula. PMCMRplus returns lower-triangular
 # matrices with rows named by the later and columns by the earlier treatment.
@@ -51,8 +60,8 @@ pmcmr_check <- function(res, first, second, z, p_formula) {
   z_pkg <- mapply(function(i, j) stat[as.character(j), as.character(i)], first, second)
   p_pkg <- mapply(function(i, j) pval[as.character(j), as.character(i)], first, second)
   stopifnot(
-    isTRUE(all.equal(abs(unname(z_pkg)), abs(z), tolerance = 1e-12)),
-    isTRUE(all.equal(unname(p_pkg), p_formula, tolerance = 1e-12))
+    near(abs(unname(z_pkg)), abs(z)),
+    near(unname(p_pkg), p_formula)
   )
   unname(p_pkg)
 }
@@ -139,8 +148,8 @@ friedman_case <- function(case, description, treatments, control = 0L) {
   p_control <- as.vector(demsar$p.value)
   stopifnot(
     length(z_pkg) == k - 1L,
-    isTRUE(all.equal(abs(z_pkg), abs(z_control), tolerance = 1e-12)),
-    isTRUE(all.equal(p_control, p_control_formula, tolerance = 1e-12))
+    near(abs(z_pkg), abs(z_control)),
+    near(p_control, p_control_formula)
   )
   write_fixture(
     analysis = "friedman_dunn_control", case = case, description = description,

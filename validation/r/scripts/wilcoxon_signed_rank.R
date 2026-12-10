@@ -28,10 +28,19 @@
 #   the interval is always the exact one (Bauer's algorithm: order statistics of the
 #   Walsh averages of the ranked differences), whatever method the P value uses; R's
 #   normal-approximation interval comes from a root search to 1e-4 and could not be
-#   matched at the CI tolerance. When 95% cannot be reached with so few pairs, R widens
-#   the interval to the largest level it can reach and says so; ci_level holds the
-#   level achieved (as R reports it). With fewer than 2 ranked pairs there is no
-#   interval (NaN).
+#   matched at the CI tolerance. With fewer than 2 ranked pairs there is no interval
+#   (NaN).
+# - Confidence level. With few pairs 95% cannot be reached exactly. Without ties, R
+#   takes the interval [W_(q), W_(M + 1 - q)] of the M = n (n + 1) / 2 sorted Walsh
+#   averages, q = qsignrank(0.025, n) raised to at least 1, whose coverage is
+#   1 - 2 psignrank(q - 1, n): 93.75% for n = 5, not 95%. R lowers the level it reports
+#   (rounded, 1 - signif(alpha, 2)) only when the achieved alpha exceeds 0.075.
+#   ci_level_reported is the level R reports. ci_level is the coverage actually
+#   achieved, computed here for ranked differences without ties (the script stops
+#   unless R's interval is [W_(q), W_(M + 1 - q)]); with tied |d| it is NaN, because
+#   R 4.6's interval then comes from the conditional distribution (open question in
+#   the PR).
+# - exact is 1 for the exact P value, 0 for the normal approximation and for no test.
 
 if (getRversion() < "4.6.0" && !isTRUE(getOption("curvis.allow_old_r"))) {
   stop("wilcoxon_signed_rank.R needs R >= 4.6 (exact P values with ties)")
@@ -86,10 +95,10 @@ wilcoxon_fixture <- function(case, description, a, b) {
     n_pairs = scalar(n_pairs), n_zero = scalar(n_pairs - n_ranked),
     n_ranked = scalar(n_ranked),
     sum_positive = scalar(sum(r[dz > 0])), sum_negative = scalar(sum(r[dz < 0])),
-    p_value = scalar(NaN), exact = scalar(as.integer(n_ranked < 50L)),
+    p_value = scalar(NaN), exact = scalar(as.integer(n_ranked >= 1L && n_ranked < 50L)),
     median_difference = scalar(if (n_pairs > 0L) median(d) else NaN),
     hl_estimate = scalar(NaN), ci_lower = scalar(NaN), ci_upper = scalar(NaN),
-    ci_level = scalar(NaN)
+    ci_level = scalar(NaN), ci_level_reported = scalar(NaN)
   )
   method <- "no ranked pairs: no test"
 
@@ -118,7 +127,14 @@ wilcoxon_fixture <- function(case, description, a, b) {
     out$hl_estimate <- scalar(unname(ci$estimate))
     out$ci_lower <- scalar(ci$conf.int[1])
     out$ci_upper <- scalar(ci$conf.int[2])
-    out$ci_level <- scalar(attr(ci$conf.int, "conf.level"))
+    out$ci_level_reported <- scalar(attr(ci$conf.int, "conf.level"))
+    if (!anyDuplicated(abs(dz))) {
+      m <- length(walsh)
+      q <- max(1, qsignrank(0.025, n_ranked))
+      sorted <- sort(walsh)
+      stopifnot(ci$conf.int[1] == sorted[q], ci$conf.int[2] == sorted[m + 1 - q])
+      out$ci_level <- scalar(1 - 2 * psignrank(q - 1, n_ranked))
+    }
   }
 
   write_fixture(
@@ -130,12 +146,14 @@ wilcoxon_fixture <- function(case, description, a, b) {
     kinds = c(n_pairs = "exact", n_zero = "exact", n_ranked = "exact",
               sum_positive = "exact", sum_negative = "exact", p_value = "p_value",
               exact = "exact", median_difference = "statistic", hl_estimate = "statistic",
-              ci_lower = "ci", ci_upper = "ci", ci_level = "statistic"),
+              ci_lower = "ci", ci_upper = "ci", ci_level = "statistic",
+              ci_level_reported = "statistic"),
     packages = "stats"
   )
 }
 
 # --- Cases -------------------------------------------------------------------------
+# Random cases rely on generate_all.R, which sets the same seed before every script.
 
 before <- rnorm(12, 10, 2)
 wilcoxon_fixture("basic", "Twelve pairs, no ties or zeros.",
@@ -145,6 +163,18 @@ wilcoxon_fixture("n_two", "Two pairs: the smallest P value is 0.5, no 95% interv
                  c(1.5, 2.5), c(3.0, 4.5))
 
 wilcoxon_fixture("one_pair", "One pair: P = 1, no interval.", 2.0, 3.5)
+
+wilcoxon_fixture("n_three", "Three ranked pairs: the interval is the full range, level reduced.",
+                 c(4.0, 6.1, 5.2), c(5.1, 8.2, 6.6))
+
+wilcoxon_fixture("n_four", "Four ranked pairs: the interval is the full range, level reduced.",
+                 c(4.0, 6.1, 5.2, 7.3), c(5.1, 8.2, 6.6, 6.5))
+
+wilcoxon_fixture("n_five", "Five ranked pairs: R reports 95%, the coverage is 93.75%.",
+                 c(4.0, 6.1, 5.2, 7.3, 3.3), c(5.1, 8.2, 6.6, 6.5, 6.4))
+
+wilcoxon_fixture("n_five_ties", "Five ranked pairs with tied |differences|.",
+                 c(4, 6, 5, 7, 3), c(5, 8, 6, 6, 6))
 
 wilcoxon_fixture("separated", "Ten pairs, every difference positive: P = 2 / 2^10.",
                  1:10, 1:10 + c(0.3, 1.1, 0.7, 2.4, 0.9, 1.6, 0.2, 3.1, 1.3, 0.5))
