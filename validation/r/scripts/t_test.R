@@ -79,8 +79,8 @@ t_test_fixture <- function(case, description, a, b, variant) {
       out$p_value <- tt$p.value
       out$ci_lower <- tt$conf.int[1]
       out$ci_upper <- tt$conf.int[2]
-      stopifnot(isTRUE(all.equal(unname(tt$estimate[1] - if (paired) 0 else tt$estimate[2]),
-                                 out$difference, tolerance = 1e-13)))
+      stopifnot(near(unname(tt$estimate[1] - if (paired) 0 else tt$estimate[2]),
+                     out$difference, tolerance = 1e-13))
     }
   }
 

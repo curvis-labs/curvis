@@ -104,11 +104,11 @@ nl_fit <- function(model, x, y, starts, fixed = numeric()) {
   if (df > 0) {
     se <- sqrt(diag(rss / df * inv))
     se_nls <- sqrt(diag(vcov(best)))[free]
-    stopifnot(isTRUE(all.equal(unname(se), unname(se_nls), tolerance = 1e-3)))
+    stopifnot(near(unname(se), unname(se_nls), tolerance = 1e-3))
   }
   # Report the canonical form; it is the same curve, so the RSS is unchanged.
   q <- model$canonical(p, free)
-  stopifnot(isTRUE(all.equal(sum((y - model$f(q, x))^2), rss, tolerance = 1e-12)))
+  stopifnot(near(sum((y - model$f(q, x))^2), rss, tolerance = 1e-12))
   if (!identical(q, p)) {
     jac <- finite_or_zero(model$grad(q, x))[, free, drop = FALSE]
     inv <- scaled_inverse(jac)
@@ -350,8 +350,8 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
       } else if (!is.null(other)) .crosscheck$count <- .crosscheck$count + 1L
       if (is.null(other) || identical(other, "failed")) {
         # not applicable, or the other method did not converge
-      } else if (!isTRUE(all.equal(unname(other), unname(f$p[names(other)]),
-                                   tolerance = 1e-6))) {
+      } else if (!near(unname(other), unname(f$p[names(other)]),
+                       tolerance = 1e-6)) {
         stop(model$name, "/", case, ": the cross-check disagrees: ",
              paste(names(other), signif(other, 10), collapse = ", "))
       }

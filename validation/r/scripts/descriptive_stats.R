@@ -36,7 +36,7 @@ ci95_of_mean <- function(x, m, sem) {
   if (sqrt(var(x) / n) < 10 * .Machine$double.eps * abs(m)) return(formula)
   tested <- as.numeric(t.test(x, conf.level = 0.95)$conf.int)
   # t.test and the formula differ at most by rounding (sqrt(var / n) vs sd / sqrt(n)).
-  stopifnot(isTRUE(all.equal(tested, formula, tolerance = 1e-13)))
+  stopifnot(near(tested, formula, tolerance = 1e-13))
   tested
 }
 

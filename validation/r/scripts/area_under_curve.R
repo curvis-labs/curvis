@@ -184,7 +184,7 @@ auc_of <- function(x, reps, baseline_mode, baseline, x_from, x_to,
   b <- if (baseline_mode == "first_y") ys[1] else baseline
   a <- areas_of(xs, ys, b)
   net <- a$above - a$below
-  stopifnot(isTRUE(all.equal(net, net_area_of(xs, ys, b), tolerance = 1e-12)))
+  stopifnot(near(net, net_area_of(xs, ys, b), tolerance = 1e-12))
 
   # Weights of the means in the net area: sum(w * mean) + const.
   net_lin <- function(mean) {
@@ -259,8 +259,8 @@ check_with_packages <- function(r, x, reps, baseline_mode, baseline, x_from, x_t
   net_dt <- DescTools::AUC(r$xs, d, method = "trapezoid")
   abs_dt <- DescTools::AUC(r$xs, d, method = "trapezoid", absolutearea = TRUE)
   stopifnot(
-    isTRUE(all.equal(net_dt, r$net_area, tolerance = 1e-10, scale = max(1, abs(r$net_area)))),
-    isTRUE(all.equal(abs_dt, r$area_above + r$area_below, tolerance = 1e-10))
+    near(net_dt, r$net_area, tolerance = 1e-10, scale = max(1, abs(r$net_area))),
+    near(abs_dt, r$area_above + r$area_below, tolerance = 1e-10)
   )
   # PK::auc for serial sampling: each value is one observation at its time.
   pk_takes <- r$pts$x[1] == 0 && baseline_mode == "value" && baseline == 0 &&
@@ -274,10 +274,10 @@ check_with_packages <- function(r, x, reps, baseline_mode, baseline, x_from, x_t
     pk <- PK::auc(conc = conc[ok], time = time[ok], method = "z", design = "ssd")
     ci <- pk$CIs
     stopifnot(
-      isTRUE(all.equal(as.numeric(pk$est[1]), r$net_area, tolerance = 1e-10)),
-      isTRUE(all.equal(as.numeric(ci[1, "stderr"]), r$se, tolerance = 1e-10)),
-      isTRUE(all.equal(as.numeric(ci[1, "lower"]), r$ci_lower, tolerance = 1e-10)),
-      isTRUE(all.equal(as.numeric(ci[1, "upper"]), r$ci_upper, tolerance = 1e-10))
+      near(as.numeric(pk$est[1]), r$net_area, tolerance = 1e-10),
+      near(as.numeric(ci[1, "stderr"]), r$se, tolerance = 1e-10),
+      near(as.numeric(ci[1, "lower"]), r$ci_lower, tolerance = 1e-10),
+      near(as.numeric(ci[1, "upper"]), r$ci_upper, tolerance = 1e-10)
     )
   }
   invisible(pk_takes)

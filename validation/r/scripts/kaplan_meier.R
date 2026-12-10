@@ -66,26 +66,26 @@ km_case <- function(case, description, time, event, risk_times = NULL) {
   surv <- cumprod(1 - n_event / n_risk)
   sigma <- sqrt(cumsum(n_event / (n_risk * (n_risk - n_event))))
   stopifnot(
-    isTRUE(all.equal(fit$time, times, tolerance = 0)),
-    isTRUE(all.equal(fit$n.risk, n_risk, tolerance = 0)),
-    isTRUE(all.equal(fit$n.event, n_event, tolerance = 0)),
-    isTRUE(all.equal(fit$n.censor, n_censor, tolerance = 0)),
-    isTRUE(all.equal(fit$surv, surv, tolerance = 1e-12))
+    near(fit$time, times, tolerance = 0),
+    near(fit$n.risk, n_risk, tolerance = 0),
+    near(fit$n.event, n_event, tolerance = 0),
+    near(fit$n.censor, n_censor, tolerance = 0),
+    near(fit$surv, surv, tolerance = 1e-12)
   )
   finite <- is.finite(fit$std.err) & surv > 0
-  stopifnot(isTRUE(all.equal(fit$std.err[finite], sigma[finite], tolerance = 1e-12)))
+  stopifnot(near(fit$std.err[finite], sigma[finite], tolerance = 1e-12))
   inner <- finite & surv < 1 & is.finite(fit$lower) & is.finite(fit$upper)
   if (any(inner)) {
     s <- surv[inner]
     lower <- s^exp(-Z * sigma[inner] / log(s))
     upper <- s^exp(Z * sigma[inner] / log(s))
-    stopifnot(isTRUE(all.equal(fit$lower[inner], lower, tolerance = 1e-12)),
-              isTRUE(all.equal(fit$upper[inner], upper, tolerance = 1e-12)))
+    stopifnot(near(fit$lower[inner], lower, tolerance = 1e-12),
+              near(fit$upper[inner], upper, tolerance = 1e-12))
   }
 
   med <- quantile(fit, probs = 0.5, conf.int = TRUE)
   at_risk <- summary(fit, times = risk_times, extend = TRUE)
-  stopifnot(isTRUE(all.equal(at_risk$time, risk_times, tolerance = 0)))
+  stopifnot(near(at_risk$time, risk_times, tolerance = 0))
 
   write_fixture(
     analysis = "kaplan_meier", case = case,

@@ -64,8 +64,8 @@ polynomial_fixture <- function(case, description, x, y, degree, at,
     if (length(unique(p$y)) == 1L) {
       # Constant Y: the exact fit, written by rule (see above) and checked against lm.
       b <- c(p$y[1], rep(0, degree))
-      stopifnot(isTRUE(all.equal(unname(coef(model)), b, tolerance = 1e-10,
-                                 scale = max(1, abs(p$y[1])))))
+      stopifnot(near(unname(coef(model)), b, tolerance = 1e-10,
+                     scale = max(1, abs(p$y[1]))))
       out$coefficients <- b
       out$band_fit <- rep(p$y[1], length(at))
       if (df > 0) {
@@ -84,7 +84,7 @@ polynomial_fixture <- function(case, description, x, y, degree, at,
       out$r_squared <- if (df > 0) 1 - rss / tss else 1
       if (df > 0) {
         s <- summary(model)
-        stopifnot(isTRUE(all.equal(out$r_squared, s$r.squared, tolerance = 1e-12)))
+        stopifnot(near(out$r_squared, s$r.squared, tolerance = 1e-12))
         out$se <- unname(s$coefficients[, "Std. Error"])
         ci <- confint(model, level = 0.95)
         out$ci_lower <- unname(ci[, 1])

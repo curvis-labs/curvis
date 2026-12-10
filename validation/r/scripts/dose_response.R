@@ -121,7 +121,7 @@ fit_logistic <- function(xl, y, model) {
                        hill_slope = start$hill_slope), model)
   # drc stops at a relative change in RSS of 1e-7, which leaves poorly determined
   # parameters ~1e-4 from the minimum, so this only checks it is the same minimum.
-  stopifnot(isTRUE(all.equal(p, drm_p, tolerance = 1e-3)),
+  stopifnot(near(p, drm_p, tolerance = 1e-3),
             sum((y - ll4(drm_p, xl))^2) >= rss * (1 - 1e-12))
   if (rss > 0) {
     cosine <- abs(crossprod(jac, r)) / (sqrt(colSums(jac^2)) * sqrt(rss))
@@ -139,7 +139,7 @@ fit_logistic <- function(xl, y, model) {
     if (model == "4pl" && est[["top"]] < est[["bottom"]]) {
       se_nls[c("bottom", "top")] <- se_nls[c("top", "bottom")]
     }
-    stopifnot(isTRUE(all.equal(se[free], se_nls[free], tolerance = 1e-3)))
+    stopifnot(near(se[free], se_nls[free], tolerance = 1e-3))
     se_drc <- sqrt(diag(vcov(drm_fit)))
     names(se_drc) <- names(cf)  # drc's vcov() has no dimnames; same order as coef()
     drc_diff <- abs(se[["hill_slope"]] / se_drc[["b:(Intercept)"]] - 1)
