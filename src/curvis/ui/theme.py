@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyleOption,
     QStyleOptionComplex,
+    QStyleOptionTab,
     QStyleOptionToolButton,
+    QTabBar,
     QToolBar,
     QWidget,
 )
@@ -101,6 +103,11 @@ TOOL_HOVER_ALPHA = 0.14
 TOOL_PRESSED_ALPHA = 0.25
 TOOLBAR_SPACING = 4
 TOOL_BUTTON_HEIGHT = 28
+# The selected table tab (DESIGN.md §3 and §8): Base with a Highlight tint (25 %, as a
+# checked toggle button) and a bar of Highlight along its bottom edge, so it stands out in
+# both themes. Fusion's own fill for it is darker than the other tabs in the dark theme.
+SELECTED_TAB_ALPHA = 0.25
+SELECTED_TAB_BAR = 3
 MENU_ARROW_WIDTH = 10
 MENU_ARROW_GAP = 3
 """Room after a toolbar button's text for its menu arrow (Plot ▾)."""
@@ -157,6 +164,18 @@ def contrast(a: QColor, b: QColor) -> float:
 
     high, low = sorted((luminance(a), luminance(b)), reverse=True)
     return (high + 0.05) / (low + 0.05)
+
+
+def selected_tab_fill(palette: QPalette) -> QColor:
+    """The background of the selected table tab: Highlight over Base at SELECTED_TAB_ALPHA."""
+    base = palette.color(QPalette.ColorRole.Base)
+    high = palette.color(QPalette.ColorRole.Highlight)
+    a = SELECTED_TAB_ALPHA
+    return QColor.fromRgbF(
+        base.redF() + (high.redF() - base.redF()) * a,
+        base.greenF() + (high.greenF() - base.greenF()) * a,
+        base.blueF() + (high.blueF() - base.blueF()) * a,
+    )
 
 
 def control_border(palette: QPalette) -> QColor:
@@ -297,6 +316,22 @@ class CurvisStyle(QProxyStyle):
             super().drawControl(element, plain, painter, widget)
             return
         super().drawControl(element, option, painter, widget)
+        if element == QStyle.ControlElement.CE_TabBarTabShape and _selected_bottom_tab(option):
+            self._draw_selected_tab(option, painter)
+
+    def _draw_selected_tab(self, option: QStyleOption, painter: QPainter) -> None:
+        """The selected tab of a bar along the bottom (the table tabs): Base tinted with
+        Highlight inside Fusion's outline, and a Highlight bar along its bottom edge."""
+        palette = option.palette
+        highlight = palette.color(QPalette.ColorRole.Highlight)
+        # Inside the outline; the top row stays open so the tab joins the table above.
+        inner = QRectF(option.rect).adjusted(1, 0, -1, -1)
+        bar = QRectF(inner)
+        bar.setTop(inner.bottom() - SELECTED_TAB_BAR)
+        painter.save()
+        painter.fillRect(inner, selected_tab_fill(palette))
+        painter.fillRect(bar, highlight)
+        painter.restore()
 
     def styleHint(  # noqa: N802 (Qt API)
         self,
@@ -406,6 +441,15 @@ class CurvisStyle(QProxyStyle):
 
 def _in_toolbar(widget: QWidget | None) -> bool:
     return widget is not None and isinstance(widget.parentWidget(), QToolBar)
+
+
+def _selected_bottom_tab(option: QStyleOption) -> bool:
+    """True for the selected tab of a tab bar along the bottom (the table tabs)."""
+    return (
+        isinstance(option, QStyleOptionTab)
+        and option.shape == QTabBar.Shape.RoundedSouth
+        and bool(option.state & QStyle.StateFlag.State_Selected)
+    )
 
 
 def _menu_arrow_beside(option: QStyleOption | None) -> bool:
