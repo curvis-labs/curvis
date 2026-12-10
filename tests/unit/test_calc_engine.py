@@ -22,6 +22,7 @@ from curvis.core import (
     SetCategory,
     SetCellBlock,
     SetCellValue,
+    SetExcluded,
     add_calculation,
     edit_calculation,
 )
@@ -269,3 +270,14 @@ def test_an_ambiguous_short_name_is_an_error_listing_full_names(lab: Lab) -> Non
     lab.settle()
     assert lab.values(lab.doc.calculations[0]) == [11, 22, 33]
     assert output not in lab.engine.errors
+
+
+def test_formulas_see_excluded_values_as_missing(lab: Lab) -> None:
+    calc = lab.add("{A} * 2 + [x]", Pairing(("a1", "b1")))
+    lab.doc.execute(SetExcluded("T", {"a1": [1], "x": [2]}))
+    lab.settle()
+    assert nan_equal(lab.values(calc, 0), [2, NAN, NAN])
+    assert nan_equal(lab.values(calc, 1), [20, 41, NAN])
+    lab.doc.undo()
+    lab.settle()
+    assert lab.values(calc, 0) == [2, 5, 8]

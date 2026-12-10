@@ -190,6 +190,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+I | Import data |
   | Ctrl+Shift+N | New table |
   | Ctrl+Shift+R | Bulk rename |
+  | Ctrl+E | Exclude the selected values, or include them again when all are excluded |
   | Ctrl+Page Down / Ctrl+Page Up | Next / previous table |
   | F6 / Shift+F6 | Next / previous pane: the table, the Results or Graph panel, the table tabs |
   | Ctrl+Shift+K | Calculate |
@@ -199,7 +200,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
-  | — | Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
+  | — | Include values, Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
 - **Accessible names**: every control has a buddy label, visible text or `setAccessibleName`.

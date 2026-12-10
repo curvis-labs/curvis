@@ -483,6 +483,7 @@ def _copy_column(column: Column) -> Column:
     copy.group_id = column.group_id
     copy.id = column.id
     copy.category_id = column.category_id
+    copy.excluded = column.excluded
     return copy
 
 

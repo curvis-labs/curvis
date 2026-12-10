@@ -39,6 +39,7 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Ctrl+C / Ctrl+V | Copy / Paste |
 | Delete | Clear cells |
+| Ctrl+E | Exclude the selected values, or include them again |
 | Ctrl+Shift+= | Insert a column right of the selection |
 | Ctrl+- | Delete the selected columns |
 | Ctrl+G / Ctrl+Shift+G | Group as replicates / Ungroup |

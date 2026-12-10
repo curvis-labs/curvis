@@ -625,3 +625,57 @@ def test_headers_still_answer_after_their_table_is_removed(doc: Document) -> Non
     # The model keeps showing its last state until the tab replaces the view.
     tip = model.headerData(0, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole)
     assert tip.startswith("Dose (X column)")
+
+
+# --- excluded values -------------------------------------------------------------------
+
+
+def test_exclude_toggles_and_skips_text(view: TableView, doc: Document) -> None:
+    view.selectionModel().select(
+        QItemSelection(view.model().index(0, 0), view.model().index(1, 2)),
+        QItemSelectionModel.SelectionFlag.ClearAndSelect,
+    )
+    assert view.exclude_selected()
+    table = doc.tables[0]
+    assert [sorted(c.excluded) for c in table.columns] == [[0, 1], [0, 1], []]
+    assert doc.change_log.entries[-1].summary == "Exclude 4 values"
+    assert view.exclude_selected()  # all excluded: the same key includes them again
+    assert [sorted(c.excluded) for c in table.columns] == [[], [], []]
+    doc.undo()
+    assert sorted(table.columns[1].excluded) == [0, 1]
+
+
+def test_excluded_cells_say_so_and_paint(view: TableView, doc: Document) -> None:
+    go(view, 0, 1)
+    assert view.exclude_selected()
+    model = view.model()
+    assert model.data(model.index(0, 1), Qt.ItemDataRole.ToolTipRole) == "10.5 (excluded)"
+    assert model.data(model.index(0, 1), Qt.ItemDataRole.AccessibleDescriptionRole) == "excluded"
+    assert model.data(model.index(1, 1), Qt.ItemDataRole.ToolTipRole) == "20"
+    assert model.data(model.index(0, 1), Qt.ItemDataRole.DisplayRole) == "10.5"
+    assert not view.grab().isNull()
+
+
+def test_cell_menu_offers_exclude_or_include(view: TableView, doc: Document) -> None:
+    go(view, 0, 1)
+    texts = {a.text(): a.isEnabled() for a in view.cell_menu().actions() if a.text()}
+    assert texts["E&xclude values"] and not texts["&Include values"]
+    view.exclude_selected()
+    texts = {a.text(): a.isEnabled() for a in view.cell_menu().actions() if a.text()}
+    assert not texts["E&xclude values"] and texts["&Include values"]
+    assert view.include_selected()
+    assert doc.tables[0].columns[1].excluded == frozenset()
+
+
+def test_excluding_an_empty_cell_says_why_not(view: TableView, qtbot: QtBot) -> None:
+    go(view, 2, 1)
+    with qtbot.waitSignal(view.model().error) as blocker:
+        assert not view.exclude_selected()
+    assert blocker.args == ["The selection has no values to exclude."]
+
+
+def test_typing_over_an_excluded_value_includes_it(view: TableView, doc: Document) -> None:
+    go(view, 0, 1)
+    view.exclude_selected()
+    assert view.model().setData(view.model().index(0, 1), "12")
+    assert doc.tables[0].columns[1].excluded == frozenset()

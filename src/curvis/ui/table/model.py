@@ -40,6 +40,7 @@ from curvis.core import (
     SetCellBlock,
     SetCellValue,
     SetColumnRole,
+    SetExcluded,
     UndoEvent,
     UngroupColumns,
 )
@@ -253,6 +254,18 @@ class TableModel(QAbstractTableModel):
         decimals = self._decimal_places if self._is_calculated(column) else None
         return [fitted_number_text(v, max_chars, decimals) for v in chunk.tolist()]
 
+    def excluded_rows(self, col: int, start: int, stop: int) -> set[int]:
+        """Rows from ``start`` to ``stop`` (exclusive) whose values are excluded, for
+        painting."""
+        column = self.column_at(col)
+        if column is None or not column.excluded:
+            return set()
+        return {r for r in column.excluded if start <= r < stop}
+
+    def is_excluded(self, row: int, col: int) -> bool:
+        column = self.column_at(col)
+        return column is not None and row in column.excluded
+
     def is_text_column(self, col: int) -> bool:
         column = self.column_at(col)
         return column is not None and not column.role.is_numeric
@@ -272,7 +285,14 @@ class TableModel(QAbstractTableModel):
             return cell_text(float(raw), decimals)
         if role in (Qt.ItemDataRole.EditRole, Qt.ItemDataRole.ToolTipRole):
             text = cell_text(self.value(index.row(), index.column()))
+            excluded = text and self.is_excluded(index.row(), index.column())
+            if role == Qt.ItemDataRole.ToolTipRole and excluded:
+                return f"{text} ({EXCLUDED_TIP})"
             return text if text or role == Qt.ItemDataRole.EditRole else None
+        if role == Qt.ItemDataRole.AccessibleDescriptionRole:
+            if self.is_excluded(index.row(), index.column()):
+                return EXCLUDED_TIP
+            return None
         if role == Qt.ItemDataRole.TextAlignmentRole:
             column = self.column_at(index.column())
             if column is not None and not column.role.is_numeric:
@@ -378,6 +398,50 @@ class TableModel(QAbstractTableModel):
         if not commands:
             return False
         return self.execute(CommandGroup(f"Clear {_cells(cells)}", commands))
+
+    def excluded_state(self, ranges: Sequence[tuple[int, int, int, int]]) -> bool | None:
+        """True when every value in the ranges that can be excluded is excluded, False
+        when one is not, None when the ranges hold no such value."""
+        found = False
+        for column_id, rows in self._excludable(ranges).items():
+            column = self.table.column(column_id)
+            for r in rows:
+                found = True
+                if r not in column.excluded:
+                    return False
+        return True if found else None
+
+    def set_excluded(self, ranges: Sequence[tuple[int, int, int, int]], excluded: bool) -> bool:
+        """Exclude the values in (top, left, bottom, right) ranges, or include them
+        again, as one command. Empty cells, Text columns and calculated columns are
+        left as they are."""
+        cells = self._excludable(ranges)
+        if not cells:
+            verb = "exclude" if excluded else "include"
+            self.error.emit(f"The selection has no values to {verb}.")
+            return False
+        return self.execute(SetExcluded(self.table_id, cells, excluded))
+
+    def toggle_excluded(self, ranges: Sequence[tuple[int, int, int, int]]) -> bool:
+        """Exclude the values in the ranges, or include them when all are excluded."""
+        return self.set_excluded(ranges, self.excluded_state(ranges) is not True)
+
+    def _excludable(self, ranges: Sequence[tuple[int, int, int, int]]) -> dict[str, list[int]]:
+        """Rows with a value, by column id, of numeric columns that are not calculated."""
+        table = self.table
+        cells: dict[str, set[int]] = {}
+        n_rows, n_cols = table.n_rows, len(table.columns)
+        for top, left, bottom, right in ranges:
+            bottom, right = min(bottom, n_rows - 1), min(right, n_cols - 1)
+            for col in range(left, right + 1):
+                column = table.columns[col]
+                if not column.role.is_numeric or self.is_calculated_column(col):
+                    continue
+                values = column.values[top : bottom + 1]
+                rows = {top + int(i) for i in (values == values).nonzero()[0]}
+                if rows:
+                    cells.setdefault(column.id, set()).update(rows)
+        return {c: sorted(rows) for c, rows in cells.items()}
 
     def _editable_runs(self, left: int, right: int) -> list[tuple[int, int]]:
         """Runs (first, last) of columns from ``left`` to ``right`` that are not calculated."""
@@ -706,6 +770,10 @@ class TableModel(QAbstractTableModel):
         rows, cols = self.rowCount(), self.columnCount()
         if rows and cols:
             self.dataChanged.emit(self.index(0, 0), self.index(rows - 1, cols - 1))
+
+
+EXCLUDED_TIP = "excluded"
+"""Added to the tooltip of an excluded value, and its accessible description."""
 
 
 def block_summary(values: Sequence[Sequence[CellValue]], top: int) -> str:

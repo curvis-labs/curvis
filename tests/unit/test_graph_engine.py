@@ -24,6 +24,7 @@ from curvis.core import (
     GroupColumns,
     RemoveColumn,
     SetCellValue,
+    SetExcluded,
     add_analysis,
     add_graph,
     remove_graph,
@@ -167,3 +168,15 @@ def test_removed_graphs_are_forgotten(lab: Lab) -> None:
     lab.doc.undo()
     lab.settle()
     assert lab.data(graph).categories
+
+
+def test_excluded_values_are_not_drawn(lab: Lab) -> None:
+    graph = lab.plot()
+    lab.doc.execute(SetExcluded("T", {"a1": [0], "b": [3]}))
+    lab.settle()
+    data = lab.data(graph)
+    np.testing.assert_array_equal(data.xy[0].y, [3, 3, 3, 5])
+    np.testing.assert_array_equal(data.xy[1].y, [10, 20, 30])  # the point is left out
+    lab.doc.undo()
+    lab.settle()
+    np.testing.assert_array_equal(lab.data(graph).xy[0].y, [2, 3, 3, 5])

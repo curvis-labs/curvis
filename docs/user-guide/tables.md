@@ -37,6 +37,17 @@ the column commands: add, delete and rename columns, set their role, group them,
 in a category and bulk rename. An empty cell is a missing
 value: analyses leave it out.
 
+## Excluding values
+
+To leave a value out without deleting it, for example an outlier, select it and press
+**Ctrl+E** (or **Edit › Exclude or include values**, or right-click the cell). The value
+stays in the table in grey italics, but analyses, graphs and formulas treat it as missing,
+exactly as if you had deleted it. A result says how many excluded values it left out.
+
+Press Ctrl+E again on excluded values to include them again, or use **Edit › Include
+values**. Typing a new value into an excluded cell makes it an ordinary value again. Text
+and calculated columns cannot exclude values.
+
 ## Renaming in place
 
 Double-click a column name in the header to edit it. Tab keeps the name and moves to the

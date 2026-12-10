@@ -46,7 +46,8 @@ table is still blank, the first import replaces it.
 
 Means entered with SD or SEM become a Y column with its Error column, and N becomes a Text
 column. %CV, ± errors and upper and lower limits are kept as Text columns. Values that
-Prism marks as excluded import as empty cells, with a note.
+Prism marks as excluded import as excluded values (see
+[Excluding values](tables.md#excluding-values)), with a note.
 
 Contingency, parts-of-whole, multiple-variables and nested tables are not imported, and
 neither are Prism's analyses, graphs and styling. The dialog says so.

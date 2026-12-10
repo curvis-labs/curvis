@@ -168,7 +168,8 @@ class GraphEngine(QObject):
         except KeyError:
             raise ValueError("The table of this graph was deleted.") from None
         results = self.analysis_engine.results if self.analysis_engine is not None else {}
-        inputs = gather(table, spec, results, self.p_display)
+        # Graphs leave excluded values out, as if they were deleted.
+        inputs = gather(table.included(), spec, results, self.p_display)
         return NodeJob(Job(compute, (inputs,)))
 
     # --- following the recalculator ----------------------------------------------------

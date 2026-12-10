@@ -66,6 +66,7 @@ def check_same(document: Document, expected: dict[str, Any]) -> None:
             assert column.unit == col["unit"], where
             assert column.group_id == col["group_id"], where
             assert column.category_id == col["category_id"], where
+            assert column.excluded == frozenset(), where  # format 22 added exclusions
             if col["values"] is not None:  # calculated columns are recomputed
                 assert plain(column.values.tolist()) == col["values"], where
         # names: a column in a category may now show a shorter name (step 3.6)

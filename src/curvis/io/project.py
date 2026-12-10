@@ -59,13 +59,16 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
 PROJECT_JSON = "project.json"
 
 type Migration = Callable[[dict[str, Any]], dict[str, Any]]
+
+EXCLUDED_SUFFIX = ":excluded"
+"""Name of a column's mask of excluded values in the Arrow file: ``<column id>:excluded``."""
 
 MIGRATIONS: dict[int, Migration] = {}
 """Migrations keyed by the version they upgrade from: ``MIGRATIONS[n]`` turns a version
@@ -413,6 +416,14 @@ def _saved_styles(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(21)
+def _excluded_values(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 22 can exclude single values: each table's Arrow file may hold, after its
+    columns, a Boolean mask ``<column id>:excluded`` for a column that excludes values.
+    Older files have no masks, so nothing is excluded; project.json does not change."""
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -480,7 +491,14 @@ def _write_project(document: Document, f: BinaryIO) -> None:
 def _write_table(zf: zipfile.ZipFile, name: str, table: Table) -> None:
     """Write the arrays of ``table`` as an uncompressed Arrow IPC file (fast to open)."""
     arrays = [_to_arrow(c) for c in table.columns]
-    batch = pa.record_batch(arrays, names=[c.id for c in table.columns])
+    names = [c.id for c in table.columns]
+    for column in table.columns:
+        if column.excluded:
+            mask = np.zeros(len(column), dtype=np.bool_)
+            mask[sorted(column.excluded)] = True
+            arrays.append(pa.array(mask, type=pa.bool_()))
+            names.append(column.id + EXCLUDED_SUFFIX)
+    batch = pa.record_batch(arrays, names=names)
     sink = pa.BufferOutputStream()
     with pa.ipc.new_file(sink, batch.schema) as writer:
         writer.write_batch(batch)
@@ -772,11 +790,13 @@ def _read_arrays(zf: zipfile.ZipFile, file: str, table: Table, n_rows: int) -> N
     except KeyError:
         raise _ContentError(f"the data of table '{table.name}' ({file}) is missing") from None
     arrow = pa.ipc.open_file(pa.py_buffer(raw)).read_all()
-    if arrow.column_names != [c.id for c in table.columns]:
+    n_columns = len(table.columns)
+    if arrow.column_names[:n_columns] != [c.id for c in table.columns]:
         raise _ContentError(f"the columns stored for table '{table.name}' do not match")
+    masks = _read_masks(arrow, table, n_columns)
     if arrow.num_rows != n_rows:
         raise _ContentError(f"table '{table.name}' should have {n_rows} rows, not {arrow.num_rows}")
-    for column, data in zip(table.columns, arrow.columns, strict=True):
+    for column, data in zip(table.columns, arrow.columns[:n_columns], strict=True):
         expected = pa.float64() if column.role.is_numeric else pa.string()
         if data.type != expected:
             raise _ContentError(f"column '{column.name}' holds {data.type}, expected {expected}")
@@ -789,6 +809,22 @@ def _read_arrays(zf: zipfile.ZipFile, file: str, table: Table, n_rows: int) -> N
             values[:] = data.to_pylist()
         values.flags.writeable = False
         column.values = values
+        column.excluded = masks.get(column.id, frozenset())
+
+
+def _read_masks(arrow: pa.Table, table: Table, n_columns: int) -> dict[str, frozenset[int]]:
+    """The excluded rows of each column, from the masks after the table's columns."""
+    ids = {c.id for c in table.columns}
+    masks: dict[str, frozenset[int]] = {}
+    for name, data in zip(arrow.column_names[n_columns:], arrow.columns[n_columns:], strict=True):
+        column_id = name.removesuffix(EXCLUDED_SUFFIX)
+        if name == column_id or column_id not in ids or column_id in masks:
+            raise _ContentError(f"the columns stored for table '{table.name}' do not match")
+        if data.type != pa.bool_() or data.null_count:
+            raise _ContentError(f"the excluded values of table '{table.name}' are damaged")
+        rows = np.flatnonzero(np.asarray(data.to_numpy(zero_copy_only=False), dtype=np.bool_))
+        masks[column_id] = frozenset(int(r) for r in rows)
+    return masks
 
 
 def _read_constant(value: Any, where: str) -> ProjectConstant:

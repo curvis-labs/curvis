@@ -304,7 +304,7 @@ def test_grouped_means_are_not_categories(tmp_path: Path) -> None:
     assert "not a category" in imported.notes[0]
 
 
-def test_excluded_values_are_left_empty(tmp_path: Path) -> None:
+def test_excluded_values_import_as_excluded(tmp_path: Path) -> None:
     path = pzfx(
         tmp_path,
         (
@@ -314,9 +314,61 @@ def test_excluded_values_are_left_empty(tmp_path: Path) -> None:
         ),
     )
     imported = only(path)
-    assert cells(imported.table) == [("A", "Y", [1.0, None, 3.0])]
-    assert imported.notes == ("1 excluded value left empty.",)
+    assert cells(imported.table) == [("A", "Y", [1.0, 2.0, 3.0])]
+    assert imported.table.columns[0].excluded == {1}
+    assert imported.notes == ("1 value is excluded, as in Prism.",)
     assert imported.excluded == (ExcludedValue(0, 0, 1, "2"),)
+
+
+def test_excluded_value_in_the_last_row_keeps_its_row(tmp_path: Path) -> None:
+    path = pzfx(
+        tmp_path,
+        (
+            {"TableType": "OneWay"},
+            "Last",
+            [column("YColumn", "A", ["1", "!2"]), column("YColumn", "B", ["3"])],
+        ),
+    )
+    table = only(path).table
+    assert table.n_rows == 2
+    assert table.columns[0].excluded == {1}
+    assert table.columns[1].excluded == frozenset()
+
+
+def test_excluded_value_in_a_text_column_is_left_empty(tmp_path: Path) -> None:
+    path = pzfx(
+        tmp_path,
+        (
+            {"TableType": "OneWay"},
+            "Text",
+            [column("YColumn", "A", ["low", "!2", "high"])],
+        ),
+    )
+    imported = only(path)
+    assert cells(imported.table) == [("A", "Text", ["low", None, "high"])]
+    assert imported.notes[-1] == (
+        "1 value excluded in Prism is left empty, as Text columns cannot exclude values."
+    )
+
+
+def test_excluded_values_in_grouped_tables_follow_the_transposed_layout(
+    tmp_path: Path,
+) -> None:
+    path = pzfx(
+        tmp_path,
+        (
+            {"TableType": "TwoWay", "Replicates": "2"},
+            "Grouped",
+            [
+                column("RowTitlesColumn", None, ["Control", "Treated"]),
+                column("YColumn", "Male", ["1", "!2"], ["3", "4"]),
+            ],
+        ),
+    )
+    table = only(path).table
+    treated = next(c for c in table.columns if c.name == "Treated")
+    assert list(treated.values) == [2.0, 4.0]
+    assert treated.excluded == {0}
 
 
 def test_excluded_values_keep_their_place_in_x_and_replicates(tmp_path: Path) -> None:
@@ -337,9 +389,11 @@ def test_excluded_values_keep_their_place_in_x_and_replicates(tmp_path: Path) ->
         ExcludedValue(X_DATA_SET, 0, 1, "2"),
         ExcludedValue(1, 1, 1, "10.5"),
     )
-    assert imported.notes[-1] == "2 excluded values left empty."
+    assert imported.notes[-1] == "2 values are excluded, as in Prism."
     group_b = imported.table.group_columns(imported.table.replicate_groups[0].id)
-    assert np.isnan(group_b[1].values[1])
+    assert group_b[1].values[1] == 10.5
+    assert group_b[1].excluded == {1}
+    assert imported.table.columns[0].excluded == {1}
 
 
 def test_x_error_and_untitled_data_sets(tmp_path: Path) -> None:

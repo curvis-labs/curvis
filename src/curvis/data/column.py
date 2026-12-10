@@ -3,6 +3,10 @@
 Numeric columns hold ``float64`` arrays with NaN for missing values. Text columns
 hold ``object`` arrays of ``str`` with ``None`` for missing values.
 
+A numeric column can mark single values as excluded (:attr:`Column.excluded`, rows
+counted from 0): they stay in the table, but analyses, graphs and formulas see them as
+missing (:func:`included_values`).
+
 Column arrays are read-only and never change once made: a command that changes cells
 puts a new array in the column (:func:`with_cells`). So anything that holds an array,
 such as a recovery copy being written on a worker thread, can keep it without copying.
@@ -199,10 +203,14 @@ class Column:
     group_id: str | None = None
     id: str = field(default_factory=new_id)
     category_id: str | None = None
+    excluded: frozenset[int] = frozenset()
+    """Rows (from 0) whose values are excluded: kept, but left out of analyses, graphs
+    and formulas. Only numeric columns exclude values."""
 
     def __post_init__(self) -> None:
         self.role = ColumnRole(self.role)
         self.values = coerce_values(self.values, self.role)
+        self.excluded = frozenset(self.excluded)
 
     @classmethod
     def new(
@@ -215,11 +223,21 @@ class Column:
         group_id: str | None = None,
         id: str | None = None,
         category_id: str | None = None,
+        excluded: Iterable[int] = (),
     ) -> "Column":
         """A column from any values (lists, ranges, arrays), coerced for ``role``."""
         role = ColumnRole(role)
         values = coerce_values(values, role)
-        return cls(name, role, values, unit, group_id, id if id else new_id(), category_id)
+        return cls(
+            name,
+            role,
+            values,
+            unit,
+            group_id,
+            id if id else new_id(),
+            category_id,
+            frozenset(excluded),
+        )
 
     def __len__(self) -> int:
         return len(self.values)
@@ -234,6 +252,7 @@ class Column:
             and self.unit == other.unit
             and self.group_id == other.group_id
             and self.category_id == other.category_id
+            and self.excluded == other.excluded
             and _values_equal(self.values, other.values)
         )
 
@@ -246,3 +265,37 @@ class Column:
         expected = np.dtype(np.float64) if self.role.is_numeric else np.dtype(object)
         if self.values.dtype != expected:
             raise ValueError(f"column '{self.name}' holds {self.values.dtype}, expected {expected}")
+        if self.excluded:
+            if not self.role.is_numeric:
+                raise ValueError(f"text column '{self.name}' cannot exclude values")
+            if min(self.excluded) < 0 or max(self.excluded) >= len(self.values):
+                raise ValueError(f"column '{self.name}' excludes a row it does not have")
+
+    @property
+    def n_excluded(self) -> int:
+        """Number of excluded values that are not empty."""
+        if not self.excluded:
+            return 0
+        return int(np.count_nonzero(~np.isnan(self.values[excluded_rows(self)])))
+
+
+def excluded_rows(column: Column) -> npt.NDArray[np.intp]:
+    """The excluded rows of ``column``, sorted, as an index array."""
+    return np.array(sorted(column.excluded), dtype=np.intp)
+
+
+def included_values(column: Column) -> npt.NDArray[Any]:
+    """The values of ``column`` with excluded values missing (NaN): what analyses, graphs
+    and formulas read. The column's own array when nothing is excluded (no copy)."""
+    if not column.excluded:
+        return column.values
+    arr = column.values.copy()
+    arr[excluded_rows(column)] = np.nan
+    return _freeze(arr)
+
+
+def trimmed_exclusions(excluded: frozenset[int], n_rows: int) -> frozenset[int]:
+    """``excluded`` without the rows from ``n_rows`` on (when a table gets shorter)."""
+    if not excluded or max(excluded) < n_rows:
+        return excluded
+    return frozenset(r for r in excluded if r < n_rows)
