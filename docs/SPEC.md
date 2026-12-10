@@ -127,7 +127,7 @@ The Graph panel has a small toolbar to change the graph type (scatter, line, bar
 
 Deleting a graph or an analysis asks first (the Results panel has *Delete…* next to *Edit…*) and can be undone. Deleting a curve fit also removes its curves from the graphs that show them.
 
-Clicking a legend entry on XY and survival charts toggles that series on or off. Graphs export as PNG (at a chosen resolution), SVG or PDF, at the graph's size.
+Clicking a legend entry on XY and survival charts toggles that series on or off. Graphs export as PNG (at a chosen resolution), SVG or PDF, at the graph's size. The save dialog suggests the file name "table name_graph name" (e.g. "Tumour volume_Bar graph 2"), with characters a file name cannot hold replaced by "_".
 
 ## Projects, history and settings
 

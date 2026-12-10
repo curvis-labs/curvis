@@ -36,6 +36,7 @@ from curvis.core import (
     RemoveTable,
     RenameTable,
     UndoEvent,
+    graph_name,
     new_table_name,
 )
 from curvis.core.constants import ProjectConstant
@@ -687,7 +688,7 @@ class DocumentTab(QWidget, StyleActions):
         """Ask where to save the export (tests replace this)."""
         from PySide6.QtWidgets import QFileDialog
 
-        name = _file_name(spec.title or self.document.table(spec.table_id).name)
+        name = export_file_name(self.document, spec)
         folder = self._export_folder or Path.home()
         start = str(folder / f"{name}.{fmt.value}")
         filters = f"{fmt.label} (*.{fmt.value})"
@@ -995,7 +996,15 @@ def _table_to_select(event: UndoEvent) -> str | None:
     return None
 
 
-def _file_name(name: str) -> str:
+def export_file_name(document: Document, spec: ChartSpec) -> str:
+    """The name the Export dialog suggests for the graph ``spec``, without the extension:
+    its table's name, then its own ("Tumour volume_Bar graph 2"), without the characters
+    a file name cannot hold."""
+    parts = (document.table(spec.table_id).name, graph_name(document, spec.id))
+    return _file_name("_".join(p for p in (_file_name(n, "") for n in parts) if p))
+
+
+def _file_name(name: str, fallback: str = "Graph") -> str:
     """``name`` without the characters a file name cannot hold."""
     cleaned = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in name).strip(" .")
-    return cleaned or "Graph"
+    return cleaned or fallback
