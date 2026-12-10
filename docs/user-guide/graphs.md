@@ -40,7 +40,8 @@ curves from the graphs.
 
 ## Comparisons
 
-The results of a t-test, Mann-Whitney test, one-way ANOVA or Kruskal-Wallis test can be
+The results of a t-test, Mann-Whitney test, Wilcoxon signed-rank test, one-way ANOVA,
+Kruskal-Wallis test or Friedman test can be
 shown on a bar, box, violin or column scatter graph of the same table, as brackets between
 the groups compared. Click **Show comparisons** on the Graph panel toolbar (or
 **Graph › Show comparisons**) and pick the test; with several tests of the table, the menu

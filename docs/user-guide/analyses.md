@@ -32,7 +32,9 @@ marked (a fixed parameter is drawn at its value).
 | One-way ANOVA | Three or more groups | Ordinary, or repeated measures matched by row (with the Greenhouse-Geisser correction, or assuming sphericity); post-hoc Tukey (every pair), Dunnett (each group against a control) or Holm (t tests of every pair, Holm-corrected) |
 | Two-way ANOVA | Two factors: the replicate groups and the table's categories (see [Data tables](tables.md#categories-a-second-factor)), with their interaction; Tukey's test for each significant factor | The name of the first factor |
 | Mann-Whitney test | Non-parametric test for two groups | — |
+| Wilcoxon signed-rank test | Non-parametric test for two matched groups (pairs by row): the median of the differences, and the Hodges-Lehmann estimate with its exact 95% confidence interval. Pairs with no difference are left out of the test. The P value is exact below 50 differing pairs, and the result says which method it used | — |
 | Kruskal-Wallis test | Non-parametric test for three or more groups | Dunn's test of every pair, or of each group against a control, Holm-corrected |
+| Friedman test | Non-parametric test for three or more matched groups (each row a subject; rows with a missing value are left out) | Dunn's test of every pair, or of each group against a control, Holm-corrected |
 
 ![A two-way ANOVA of the factors Group and Sex](images/analyze-two-way.png)
 

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QComboBox, QLabel
 from pytestqt.qtbot import QtBot
 
 from curvis.analysis.compare.anova_analysis import AnovaParams
+from curvis.analysis.compare.friedman_analysis import FriedmanParams
 from curvis.analysis.compare.kruskal_analysis import KruskalParams
 from curvis.core import AddColumn, Document, GroupColumns
 from curvis.data import Column
@@ -16,6 +17,8 @@ from tests.ui.test_analyze import dialog_for, doc_with, run_dialog, settle
 
 ANOVA = "one_way_anova"
 KRUSKAL = "kruskal_wallis"
+WILCOXON = "wilcoxon_signed_rank"
+FRIEDMAN = "friedman"
 
 
 def three_groups() -> Document:
@@ -46,8 +49,10 @@ def test_the_comparisons_are_offered_for_two_or_more_series(qtbot: QtBot) -> Non
         "descriptive_statistics",
         "t_test",
         "mann_whitney",
+        WILCOXON,
         ANOVA,
         KRUSKAL,
+        FRIEDMAN,
     ]
 
 
@@ -306,3 +311,52 @@ def test_kruskal_wallis_against_a_control(
     settle(qtbot, tab)
     rows = tab.results_panel.grids[-1].grid.shown
     assert [row[0] for row in rows] == ["Control − Drug", "Other − Drug"]
+
+
+# --- Wilcoxon signed-rank and Friedman (step 8.2) --------------------------------------
+
+
+def test_wilcoxon_is_listed_with_two_groups_and_describes_the_pairs(qtbot: QtBot) -> None:
+    dialog = dialog_for(qtbot, three_groups())
+    dialog.set_analysis_type(WILCOXON)
+    dialog.set_checked(["c", "d"])
+    assert dialog.ok_button.isEnabled()
+    assert "paired by row" in dialog.summary.text()
+    dialog.set_checked(["c", "d", "o"])
+    assert not dialog.ok_button.isEnabled()
+
+
+def test_friedman_control_is_only_for_the_control_option(qtbot: QtBot) -> None:
+    dialog = dialog_for(qtbot, three_groups())
+    dialog.set_analysis_type(FRIEDMAN)
+    control = combo(dialog, "control", FRIEDMAN)
+    assert not control.isEnabled()
+    assert "matched by row" in dialog.summary.text()
+    choose(combo(dialog, "posthoc", FRIEDMAN), "control")
+    assert control.isEnabled()
+    choose(control, "o")
+    assert "against Other, Holm-adjusted" in dialog.summary.text()
+    assert dialog.params() == FriedmanParams(posthoc="control", control="o")
+
+
+def test_one_click_runs_the_wilcoxon_test(
+    two_series_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = two_series_tab
+    run_dialog(monkeypatch, lambda dialog: dialog.set_analysis_type(WILCOXON))
+    tab.analyze()
+    settle(qtbot, tab)
+    titles = [g.grid.title for g in tab.results_panel.grids]
+    assert titles[0] == "Wilcoxon matched-pairs signed rank test"
+
+
+def test_one_click_runs_friedman_with_dunn_of_every_pair(
+    three_series_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = three_series_tab
+    run_dialog(monkeypatch, lambda dialog: dialog.set_analysis_type(FRIEDMAN))
+    tab.analyze()
+    settle(qtbot, tab)
+    titles = [g.grid.title for g in tab.results_panel.grids]
+    assert titles[0] == "Friedman test"
+    assert titles[-1] == "Dunn's multiple comparisons test"

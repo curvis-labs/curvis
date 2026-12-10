@@ -157,3 +157,27 @@ def test_area_under_curve_10k_points(benchmark: Any) -> None:
     result = benchmark(kind.run, data, params)
     assert result.method == "Area under the curve (trapezoid rule)"
     assert benchmark.stats.stats.mean < TARGET_S
+
+
+def test_friedman_10k_points(benchmark: Any) -> None:
+    """2,500 subjects by 4 treatments, with Dunn's test of every pair."""
+    kind = base.get("friedman")
+    data = groups(4, N_POINTS // 4)
+    result = benchmark(kind.run, data, kind.default_params())
+    assert result.method == "Friedman test"
+    assert benchmark.stats.stats.mean < TARGET_S
+
+
+def test_wilcoxon_exact_49_tied_pairs(benchmark: Any) -> None:
+    """The largest exact P value, with tied differences, so the interval is the
+    conditional scan over the segments between Walsh averages."""
+    rng = np.random.default_rng(2)
+    a = np.round(rng.normal(5, 2, 49), 1)
+    data = AnalysisInputs(
+        "T",
+        49,
+        (SeriesData("a", "A", (a,)), SeriesData("b", "B", (a + np.round(rng.normal(0.4, 1, 49)),))),
+    )
+    kind = base.get("wilcoxon_signed_rank")
+    result = benchmark.pedantic(kind.run, (data, kind.default_params()), rounds=5, iterations=1)
+    assert result.notes[0].startswith("The P value is exact")

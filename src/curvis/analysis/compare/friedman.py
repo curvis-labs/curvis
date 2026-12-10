@@ -85,10 +85,10 @@ def friedman(treatments: Sequence[npt.ArrayLike]) -> FriedmanStats:
         raise ValueError("the Friedman test needs at least two complete subjects")
     ranks = stats.rankdata(y, axis=1)
     rank_sums = np.asarray(np.sum(ranks, axis=0), dtype=np.float64)
-    tie_sum = 0.0
-    for row in y:
-        _, counts = np.unique(row, return_counts=True)
-        tie_sum += float(np.sum(counts.astype(np.float64) ** 3 - counts))
+    # sum(t^3 - t) over the groups of tied values: each of a group's t values has
+    # max rank - min rank + 1 = t, and t values of t^2 - 1 make t^3 - t.
+    sizes = stats.rankdata(y, method="max", axis=1) - stats.rankdata(y, method="min", axis=1) + 1
+    tie_sum = float(np.sum(sizes**2 - 1))
     denominator = n * k * (k + 1) - tie_sum / (k - 1)
     if denominator > 0:
         q = 12 * float(np.sum((rank_sums - n * (k + 1) / 2) ** 2)) / denominator
