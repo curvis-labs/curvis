@@ -105,6 +105,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
 | A checked toggle button (*Not paired* / *Paired*) | `Highlight`, filled at 25 % | | |
 | Table grid lines | `grid_line()`: `Text` mixed 22 % into `Base`, ≥ 1.3 : 1 on `Base` and `AlternateBase` | | |
 | Tab close button | a thin × in `PlaceholderText`; `Text` on a soft square when hovered | | |
+| Selected table tab | `selected_tab_fill()`: `Highlight` 25 % over `Base`, with a 3 px `Highlight` bar along its bottom edge | | |
 
 - The icon's teal is too light for text on white (3.0 : 1), so the light theme uses a darker
   teal. Emerald is never used for text in the light theme.

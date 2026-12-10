@@ -15,6 +15,7 @@ from curvis.ui.theme import (
     dark_palette,
     grid_line,
     light_palette,
+    selected_tab_fill,
 )
 
 
@@ -101,3 +102,41 @@ def test_tab_close_button_is_a_cross_that_lights_up_when_hovered(
     assert normal.pixelColor(8, 8) != window  # the cross, through the centre
     assert normal.pixelColor(1, 8) == window  # no box around it
     assert hovered.pixelColor(1, 8) != window  # a soft square when hovered
+
+
+@pytest.mark.parametrize("make", [light_palette, dark_palette], ids=["light", "dark"])
+def test_selected_table_tab_stands_out(qapp: QApplication, make: object) -> None:
+    """The selected table tab gets a teal tint and a teal bar; the others keep Fusion's
+    look. Its text stays readable on the tint."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QPainter, QPixmap
+    from PySide6.QtWidgets import QStyle, QStyleOptionTab, QTabBar
+
+    palette = make()  # type: ignore[operator]
+    text = palette.color(QPalette.ColorRole.WindowText)
+    assert contrast(text, selected_tab_fill(palette)) >= CONTRAST_MIN
+
+    def draw(selected: bool) -> QPixmap:
+        pixmap = QPixmap(80, 24)
+        pixmap.fill(palette.color(QPalette.ColorRole.Window))
+        option = QStyleOptionTab()
+        option.palette = palette
+        option.rect = QRect(0, 0, 80, 24)
+        option.shape = QTabBar.Shape.RoundedSouth
+        option.documentMode = True
+        option.state = QStyle.StateFlag.State_Enabled
+        if selected:
+            option.state |= QStyle.StateFlag.State_Selected
+        painter = QPainter(pixmap)
+        CurvisStyle().drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter)
+        painter.end()
+        return pixmap
+
+    selected = draw(True).toImage()
+    other = draw(False).toImage()
+    highlight = palette.color(QPalette.ColorRole.Highlight)
+    fill = selected_tab_fill(palette).rgb()  # rounded to 8 bits, as in the image
+    assert selected.pixelColor(40, 10).rgb() == fill
+    assert selected.pixelColor(40, 21) == highlight  # the bar along the bottom
+    assert other.pixelColor(40, 10).rgb() != fill
+    assert other.pixelColor(40, 21) != highlight
