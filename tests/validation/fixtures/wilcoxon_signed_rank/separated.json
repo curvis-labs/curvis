@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "analysis": "wilcoxon_signed_rank",
+  "case": "separated",
+  "description": "Ten pairs, every difference positive: P = 2 / 2^10. (Wilcoxon signed rank exact test)",
+  "generated_by": {
+    "script": "validation/r/scripts/wilcoxon_signed_rank.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "a": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "b": [1.3, 3.1000000000000001, 3.7000000000000002, 6.4000000000000004, 5.9000000000000004, 7.5999999999999996, 7.2000000000000002, 11.1, 10.300000000000001, 10.5]
+  },
+  "expected": {
+    "n_pairs": 10,
+    "n_zero": 0,
+    "n_ranked": 10,
+    "sum_positive": 55,
+    "sum_negative": 0,
+    "p_value": 0.001953125,
+    "exact": 1,
+    "median_difference": 1.0000000000000002,
+    "hl_estimate": 1.1000000000000001,
+    "ci_lower": 0.55000000000000027,
+    "ci_upper": 1.8999999999999999,
+    "ci_level": 0.951171875
+  },
+  "kinds": {
+    "n_pairs": "exact",
+    "n_zero": "exact",
+    "n_ranked": "exact",
+    "sum_positive": "exact",
+    "sum_negative": "exact",
+    "p_value": "p_value",
+    "exact": "exact",
+    "median_difference": "statistic",
+    "hl_estimate": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "ci_level": "statistic"
+  }
+}

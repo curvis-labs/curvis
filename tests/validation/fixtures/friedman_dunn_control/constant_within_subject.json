@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman_dunn_control",
+  "case": "constant_within_subject",
+  "description": "Each subject is constant, the subjects differ: Q and P are NaN. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [1, 5, 9, 2],
+      [1, 5, 9, 2],
+      [1, 5, 9, 2]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "group": [1, 2],
+    "mean_rank_diff": [0, 0],
+    "z": [0, 0],
+    "p_unadjusted": [1, 1],
+    "p_value": [1, 1]
+  },
+  "kinds": {
+    "group": "exact",
+    "mean_rank_diff": "statistic",
+    "z": "statistic",
+    "p_unadjusted": "p_value",
+    "p_value": "p_value"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman",
+  "case": "missing",
+  "description": "Two incomplete subjects are left out; an empty row is ignored. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [3.1000000000000001, "NaN", 4.4000000000000004, 2.7999999999999998, "NaN", 5, 3.8999999999999999, 4.2000000000000002],
+      [4.9000000000000004, 5.5999999999999996, "NaN", 6.0999999999999996, "NaN", 5.2999999999999998, 4.7000000000000002, 5],
+      [5.5, 7.2000000000000002, 6.4000000000000004, 8.0999999999999996, "NaN", 5.9000000000000004, 6, 6.2999999999999998]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "n": 5,
+    "n_incomplete": 2,
+    "median": [3.8999999999999999, 5, 6],
+    "mean_rank": [1, 2, 3],
+    "rank_sum": [5, 10, 15],
+    "q": 10,
+    "df": 2,
+    "p_value": 0.006737946999085467,
+    "exact": 0
+  },
+  "kinds": {
+    "n": "exact",
+    "n_incomplete": "exact",
+    "median": "statistic",
+    "mean_rank": "statistic",
+    "rank_sum": "exact",
+    "q": "statistic",
+    "df": "exact",
+    "p_value": "p_value",
+    "exact": "exact"
+  }
+}
