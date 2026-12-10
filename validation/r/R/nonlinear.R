@@ -350,8 +350,12 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
       } else if (!is.null(other)) .crosscheck$count <- .crosscheck$count + 1L
       if (is.null(other) || identical(other, "failed")) {
         # not applicable, or the other method did not converge
-      } else if (!near(unname(other), unname(f$p[names(other)]),
-                       tolerance = 1e-6)) {
+      } else if (!all(vapply(names(other), function(nm) {
+        # Same rule as the parameter tolerance (tests/validation/TOLERANCES.md): an
+        # estimate smaller than its SE is compared on the scale of the SE.
+        near(other[[nm]], f$p[[nm]], tolerance = 1e-6,
+             scale = max(abs(f$p[[nm]]), se[[nm]], na.rm = TRUE))
+      }, logical(1)))) {
         stop(model$name, "/", case, ": the cross-check disagrees: ",
              paste(names(other), signif(other, 10), collapse = ", "))
       }
