@@ -4,6 +4,7 @@ name: Release
 # validation report, and publishes them all as a GitHub release, with SHA-256
 # checksums (SHA256SUMS.txt) and a build provenance attestation for every file. The
 # release notes are the version's section of CHANGELOG.md. A tag with a hyphen (v1.0.0-rc1) is a pre-release.
+# A release (not a pre-release) then updates the AUR package curvis-bin (aur.yml).
 #
 #     git tag -a v1.0.0 -m "Curvis 1.0.0" && git push origin v1.0.0
 
@@ -109,3 +110,15 @@ jobs:
             --notes-file notes.md \
             --verify-tag \
             "${flags[@]}"
+
+  # Updates the Arch Linux package curvis-bin on the AUR from the release's .deb
+  # (aur.yml). Pre-releases are left out: the AUR package follows releases only.
+  aur:
+    name: AUR
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}

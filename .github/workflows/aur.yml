@@ -1,0 +1,173 @@
+name: AUR
+
+# Builds the Arch Linux package curvis-bin (packaging/arch/PKGBUILD) for a release,
+# installs it in an Arch container and starts Curvis, then pushes PKGBUILD and .SRCINFO
+# to the AUR (ssh://aur@aur.archlinux.org/curvis-bin.git). Arch users install it with
+# an AUR helper (`yay -S curvis-bin`) or with git and makepkg.
+#
+# release.yml calls it for every release that is not a pre-release. A pull request that
+# changes packaging/arch only builds and tests the package. From the Actions tab it can
+# push again for a release, e.g. the first time, or with a higher pkgrel after a change
+# to the PKGBUILD alone.
+#
+# Needs the repository secret AUR_SSH_PRIVATE_KEY: the private half of an SSH key
+# whose public half is in the AUR account's settings.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.4.0
+        type: string
+        required: true
+    secrets:
+      AUR_SSH_PRIVATE_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.4.0
+        type: string
+        required: true
+      pkgrel:
+        description: Package release (1 for a new version; higher for a PKGBUILD-only change)
+        type: string
+        default: "1"
+      publish:
+        description: Push to the AUR
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - packaging/arch/**
+      - .github/workflows/aur.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  PKGNAME: curvis-bin
+  # aur.archlinux.org's host key, as published on the AUR home page.
+  AUR_HOST_KEY_SHA256: "SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4"
+
+jobs:
+  aur:
+    name: Arch Linux package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: archlinux:base-devel
+    steps:
+      - name: Install git and ssh
+        run: pacman -Syu --noconfirm --needed git openssh
+
+      - uses: actions/checkout@v7
+
+      # A pull request builds the version in the PKGBUILD and never pushes.
+      - name: Choose the version
+        env:
+          TAG: ${{ inputs.tag }}
+          PKGREL: ${{ inputs.pkgrel || '1' }}
+          # Called from release.yml, the event is the tag push.
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
+        run: |
+          if [ -n "$TAG" ]; then
+            version="${TAG#v}"
+          else
+            version="$(. packaging/arch/PKGBUILD && echo "$pkgver")"
+          fi
+          case "$version" in
+            *-*) echo "::error::$version is a pre-release; the AUR package follows releases only"; exit 1 ;;
+          esac
+          case "$PKGREL" in
+            ''|*[!0-9]*|0) echo "::error::pkgrel must be a positive whole number, not '$PKGREL'"; exit 1 ;;
+          esac
+          publish=false
+          if [ -n "$TAG" ] && [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$PUBLISH" = true ]; then
+            publish=true
+          fi
+          {
+            echo "VERSION=$version"
+            echo "PKGREL=$PKGREL"
+            echo "PUBLISH=$publish"
+          } >> "$GITHUB_ENV"
+          echo "curvis-bin $version-$PKGREL, push to the AUR: $publish"
+
+      # The checksum comes from the release's SHA256SUMS.txt; makepkg checks the
+      # download against it.
+      - name: Write PKGBUILD and .SRCINFO
+        run: |
+          base="https://github.com/curvis-labs/curvis/releases/download/v$VERSION"
+          deb="curvis_${VERSION}_amd64.deb"
+          sha="$(curl -sSfL --retry 3 "$base/SHA256SUMS.txt" | awk -v f="$deb" '$2 == f { print $1 }')"
+          if [ "${#sha}" -ne 64 ]; then
+            echo "::error::no checksum for $deb in the v$VERSION release"; exit 1
+          fi
+          useradd --create-home builder
+          mkdir /build
+          sed -e "s/^pkgver=.*/pkgver=$VERSION/" \
+              -e "s/^pkgrel=.*/pkgrel=$PKGREL/" \
+              -e "s/^sha256sums=.*/sha256sums=('$sha')/" \
+              packaging/arch/PKGBUILD > /build/PKGBUILD
+          chown -R builder: /build
+          cd /build
+          su builder -c 'makepkg --printsrcinfo > .SRCINFO'
+          cat PKGBUILD .SRCINFO
+
+      - name: Build the package
+        working-directory: /build
+        run: |
+          pacman -S --noconfirm --needed $(. ./PKGBUILD && echo "${depends[@]}")
+          su builder -c 'makepkg --force --noconfirm'
+          ls -l ./*.pkg.tar.zst
+
+      - name: Install the package and start Curvis
+        working-directory: /build
+        env:
+          CURVIS_EXIT_AFTER_LAUNCHER: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          pacman -Qi "$PKGNAME"
+          pacman -Qlq "$PKGNAME" | while read -r f; do test -e "$f" || { echo "missing: $f"; exit 1; }; done
+          test ! -e /opt/curvis
+          test -f /usr/share/applications/org.curvis.Curvis.desktop
+          test -f /usr/share/mime/packages/curvis.xml
+          test -f /usr/share/icons/hicolor/scalable/apps/org.curvis.Curvis.svg
+          time su builder -c curvis
+
+      - name: Push to the AUR
+        if: env.PUBLISH == 'true'
+        working-directory: /build
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo "::error::The repository secret AUR_SSH_PRIVATE_KEY is not set"; exit 1
+          fi
+          keys="$RUNNER_TEMP/ssh"
+          install -d -m 700 "$keys"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$keys/aur"
+          chmod 600 "$keys/aur"
+          ssh-keyscan -t ed25519 aur.archlinux.org > "$keys/known_hosts"
+          found="$(ssh-keygen -lf "$keys/known_hosts" | awk '{ print $2 }')"
+          if [ "$found" != "$AUR_HOST_KEY_SHA256" ]; then
+            echo "::error::aur.archlinux.org has host key $found, expected $AUR_HOST_KEY_SHA256"; exit 1
+          fi
+          export GIT_SSH_COMMAND="ssh -i $keys/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$keys/known_hosts -o StrictHostKeyChecking=yes"
+          # Cloning a package that does not exist yet gives an empty repository; the
+          # first push creates the package.
+          git -c init.defaultBranch=master clone "ssh://aur@aur.archlinux.org/$PKGNAME.git" aur
+          cp PKGBUILD .SRCINFO aur/
+          cd aur
+          git config user.name "Curvis release"
+          git config user.email "295058610+curvis-labs@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "The AUR already has $PKGNAME $VERSION-$PKGREL"; exit 0
+          fi
+          git commit -m "Update to $VERSION-$PKGREL"
+          git push origin HEAD:master

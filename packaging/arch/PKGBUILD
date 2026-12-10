@@ -1,0 +1,46 @@
+# Maintainer: Curvis developers <https://github.com/curvis-labs/curvis>
+#
+# The AUR package curvis-bin. It repackages the release's .deb (the PyInstaller build
+# that CI installs and starts on every release), because Curvis needs Python 3.12 and
+# Python packages that Arch does not ship in matching versions.
+#
+# .github/workflows/aur.yml sets pkgver and the checksum for each release, writes
+# .SRCINFO, test-builds and installs the package, and pushes it to the AUR. The copy in
+# the repository is the template: edit it here, not on the AUR.
+
+pkgname=curvis-bin
+_pkgname=curvis
+pkgver=1.4.0
+pkgrel=1
+pkgdesc='Scientific data analysis and plotting'
+arch=('x86_64')
+url='https://github.com/curvis-labs/curvis'
+license=('GPL-3.0-only')  # a common license: no copy needed
+# The libraries the bundle does not carry (PyInstaller bundles the rest, such as Qt's
+# xcb and xkbcommon libraries).
+depends=(
+  'fontconfig'
+  'hicolor-icon-theme'
+  'libdrm'
+  'libglvnd'
+  'libxcb'
+  'wayland'
+)
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+# Stripping breaks the PyInstaller bundle.
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/${_pkgname}_${pkgver}_amd64.deb")
+sha256sums=('a885f3c20fef53b256b4cd9cccdd78b31c56d93e11522bf6361453588bf70b46')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+
+  # /usr/lib/curvis instead of the .deb's /opt/curvis: in-app updates install a .deb
+  # into /opt/curvis, so from here Curvis only links to the release page. Updates
+  # come from the AUR.
+  install -d "$pkgdir/usr/lib"
+  mv "$pkgdir/opt/curvis" "$pkgdir/usr/lib/$_pkgname"
+  rmdir "$pkgdir/opt"
+  ln -sf "/usr/lib/$_pkgname/curvis" "$pkgdir/usr/bin/curvis"
+}

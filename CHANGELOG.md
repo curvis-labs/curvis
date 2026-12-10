@@ -19,6 +19,8 @@ version opens in every later version.
   against a control. Both new tests can show comparison brackets on graphs.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a
   project saved with this version.
+- **Arch Linux**: Curvis is on the AUR as `curvis-bin` (`yay -S curvis-bin`), updated
+  with every release.
 
 ## 1.4.0 — 2026-12-09
 

@@ -1,0 +1,21 @@
+pkgbase = curvis-bin
+	pkgdesc = Scientific data analysis and plotting
+	pkgver = 1.4.0
+	pkgrel = 1
+	url = https://github.com/curvis-labs/curvis
+	arch = x86_64
+	license = GPL-3.0-only
+	depends = fontconfig
+	depends = hicolor-icon-theme
+	depends = libdrm
+	depends = libglvnd
+	depends = libxcb
+	depends = wayland
+	provides = curvis
+	conflicts = curvis
+	options = !strip
+	options = !debug
+	source = https://github.com/curvis-labs/curvis/releases/download/v1.4.0/curvis_1.4.0_amd64.deb
+	sha256sums = a885f3c20fef53b256b4cd9cccdd78b31c56d93e11522bf6361453588bf70b46
+
+pkgname = curvis-bin
