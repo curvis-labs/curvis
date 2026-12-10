@@ -147,3 +147,27 @@ write_fixture <- function(analysis, case, description, inputs, expected, kinds,
   .fixture_state$written <- c(.fixture_state$written, key)
   invisible(path)
 }
+
+# Element-by-element check for the scripts, in place of isTRUE(all.equal(...)).
+# all.equal on vectors compares one mean relative difference over the whole vector, so
+# a large error in a tiny element (a P value of 1e-19 next to 1e-5) would pass; and for
+# a value smaller than the tolerance it switches to an absolute difference. Here every
+# element must satisfy |current - target| <= tolerance * |target| on its own (or
+# <= tolerance * scale when scale is given, for differences of values that carry
+# rounding error relative to some larger quantity). Equal values (including two
+# infinities of the same sign) and two missing values (NaN or NA) always agree.
+# Names and dimensions are ignored; the lengths must match.
+near <- function(target, current, tolerance = 1.5e-8, scale = NULL) {
+  target <- as.vector(target)
+  current <- as.vector(current)
+  stopifnot(is.numeric(target), is.numeric(current), is.null(scale) || length(scale) == 1L)
+  if (length(target) != length(current)) return(FALSE)
+  all(vapply(seq_along(target), function(i) {
+    a <- target[[i]]
+    b <- current[[i]]
+    if (is.na(a) || is.na(b)) return(is.na(a) && is.na(b))
+    if (a == b) return(TRUE)
+    if (!is.finite(a) || !is.finite(b)) return(FALSE)
+    abs(b - a) <= tolerance * (if (is.null(scale)) abs(a) else scale)
+  }, logical(1)))
+}

@@ -3,60 +3,103 @@
 #
 # Curvis: curvis.analysis.compare.wilcoxon.
 #
-# Definitions (stats::wilcox.test(b, a, paired = TRUE), defaults exact = NULL,
-# correct = TRUE; step 8.2, decisions to confirm in the PR):
+# Definitions (stats::wilcox.test, two-sided, defaults exact = NULL, correct = TRUE;
+# decisions confirmed by the project owner for step 8.2, Dec 10, 2026):
 # - Groups A (the first) and B (the second), paired by row. The differences are
 #   d = B - A, as in the paired t test (t_test.R). A pair with a missing value (NaN) is
 #   left out; n_pairs counts the complete pairs.
-# - Zero differences are dropped before ranking (Wilcoxon's method, R's default);
-#   n_zero counts them and n_ranked = n_pairs - n_zero. Pratt's method is not offered.
+# - Zero differences: Wilcoxon's method throughout. They are dropped before ranking;
+#   n_zero counts them and n_ranked = n_pairs - n_zero. (R 4.6.1's wilcox.test is not
+#   consistent here: its exact path ranks the zeros with the other differences and then
+#   drops them, Pratt's ranking, while its normal path drops them first, and its "fewer
+#   than 50" counts the zeros. So the reference is wilcox.test on the nonzero
+#   differences, as a one-sample test: Wilcoxon's method on both paths, with
+#   n = n_ranked.) Pratt's method is not offered.
 # - The |d| of the ranked pairs are ranked; ties get midranks. sum_positive is the sum
 #   of the ranks of positive d (R's V), sum_negative of the negative d;
 #   sum_positive + sum_negative = n_ranked (n_ranked + 1) / 2.
-# - P value method (R >= 4.6), as for the Mann-Whitney test: exact when n_ranked < 50,
-#   also with ties (the exact distribution of V given the tied ranks); otherwise the
-#   normal approximation with continuity correction and tie-corrected variance:
+# - P value: exact when n_ranked < 50, also with ties (the distribution of V given the
+#   tied ranks); otherwise the normal approximation with continuity correction and
+#   tie-corrected variance:
 #     z = (V - n (n + 1) / 4 - sign(.) / 2) / sqrt(n (n + 1) (2n + 1) / 24 - sum(t^3 - t) / 48)
 #   with n = n_ranked, P = 2 P(Z > |z|). Exact two-sided P = min(1, 2 P(V <= v), 2 P(V >= v)).
 #   The script computes both by these formulas (the exact distribution by convolution
-#   over the doubled ranks, which are integers) and stops unless R agrees to 1e-12, so
-#   the definition written here is the one the fixtures hold.
-#   With no ranked pair (every difference is 0) there is no test: V = 0 and P is NaN.
-# - median_difference: the median of all n_pairs differences, zeros included (the
-#   "median of differences" in the result).
-# - Hodges-Lehmann estimate and 95% CI: wilcox.test(conf.int = TRUE, exact = TRUE), so
-#   the interval is always the exact one (Bauer's algorithm: order statistics of the
-#   Walsh averages of the ranked differences), whatever method the P value uses; R's
-#   normal-approximation interval comes from a root search to 1e-4 and could not be
-#   matched at the CI tolerance. With fewer than 2 ranked pairs there is no interval
-#   (NaN).
-# - Confidence level. With few pairs 95% cannot be reached exactly. Without ties, R
-#   takes the interval [W_(q), W_(M + 1 - q)] of the M = n (n + 1) / 2 sorted Walsh
-#   averages, q = qsignrank(0.025, n) raised to at least 1, whose coverage is
-#   1 - 2 psignrank(q - 1, n): 93.75% for n = 5, not 95%. R lowers the level it reports
-#   (rounded, 1 - signif(alpha, 2)) only when the achieved alpha exceeds 0.075.
-#   ci_level_reported is the level R reports. ci_level is the coverage actually
-#   achieved, computed here for ranked differences without ties (the script stops
-#   unless R's interval is [W_(q), W_(M + 1 - q)]); with tied |d| it is NaN, because
-#   R 4.6's interval then comes from the conditional distribution (open question in
-#   the PR).
-# - exact is 1 for the exact P value, 0 for the normal approximation and for no test.
+#   over the doubled ranks, which are integers) and stops unless R agrees to 1e-12.
+#   With no ranked pair (every difference is 0) there is no test: V = 0, P is NaN and
+#   exact is 0. exact is 1 for the exact P value and 0 otherwise.
+# - median_difference: the median of all n_pairs differences, zeros included.
+# - Hodges-Lehmann estimate and 95% CI, from all n_pairs differences (zeros included:
+#   the interval asks which shifts theta the data reject, and a pair with d = 0 is an
+#   ordinary pair when theta != 0). The estimate is the median of the Walsh averages
+#   W = (d_i + d_j) / 2, i <= j. The interval inverts the exact conditional signed-rank
+#   test, one tail of alpha / 2 = 0.025 on each side:
+#   * Let u_1 < ... < u_m be the distinct Walsh averages. On each open segment
+#     (-Inf, u_1), (u_1, u_2), ..., (u_m, Inf), the ranks of |d - theta| and
+#     V(theta) = sum of the ranks of d - theta > 0 do not change; each segment is
+#     evaluated at one point: u_1 - 1, (u_s + u_{s+1}) / 2, u_m + 1 (no d - theta is 0
+#     there, because every d_i is itself a Walsh average).
+#   * On a segment, p_lower = P(V >= v) and p_upper = P(V <= v) under the distribution
+#     of V given that segment's (tied) ranks, with random signs. A segment is rejected
+#     on that side when p <= 0.025 (plus 10 machine epsilons, for rounding).
+#   * The lower limit is the left end of the first segment, scanning up from -Inf,
+#     whose p_lower is not rejected (-Inf if that is the first segment); the upper
+#     limit is the right end of the first segment, scanning down from +Inf, whose
+#     p_upper is not rejected (+Inf if that is the last segment).
+#   * ci_level is the conditional coverage: 1 - a_lower - a_upper, where a_lower is
+#     p_lower of the last rejected segment below the interval (0 if none) and a_upper
+#     p_upper of the last rejected segment above it. Without ties this is exactly the
+#     coverage 1 - 2 psignrank(q - 1, n) of the order-statistic interval
+#     [W_(q), W_(M + 1 - q)]. For n <= 5 even [W_(1), W_(M)] would be passed
+#     with probability 2 / 2^n > 0.05, so the interval is (-Inf, Inf) at 100%; for
+#     n = 6 it is [W_(1), W_(21)] at 96.875%. With ties it is 1 minus the two boundary
+#     tail probabilities, each under the tied ranks of its own segment.
+#   * Checked against wilcox.test(conf.int = TRUE, exact = TRUE) when no |d| is tied and
+#     no d is 0 (R's order-statistic path: limits identical, level to 1e-12). With ties
+#     or zeros R 4.6.1 uses another path, which (from reading its source) inverts
+#     P(V > v) instead of P(V >= v), so it ends one step inside the interval above and
+#     its level leaves out the probability of the limit itself; it is not used as the reference there (approved
+#     by the project owner, Dec 10, 2026). R's estimate is compared in every case.
+#   With no pair there is no interval (NaN). R is not asked for the interval when every
+#   difference is 0 (its exact path has no ranks left).
 
 if (getRversion() < "4.6.0" && !isTRUE(getOption("curvis.allow_old_r"))) {
   stop("wilcoxon_signed_rank.R needs R >= 4.6 (exact P values with ties)")
 }
 
+# Distribution of 2V for random signs on the doubled (integer) ranks r2:
+# P(2V = s) for s = 0..sum(r2). Cached by the multiset of ranks.
+.signrank_cache <- new.env()
+signrank_density <- function(r2) {
+  key <- paste(sort(r2), collapse = ",")
+  prob <- .signrank_cache[[key]]
+  if (is.null(prob)) {
+    total <- sum(r2)
+    prob <- c(1, numeric(total))
+    for (s in r2) prob <- (prob + c(numeric(s), prob[seq_len(total + 1L - s)])) / 2
+    assign(key, prob, envir = .signrank_cache)
+  }
+  prob
+}
+
+# Doubled ranks of |e| and 2V for the values e (none 0).
+doubled_ranks <- function(e) {
+  r <- rank(abs(e))
+  r2 <- as.integer(round(2 * r))
+  stopifnot(all(e != 0), all(r2 == 2 * r))
+  list(r2 = r2, v2 = sum(r2[e > 0]))
+}
+
+# P(V >= v) and P(V <= v) for the values e.
+signrank_tails <- function(e) {
+  s <- doubled_ranks(e)
+  prob <- signrank_density(s$r2)
+  c(upper = sum(prob[(s$v2 + 1L):length(prob)]), lower = sum(prob[seq_len(s$v2 + 1L)]))
+}
+
 # Exact two-sided P of V for the nonzero differences d, given their tied ranks.
 signrank_exact_p <- function(d) {
-  r2 <- as.integer(round(2 * rank(abs(d))))  # doubled midranks are integers
-  stopifnot(all(abs(r2 - 2 * rank(abs(d))) == 0))
-  v2 <- sum(r2[d > 0])
-  total <- sum(r2)
-  prob <- c(1, numeric(total))  # P(2V = s) for s = 0..total, one rank at a time
-  for (s in r2) prob <- (prob + c(numeric(s), prob[seq_len(total + 1L - s)])) / 2
-  lower <- sum(prob[seq_len(v2 + 1L)])
-  upper <- sum(prob[(v2 + 1L):(total + 1L)])
-  min(1, 2 * min(lower, upper))
+  t <- signrank_tails(d)
+  min(1, 2 * min(t[["lower"]], t[["upper"]]))
 }
 
 signrank_normal_p <- function(d) {
@@ -70,15 +113,35 @@ signrank_normal_p <- function(d) {
   2 * min(pnorm(z), pnorm(z, lower.tail = FALSE))
 }
 
-# Runs expr, keeping its warnings (returned as attribute "warnings").
-with_warnings <- function(expr) {
-  warns <- character()
-  value <- withCallingHandlers(expr, warning = function(w) {
-    warns <<- c(warns, conditionMessage(w))
-    invokeRestart("muffleWarning")
-  })
-  attr(value, "warnings") <- warns
-  value
+# Hodges-Lehmann estimate, exact conditional 95% interval and its coverage (header).
+hl_interval <- function(d, alpha = 0.05) {
+  w <- outer(d, d, "+") / 2
+  w <- sort(w[!lower.tri(w)])
+  u <- unique(w)
+  m <- length(u)
+  points <- c(u[1L] - 1, (u[-m] + u[-1L]) / 2, u[m] + 1)  # segment s: left of u[s]
+  limit <- alpha / 2 + 10 * .Machine$double.eps
+  lower <- -Inf
+  a_lower <- 0
+  for (s in seq_len(m + 1L)) {
+    p <- signrank_tails(d - points[s])[["upper"]]
+    if (p > limit) {
+      if (s > 1L) lower <- u[s - 1L]
+      break
+    }
+    a_lower <- p
+  }
+  upper <- Inf
+  a_upper <- 0
+  for (s in seq(m + 1L, 1L)) {
+    p <- signrank_tails(d - points[s])[["lower"]]
+    if (p > limit) {
+      if (s <= m) upper <- u[s]
+      break
+    }
+    a_upper <- p
+  }
+  list(estimate = median(w), lower = lower, upper = upper, level = 1 - a_lower - a_upper)
 }
 
 wilcoxon_fixture <- function(case, description, a, b) {
@@ -95,45 +158,39 @@ wilcoxon_fixture <- function(case, description, a, b) {
     n_pairs = scalar(n_pairs), n_zero = scalar(n_pairs - n_ranked),
     n_ranked = scalar(n_ranked),
     sum_positive = scalar(sum(r[dz > 0])), sum_negative = scalar(sum(r[dz < 0])),
-    p_value = scalar(NaN), exact = scalar(as.integer(n_ranked >= 1L && n_ranked < 50L)),
+    p_value = scalar(NaN), exact = scalar(0L),
     median_difference = scalar(if (n_pairs > 0L) median(d) else NaN),
     hl_estimate = scalar(NaN), ci_lower = scalar(NaN), ci_upper = scalar(NaN),
-    ci_level = scalar(NaN), ci_level_reported = scalar(NaN)
+    ci_level = scalar(NaN)
   )
   method <- "no ranked pairs: no test"
 
   if (n_ranked >= 1L) {
-    wt <- with_warnings(wilcox.test(b[keep], a[keep], paired = TRUE,
-                                    alternative = "two.sided"))
+    wt <- wilcox.test(dz, mu = 0, alternative = "two.sided")
     method <- wt$method
     exact <- grepl("exact", method, fixed = TRUE)
     stopifnot(exact == (n_ranked < 50L), unname(wt$statistic) == out$sum_positive)
     p_formula <- if (exact) signrank_exact_p(dz) else signrank_normal_p(dz)
-    stopifnot(isTRUE(all.equal(wt$p.value, p_formula, tolerance = 1e-12)))
+    stopifnot(near(wt$p.value, p_formula, tolerance = 1e-12))
     out$p_value <- scalar(wt$p.value)
+    out$exact <- scalar(as.integer(exact))
   }
 
-  if (n_ranked >= 2L) {
-    ci <- with_warnings(wilcox.test(b[keep], a[keep], paired = TRUE, exact = TRUE,
-                                    conf.int = TRUE, conf.level = 0.95))
-    # Only "requested conf.level not achievable" is expected; any other warning (for
-    # example a fall-back to the normal approximation) stops the script.
-    other <- grep("conf.level not achievable", attr(ci, "warnings"), value = TRUE,
-                  invert = TRUE, fixed = TRUE)
-    if (length(other) > 0L) stop(case, ": unexpected warning: ", toString(other))
-    walsh <- outer(dz, dz, "+") / 2
-    walsh <- walsh[lower.tri(walsh, diag = TRUE)]
-    stopifnot(isTRUE(all.equal(unname(ci$estimate), median(walsh), tolerance = 1e-12)))
-    out$hl_estimate <- scalar(unname(ci$estimate))
-    out$ci_lower <- scalar(ci$conf.int[1])
-    out$ci_upper <- scalar(ci$conf.int[2])
-    out$ci_level_reported <- scalar(attr(ci$conf.int, "conf.level"))
-    if (!anyDuplicated(abs(dz))) {
-      m <- length(walsh)
-      q <- max(1, qsignrank(0.025, n_ranked))
-      sorted <- sort(walsh)
-      stopifnot(ci$conf.int[1] == sorted[q], ci$conf.int[2] == sorted[m + 1 - q])
-      out$ci_level <- scalar(1 - 2 * psignrank(q - 1, n_ranked))
+  if (n_pairs >= 1L) {
+    hl <- hl_interval(d)
+    out$hl_estimate <- scalar(hl$estimate)
+    out$ci_lower <- scalar(hl$lower)
+    out$ci_upper <- scalar(hl$upper)
+    out$ci_level <- scalar(hl$level)
+    if (n_ranked >= 1L) {
+      ci <- suppressWarnings(wilcox.test(d, mu = 0, exact = TRUE, conf.int = TRUE,
+                                         conf.level = 0.95))
+      stopifnot(near(unname(ci$estimate), hl$estimate, tolerance = 1e-12))
+      if (n_ranked == n_pairs && !anyDuplicated(abs(d))) {
+        # R's order-statistic interval, [W_(q), W_(M + 1 - q)] (or (-Inf, Inf)).
+        stopifnot(ci$conf.int[1] == hl$lower, ci$conf.int[2] == hl$upper,
+                  near(attr(ci$conf.int, "conf.level"), hl$level, tolerance = 1e-12))
+      }
     }
   }
 
@@ -146,8 +203,7 @@ wilcoxon_fixture <- function(case, description, a, b) {
     kinds = c(n_pairs = "exact", n_zero = "exact", n_ranked = "exact",
               sum_positive = "exact", sum_negative = "exact", p_value = "p_value",
               exact = "exact", median_difference = "statistic", hl_estimate = "statistic",
-              ci_lower = "ci", ci_upper = "ci", ci_level = "statistic",
-              ci_level_reported = "statistic"),
+              ci_lower = "ci", ci_upper = "ci", ci_level = "statistic"),
     packages = "stats"
   )
 }
@@ -159,21 +215,27 @@ before <- rnorm(12, 10, 2)
 wilcoxon_fixture("basic", "Twelve pairs, no ties or zeros.",
                  before, before + rnorm(12, 1, 1.5))
 
-wilcoxon_fixture("n_two", "Two pairs: the smallest P value is 0.5, no 95% interval.",
+wilcoxon_fixture("n_two", "Two pairs: the smallest P value is 0.5; (-Inf, Inf) at 100%.",
                  c(1.5, 2.5), c(3.0, 4.5))
 
-wilcoxon_fixture("one_pair", "One pair: P = 1, no interval.", 2.0, 3.5)
+wilcoxon_fixture("one_pair", "One pair: P = 1; (-Inf, Inf) at 100%.", 2.0, 3.5)
 
-wilcoxon_fixture("n_three", "Three ranked pairs: the interval is the full range, level reduced.",
+wilcoxon_fixture("n_three", "Three pairs: (-Inf, Inf) at 100%.",
                  c(4.0, 6.1, 5.2), c(5.1, 8.2, 6.6))
 
-wilcoxon_fixture("n_four", "Four ranked pairs: the interval is the full range, level reduced.",
+wilcoxon_fixture("n_four", "Four pairs: (-Inf, Inf) at 100%.",
                  c(4.0, 6.1, 5.2, 7.3), c(5.1, 8.2, 6.6, 6.5))
 
-wilcoxon_fixture("n_five", "Five ranked pairs: R reports 95%, the coverage is 93.75%.",
+wilcoxon_fixture("n_five", "Five pairs: still (-Inf, Inf) at 100%.",
                  c(4.0, 6.1, 5.2, 7.3, 3.3), c(5.1, 8.2, 6.6, 6.5, 6.4))
 
-wilcoxon_fixture("n_five_ties", "Five ranked pairs with tied |differences|.",
+wilcoxon_fixture("n_six", "Six pairs: the first finite interval, [W_(1), W_(21)] at 96.875%.",
+                 c(4.0, 6.1, 5.2, 7.3, 3.3, 5.0), c(5.1, 8.2, 6.6, 6.5, 6.4, 7.7))
+
+wilcoxon_fixture("n_six_zero", "Six pairs, one zero: the zero counts in the interval.",
+                 c(4.0, 6.1, 5.2, 7.3, 3.3, 5.0), c(5.1, 8.2, 6.6, 6.5, 6.4, 5.0))
+
+wilcoxon_fixture("n_five_ties", "Five pairs with tied |differences|.",
                  c(4, 6, 5, 7, 3), c(5, 8, 6, 6, 6))
 
 wilcoxon_fixture("separated", "Ten pairs, every difference positive: P = 2 / 2^10.",

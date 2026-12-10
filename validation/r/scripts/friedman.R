@@ -44,13 +44,6 @@ if (!requireNamespace("PMCMRplus", quietly = TRUE)) {
   stop("friedman.R needs the PMCMRplus package in the renv library")
 }
 
-# Element-by-element relative check (all.equal on vectors uses one mean relative
-# difference, so it would miss an error in a tiny P value next to large ones).
-near <- function(x, y, tol = 1e-12) {
-  length(x) == length(y) &&
-    all(mapply(function(a, b) isTRUE(all.equal(a, b, tolerance = tol)), x, y))
-}
-
 # Unadjusted two-sided P values of a PMCMRplus test for the given rows of (i, j)
 # pairs, checked against z and P from the formula. PMCMRplus returns lower-triangular
 # matrices with rows named by the later and columns by the earlier treatment.
