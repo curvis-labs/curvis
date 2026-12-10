@@ -73,7 +73,7 @@ This was already planned after 1.0. It comes first because every new analysis in
 - Do formulas and calculated columns see excluded values, or treat them as missing?
 - On graphs, are excluded points hidden, or drawn hollow?
 
-**Built as (Dec 10, 2026), awaiting your confirmation:** excluded values count as missing everywhere except the table, as in Prism ("the same as if you had deleted the value"): formulas and calculated columns see an empty cell, and graphs do not draw the point. Ctrl+E excludes the selected values, or includes them again when all are excluded (Prism's key). Typing a new value into an excluded cell includes it. The exclude-equals-delete check runs every analysis through the app's own code path against the same table with the value deleted (`tests/validation/test_excluded_values.py`); the R fixtures already cover each analysis with missing values, so no new R script was needed.
+**Decision (Dec 10, 2026):** excluded values count as missing everywhere except the table, as in Prism ("the same as if you had deleted the value"): formulas and calculated columns see an empty cell, and graphs do not draw the point. Ctrl+E excludes the selected values, or includes them again when all are excluded (Prism's key). Typing a new value into an excluded cell includes it. The exclude-equals-delete check runs every analysis through the app's own code path against the same table with the value deleted (`tests/validation/test_excluded_values.py`); the R fixtures already cover each analysis with missing values, so no new R script was needed.
 
 ### Step 8.2 — Wilcoxon signed-rank and Friedman
 
