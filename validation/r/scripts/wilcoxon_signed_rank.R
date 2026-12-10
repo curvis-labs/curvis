@@ -153,7 +153,9 @@ hl_interval <- function(d, alpha = 0.05) {
   m <- length(w)
   if (n >= 200L) {
     # Normal approximation of the critical value (header).
-    t <- as.vector(table(d))
+    # Tie groups by exact equality, as rank() sees them (table() would merge values
+    # that agree to 15 significant digits).
+    t <- tabulate(match(d, unique(d)))
     mu <- n * (n + 1) / 4
     sigma <- sqrt(n * (n + 1) * (2 * n + 1) / 24 - sum(t^3 - t) / 48)
     q <- max(0, floor(mu - 0.5 - qnorm(1 - alpha / 2) * sigma) + 1)
