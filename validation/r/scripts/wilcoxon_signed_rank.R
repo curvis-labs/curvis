@@ -37,7 +37,8 @@
 #     (-Inf, u_1), (u_1, u_2), ..., (u_m, Inf), the ranks of |d - theta| and
 #     V(theta) = sum of the ranks of d - theta > 0 do not change; each segment is
 #     evaluated at one point: u_1 - 1, (u_s + u_{s+1}) / 2, u_m + 1 (no d - theta is 0
-#     there, because every d_i is itself a Walsh average).
+#     there, because every d_i is itself a Walsh average; in floating point, a segment
+#     between two Walsh averages one ulp apart has no point of its own, and is skipped).
 #   * On a segment, p_lower = P(V >= v) and p_upper = P(V <= v) under the distribution
 #     of V given that segment's (tied) ranks, with random signs. A segment is rejected
 #     on that side when p <= 0.025 (plus 10 machine epsilons, for rounding).
@@ -45,16 +46,21 @@
 #     whose p_lower is not rejected (-Inf if that is the first segment); the upper
 #     limit is the right end of the first segment, scanning down from +Inf, whose
 #     p_upper is not rejected (+Inf if that is the last segment).
-#   * ci_level is the conditional coverage: 1 - a_lower - a_upper, where a_lower is
-#     p_lower of the last rejected segment below the interval (0 if none) and a_upper
-#     p_upper of the last rejected segment above it. Without ties this is exactly the
-#     coverage 1 - 2 psignrank(q - 1, n) of the order-statistic interval
-#     [W_(q), W_(M + 1 - q)]. For n <= 5 even [W_(1), W_(M)] would be passed
+#   * ci_level is the conditional coverage: 1 - a_lower - a_upper. a_lower is the size
+#     of the one-sided test on the last rejected segment below the interval: the
+#     largest P(V >= c) <= 0.025 over the values c that V can take, under that
+#     segment's (tied) ranks; 0 if no segment is rejected. a_upper likewise, with
+#     P(V <= c), above the interval. (It is the size of the test, not the p of the
+#     segment: where two Walsh averages coincide, V jumps by 2 between segments and
+#     no segment has V = c.) Without ties in |d| the ranks are the same on every
+#     segment, and this is exactly the coverage 1 - 2 psignrank(q - 1, n) of the
+#     order-statistic interval [W_(q), W_(M + 1 - q)]. For n <= 5 even [W_(1), W_(M)] would be passed
 #     with probability 2 / 2^n > 0.05, so the interval is (-Inf, Inf) at 100%; for
-#     n = 6 it is [W_(1), W_(21)] at 96.875%. With ties it is 1 minus the two boundary
-#     tail probabilities, each under the tied ranks of its own segment.
+#     n = 6 it is [W_(1), W_(21)] at 96.875%. With ties it is the conditional size
+#     under the tied ranks next to each limit.
 #   * Checked against wilcox.test(conf.int = TRUE, exact = TRUE) when no |d| is tied and
-#     no d is 0 (R's order-statistic path: limits identical, level to 1e-12). With ties
+#     no d is 0 (R's order-statistic path: limits and level to 1e-12; the limits can differ
+#     by an ulp where two Walsh averages are an ulp apart). With ties
 #     or zeros R 4.6.1 uses another path, which (from reading its source) inverts
 #     P(V > v) instead of P(V >= v), so it ends one step inside the interval above and
 #     its level leaves out the probability of the limit itself; it is not used as the reference there (approved
@@ -96,6 +102,14 @@ signrank_tails <- function(e) {
   c(upper = sum(prob[(s$v2 + 1L):length(prob)]), lower = sum(prob[seq_len(s$v2 + 1L)]))
 }
 
+# Size of the one-sided test at level limit for the values e: the largest
+# P(V >= c) (side "upper") or P(V <= c) (side "lower") that is <= limit, or 0.
+signrank_size <- function(e, side, limit) {
+  prob <- signrank_density(doubled_ranks(e)$r2)
+  tail <- if (side == "upper") rev(cumsum(rev(prob))) else cumsum(prob)
+  max(c(0, tail[tail <= limit]))
+}
+
 # Exact two-sided P of V for the nonzero differences d, given their tied ranks.
 signrank_exact_p <- function(d) {
   t <- signrank_tails(d)
@@ -120,26 +134,32 @@ hl_interval <- function(d, alpha = 0.05) {
   u <- unique(w)
   m <- length(u)
   points <- c(u[1L] - 1, (u[-m] + u[-1L]) / 2, u[m] + 1)  # segment s: left of u[s]
+  # Two Walsh averages one ulp apart have no double strictly between them: their
+  # midpoint rounds to one of them. That segment is empty in floating point and is
+  # skipped, in both scans.
+  empty <- points %in% u
   limit <- alpha / 2 + 10 * .Machine$double.eps
   lower <- -Inf
   a_lower <- 0
   for (s in seq_len(m + 1L)) {
+    if (empty[s]) next
     p <- signrank_tails(d - points[s])[["upper"]]
     if (p > limit) {
       if (s > 1L) lower <- u[s - 1L]
       break
     }
-    a_lower <- p
+    a_lower <- signrank_size(d - points[s], "upper", limit)
   }
   upper <- Inf
   a_upper <- 0
   for (s in seq(m + 1L, 1L)) {
+    if (empty[s]) next
     p <- signrank_tails(d - points[s])[["lower"]]
     if (p > limit) {
       if (s <= m) upper <- u[s]
       break
     }
-    a_upper <- p
+    a_upper <- signrank_size(d - points[s], "lower", limit)
   }
   list(estimate = median(w), lower = lower, upper = upper, level = 1 - a_lower - a_upper)
 }
@@ -188,7 +208,8 @@ wilcoxon_fixture <- function(case, description, a, b) {
       stopifnot(near(unname(ci$estimate), hl$estimate, tolerance = 1e-12))
       if (n_ranked == n_pairs && !anyDuplicated(abs(d))) {
         # R's order-statistic interval, [W_(q), W_(M + 1 - q)] (or (-Inf, Inf)).
-        stopifnot(ci$conf.int[1] == hl$lower, ci$conf.int[2] == hl$upper,
+        stopifnot(near(ci$conf.int[1], hl$lower, tolerance = 1e-12),
+                  near(ci$conf.int[2], hl$upper, tolerance = 1e-12),
                   near(attr(ci$conf.int, "conf.level"), hl$level, tolerance = 1e-12))
       }
     }

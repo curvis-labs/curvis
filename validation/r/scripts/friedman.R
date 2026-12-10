@@ -73,6 +73,7 @@ friedman_case <- function(case, description, treatments, control = 0L) {
   n <- nrow(Y)
   stopifnot(n >= 2L)
   colnames(Y) <- as.character(seq_len(k))
+  rownames(Y) <- as.character(seq_len(n))  # PMCMRplus names the blocks from these
 
   ft <- friedman.test(Y)
   q <- unname(ft$statistic)
