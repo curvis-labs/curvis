@@ -1078,6 +1078,69 @@
       ]
     },
     {
+      "name": "test_friedman_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_friedman_10k_points",
+      "stats": {
+        "min": 0.0012993469999855733
+      },
+      "runs": [
+        {
+          "min": 0.0013303970000038134,
+          "median": 0.0013780620000005683
+        },
+        {
+          "min": 0.0013063339999916934,
+          "median": 0.0013587959999767918
+        },
+        {
+          "min": 0.0012993469999855733,
+          "median": 0.0013478139999847372
+        }
+      ]
+    },
+    {
+      "name": "test_wilcoxon_exact_49_tied_pairs",
+      "fullname": "tests/bench/test_stats.py::test_wilcoxon_exact_49_tied_pairs",
+      "stats": {
+        "min": 0.0011923179999939748
+      },
+      "runs": [
+        {
+          "min": 0.0012185530000010658,
+          "median": 0.0012359830000150396
+        },
+        {
+          "min": 0.0011923179999939748,
+          "median": 0.0012194739999813464
+        },
+        {
+          "min": 0.0011932080000178757,
+          "median": 0.0012072260000195456
+        }
+      ]
+    },
+    {
+      "name": "test_wilcoxon_10k_pairs",
+      "fullname": "tests/bench/test_stats.py::test_wilcoxon_10k_pairs",
+      "stats": {
+        "min": 0.08084250400000315
+      },
+      "runs": [
+        {
+          "min": 0.08084250400000315,
+          "median": 0.08156505499999867
+        },
+        {
+          "min": 0.08104708100000835,
+          "median": 0.08127342599999565
+        },
+        {
+          "min": 0.08093501899998046,
+          "median": 0.08163941600003
+        }
+      ]
+    },
+    {
       "name": "test_kaplan_meier_10k_subjects",
       "fullname": "tests/bench/test_survival.py::test_kaplan_meier_10k_subjects",
       "stats": {

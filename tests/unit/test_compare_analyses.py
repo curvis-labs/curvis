@@ -257,3 +257,102 @@ def test_two_group_tests_need_exactly_two_ticked() -> None:
     assert "Welch's correction of B against A" in kind.describe(
         table, ["a", "b"], kind.default_params()
     )
+
+
+# --- Wilcoxon signed-rank ---------------------------------------------------------------
+
+
+def test_wilcoxon_reads_the_pairs_by_row_and_states_the_method() -> None:
+    result = run("wilcoxon_signed_rank", inputs(A, B))
+    assert result.method == "Wilcoxon matched-pairs signed rank test"
+    assert value(result, "P value method") == "Exact"
+    assert value(result, "Number of pairs") == 6
+    assert value(result, "Median of differences (Drug − Control)") == pytest.approx(1.4)
+    assert result.summary.startswith("Drug tends to be higher than Control in the same row")
+    assert result.notes[0] == "The P value is exact."
+    assert "95% CI not bounded" not in result.summary
+    assert [(p.first, p.second) for p in result.pairs] == [("control", "drug")]
+
+
+def test_wilcoxon_leaves_out_zero_differences_and_says_so() -> None:
+    before = ("Before", [3.0, 5.0, 4.0, 6.0, 2.0, 5.0, 7.0, 4.0])
+    after = ("After", [3.0, 7.0, 5.0, 8.0, 4.0, 5.0, 9.0, 5.0])
+    result = run("wilcoxon_signed_rank", inputs(before, after))
+    assert value(result, "Pairs with difference 0") == 2
+    assert any("2 pairs are equal in both series" in n for n in result.notes)
+    assert "computed for the tied values" in result.notes[0]
+
+
+def test_wilcoxon_with_few_pairs_has_an_unbounded_interval_and_a_warning() -> None:
+    result = run("wilcoxon_signed_rank", inputs(("A", [1.0, 2.0, 3.0]), ("B", [2.0, 4.0, 3.5])))
+    assert "95% CI not bounded with so few pairs" in result.summary
+    assert value(result, "Actual confidence level") == "100%"
+    assert any("unbounded" in n for n in result.notes)
+    assert any("Only 3 pairs differ" in w for w in result.warnings)
+
+
+def test_wilcoxon_uses_the_normal_approximation_from_50_differing_pairs() -> None:
+    rng = np.random.default_rng(3)
+    a = rng.normal(0, 1, 60)
+    result = run("wilcoxon_signed_rank", inputs(("A", list(a)), ("B", list(a + 0.4))))
+    assert value(result, "P value method") == "Normal approximation"
+    assert "because 50 or more pairs differ" in result.notes[0]
+
+
+def test_wilcoxon_errors() -> None:
+    with pytest.raises(AnalysisError, match="equal in every pair"):
+        run("wilcoxon_signed_rank", inputs(("A", [1.0, 2.0]), ("B", [1.0, 2.0])))
+    with pytest.raises(AnalysisError, match="at least 1 complete pair"):
+        run("wilcoxon_signed_rank", inputs(("A", [1.0, np.nan]), ("B", [np.nan, 2.0])))
+    with pytest.raises(AnalysisError, match="same number of columns"):
+        run("wilcoxon_signed_rank", inputs(("A", [1.0, 2.0], [3.0, 4.0]), ("B", [2.0, 3.0])))
+
+
+def test_wilcoxon_needs_matching_columns() -> None:
+    table = Table(
+        "T",
+        [
+            Column.new("A", "Y", [1, 2, 3], id="a"),
+            Column.new("B", "Y", [2, 3, 4], id="b"),
+        ],
+    )
+    kind = base.get("wilcoxon_signed_rank")
+    assert kind.check(table, ["a", "b"], kind.default_params()) is None
+
+
+# --- Friedman ---------------------------------------------------------------------------
+
+
+def test_friedman_with_dunn_of_every_pair_by_default() -> None:
+    result = run("friedman", inputs(A, B, C))
+    assert result.method == "Friedman test"
+    assert [t.title for t in result.tables] == ["Groups", "Dunn's multiple comparisons test"]
+    assert [row[0] for row in result.tables[-1].rows] == [
+        "Drug − Control",
+        "Other − Control",
+        "Other − Drug",
+    ]
+    assert result.summary.startswith("The groups differ significantly across the 6 matched rows")
+    assert result.notes[0] == "The Friedman P value uses the chi-square approximation."
+    assert len(result.pairs) == 3
+
+
+def test_friedman_against_a_control_and_with_incomplete_rows() -> None:
+    a = ("A", [1.0, 2.0, 3.0, 4.0, np.nan])
+    b = ("B", [2.0, 3.0, 5.0, 4.0, 1.0])
+    c = ("C", [3.0, 4.0, 4.0, 6.0, 2.0])
+    result = run("friedman", inputs(a, b, c), posthoc="control", control="c")
+    assert [row[0] for row in result.tables[-1].rows] == ["A − C", "B − C"]
+    assert any("1 row was left out" in w for w in result.warnings)
+    assert value(result, "Number of subjects (rows)") == 4
+    assert any("tied within a row" in n for n in result.notes)
+
+
+def test_friedman_errors() -> None:
+    same = inputs(("A", [1.0, 5.0]), ("B", [1.0, 5.0]), ("C", [1.0, 5.0]))
+    with pytest.raises(AnalysisError, match="same value in all series"):
+        run("friedman", same)
+    with pytest.raises(AnalysisError, match="at least 2 rows"):
+        run("friedman", inputs(("A", [1.0, np.nan]), ("B", [2.0, 3.0]), ("C", [3.0, 4.0])))
+    with pytest.raises(AnalysisError, match="at least 3 series"):
+        run("friedman", inputs(A, B))

@@ -144,6 +144,22 @@ REFERENCES: dict[str, Reference] = {
         "dunn.test::dunn.test, stats::p.adjust (holm)",
         "Compare groups",
     ),
+    "wilcoxon_signed_rank": Reference(
+        "Wilcoxon matched-pairs signed rank test, Hodges-Lehmann estimate and exact CI",
+        "stats::wilcox.test (paired: on the nonzero differences; CI checked where R's is exact)",
+        "Compare groups",
+    ),
+    "friedman": Reference("Friedman test", "stats::friedman.test", "Compare groups"),
+    "friedman_dunn_all_pairs": Reference(
+        "Dunn's multiple comparisons test after Friedman, all pairs (Holm)",
+        "PMCMRplus::frdAllPairsSiegelTest, stats::p.adjust (holm)",
+        "Compare groups",
+    ),
+    "friedman_dunn_control": Reference(
+        "Dunn's multiple comparisons test after Friedman, against a control (Holm)",
+        "PMCMRplus::frdManyOneDemsarTest, stats::p.adjust (holm)",
+        "Compare groups",
+    ),
     "linear_fit": Reference(
         "Linear regression and polynomials (degree 2-6)", "stats::lm", "Fit a curve"
     ),

@@ -398,6 +398,84 @@ def dunn_control(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     }
 
 
+@adapter("wilcoxon_signed_rank")
+def wilcoxon_signed_rank(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/wilcoxon_signed_rank.R: Wilcoxon matched-pairs signed rank
+    test, median of differences, Hodges-Lehmann estimate and exact interval."""
+    from curvis.analysis.compare.wilcoxon import wilcoxon_signed_rank as run
+
+    r = run(inputs["a"], inputs["b"])
+    return {
+        "n_pairs": r.n_pairs,
+        "n_zero": r.n_zero,
+        "n_ranked": r.n_ranked,
+        "sum_positive": r.sum_positive,
+        "sum_negative": r.sum_negative,
+        "p_value": r.p_value,
+        "exact": int(r.exact),
+        "median_difference": r.median_difference,
+        "hl_estimate": r.hl_estimate,
+        "ci_lower": r.ci_lower,
+        "ci_upper": r.ci_upper,
+        "ci_level": r.ci_level,
+    }
+
+
+def _friedman(inputs: Mapping[str, Any]) -> Any:
+    from curvis.analysis.compare.friedman import friedman
+
+    return friedman(inputs["treatments"])
+
+
+@adapter("friedman")
+def friedman(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/friedman.R: the Friedman test."""
+    r = _friedman(inputs)
+    return {
+        "n": r.n_subjects,
+        "n_incomplete": r.n_incomplete,
+        "median": r.medians,
+        "mean_rank": r.mean_ranks,
+        "rank_sum": r.rank_sums,
+        "q": r.q,
+        "df": r.df,
+        "p_value": r.p_value,
+        "exact": 0,
+    }
+
+
+@adapter("friedman_dunn_all_pairs")
+def friedman_dunn_all_pairs(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/friedman.R: Dunn's test of all pairs after Friedman."""
+    from curvis.analysis.compare.friedman import dunn
+
+    rows = dunn(_friedman(inputs))
+    return {
+        "group_i": [c.i for c in rows],
+        "group_j": [c.j for c in rows],
+        "mean_rank_diff": [c.mean_rank_diff for c in rows],
+        "z": [c.z for c in rows],
+        "p_unadjusted": [c.p_unadjusted for c in rows],
+        "p_value": [c.p_value for c in rows],
+    }
+
+
+@adapter("friedman_dunn_control")
+def friedman_dunn_control(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/friedman.R: Dunn's test against the control after Friedman,
+    Holm over the k - 1 comparisons."""
+    from curvis.analysis.compare.friedman import dunn
+
+    rows = dunn(_friedman(inputs), int(inputs["control"]))
+    return {
+        "group": [c.j for c in rows],
+        "mean_rank_diff": [c.mean_rank_diff for c in rows],
+        "z": [c.z for c in rows],
+        "p_unadjusted": [c.p_unadjusted for c in rows],
+        "p_value": [c.p_value for c in rows],
+    }
+
+
 # --- curve fits ----------------------------------------------------------------------
 
 

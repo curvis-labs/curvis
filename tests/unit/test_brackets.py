@@ -11,9 +11,11 @@ import pytest
 
 from curvis.analysis.base import Analysis
 from curvis.analysis.compare.anova_analysis import AnovaParams
+from curvis.analysis.compare.friedman_analysis import FriedmanParams
 from curvis.analysis.compare.kruskal_analysis import KruskalParams
 from curvis.analysis.compare.mann_whitney_analysis import MannWhitneyParams
 from curvis.analysis.compare.ttest_analysis import TTestParams
+from curvis.analysis.compare.wilcoxon_analysis import WilcoxonParams
 from curvis.analysis.result import PDisplay, Result
 from curvis.charts.axes import axes_layout
 from curvis.charts.brackets import LEG_INSET, category_top, place_brackets, settle
@@ -100,7 +102,11 @@ def test_dunnett_reports_each_group_against_the_control() -> None:
 
 @pytest.mark.parametrize(
     ("kind", "params"),
-    [("t_test", TTestParams()), ("mann_whitney", MannWhitneyParams())],
+    [
+        ("t_test", TTestParams()),
+        ("mann_whitney", MannWhitneyParams()),
+        ("wilcoxon_signed_rank", WilcoxonParams()),
+    ],
 )
 def test_two_group_tests_report_their_one_pair(kind: str, params: object) -> None:
     table = groups_table()
@@ -117,6 +123,15 @@ def test_dunn_reports_its_pairs() -> None:
     result = run(table, Analysis("kruskal_wallis", table.id, ids, KruskalParams()))
     assert len(result.pairs) == 6
     assert [p.p_value for p in result.pairs] == [row[-1] for row in result.tables[-1].rows]
+
+
+def test_dunn_after_friedman_reports_its_pairs() -> None:
+    table = groups_table()
+    ids = tuple(c.id for c in table.columns)
+    result = run(table, Analysis("friedman", table.id, ids, FriedmanParams()))
+    assert len(result.pairs) == 6
+    assert [p.p_value for p in result.pairs] == [row[-1] for row in result.tables[-1].rows]
+    assert is_comparison(Analysis("friedman", table.id, ids, FriedmanParams()))
 
 
 def test_which_analyses_graphs_can_compare() -> None:

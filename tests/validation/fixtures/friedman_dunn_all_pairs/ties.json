@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman_dunn_all_pairs",
+  "case": "ties",
+  "description": "Integer scores: ties within subjects. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [1, 2, 3, 2, 4, 3, 2, 1],
+      [2, 2, 3, 3, 4, 4, 3, 2],
+      [3, 4, 3, 4, 5, 4, 3, 3],
+      [3, 3, 5, 4, 5, 5, 4, 2]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "group_i": [0, 0, 0, 1, 1, 2],
+    "group_j": [1, 2, 3, 2, 3, 3],
+    "mean_rank_diff": [0.8125, 1.9375, 2.25, 1.125, 1.4375, 0.3125],
+    "z": [1.2587195875174104, 3.0015620933107483, 3.4856850115866753, 1.7428425057933377, 2.2269654240692649, 0.48412291827592713],
+    "p_unadjusted": [0.20813163388984712, 0.0026859825396668476, 0.00049087864484028483, 0.081361129234075472, 0.025949584698699759, 0.62829863717592127],
+    "p_value": [0.41626326777969425, 0.013429912698334238, 0.002945271869041709, 0.24408338770222643, 0.10379833879479904, 0.62829863717592127]
+  },
+  "kinds": {
+    "group_i": "exact",
+    "group_j": "exact",
+    "mean_rank_diff": "statistic",
+    "z": "statistic",
+    "p_unadjusted": "p_value",
+    "p_value": "p_value"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman_dunn_all_pairs",
+  "case": "no_treatment_effect",
+  "description": "Each subject's values are a permutation of the same three: Q = 0, P = 1. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [1, 2, 3, 1, 2, 3],
+      [2, 3, 1, 3, 1, 2],
+      [3, 1, 2, 2, 3, 1]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "group_i": [0, 0, 1],
+    "group_j": [1, 2, 2],
+    "mean_rank_diff": [0, 0, 0],
+    "z": [0, 0, 0],
+    "p_unadjusted": [1, 1, 1],
+    "p_value": [1, 1, 1]
+  },
+  "kinds": {
+    "group_i": "exact",
+    "group_j": "exact",
+    "mean_rank_diff": "statistic",
+    "z": "statistic",
+    "p_unadjusted": "p_value",
+    "p_value": "p_value"
+  }
+}

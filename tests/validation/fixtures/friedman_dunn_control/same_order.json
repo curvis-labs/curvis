@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman_dunn_control",
+  "case": "same_order",
+  "description": "Every subject ranks the treatments the same way. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [1, 2, 1.5, 3, 2.2000000000000002],
+      [2, 3.1000000000000001, 2.2000000000000002, 3.8999999999999999, 2.8999999999999999],
+      [3.5, 4, 3, 4.4000000000000004, 3.6000000000000001]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "group": [1, 2],
+    "mean_rank_diff": [1, 2],
+    "z": [1.5811388300841895, 3.1622776601683791],
+    "p_unadjusted": [0.11384629800665808, 0.001565402258002551],
+    "p_value": [0.11384629800665808, 0.003130804516005102]
+  },
+  "kinds": {
+    "group": "exact",
+    "mean_rank_diff": "statistic",
+    "z": "statistic",
+    "p_unadjusted": "p_value",
+    "p_value": "p_value"
+  }
+}

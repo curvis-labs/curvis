@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "friedman_dunn_control",
+  "case": "n_two",
+  "description": "Two subjects, three treatments. Friedman with Dunn's test, Holm-adjusted.",
+  "generated_by": {
+    "script": "validation/r/scripts/friedman.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "PMCMRplus": "1.9.13",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "treatments": [
+      [1.1000000000000001, 2.2999999999999998],
+      [3.3999999999999999, 1.8999999999999999],
+      [5.2000000000000002, 6.7999999999999998]
+    ],
+    "control": 0
+  },
+  "expected": {
+    "group": [1, 2],
+    "mean_rank_diff": [0, 1.5],
+    "z": [0, 1.5],
+    "p_unadjusted": [1, 0.13361440253771614],
+    "p_value": [1, 0.26722880507543229]
+  },
+  "kinds": {
+    "group": "exact",
+    "mean_rank_diff": "statistic",
+    "z": "statistic",
+    "p_unadjusted": "p_value",
+    "p_value": "p_value"
+  }
+}
