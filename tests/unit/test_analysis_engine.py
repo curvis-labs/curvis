@@ -22,6 +22,7 @@ from curvis.core import (
     RemoveColumn,
     RenameColumn,
     SetCellValue,
+    SetExcluded,
     add_analysis,
     add_calculation,
     edit_analysis,
@@ -209,3 +210,15 @@ def test_analyses_of_an_opened_document_run_at_once(scheduler: Scheduler) -> Non
     assert first.means(analysis) == [2, 3, 3]
     engine.close()
     calc.close()
+
+
+def test_excluded_values_are_left_out_and_counted(lab: Lab) -> None:
+    analysis = lab.add()
+    lab.doc.execute(SetExcluded("T", {"a1": [0], "b": [0]}))
+    lab.settle()
+    assert lab.means(analysis) == [3, 3, 3]
+    assert lab.result(analysis).notes[0] == "1 excluded value was left out."
+    lab.doc.undo()
+    lab.settle()
+    assert lab.means(analysis) == [2, 3, 3]
+    assert "excluded" not in " ".join(lab.result(analysis).notes)

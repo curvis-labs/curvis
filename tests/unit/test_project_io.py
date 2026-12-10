@@ -67,7 +67,10 @@ def project_columns(draw: st.DrawFn, n_rows: int, group_ids: list[str]) -> Colum
     else:
         values = draw(st.lists(st.none() | TEXT, min_size=n_rows, max_size=n_rows))
     group_id = draw(st.none() | st.sampled_from(group_ids)) if group_ids else None
-    return Column.new(draw(TEXT), role, values, unit=draw(TEXT), group_id=group_id)
+    excluded = draw(st.sets(st.integers(0, n_rows - 1))) if role.is_numeric and n_rows else set()
+    return Column.new(
+        draw(TEXT), role, values, unit=draw(TEXT), group_id=group_id, excluded=excluded
+    )
 
 
 @st.composite
@@ -222,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 21
+    assert data["schema_version"] == SCHEMA_VERSION == 22
     assert set(data["document"]) == {
         "id",
         "name",
@@ -393,7 +396,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 21
+    assert SCHEMA_VERSION == 22
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 

@@ -43,6 +43,7 @@ from curvis.ui.actions import ActionRegistry
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.launcher import SAMPLE_NAMES, LauncherWidget
 from curvis.ui.table import TableView
+from curvis.ui.table.view import EXCLUDE_SHORTCUT
 from curvis.ui.toolbars import (
     build_main_toolbar,
     build_table_toolbar,
@@ -73,6 +74,8 @@ TABLE_ACTIONS = (
     "edit.copy",
     "edit.paste",
     "edit.clear",
+    "edit.exclude",
+    "edit.include",
     "table.insert_column_left",
     "table.insert_column_right",
     "table.rename_column",
@@ -413,6 +416,19 @@ class MainWindow(QMainWindow):
             shortcut=k.Delete,
         )
         r.register(
+            "edit.exclude",
+            "E&xclude or include values",
+            self._table_call(TableView.exclude_selected),
+            category="Edit",
+            shortcut=EXCLUDE_SHORTCUT,
+        )
+        r.register(
+            "edit.include",
+            "&Include values",
+            self._table_call(TableView.include_selected),
+            category="Edit",
+        )
+        r.register(
             "table.insert_column_left",
             "Insert column &left",
             self._table_call(TableView.insert_column_left),
@@ -694,7 +710,14 @@ class MainWindow(QMainWindow):
         )
         a = self.registry.action
         self._edit_menu.insertActions(
-            self._settings_separator, [a("edit.copy"), a("edit.paste"), a("edit.clear")]
+            self._settings_separator,
+            [
+                a("edit.copy"),
+                a("edit.paste"),
+                a("edit.clear"),
+                a("edit.exclude"),
+                a("edit.include"),
+            ],
         )
         table_menu = QMenu("&Table", self)
         self.menuBar().insertMenu(self._view_menu.menuAction(), table_menu)

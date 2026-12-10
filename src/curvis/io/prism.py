@@ -35,8 +35,8 @@ Mapping to Curvis (see :func:`build_table`):
   Curvis and are kept as Text columns.
 - Survival: X as the Time column and each data set as an Event column.
 - Row titles become a Text column on the left (in grouped tables, the column names).
-- Excluded values are left empty, as Prism's analyses leave them out. Their values and
-  places are kept (:class:`ExcludedValue`) for a later version that can exclude values.
+- Values Prism marks as excluded (:class:`ExcludedValue`) import as excluded values in
+  their places. Only one that would land in a Text column is left empty.
 
 Other table types (contingency, parts of whole, multiple variables, nested) are listed
 as not imported. Nothing here uses Qt, so :func:`read_prism` can run in a worker
@@ -52,7 +52,7 @@ import math
 import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -175,8 +175,8 @@ class ExcludedValue:
 
     ``data_set`` is the index in :attr:`PrismTable.data_sets`, or ``X_DATA_SET`` for
     the X column; ``subcolumn`` and ``row`` count from 0, as in the Prism table, and
-    ``value`` is the cell's text without Prism's marker. Until Curvis can exclude
-    values, these cells import empty.
+    ``value`` is the cell's text without Prism's marker. :func:`build_table` imports
+    them as excluded values.
     """
 
     data_set: int
@@ -213,7 +213,7 @@ class ImportedTable:
     """A Prism table that imports: the Curvis table, and notes for the user.
 
     ``excluded`` holds the values Prism marks as excluded, by their place in the Prism
-    table (they are empty in ``table``).
+    table; in ``table`` they are excluded values (or empty, in a Text column).
     """
 
     title: str
@@ -530,6 +530,7 @@ class _Builder:
             _padded(values, self.n_rows, role),
             group_id=group_id,
             category_id=category.id if category else None,
+            excluded=_excluded_rows(values[: self.n_rows]) if role.is_numeric else (),
         )
         self.columns.append(column)
         return column
@@ -543,6 +544,51 @@ class _Builder:
         table = Table(name, self.columns, self.groups, self.categories)
         table.check()
         return table
+
+
+class _ExcludedCell(str):
+    """The text of a cell Prism marks as excluded, put back in its place for building."""
+
+    __slots__ = ()
+
+
+class _ExcludedNumber(float):
+    """The number in an :class:`_ExcludedCell`: the column excludes its row."""
+
+    __slots__ = ()
+
+
+def _with_excluded(raw: PrismTable) -> PrismTable:
+    """``raw`` with the values Prism marks as excluded back in their cells, marked."""
+    if not raw.excluded:
+        return raw
+    places: dict[int, dict[tuple[int, int], str]] = {}
+    for e in raw.excluded:
+        places.setdefault(e.data_set, {})[(e.subcolumn, e.row)] = e.value
+
+    def put_back(data_set: DataSet | None, where: int) -> DataSet | None:
+        cells_at = places.get(where)
+        if data_set is None or not cells_at:
+            return data_set
+        subcolumns = []
+        for s, cells in enumerate(data_set.subcolumns):
+            rows = [r for (sub, r) in cells_at if sub == s]
+            filled = list(cells) + [None] * (max(rows, default=-1) + 1 - len(cells))
+            for r in rows:
+                filled[r] = _ExcludedCell(cells_at[(s, r)])
+            subcolumns.append(tuple(filled))
+        return DataSet(data_set.title, tuple(subcolumns))
+
+    data_sets = tuple(put_back(d, i) for i, d in enumerate(raw.data_sets))
+    return replace(
+        raw,
+        x=put_back(raw.x, X_DATA_SET),
+        data_sets=tuple(d for d in data_sets if d is not None),
+    )
+
+
+def _excluded_rows(values: Sequence[Any]) -> list[int]:
+    return [i for i, v in enumerate(values) if isinstance(v, _ExcludedNumber)]
 
 
 def _padded(values: Sequence[Any], n: int, role: ColumnRole) -> Any:
@@ -560,9 +606,10 @@ def _number(cell: Cell) -> float | None:
     if cell is None:
         return math.nan
     try:
-        return float(cell)
+        number = float(cell)
     except ValueError:
         return None
+    return _ExcludedNumber(number) if isinstance(cell, _ExcludedCell) else number
 
 
 def _numbers(cells: Sequence[Cell]) -> list[float] | None:
@@ -577,7 +624,8 @@ def _numbers(cells: Sequence[Cell]) -> list[float] | None:
 
 
 def _text_values(cells: Sequence[Cell]) -> list[str | None]:
-    return [cell for cell in cells]
+    """Cells kept as text; a Text column excludes nothing, so excluded cells are empty."""
+    return [None if isinstance(cell, _ExcludedCell) else cell for cell in cells]
 
 
 def _n_rows(table: PrismTable) -> int:
@@ -623,6 +671,8 @@ def build_table(raw: PrismTable) -> ImportedTable | SkippedTable:
     if not raw.data_sets and raw.x is None:
         return SkippedTable(raw.title, raw.kind, "The table is empty.")
     notes: list[str] = []
+    marked = raw
+    raw = _with_excluded(raw)
     try:
         if raw.kind == "survival":
             builder = _survival(raw, notes)
@@ -632,17 +682,31 @@ def build_table(raw: PrismTable) -> ImportedTable | SkippedTable:
             builder = _columns(raw, notes)
     except _RefusedError as refused:
         return SkippedTable(raw.title, raw.kind, str(refused))
-    if raw.excluded:
-        count = len(raw.excluded)
-        values = "value" if count == 1 else "values"
-        notes.append(f"{count} excluded {values} left empty.")
     try:
         table = builder.table(raw.title)
     except ValueError as exc:
         return SkippedTable(raw.title, raw.kind, f"The table could not be imported: {exc}.")
     if not table.columns:
         return SkippedTable(raw.title, raw.kind, "The table is empty.")
-    return ImportedTable(raw.title, raw.kind, table, tuple(notes), raw.excluded)
+    if marked.excluded:
+        kept = sum(len(c.excluded) for c in table.columns)
+        empty = len(marked.excluded) - kept
+        if kept:
+            notes.append(f"{_values(kept)} {_are(kept)} excluded, as in Prism.")
+        if empty > 0:
+            notes.append(
+                f"{_values(empty)} excluded in Prism {_are(empty)} left empty, "
+                "as Text columns cannot exclude values."
+            )
+    return ImportedTable(raw.title, raw.kind, table, tuple(notes), marked.excluded)
+
+
+def _values(n: int) -> str:
+    return "1 value" if n == 1 else f"{n} values"
+
+
+def _are(n: int) -> str:
+    return "is" if n == 1 else "are"
 
 
 class _RefusedError(Exception):
@@ -761,6 +825,8 @@ def _summary(
 
 def _as_text(cell: Cell) -> str | None:
     """A cell kept as text: numbers written as Curvis writes them ("5", not "5.0")."""
+    if isinstance(cell, _ExcludedCell):
+        return None
     number = _number(cell)
     if number is None or cell is None:
         return cell

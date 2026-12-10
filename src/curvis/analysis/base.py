@@ -22,7 +22,7 @@ import dataclasses
 import importlib
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -474,6 +474,28 @@ class AnalysisType(ABC):
 
         Raises :class:`AnalysisError` with what to change when it cannot run.
         """
+
+
+def excluded_note(n_excluded: int) -> str:
+    """The note a result gets when the analysis left out excluded values."""
+    if n_excluded == 1:
+        return "1 excluded value was left out."
+    return f"{n_excluded} excluded values were left out."
+
+
+def run_with_exclusions(
+    run: Callable[[AnalysisInputs, Any], Result],
+    n_excluded: int,
+    inputs: AnalysisInputs,
+    params: Any,
+) -> Result:
+    """Run an analysis on inputs without excluded values, and say how many it left out.
+
+    Module-level, so a heavy analysis can run it in a worker process."""
+    result = run(inputs, params)
+    if n_excluded <= 0:
+        return result
+    return dataclasses.replace(result, notes=(excluded_note(n_excluded), *result.notes))
 
 
 # --- registry --------------------------------------------------------------------------

@@ -6,7 +6,7 @@ next to each other, and so do the groups of a category.
 
 from dataclasses import dataclass, field
 
-from curvis.data.column import Column, resized
+from curvis.data.column import Column, included_values, resized, trimmed_exclusions
 from curvis.data.groups import CategoryGroup, ReplicateGroup
 from curvis.data.ids import new_id
 from curvis.data.layout import column_by_full_name, full_name, layout_error
@@ -88,6 +88,39 @@ class Table:
         for column in self.columns:
             if len(column) != n_rows:
                 column.values = resized(column.values, n_rows)
+                column.excluded = trimmed_exclusions(column.excluded, n_rows)
+
+    @property
+    def has_exclusions(self) -> bool:
+        """True when a column of the table excludes values."""
+        return any(c.excluded for c in self.columns)
+
+    def included(self) -> "Table":
+        """The table as analyses, graphs and formulas see it: excluded values are missing.
+
+        The table itself when nothing is excluded. Otherwise a copy for reading only: it
+        shares the groups and the arrays of columns without exclusions, and its other
+        columns hold new arrays with NaN in place of excluded values.
+        """
+        if not self.has_exclusions:
+            return self
+        columns = []
+        for column in self.columns:
+            if column.excluded:
+                copy = Column.__new__(Column)  # skip coerce_values: the array is right
+                copy.__dict__.update(column.__dict__)
+                copy.values = included_values(column)
+                copy.excluded = frozenset()
+                column = copy
+            columns.append(column)
+        return Table(
+            self.name,
+            columns,
+            self.replicate_groups,
+            self.category_groups,
+            self.id,
+            self.category_factor,
+        )
 
     def check(self, *, check_names: bool = True) -> None:
         """Raise ``ValueError`` if the table is inconsistent.

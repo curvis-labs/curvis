@@ -3,6 +3,18 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+### New
+
+- **Exclude values** (Ctrl+E): leave single values, such as an outlier, out of analyses,
+  graphs and formulas without deleting them. They stay in the table in grey italics, and
+  results say how many excluded values they left out. Ctrl+E again includes them.
+- Prism import keeps the values Prism marks as excluded as excluded values, instead of
+  leaving their cells empty.
+- Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a
+  project saved with this version.
+
 ## 1.4.0 — 2026-12-09
 
 ### New

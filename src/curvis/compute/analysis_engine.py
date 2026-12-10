@@ -16,14 +16,38 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 
-from curvis.analysis.base import Analysis, AnalysisError
+from curvis.analysis.base import Analysis, AnalysisError, run_with_exclusions
 from curvis.analysis.result import Result
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.jobs import Job, JobError
 from curvis.compute.recalc import UPSTREAM_ERROR, NodeJob
 from curvis.core import CycleError, Document, UndoEvent
+from curvis.data import Table
 
 type _Signature = tuple[Analysis, tuple[str, ...]]
+
+
+def analysis_job(table: Table, analysis: Analysis) -> Job:
+    """The job that runs ``analysis`` on ``table`` (main thread: copies the inputs out).
+
+    Excluded values are left out, exactly as if they were deleted, and the result says
+    how many there were. Raises :class:`AnalysisError` when the analysis cannot run.
+    """
+    kind = analysis.analysis_type
+    n_excluded = 0
+    if table.has_exclusions:
+        ids = {c.id for c in table.columns}
+        reads = [c for c in kind.reads(table, analysis) if c in ids]
+        n_excluded = sum(table.column(c).n_excluded for c in reads)
+        table = table.included()
+    problem = kind.problem(table) or kind.check(table, analysis.inputs, analysis.params)
+    if problem is not None:
+        raise AnalysisError(f"{problem} Click Edit… to change the analysis.")
+    inputs = kind.gather(table, analysis)
+    if n_excluded:
+        args = (kind.run, n_excluded, inputs, analysis.params)
+        return Job(run_with_exclusions, args, imports=kind.imports)
+    return Job(kind.run, (inputs, analysis.params), imports=kind.imports)
 
 
 class AnalysisEngine(QObject):
@@ -123,11 +147,7 @@ class AnalysisEngine(QObject):
             kind = analysis.analysis_type
         except KeyError:
             raise AnalysisError(f"Curvis has no analysis of type '{analysis.type}'.") from None
-        problem = kind.problem(table) or kind.check(table, analysis.inputs, analysis.params)
-        if problem is not None:
-            raise AnalysisError(f"{problem} Click Edit… to change the analysis.")
-        inputs = kind.gather(table, analysis)
-        job = Job(kind.run, (inputs, analysis.params), imports=kind.imports)
+        job = analysis_job(table, analysis)
         return NodeJob(job, kind.weight)
 
     # --- following the recalculator ----------------------------------------------------

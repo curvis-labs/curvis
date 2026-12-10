@@ -675,6 +675,7 @@ class SetColumnRole(Command):
         self.role = ColumnRole(role)
         self._old_role = ColumnRole.Y
         self._old_values: npt.NDArray[Any] | None = None
+        self._old_excluded: frozenset[int] = frozenset()
         self._name = ""
 
     def do(self, doc: Document) -> None:
@@ -715,6 +716,10 @@ class SetColumnRole(Command):
         if self.role.is_numeric != column.role.is_numeric:
             self._old_values = column.values
             column.values = convert_values(column.values, self.role)
+        # Text columns exclude nothing: their exclusions go (undo brings them back).
+        self._old_excluded = column.excluded
+        if not self.role.is_numeric:
+            column.excluded = frozenset()
         column.role = self.role
 
     def undo(self, doc: Document) -> None:
@@ -722,6 +727,7 @@ class SetColumnRole(Command):
         column.role = self._old_role
         if self._old_values is not None:
             column.values = self._old_values
+        column.excluded = self._old_excluded
 
     @property
     def summary(self) -> str:
@@ -1124,6 +1130,7 @@ class SetCellBlock(Command):
         self._old_rows = 0
         self._column_ids: list[str] = []
         self._old_values: list[npt.NDArray[Any]] = []
+        self._old_excluded: list[frozenset[int]] = []
         self._touched: tuple[str, ...] = (table_id,)
 
     @property
@@ -1164,15 +1171,24 @@ class SetCellBlock(Command):
         grown = end > self._old_rows
         self._touched = _table_nodes(table) if grown else (self.table_id, *self._column_ids)
         self._old_values = []
+        self._old_excluded = []
+        written = range(self.top_row, end)
         for column, new in zip(columns, cells, strict=True):
             self._old_values.append(column.values[self.top_row : end].copy())
+            self._old_excluded.append(column.excluded)
             column.values = with_cells(column.values, self.top_row, new)
+            # A value written into a cell is a new value: it is not excluded.
+            if column.excluded:
+                column.excluded = frozenset(r for r in column.excluded if r not in written)
 
     def undo(self, doc: Document) -> None:
         table = doc.table(self.table_id)
-        for column_id, old in zip(self._column_ids, self._old_values, strict=True):
+        for column_id, old, excluded in zip(
+            self._column_ids, self._old_values, self._old_excluded, strict=True
+        ):
             column = table.column(column_id)
             column.values = with_cells(column.values, self.top_row, old)
+            column.excluded = excluded
         table.resize(self._old_rows)
 
     @property
@@ -1221,6 +1237,69 @@ class SetCellValue(Command):
         return self._block.touched_nodes
 
 
+class SetExcluded(Command):
+    """Exclude values, or include them again: one command for a whole selection.
+
+    ``cells`` maps column ids to rows (from 0). Empty cells, and cells already in the
+    wanted state, are left as they are; a selection with nothing to change is refused.
+    Only numeric columns that are not calculated exclude values.
+    """
+
+    def __init__(
+        self, table_id: str, cells: Mapping[str, Sequence[int]], excluded: bool = True
+    ) -> None:
+        self.table_id = table_id
+        self.cells = {column_id: tuple(rows) for column_id, rows in cells.items()}
+        self.excluded = excluded
+        self._old: dict[str, frozenset[int]] = {}
+        self._count = 0
+
+    def do(self, doc: Document) -> None:
+        table = _get_table(doc, self.table_id)
+        changes: dict[str, frozenset[int]] = {}
+        count = 0
+        for column_id, rows in self.cells.items():
+            column = _get_column(table, column_id)
+            if not column.role.is_numeric or doc.is_calculated(column.id):
+                continue
+            if any(r < 0 or r >= table.n_rows for r in rows):
+                raise CommandError("A row of the selection is not in the table.")
+            if self.excluded:
+                chosen = {
+                    r for r in rows if r not in column.excluded and not np.isnan(column.values[r])
+                }
+                new = column.excluded | chosen
+            else:
+                chosen = set(rows) & column.excluded
+                new = column.excluded - chosen
+            if chosen:
+                changes[column_id] = frozenset(new)
+                count += len(chosen)
+        if not changes:
+            verb = "exclude" if self.excluded else "include"
+            raise CommandError(f"The selection has no values to {verb}.")
+        self._old = {}
+        for column_id, new in changes.items():
+            column = table.column(column_id)
+            self._old[column_id] = column.excluded
+            column.excluded = new
+        self._count = count
+
+    def undo(self, doc: Document) -> None:
+        table = doc.table(self.table_id)
+        for column_id, old in self._old.items():
+            table.column(column_id).excluded = old
+
+    @property
+    def summary(self) -> str:
+        verb = "Exclude" if self.excluded else "Include"
+        return f"{verb} {_count(self._count, 'value', 'values')}"
+
+    @property
+    def touched_nodes(self) -> tuple[str, ...]:
+        return (self.table_id, *(self._old or self.cells))
+
+
 # --- import ------------------------------------------------------------------------
 
 
@@ -1249,7 +1328,7 @@ class ImportColumns(Command):
         self.table_id = table_id
         self.columns = list(columns)
         self.source = source
-        self._before: list[tuple[Column, npt.NDArray[Any]]] = []
+        self._before: list[tuple[Column, npt.NDArray[Any], frozenset[int]]] = []
         self._touched: tuple[str, ...] = (table_id,)
         self._calculations: list[Calculation] = []
 
@@ -1280,14 +1359,23 @@ class ImportColumns(Command):
             column_id = table.columns[slots[i]].id if i < len(slots) else column.id
             name = unique_name(column.name, taken)
             taken.append(name)
-            placed.append(Column(name, column.role, column.values, column.unit, id=column_id))
+            placed.append(
+                Column(
+                    name,
+                    column.role,
+                    column.values,
+                    column.unit,
+                    id=column_id,
+                    excluded=column.excluded,
+                )
+            )
         ids = [c.id for c in table.columns]
         if any(c.id in ids for c in placed[len(slots) :]):
             raise CommandError("These columns are already in the table.")
 
         references = _references(doc, self.table_id)
         self._calculations = doc.calculations
-        self._before = [(c, c.values) for c in table.columns]
+        self._before = [(c, c.values, c.excluded) for c in table.columns]
         columns = list(table.columns)
         for slot, column in zip(slots, placed, strict=False):
             columns[slot] = column
@@ -1300,9 +1388,10 @@ class ImportColumns(Command):
 
     def undo(self, doc: Document) -> None:
         table = doc.table(self.table_id)
-        table.columns = [column for column, _ in self._before]
-        for column, values in self._before:
+        table.columns = [column for column, _, _ in self._before]
+        for column, values, excluded in self._before:
             column.values = values
+            column.excluded = excluded
         doc.calculations = self._calculations
 
     @property

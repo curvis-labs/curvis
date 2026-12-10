@@ -45,6 +45,7 @@ from curvis.core import (
     constant_node,
 )
 from curvis.data import AmbiguousColumnError, Table, resolve_reference, role_values
+from curvis.data.column import included_values
 
 type _Signature = tuple[object, ...]
 
@@ -227,9 +228,10 @@ class CalcEngine(QObject):
                 raise ValueError(str(exc)) from None
             except LookupError:
                 continue  # evaluating reports the unknown column, with its place
-            columns[name] = column.values.copy()
+            # Formulas see excluded values as missing, as analyses and graphs do.
+            columns[name] = np.array(included_values(column), copy=True)
         try:
-            roles = role_values(table, calculation.pairing, index, set(formula.roles))
+            roles = role_values(table.included(), calculation.pairing, index, set(formula.roles))
         except KeyError:
             raise ValueError("A column used by this calculation was deleted.") from None
         constants = resolve_constants(self.global_constants(), self.document.constants)

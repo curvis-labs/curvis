@@ -31,6 +31,7 @@ from curvis.core import (
     SetCellBlock,
     SetCellValue,
     SetColumnRole,
+    SetExcluded,
     UndoStack,
     UngroupColumns,
     add_calculation,
@@ -68,7 +69,9 @@ def columns(draw: st.DrawFn, name: str, n_rows: int) -> Column:
         )
     else:
         values = draw(st.lists(st.none() | st.text(max_size=3), min_size=n_rows, max_size=n_rows))
-    return Column.new(name, role, values, unit=draw(st.sampled_from(["", "s", "µM"])))
+    excluded = draw(st.sets(st.integers(0, n_rows - 1))) if role.is_numeric and n_rows else set()
+    unit = draw(st.sampled_from(["", "s", "µM"]))
+    return Column.new(name, role, values, unit=unit, excluded=excluded)
 
 
 @st.composite
@@ -93,7 +96,7 @@ def draw_command(data: st.DataObject, doc: Document) -> Command:
     if tables_with_columns:
         kinds += ["remove_column", "move_column", "rename_column", "cell", "block", "role"] * 2
         kinds += ["group", "group", "ungroup", "category", "reorder", "bulk_rename", "factor"]
-        kinds += ["category", "category", "calculate"]
+        kinds += ["category", "category", "calculate", "exclude", "include"]
     if any(t.category_groups for t in doc.tables):
         kinds += ["rename_category"]
     kind = data.draw(st.sampled_from(kinds))
@@ -160,6 +163,10 @@ def draw_command(data: st.DataObject, doc: Document) -> Command:
         return RenameColumn(table.id, column.id, data.draw(NAMES))
     if kind == "role":
         return SetColumnRole(table.id, column.id, data.draw(ROLES))
+    if kind in ("exclude", "include"):
+        rows = st.lists(st.integers(-1, n_rows + 1), max_size=4)
+        cells = {c: data.draw(rows) for c in some_columns}
+        return SetExcluded(table.id, cells, excluded=kind == "exclude")
     if kind == "cell":
         return SetCellValue(
             table.id, column.id, data.draw(st.integers(0, n_rows + 3)), data.draw(CELLS)

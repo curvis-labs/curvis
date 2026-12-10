@@ -2819,7 +2819,7 @@ class FormatDialog(QDialog):
         if self._data is not None and key == self._data_key:
             self.preview.render_chart(spec, self._data)
             return
-        inputs = gather(self.table, spec, self._results, self._p_display)
+        inputs = gather(self.table.included(), spec, self._results, self._p_display)
         self._pending_key = key
         if self._scheduler is None:
             self._set_data(compute(inputs), key)

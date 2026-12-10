@@ -41,6 +41,8 @@ from PySide6.QtGui import (
     QAction,
     QActionGroup,
     QColor,
+    QContextMenuEvent,
+    QFont,
     QGuiApplication,
     QKeyEvent,
     QKeySequence,
@@ -162,6 +164,10 @@ class CellDelegate(QStyledItemDelegate):
                     self.move_requested.emit(*step)
                 return True
         return super().eventFilter(editor, event)
+
+
+EXCLUDE_SHORTCUT = "Ctrl+E"
+"""Exclude the selected values, or include them again when all are excluded (as Prism)."""
 
 
 class TableView(QTableView):
@@ -328,9 +334,12 @@ class TableView(QTableView):
             y = y0 + (top - first_row) * row_h
             painter.fillRect(x, y, x_end - x, (bot - top + 1) * row_h, highlight)
 
-        # Text.
+        # Text. Excluded values are drawn in italics, in the secondary text colour.
         text_pen = palette.color(group, QPalette.ColorRole.Text)
         selected_pen = palette.color(group, QPalette.ColorRole.HighlightedText)
+        excluded_pen = palette.color(group, QPalette.ColorRole.PlaceholderText)
+        excluded_font = QFont(self.font())
+        excluded_font.setItalic(True)
         painter.setPen(text_pen)
         painter.setFont(self.font())
         pad = CELL_PADDING
@@ -342,11 +351,21 @@ class TableView(QTableView):
                 continue
             align = _TEXT_FLAGS if model.is_text_column(c) else _NUMBER_FLAGS
             selected_rows = [(t, b) for t, lf, b, rt in visible if lf <= c <= rt]
+            excluded = model.excluded_rows(c, first_row, last_row + 1)
             y = y0
             for i, text in enumerate(texts):
                 if text:
                     rect = QRect(x + pad, y, w - 2 * pad, text_h)
-                    if selected_rows and any(t <= first_row + i <= b for t, b in selected_rows):
+                    selected = bool(selected_rows) and any(
+                        t <= first_row + i <= b for t, b in selected_rows
+                    )
+                    if first_row + i in excluded:
+                        painter.setFont(excluded_font)
+                        painter.setPen(selected_pen if selected else excluded_pen)
+                        painter.drawText(rect, align, text)
+                        painter.setFont(self.font())
+                        painter.setPen(text_pen)
+                    elif selected:
                         painter.setPen(selected_pen)
                         painter.drawText(rect, align, text)
                         painter.setPen(text_pen)
@@ -554,6 +573,14 @@ class TableView(QTableView):
     def clear_selected_cells(self) -> bool:
         return self.model().clear_ranges(self.selected_ranges())
 
+    def exclude_selected(self) -> bool:
+        """Exclude the selected values, or include them again when all are excluded."""
+        return self.model().toggle_excluded(self.selected_ranges())
+
+    def include_selected(self) -> bool:
+        """Include the selected excluded values again."""
+        return self.model().set_excluded(self.selected_ranges(), excluded=False)
+
     # --- columns -------------------------------------------------------------------------
 
     def insert_column_left(self) -> bool:
@@ -722,6 +749,43 @@ class TableView(QTableView):
     def _on_bands_changed(self) -> None:
         self.updateGeometries()
         self.grouped_header.viewport().update()
+
+    # --- cell menu -----------------------------------------------------------------------
+
+    def cell_menu(self) -> QMenu:
+        """Context menu for the selected cells: copy, paste, clear, exclude and include."""
+        menu = QMenu(self)
+        ranges = self.selected_ranges()
+        menu.addAction("&Copy", self.copy_selection).setEnabled(bool(ranges))
+        menu.addAction("&Paste", self.paste)
+        menu.addAction("C&lear cells", self.clear_selected_cells).setEnabled(bool(ranges))
+        menu.addSeparator()
+        state = self.model().excluded_state(ranges)
+        exclude = menu.addAction("E&xclude values", self._exclude_selected_only)
+        exclude.setShortcut(QKeySequence(EXCLUDE_SHORTCUT))
+        exclude.setEnabled(state is False)
+        include = menu.addAction("&Include values", self.include_selected)
+        include.setEnabled(self._any_excluded(ranges))
+        return menu
+
+    def _exclude_selected_only(self) -> bool:
+        return self.model().set_excluded(self.selected_ranges(), excluded=True)
+
+    def _any_excluded(self, ranges: list[Range]) -> bool:
+        model = self.model()
+        return any(
+            model.excluded_rows(c, top, bottom + 1)
+            for top, left, bottom, right in ranges
+            for c in range(left, min(right + 1, model.n_data_columns))
+        )
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
+        index = self.indexAt(event.pos())
+        if index.isValid() and not self.selectionModel().isSelected(index):
+            self.selectionModel().setCurrentIndex(
+                index, QItemSelectionModel.SelectionFlag.ClearAndSelect
+            )
+        self.cell_menu().exec(event.globalPos())
 
     # --- header menu ---------------------------------------------------------------------
 
