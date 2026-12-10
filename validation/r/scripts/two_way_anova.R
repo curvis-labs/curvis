@@ -92,8 +92,8 @@ two_way_case <- function(case, description, cells) {
     stopifnot(tab[row, "Df"] == e$df,
               abs(tab[row, "Sum Sq"] - e$ss) <= ss_tol)
     if (defined && e$ss > 1e-6 * ss_scale) {
-      stopifnot(isTRUE(all.equal(tab[row, "F value"], e$f, tolerance = 1e-8)),
-                isTRUE(all.equal(tab[row, "Pr(>F)"], e$p, tolerance = 1e-8)))
+      stopifnot(near(tab[row, "F value"], e$f, tolerance = 1e-8),
+                near(tab[row, "Pr(>F)"], e$p, tolerance = 1e-8))
     }
   }
   check_ss("A", ea)
@@ -157,9 +157,9 @@ two_way_case <- function(case, description, cells) {
       lab <- paste0(factor_name, pj, " - ", factor_name, pi)
       idx <- match(lab, as.character(em$contrast))
       stopifnot(!anyNA(idx),
-                isTRUE(all.equal(em$estimate[idx], diff, tolerance = 1e-10,
-                                 scale = max(abs(mu)))),
-                isTRUE(all.equal(em$SE[idx], se, tolerance = 1e-8)))
+                near(em$estimate[idx], diff, tolerance = 1e-10,
+                     scale = max(abs(mu))),
+                near(em$SE[idx], se, tolerance = 1e-8))
       usable <- p >= 1e-6
       rel <- max(c(0, abs(em$p.value[idx][usable] - p[usable]) / p[usable]))
       message(sprintf("  %s/%s: emmeans (ptukey) P rel. diff %.1e", fixture, case, rel))

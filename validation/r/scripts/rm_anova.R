@@ -99,8 +99,8 @@ rm_case <- function(case, description, treatments, control = 0L) {
             abs(within[["Sum Sq"]][2] - ss_e) <= ss_tol,
             abs(between[["Sum Sq"]][1] - ss_s) <= ss_tol)
   if (defined && ss_t > 1e-6 * ss_scale) {
-    stopifnot(isTRUE(all.equal(f, within[["F value"]][1], tolerance = 1e-8)),
-              isTRUE(all.equal(p, within[["Pr(>F)"]][1], tolerance = 1e-8)))
+    stopifnot(near(f, within[["F value"]][1], tolerance = 1e-8),
+              near(p, within[["Pr(>F)"]][1], tolerance = 1e-8))
   }
 
   # Greenhouse-Geisser epsilon.
@@ -126,9 +126,9 @@ rm_case <- function(case, description, treatments, control = 0L) {
     # car forms its SSP matrices from uncentered data, so with a large offset it is
     # accurate to ~1e-8 relative only (5e-10 for epsilon and 2e-8 for P in large_offset;
     # ~1e-15 otherwise). The formula above works on centered data.
-    stopifnot(isTRUE(all.equal(eps, unname(car_eps), tolerance = 1e-6)))
+    stopifnot(near(eps, unname(car_eps), tolerance = 1e-6))
     if (ss_t > 1e-6 * ss_scale) {
-      stopifnot(isTRUE(all.equal(gg_p, unname(car_p), tolerance = 1e-6)))
+      stopifnot(near(gg_p, unname(car_p), tolerance = 1e-6))
     }
   }
 
@@ -168,7 +168,7 @@ rm_case <- function(case, description, treatments, control = 0L) {
   # The univariate model with subjects as a fixed factor gives the same pooled error.
   fit <- lm(y ~ treatment + subject, data = long)
   if (defined) {
-    stopifnot(isTRUE(all.equal(sigma(fit)^2, ms_e, tolerance = 1e-8)))
+    stopifnot(near(sigma(fit)^2, ms_e, tolerance = 1e-8))
   }
 
   # --- Tukey ---------------------------------------------------------------------
@@ -184,9 +184,9 @@ rm_case <- function(case, description, treatments, control = 0L) {
     lab <- paste0("treatment", pj, " - treatment", pi)
     m <- match(lab, as.character(em$contrast))
     stopifnot(!anyNA(m),
-              isTRUE(all.equal(em$estimate[m], diff, tolerance = 1e-10,
-                               scale = max(abs(col_means)))),
-              isTRUE(all.equal(em$SE[m], se, tolerance = 1e-8)))
+              near(em$estimate[m], diff, tolerance = 1e-10,
+                   scale = max(abs(col_means))),
+              near(em$SE[m], se, tolerance = 1e-8))
     usable <- tukey_p >= 1e-6
     rel <- max(c(0, abs(em$p.value[m][usable] - tukey_p[usable]) / tukey_p[usable]))
     message(sprintf("  rm_tukey/%s: emmeans (ptukey) P rel. diff %.1e", case, rel))
@@ -224,9 +224,9 @@ rm_case <- function(case, description, treatments, control = 0L) {
     gl <- glht(fit2, linfct = mcp(treatment = "Dunnett"))
     sm <- summary(gl, test = adjusted("single-step"))
     order_mc <- match(as.character(others), levels(long2$treatment)[-1])
-    stopifnot(isTRUE(all.equal(unname(sm$test$coefficients)[order_mc], d_diff,
-                               tolerance = 1e-10, scale = max(abs(col_means)))),
-              isTRUE(all.equal(unname(sm$test$sigma)[order_mc], d_se, tolerance = 1e-8)))
+    stopifnot(near(unname(sm$test$coefficients)[order_mc], d_diff,
+                   tolerance = 1e-10, scale = max(abs(col_means))),
+              near(unname(sm$test$sigma)[order_mc], d_se, tolerance = 1e-8))
     err <- attr(sm$test$pvalues, "error")
     mc_p <- unname(as.numeric(sm$test$pvalues))[order_mc]
     stopifnot(all(abs(mc_p - d_p) <= 3 * err + 1e-7 * d_p + 1e-12))
@@ -253,8 +253,8 @@ rm_case <- function(case, description, treatments, control = 0L) {
     em_raw <- summary(pairs(emmeans(fit, "treatment"), adjust = "none", reverse = TRUE))
     lab <- paste0("treatment", pj, " - treatment", pi)
     m <- match(lab, as.character(em$contrast))
-    stopifnot(isTRUE(all.equal(em_raw$p.value[m], raw, tolerance = 1e-8)),
-              isTRUE(all.equal(em$p.value[m], adj, tolerance = 1e-8)))
+    stopifnot(near(em_raw$p.value[m], raw, tolerance = 1e-8),
+              near(em$p.value[m], adj, tolerance = 1e-8))
   } else {
     h_t <- raw <- adj <- rep(NaN, length(diff))
   }

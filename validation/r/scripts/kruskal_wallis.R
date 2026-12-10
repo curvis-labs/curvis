@@ -53,7 +53,7 @@ kw_case <- function(case, description, groups, control = 0L) {
   h_formula <- (12 / (big_n * (big_n + 1)) * sum(n * mean_rank^2) - 3 * (big_n + 1)) /
     (1 - ties_c / (big_n^3 - big_n))
   stopifnot(is.nan(h) == is.nan(h_formula),
-            is.nan(h) || isTRUE(all.equal(h, h_formula, tolerance = 1e-12)))
+            is.nan(h) || near(h, h_formula, tolerance = 1e-12))
 
   # Dunn's z for every pair i < j, by the formula.
   s2 <- big_n * (big_n + 1) / 12 - ties_c / (12 * (big_n - 1))
@@ -135,8 +135,8 @@ dunn_p_values <- function(clean, p_i, p_j, z, p_formula) {
   z_pkg <- out$Z[match_row]
   p_pkg <- p_field[match_row]
   stopifnot(
-    isTRUE(all.equal(abs(z_pkg), abs(z), tolerance = 1e-12)),
-    isTRUE(all.equal(p_pkg, p_formula, tolerance = 1e-12))
+    near(abs(z_pkg), abs(z), tolerance = 1e-12),
+    near(p_pkg, p_formula, tolerance = 1e-12)
   )
   p_pkg
 }
