@@ -259,7 +259,14 @@ def is_fit(analysis: Analysis) -> bool:
         return False
 
 
-COMPARISON_TYPES = ("t_test", "mann_whitney", "one_way_anova", "kruskal_wallis")
+COMPARISON_TYPES = (
+    "t_test",
+    "mann_whitney",
+    "wilcoxon_signed_rank",
+    "one_way_anova",
+    "kruskal_wallis",
+    "friedman",
+)
 """Analyses whose comparisons a bar-family graph can show as brackets."""
 
 
