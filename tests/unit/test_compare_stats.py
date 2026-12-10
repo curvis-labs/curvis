@@ -213,3 +213,92 @@ def test_dunn_p_values_match_scikit_posthocs(groups: list[list[float]]) -> None:
     for c in dunn(kw):
         expected = float(table.loc[c.i + 1, c.j + 1])
         assert c.p_unadjusted == pytest.approx(expected, rel=1e-12, abs=1e-300)
+
+
+# --- Wilcoxon signed-rank and Friedman -----------------------------------------------
+
+
+def _brute_signrank_p(d: np.ndarray) -> float:
+    """Two-sided exact P by enumerating all 2^n sign patterns of the tied ranks."""
+    ranks = stats.rankdata(np.abs(d))
+    v = float(np.sum(ranks[d > 0]))
+    sums = [
+        float(np.sum(ranks[np.array(signs, dtype=bool)]))
+        for signs in itertools.product((0, 1), repeat=len(d))
+    ]
+    lower = np.mean([s <= v + 1e-9 for s in sums])
+    upper = np.mean([s >= v - 1e-9 for s in sums])
+    return float(min(1.0, 2 * lower, 2 * upper))
+
+
+@given(st.lists(st.integers(-4, 4), min_size=1, max_size=10))
+@settings(max_examples=60, deadline=None)
+def test_wilcoxon_exact_p_matches_enumeration(diffs: list[int]) -> None:
+    from curvis.analysis.compare.wilcoxon import wilcoxon_signed_rank
+
+    d = np.array(diffs, dtype=np.float64)
+    r = wilcoxon_signed_rank(np.zeros(len(d)), d)
+    nonzero = d[d != 0]
+    if len(nonzero) == 0:
+        assert math.isnan(r.p_value)
+        return
+    assert r.sum_positive + r.sum_negative == len(nonzero) * (len(nonzero) + 1) / 2
+    assert r.p_value == pytest.approx(_brute_signrank_p(nonzero), rel=1e-12)
+    swapped = wilcoxon_signed_rank(d, np.zeros(len(d)))
+    assert swapped.p_value == pytest.approx(r.p_value, rel=1e-12)
+    assert (swapped.sum_positive, swapped.sum_negative) == (r.sum_negative, r.sum_positive)
+
+
+@given(st.lists(st.integers(-400, 400), min_size=1, max_size=25, unique=True))
+@settings(max_examples=60, deadline=None)
+def test_wilcoxon_interval_scan_equals_order_statistics_without_ties(diffs: list[int]) -> None:
+    """Without tied differences the scan over segments (used for tied data) and the
+    order-statistic interval agree. (Quarters keep the arithmetic exact: with values
+    far apart in magnitude, rounding can tie |d - theta| in the scan.)"""
+    from curvis.analysis.compare import wilcoxon as w
+
+    d = np.array(diffs, dtype=np.float64) / 4
+    i, j = np.triu_indices(len(d))
+    walsh = np.sort((d[i] + d[j]) / 2)
+    fast = w._order_statistic_interval(walsh, len(d))
+    scan = w._conditional_interval(d, np.unique(walsh))
+    assert scan[2] == pytest.approx(fast[2], rel=1e-12)
+    for a, b in zip(scan[:2], fast[:2], strict=True):
+        assert a == b or a == pytest.approx(b, rel=1e-12)
+
+
+def test_wilcoxon_interval_has_at_least_95_percent_and_shifts_with_the_data() -> None:
+    from curvis.analysis.compare.wilcoxon import wilcoxon_signed_rank
+
+    rng = np.random.default_rng(8)
+    a = rng.normal(0, 1, 30)
+    d = np.round(rng.normal(1, 1, 30), 1)
+    r = wilcoxon_signed_rank(a, a + d)
+    shifted = wilcoxon_signed_rank(a, a + d + 10)
+    assert 0.95 <= r.ci_level < 1
+    assert r.ci_lower <= r.hl_estimate <= r.ci_upper
+    assert shifted.ci_lower == pytest.approx(r.ci_lower + 10)
+    assert shifted.hl_estimate == pytest.approx(r.hl_estimate + 10)
+
+
+def test_friedman_is_invariant_to_monotone_changes_within_rows() -> None:
+    from curvis.analysis.compare.friedman import dunn as friedman_dunn
+    from curvis.analysis.compare.friedman import friedman
+
+    rng = np.random.default_rng(4)
+    y = rng.normal(0, 1, (9, 4)) + np.arange(4)
+    transformed = np.exp(y) * 3 + rng.normal(0, 5, (9, 1))  # per-row shift keeps ranks
+    a, b = friedman(list(y.T)), friedman(list(transformed.T))
+    assert a.q == b.q and a.p_value == b.p_value
+    assert [c.z for c in friedman_dunn(a)] == [c.z for c in friedman_dunn(b)]
+
+
+def test_friedman_of_two_treatments_is_a_sign_test_statistic() -> None:
+    """For k = 2 without ties, Q = (n_+ - n_-)^2 / n (the squared sign-test z)."""
+    from curvis.analysis.compare.friedman import friedman
+
+    rng = np.random.default_rng(5)
+    a = rng.normal(0, 1, 15)
+    b = a + rng.normal(0.3, 1, 15)
+    plus = int(np.sum(b > a))
+    assert friedman([a, b]).q == pytest.approx((plus - (15 - plus)) ** 2 / 15, rel=1e-12)

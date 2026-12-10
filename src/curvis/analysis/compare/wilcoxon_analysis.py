@@ -18,7 +18,6 @@ from curvis.analysis.base import (
     register,
 )
 from curvis.analysis.compare.common import (
-    FEW_VALUES,
     GroupComparison,
     group_values,
     number,
@@ -129,12 +128,16 @@ def _summary(r: WilcoxonStats, names: tuple[str, str]) -> str:
     )
 
 
+MIN_SIGNIFICANT = 6
+"""With fewer differing pairs, the smallest two-sided P value (2 / 2^n) is above 0.05."""
+
+
 def _warnings(r: WilcoxonStats) -> list[str]:
-    if r.n_ranked < FEW_VALUES:
+    if r.n_ranked < MIN_SIGNIFICANT:
         pairs = "pair differs" if r.n_ranked == 1 else "pairs differ"
         return [
-            f"Only {r.n_ranked} {pairs}. With so few the test cannot reach significance, "
-            "and the confidence interval is wide."
+            f"Only {r.n_ranked} {pairs}. With fewer than {MIN_SIGNIFICANT} the two-sided "
+            "P value cannot be below 0.05, whatever the data."
         ]
     return []
 

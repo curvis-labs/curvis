@@ -58,13 +58,16 @@
 #     with probability 2 / 2^n > 0.05, so the interval is (-Inf, Inf) at 100%; for
 #     n = 6 it is [W_(1), W_(21)] at 96.875%. With ties it is the conditional size
 #     under the tied ranks next to each limit.
-#   * Checked against wilcox.test(conf.int = TRUE, exact = TRUE) when no |d| is tied and
-#     no d is 0 (R's order-statistic path: limits and level to 1e-12; the limits can differ
-#     by an ulp where two Walsh averages are an ulp apart). With ties
-#     or zeros R 4.6.1 uses another path, which (from reading its source) inverts
-#     P(V > v) instead of P(V >= v), so it ends one step inside the interval above and
-#     its level leaves out the probability of the limit itself; it is not used as the reference there (approved
-#     by the project owner, Dec 10, 2026). R's estimate is compared in every case.
+#   * Without tied differences (no two d equal) the ranks are 1..n on every segment and
+#     the scan comes to [W_(q), W_(M + 1 - q)], so that interval is computed directly
+#     (it is also what Curvis does: fast for many pairs, and free of rounding ties).
+#   * Checked against wilcox.test(conf.int = TRUE, exact = TRUE) when no |d| is tied
+#     and no d is 0 (R's order-statistic path: limits and level to 1e-12). With ties or
+#     zeros R 4.6.1 uses another path, which (from reading its source) inverts P(V > v)
+#     instead of P(V >= v), so it ends one step inside the interval above and its level
+#     leaves out the probability of the limit itself; it is not used as the reference
+#     there (approved by the project owner, Dec 10, 2026). R's estimate is compared in
+#     every case.
 #   With no pair there is no interval (NaN). R is not asked for the interval when every
 #   difference is 0 (its exact path has no ranks left).
 
@@ -131,6 +134,18 @@ signrank_normal_p <- function(d) {
 hl_interval <- function(d, alpha = 0.05) {
   w <- outer(d, d, "+") / 2
   w <- sort(w[!lower.tri(w)])
+  limit <- alpha / 2 + 10 * .Machine$double.eps
+  if (!anyDuplicated(d)) {
+    # No tied differences: the ranks are 1..n on every segment, and the scan below
+    # comes to the order-statistic interval (in exact arithmetic; rounding can tie
+    # |d - theta| for values far apart in magnitude), so that interval is used.
+    n <- length(d)
+    q <- sum(psignrank(0:(n * (n + 1) / 2), n) <= limit)
+    if (q == 0) return(list(estimate = median(w), lower = -Inf, upper = Inf, level = 1))
+    m <- length(w)
+    return(list(estimate = median(w), lower = w[q], upper = w[m + 1 - q],
+                level = 1 - 2 * psignrank(q - 1, n)))
+  }
   u <- unique(w)
   m <- length(u)
   points <- c(u[1L] - 1, (u[-m] + u[-1L]) / 2, u[m] + 1)  # segment s: left of u[s]
@@ -138,7 +153,6 @@ hl_interval <- function(d, alpha = 0.05) {
   # midpoint rounds to one of them. That segment is empty in floating point and is
   # skipped, in both scans.
   empty <- points %in% u
-  limit <- alpha / 2 + 10 * .Machine$double.eps
   lower <- -Inf
   a_lower <- 0
   for (s in seq_len(m + 1L)) {
