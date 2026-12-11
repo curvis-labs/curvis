@@ -70,6 +70,7 @@ In the dialog the analyses of a family are one list, grouped in sections (for cu
 | Compare groups | Kruskal-Wallis | Non-parametric test for 3+ groups; Dunn post-hoc test (all pairs or vs. control, Holm-corrected) |
 | Compare groups | Wilcoxon signed-rank (since 1.5) | Non-parametric test for two matched groups (pairs by row); zero differences are left out (Wilcoxon's method); exact P value below 50 ranked pairs, also with ties, otherwise the normal approximation, and the result says which; median of the differences, and the Hodges-Lehmann estimate with its 95% confidence interval (exact below 200 pairs, with the confidence it actually reaches; from 200 pairs from the normal approximation) |
 | Compare groups | Friedman (since 1.5) | Non-parametric test for 3+ matched groups (subjects by row; incomplete subjects left out); chi-square P value, stated as approximate; Dunn post-hoc test (all pairs or vs. control, Holm-corrected) |
+| Compare groups | Normality tests (since 1.5) | Shapiro-Wilk, D'Agostino-Pearson omnibus K², Anderson-Darling and Kolmogorov-Smirnov (Lilliefors P value) for each Y column or replicate group (all its values); a test with fewer values than it needs (3, 20, 8 and 5) or with all values equal says so instead of giving a result, and Shapiro-Wilk takes at most 5000 values. Never run automatically: the assumption warnings of t tests and ANOVA offer to run it |
 | Fit a curve: linear | Linear regression; polynomial of degree 2, 3 or a custom degree (2–6) | Slope, intercept, R² and confidence bands |
 | Fit a curve: sigmoidal / dose-response | Hill 4PL (Hill slope sign is free), 3PL (bottom fixed at 0), biphasic | EC50, Hill slope, top and bottom |
 | Fit a curve: kinetics | Exponential association, exponential decay, Michaelis-Menten | Rate constants, plateaus, Vmax and Km |
@@ -90,7 +91,7 @@ Graphs are drawn directly from a data table. You pick a chart family from the to
 | Chart family | Variants |
 | --- | --- |
 | XY | Scatter and line plots with error bars (SD, SEM, 95% CI, range or interquartile range of the replicates, or an Error column), and fitted curves overlaid |
-| Bar | Bar, horizontal bar, box, violin (trimmed at the data range or not), scatter and histogram (automatic bins, a number of bins, or a bin width and start); grouped bar, horizontal bar, box and violin for category groups, clustered by replicate group (colored by category) or by category (colored by replicate group); option to show individual values with symbols |
+| Bar | Bar, horizontal bar, box, violin (trimmed at the data range or not), scatter, histogram (automatic bins, a number of bins, or a bin width and start) and normal QQ plot (since 1.5; each value against the value a normal distribution with the group's mean and SD predicts for its rank, with the line of identity); grouped bar, horizontal bar, box and violin for category groups, clustered by replicate group (colored by category) or by category (colored by replicate group); option to show individual values with symbols |
 | Survival | Kaplan-Meier step curves with confidence bands |
 | Interaction | Plot of two-way ANOVA results |
 

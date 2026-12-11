@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "missing",
+  "description": "Missing values are left out (26 values, 24 present).",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.5188253472933146, 4.2674239229786899, 6.4650116689182404, 5.7010928358161026, 3.7231219542283389, 2.7478038795537856, 5.8503306732439269, 5.6511671705206741, 5.1321108432398121, 3.4693824959415314, "NaN", 5.8993398106296242, 4.8639866635178688, 5.2957315387177353, 6.0556676356923598, 3.4609365780029542, 4.3161053101580409, 5.9242957087429584, 4.0900110742400937, 5.1278214581789241, 4.8486175333545187, "NaN", 4.0403482718284467, 4.4994781391421066, 5.786296549959113, 5.3957806600617628]
+  },
+  "expected": {
+    "n": 24,
+    "sw_status": 0,
+    "sw_w": 0.96413610668660077,
+    "sw_p": 0.52694088104991144,
+    "dp_status": 0,
+    "dp_skew_z": -0.88991432913586666,
+    "dp_kurt_z": -0.67863081142482806,
+    "dp_k2": 1.2524872914164602,
+    "dp_p": 0.53459616670137777,
+    "ad_status": 0,
+    "ad_a": 0.32382216825998711,
+    "ad_p": 0.50704621208265221,
+    "ks_status": 0,
+    "ks_d": 0.11901541512271341,
+    "ks_p": 0.51025258575121146
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

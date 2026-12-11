@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "two_values",
+  "description": "50 values, half 0 and half 1: the kurtosis cube root of a negative number.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+  },
+  "expected": {
+    "n": 50,
+    "sw_status": 0,
+    "sw_w": 0.63682364994082119,
+    "sw_p": 7.1437768417421225e-10,
+    "dp_status": 0,
+    "dp_skew_z": 0,
+    "dp_kurt_z": 29.851783361288224,
+    "dp_k2": 891.12896984928443,
+    "dp_p": 3.1174741798202992e-194,
+    "ad_status": 0,
+    "ad_a": 8.8180716704201316,
+    "ad_p": 9.978386125332815e-22,
+    "ks_status": 0,
+    "ks_d": 0.33890059691870922,
+    "ks_p": 5.7934648358728213e-16
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

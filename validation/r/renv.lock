@@ -697,6 +697,27 @@
       ],
       "Hash": "7cd544f32e8848c86e44c0a19f325a71"
     },
+    "fBasics": {
+      "Package": "fBasics",
+      "Version": "4052.98",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "MASS",
+        "R",
+        "grDevices",
+        "graphics",
+        "gss",
+        "methods",
+        "spatial",
+        "stabledist",
+        "stats",
+        "timeDate",
+        "timeSeries",
+        "utils"
+      ],
+      "Hash": "d12fac1e5851c24b569be898ed651787"
+    },
     "farver": {
       "Package": "farver",
       "Version": "2.1.2",
@@ -841,6 +862,17 @@
         "methods"
       ],
       "Hash": "8c5adf06139c3491c3ffa93f1dca19a2"
+    },
+    "gss": {
+      "Package": "gss",
+      "Version": "3.0-0",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R",
+        "stats"
+      ],
+      "Hash": "58ddf131c773f16206821a1d7c20ad17"
     },
     "gtable": {
       "Package": "gtable",
@@ -1203,6 +1235,16 @@
       ],
       "Hash": "c955edf99ff24a32e96bd0a22645af60"
     },
+    "nortest": {
+      "Package": "nortest",
+      "Version": "1.0-4",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "stats"
+      ],
+      "Hash": "e587e7a30c737ad415590976481332e4"
+    },
     "numDeriv": {
       "Package": "numDeriv",
       "Version": "2016.8-1.1",
@@ -1497,6 +1539,30 @@
       ],
       "Hash": "c5bba8f0d1df8c4b9538a40570798d9b"
     },
+    "spatial": {
+      "Package": "spatial",
+      "Version": "7.3-18",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R",
+        "graphics",
+        "stats",
+        "utils"
+      ],
+      "Hash": "b383e36583d9f80270751c490439189c"
+    },
+    "stabledist": {
+      "Package": "stabledist",
+      "Version": "0.7-2",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R",
+        "stats"
+      ],
+      "Hash": "b399e5007fe512f314d74b41fa7e4a41"
+    },
     "stringi": {
       "Package": "stringi",
       "Version": "1.8.9",
@@ -1621,6 +1687,22 @@
         "utils"
       ],
       "Hash": "3557f60ea69f7377b2706095fb34ad66"
+    },
+    "timeSeries": {
+      "Package": "timeSeries",
+      "Version": "4052.112",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R",
+        "grDevices",
+        "graphics",
+        "methods",
+        "stats",
+        "timeDate",
+        "utils"
+      ],
+      "Hash": "fd41bace4e4e2a8eac45087dece4faf8"
     },
     "tzdb": {
       "Package": "tzdb",

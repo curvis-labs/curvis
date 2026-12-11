@@ -21,6 +21,9 @@ Statistics shown on graphs:
 - Column scatter: every value, with the mean and its SD or SEM.
 - Histogram: bins shared by the series, as R's ``hist()`` or as typed
   (:func:`curvis.charts.stats.histogram_bins`, validated in ``histogram_bins``).
+- QQ plot: each value against the value a normal distribution with the series' mean
+  and SD predicts for its rank (:func:`curvis.charts.qq.qq_points`, validated in
+  ``qq_plot``).
 - Survival: Kaplan-Meier step curves of each Time + Event pair, their 95% confidence
   bands (log-log) and ticks at censored times, from
   :func:`curvis.analysis.survival.km.kaplan_meier` (validated in ``kaplan_meier``).
@@ -337,6 +340,17 @@ class HistogramData:
 
 
 @dataclass(frozen=True)
+class QQSeriesData:
+    """QQ plots: one series' values in increasing order and the value a normal
+    distribution with their mean and SD predicts for each."""
+
+    source: str
+    name: str
+    actual: FloatArray
+    predicted: FloatArray
+
+
+@dataclass(frozen=True)
 class CurveData:
     series_source: str
     name: str
@@ -401,6 +415,8 @@ class ChartData:
     survival: tuple[SurvivalCurveData, ...] = ()
     """Survival graphs: one Kaplan-Meier curve per Time + Event pair."""
     histogram: HistogramData | None = None
+    qq: tuple[QQSeriesData, ...] = ()
+    """QQ plots: the series with at least 2 values."""
     pairs: tuple[PairMark, ...] = ()
     """Bar-family graphs: the comparison brackets to draw, in the analysis' order."""
 
@@ -602,6 +618,14 @@ def compute(inputs: ChartInputs) -> ChartData:
             )
         _pair_marks(inputs, notes)  # says that a histogram draws no comparisons
         return ChartData(spec.family, spec.variant, notes=tuple(notes), histogram=histogram)
+    if spec.variant is ChartVariant.QQ_PLOT:
+        qq, few = _qq(inputs)
+        if few:
+            names = " and ".join(few) if len(few) <= 2 else ", ".join(few)
+            verb = "has" if len(few) == 1 else "have"
+            notes.append(f"{names} {verb} fewer than 2 values, so no QQ points.")
+        _pair_marks(inputs, notes)  # says that a QQ plot draws no comparisons
+        return ChartData(spec.family, spec.variant, notes=tuple(notes), qq=qq)
     categories, dropped = _categories(inputs)
     if dropped:
         s = "s" if dropped != 1 else ""
@@ -655,6 +679,22 @@ def _histogram(inputs: ChartInputs) -> tuple[HistogramData, int]:
     counts = tuple((s.source, c) for s, c in zip(inputs.series, found.counts, strict=True))
     names = tuple(f"{s.name} · {s.category}" if s.category else s.name for s in inputs.series)
     return HistogramData(found.breaks, counts, names), sum(found.n_outside)
+
+
+def _qq(inputs: ChartInputs) -> tuple[tuple[QQSeriesData, ...], list[str]]:
+    from curvis.charts.qq import qq_points
+
+    out: list[QQSeriesData] = []
+    few: list[str] = []
+    for s in inputs.series:
+        name = f"{s.name} · {s.category}" if s.category else s.name
+        values = np.concatenate(s.columns) if s.columns else np.empty(0)
+        points = qq_points(values)
+        if points.n < 2:
+            few.append(name)
+            continue
+        out.append(QQSeriesData(s.source, name, points.sorted, points.predicted))
+    return tuple(out), few
 
 
 def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:

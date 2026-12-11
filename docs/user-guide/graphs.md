@@ -11,7 +11,7 @@ draws the whole group. With no whole column selected, every series of the table 
 | Family | Graph types |
 | --- | --- |
 | **XY** | Scatter and line, with SD or SEM error bars, and fitted curves drawn over the points |
-| **Bar** | Bar, horizontal bar, box, violin, column scatter and histogram; grouped bar, horizontal bar, box and violin for categories |
+| **Bar** | Bar, horizontal bar, box, violin, column scatter, histogram and QQ plot; grouped bar, horizontal bar, box and violin for categories |
 | **Survival** | Kaplan-Meier step curves with confidence bands and censor marks |
 | **Interaction** | A plot of the means of a two-way ANOVA |
 
@@ -74,6 +74,12 @@ replicate group (colored by category) or by category (colored by replicate group
 whether to show the individual values as symbols. Violins can be trimmed at the range of
 the data. Histograms choose their bins: automatic, a number of bins, or a bin width and
 where the first bin starts.
+
+A **QQ plot** (**Graph › Change graph type › QQ plot**) shows how far each group's values are
+from a normal distribution: each value (Actual, on X) against the value a normal
+distribution with the group's mean and SD predicts for its rank (Predicted, on Y), with
+the line of identity. Values from a normal distribution lie close to the line. Both axes
+are linear, and a group needs at least 2 values.
 
 ![Format graph: the Graph section](images/format-graph.png)
 

@@ -186,7 +186,9 @@ class OneWayAnova(GroupComparison):
             _posthoc_table(posthoc, params.posthoc, comparisons, names),
         )
         pairs = pair_ps(inputs.series, [(c.i, c.j, c.p_value) for c in comparisons])
-        return Result(METHOD, summary, tuple(warnings), values, tables, pairs=pairs)
+        return Result(
+            METHOD, summary, tuple(warnings), values, tables, pairs=pairs, check_normality=True
+        )
 
 
 def _repeated(params: AnovaParams) -> bool:

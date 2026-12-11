@@ -17,6 +17,8 @@ draw these, so the two cannot place a mark differently.
 - **Individual values** (bar, box and violin): the values as symbols over the mark,
   spread sideways so they do not hide each other.
 - **Histograms**: a bar per bin, outlined in ink; several series are see-through.
+- **QQ plots**: each value (X) against the value a normal distribution predicts for it
+  (Y), as symbols in the series' colour, with the line of identity over them in ink.
 
 A horizontal graph is laid out upright and its coordinates swapped at the end.
 
@@ -151,7 +153,7 @@ class Hit:
     y1: float
     source: str
     bin: int = -1
-    """Histograms: the bin under the pointer."""
+    """Histograms: the bin under the pointer; QQ plots: the point's index."""
 
     def contains(self, x: float, y: float) -> bool:
         return min(self.x0, self.x1) <= x <= max(self.x0, self.x1) and min(
@@ -178,6 +180,8 @@ def bar_marks(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
     """The marks of a bar-family graph (in plot coordinates of ``layout``)."""
     if spec.variant is ChartVariant.HISTOGRAM:
         return _histogram(spec, data)
+    if spec.variant is ChartVariant.QQ_PLOT:
+        return _qq(spec, data, layout)
     marks = Marks()
     styles = {s.source: s for s in spec.series}
     shown = [c for c in data.categories if c.source in layout.positions]
@@ -375,6 +379,33 @@ def _histogram(spec: ChartSpec, data: ChartData) -> Marks:
             marks.hits.append(Hit(x0, 0.0, x1, float(count), source, k))
         if spec.show_legend and styles[source].in_legend:
             marks.legend.append(LegendEntry(names.get(source, ""), color, alpha, ink))
+    return marks
+
+
+QQ_HIT_SHARE = 0.01
+"""A QQ point answers a hover within this share of each axis' span."""
+
+
+def _qq(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
+    marks = Marks()
+    ink = spec.palette.ink
+    low = max(min(layout.x.low, layout.x.high), min(layout.y.low, layout.y.high))
+    high = min(max(layout.x.low, layout.x.high), max(layout.y.low, layout.y.high))
+    if high > low:
+        marks.over.append(Lines((((low, low), (high, high)),), ink, AXIS_WIDTH_PT))
+    styles = {s.source: s for s in spec.series}
+    dx = abs(layout.x.high - layout.x.low) * QQ_HIT_SHARE
+    dy = abs(layout.y.high - layout.y.low) * QQ_HIT_SHARE
+    for q in data.qq:
+        style = styles.get(q.source)
+        if style is None or not style.visible:
+            continue
+        symbol = style.symbol if style.symbol is not Symbol.NONE else Symbol.CIRCLE
+        marks.points.append(Points(q.actual, q.predicted, symbol, style.size, style.color))
+        for k, (x, y) in enumerate(zip(q.actual.tolist(), q.predicted.tolist(), strict=True)):
+            marks.hits.append(Hit(x - dx, y - dy, x + dx, y + dy, q.source, k))
+        if spec.show_legend and style.in_legend:
+            marks.legend.append(LegendEntry(q.name, style.color, symbol=symbol, size_pt=style.size))
     return marks
 
 

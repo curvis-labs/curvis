@@ -320,6 +320,8 @@ def _axes_layout(
     if spec.family is ChartFamily.BAR:
         if spec.variant is ChartVariant.HISTOGRAM:
             return _histogram_layout(spec, data, legend)
+        if spec.variant is ChartVariant.QQ_PLOT:
+            return _qq_layout(spec, data, legend)
         if spec.variant in HORIZONTAL_VARIANTS:
             return _horizontal_layout(spec, data, legend)
         x, positions, slot = _category_axis(spec, data)
@@ -384,6 +386,30 @@ def _histogram_layout(
     y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
     top = max(tallest, 1) * (1 + PADDING)
     y = _axis(spec.y_axis, (0.0, top), log=False, room=y_room)
+    return AxesLayout(x, y, {})
+
+
+def _qq_layout(spec: ChartSpec, data: ChartData | None, legend: tuple[float, float]) -> AxesLayout:
+    """Both axes span the actual and the predicted values of the shown series (both
+    linear), so the line of identity is the diagonal when the ranges are automatic."""
+    visible = {s.source for s in spec.series if s.visible}
+    found = [
+        np.concatenate([q.actual, q.predicted])
+        for q in (data.qq if data is not None else ())
+        if q.source in visible
+    ]
+    values = np.concatenate(found) if found else np.empty(0)
+    values = values[np.isfinite(values)]
+    if len(values):
+        low, high = _pad(float(values.min()), float(values.max()))
+    else:
+        low, high = 0.0, 1.0
+    x_room = _room(spec, legend, horizontal=True)
+    x = _axis(spec.x_axis, (low, high), log=False, room=x_room)
+    x = replace(x, label_angle=label_angle(spec.x_axis, x, x_room))
+    y_room = _room(spec, legend, horizontal=False)
+    y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
+    y = _axis(spec.y_axis, (low, high), log=False, room=y_room)
     return AxesLayout(x, y, {})
 
 

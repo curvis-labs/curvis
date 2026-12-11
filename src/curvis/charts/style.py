@@ -35,6 +35,7 @@ from curvis.charts.fonts import DEFAULT_FONT
 from curvis.charts.spec import (
     DEFAULT_ASPECT,
     DEFAULT_TEXT_SIZE,
+    DISTRIBUTION_VARIANTS,
     HORIZONTAL_VARIANTS,
     MAX_TICKS,
     SYMBOL_CYCLE,
@@ -241,7 +242,7 @@ def axis_key(spec: ChartSpec, role: str) -> str:
 def number_axes(spec: ChartSpec) -> frozenset[str]:
     """The roles of the number axes of ``spec``; category axes (the groups of a bar-family
     graph, the levels of an interaction graph) have no scale or ticks to match."""
-    if spec.variant is ChartVariant.HISTOGRAM:
+    if spec.variant in DISTRIBUTION_VARIANTS:
         return frozenset({X, Y})
     if spec.family in (ChartFamily.BAR, ChartFamily.INTERACTION):
         return frozenset({Y})
@@ -253,7 +254,7 @@ def log_allowed(spec: ChartSpec, role: str) -> bool:
     are equally wide)."""
     if role not in number_axes(spec):
         return False
-    if spec.variant is ChartVariant.HISTOGRAM:
+    if spec.variant in DISTRIBUTION_VARIANTS:
         return False
     return spec.variant not in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR)
 

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "n_twelve",
+  "description": "Twelve values: the first size with Royston's large-sample P formula.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [49.584806248470066, 51.915756743486831, 48.996093006902697, 43.430297273309691, 41.945294904235155, 51.098029453281384, 53.749066396898669, 48.135794019591785, 53.874435210640449, 50.129818626973616, 50.469403341720358, 49.573337533383395]
+  },
+  "expected": {
+    "n": 12,
+    "sw_status": 0,
+    "sw_w": 0.89098393269307219,
+    "sw_p": 0.12133323415840661,
+    "dp_status": 1,
+    "dp_skew_z": "NaN",
+    "dp_kurt_z": "NaN",
+    "dp_k2": "NaN",
+    "dp_p": "NaN",
+    "ad_status": 0,
+    "ad_a": 0.57210574109462442,
+    "ad_p": 0.10855009413441523,
+    "ks_status": 0,
+    "ks_d": 0.20444413136755946,
+    "ks_p": 0.17959395033281567
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

@@ -63,6 +63,8 @@ if TYPE_CHECKING:
 EMPTY_TEXT = "No analyses yet.\nPress Ctrl+Shift+A to analyze this table."
 RECALCULATING = "Recalculating…"
 COPY_HINT = "Ctrl+C copies the selected cells."
+NORMALITY_HINT = "This test assumes each group comes from a normal distribution."
+NORMALITY_BUTTON = "Test for &normality"
 MAX_GRID_ROWS = 20
 """A result table with more rows than this scrolls on its own."""
 
@@ -210,6 +212,8 @@ class ResultsPanel(QWidget):
     """The user asked to edit the analysis with this id."""
     delete_requested = Signal(str)
     """The user asked to delete the analysis with this id."""
+    normality_requested = Signal(str)
+    """The user asked for normality tests of the groups of the analysis with this id."""
     current_changed = Signal()
 
     def __init__(
@@ -228,6 +232,7 @@ class ResultsPanel(QWidget):
         self.grids: list[ResultGrid] = []
         self.warning_rows: list[QWidget] = []
         self.error_row: QWidget | None = None
+        self.normality_button: QPushButton | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
@@ -370,11 +375,28 @@ class ResultsPanel(QWidget):
         error = engine.errors.get(analysis_id) if engine else None
         self._set_content(result, error)
 
+    def _normality_row(self, parent: QWidget) -> QHBoxLayout:
+        """The offer to test the groups for normality (t tests, one-way ANOVA)."""
+        row = QHBoxLayout()
+        row.setSpacing(SPACING)
+        row.addWidget(secondary_label(NORMALITY_HINT, parent), 1)
+        button = QPushButton(NORMALITY_BUTTON, parent)
+        button.setToolTip("Add normality tests of these groups to the results")
+        button.clicked.connect(self._on_normality)
+        self.normality_button = button
+        row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
+        return row
+
+    def _on_normality(self) -> None:
+        if self.current_id is not None:
+            self.normality_requested.emit(self.current_id)
+
     def _set_content(self, result: Result | None, error: str | None) -> None:
         old = self.content
         self.grids = []
         self.warning_rows = []
         self.error_row = None
+        self.normality_button = None
         content = QWidget()
         content.setObjectName("resultsContent")
         content.setBackgroundRole(QPalette.ColorRole.Window)
@@ -403,6 +425,8 @@ class ResultsPanel(QWidget):
                 )
                 self.warning_rows.append(row)
                 layout.addWidget(row)
+            if result.check_normality:
+                layout.addLayout(self._normality_row(content))
             for section in grids(result, self.p_display):
                 layout.addSpacing(SECTION_SPACING - SPACING)
                 heading = QLabel(section.title or result.method, content)

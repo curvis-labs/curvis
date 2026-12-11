@@ -214,6 +214,7 @@ LEGEND_PLACES = {
     "legend-inside-line-with-fit": lambda: _inside(_line_with_fit),
     "legend-inside-survival": lambda: _inside(_survival),
     "legend-inside-histogram": lambda: _inside(lambda: _spread(ChartVariant.HISTOGRAM)),
+    "legend-inside-qq-plot": lambda: _inside(lambda: _spread(ChartVariant.QQ_PLOT)),
 }
 """Legends since the bug report: under the plot in columns, with smaller text, shortened
 names and a count of the rest; and in an empty corner of the plot (or outside when every
@@ -246,6 +247,10 @@ GRAPHS = {
     "histogram-width-bins": lambda: _spread(
         ChartVariant.HISTOGRAM, bins=HistogramBins(BinMode.WIDTH, width=2.5, start=0.0)
     ),
+    # Step 8.3: the normal QQ plot (each value against its predicted value, the line of
+    # identity), and one series in its own symbol.
+    "qq-plot": lambda: _spread(ChartVariant.QQ_PLOT),
+    "qq-plot-one-series": lambda: _qq_one_series(),
     "grouped-bar": lambda: _grouped(ChartVariant.BAR),
     "grouped-bar-by-category": lambda: _grouped(ChartVariant.BAR, Grouping.BY_CATEGORY),
     "grouped-horizontal-bar": lambda: _grouped(ChartVariant.HORIZONTAL_BAR),
@@ -253,6 +258,16 @@ GRAPHS = {
     "grouped-violin": lambda: _grouped(ChartVariant.VIOLIN),
     "palette": lambda: _palette(),
 }
+
+
+def _qq_one_series() -> tuple[ChartSpec, ChartData]:
+    spec, data = _spread(ChartVariant.QQ_PLOT)
+    first, *rest = spec.series
+    series = (
+        replace(first, symbol=Symbol.TRIANGLE, size=9.0),
+        *(replace(s, visible=False) for s in rest),
+    )
+    return replace(spec, series=series, show_legend=False), data
 
 
 def _palette() -> tuple[ChartSpec, ChartData]:

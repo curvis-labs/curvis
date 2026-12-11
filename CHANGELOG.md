@@ -17,6 +17,11 @@ version opens in every later version.
   pairs, with the confidence it actually reaches). The result says whether the P value is exact.
 - **Friedman test** for three or more matched groups, with Dunn's test of every pair or
   against a control. Both new tests can show comparison brackets on graphs.
+- **Normality tests**: Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling and
+  Kolmogorov-Smirnov for each group. Unpaired t tests and one-way ANOVA offer them with
+  a **Test for normality** button; they never run on their own.
+- **QQ plot** graph type: each value against the value a normal distribution predicts,
+  with the line of identity.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a
   project saved with this version.
 - **Arch Linux**: Curvis is on the AUR as `curvis-bin` (`yay -S curvis-bin`), updated

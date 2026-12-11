@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "n_three_close",
+  "description": "Three values, two nearly equal: Shapiro-Wilk W near its minimum 0.75.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [1, 1.0001, 3]
+  },
+  "expected": {
+    "n": 3,
+    "sw_status": 0,
+    "sw_w": 0.75003749999990621,
+    "sw_p": 8.2701401792192229e-05,
+    "dp_status": 1,
+    "dp_skew_z": "NaN",
+    "dp_kurt_z": "NaN",
+    "dp_k2": "NaN",
+    "dp_p": "NaN",
+    "ad_status": 1,
+    "ad_a": "NaN",
+    "ad_p": "NaN",
+    "ks_status": 1,
+    "ks_d": "NaN",
+    "ks_p": "NaN"
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

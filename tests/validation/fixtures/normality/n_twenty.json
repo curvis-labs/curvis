@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "n_twenty",
+  "description": "20 values: D'Agostino-Pearson starts (fBasics).",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.3251073155998281, 2.6298538868804298, 1.4264034279703302, 0.49239511610617093, 2.6925428714220554, 6.4188216549339989, 4.4869645013786776, 0.90414048853955686, 1.775285769766844, 3.3178208623294121, 0.68643862948678003, 0.30551303572894795, 1.004679141448761, 2.2148923164304057, 1.4610566869744155, 0.51676621242049425, 1.1253202911417393, 2.5503443415806499, 1.0176478284211923, 0.72478111578221227]
+  },
+  "expected": {
+    "n": 20,
+    "sw_status": 0,
+    "sw_w": 0.86466671990722088,
+    "sw_p": 0.0094812733428268833,
+    "dp_status": 0,
+    "dp_skew_z": 2.4816529026415548,
+    "dp_kurt_z": 1.4945231392661797,
+    "dp_k2": 8.39220054299129,
+    "dp_p": 0.015054169672695659,
+    "ad_status": 0,
+    "ad_a": 0.916600708324534,
+    "ad_p": 0.015798546932478254,
+    "ks_status": 0,
+    "ks_d": 0.18184138059293431,
+    "ks_p": 0.081894527572663162
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

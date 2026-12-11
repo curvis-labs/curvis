@@ -113,7 +113,7 @@ def means(tab: DocumentTab) -> list[str]:
 def test_only_supported_families_and_analyses_are_shown(qtbot: QtBot) -> None:
     dialog = dialog_for(qtbot, doc_with(Column.new("a", "Y", [1, 2])))
     assert tab_names(dialog) == ["Compare groups"]
-    assert dialog.listed_types() == [DESCRIPTIVE]
+    assert dialog.listed_types() == [DESCRIPTIVE, "normality_tests"]
     assert dialog.analysis_type is not None and dialog.analysis_type.id == DESCRIPTIVE
 
 

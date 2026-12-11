@@ -196,3 +196,12 @@ def test_wilcoxon_10k_pairs(benchmark: Any) -> None:
     kind = base.get("wilcoxon_signed_rank")
     result = benchmark.pedantic(kind.run, (data, kind.default_params()), rounds=5, iterations=1)
     assert result.notes[0].startswith("The P value uses the normal approximation")
+
+
+def test_normality_tests_10k_points(benchmark: Any) -> None:
+    """All four normality tests of 2 groups of 5,000 values (Shapiro-Wilk's limit)."""
+    kind = base.get("normality_tests")
+    data = groups(2, N_POINTS // 2)
+    result = benchmark(kind.run, data, kind.default_params())
+    assert result.method == "Normality tests"
+    assert benchmark.stats.stats.mean < TARGET_S

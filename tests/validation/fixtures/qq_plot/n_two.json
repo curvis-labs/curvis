@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "analysis": "qq_plot",
+  "case": "n_two",
+  "description": "Two values: no test.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.2000000000000002, 5.9000000000000004]
+  },
+  "expected": {
+    "n": 2,
+    "sorted": [4.2000000000000002, 5.9000000000000004],
+    "quantile": [-0.58945579784977853, 0.58945579784977853],
+    "predicted": [4.3414260738221824, 5.758573926177819],
+    "line_slope": 0.6301059428648812,
+    "line_intercept": 5.0500000000000007
+  },
+  "kinds": {
+    "n": "exact",
+    "sorted": "exact",
+    "quantile": "statistic",
+    "predicted": "statistic",
+    "line_slope": "statistic",
+    "line_intercept": "statistic"
+  }
+}

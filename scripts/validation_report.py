@@ -82,6 +82,17 @@ REFERENCES: dict[str, Reference] = {
     "violin_density": Reference(
         "Violin plot kernel density", "stats::density, stats::bw.nrd0 (exact sum)", "Describe"
     ),
+    "normality": Reference(
+        "Normality tests (Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, "
+        "Kolmogorov-Smirnov with Lilliefors P value)",
+        "stats::shapiro.test, fBasics::dagoTest (formulas), nortest::ad.test, nortest::lillie.test",
+        "Describe",
+    ),
+    "qq_plot": Reference(
+        "Normal QQ plot (quantiles and predicted values)",
+        "stats::qqnorm, stats::ppoints, stats::qqline",
+        "Describe",
+    ),
     "t_test": Reference(
         "Unpaired t test, Welch's t test, paired t test", "stats::t.test", "Compare groups"
     ),

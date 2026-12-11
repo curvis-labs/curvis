@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "ties",
+  "description": "50 normal values rounded to whole numbers: many ties.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [16, 19, 23, 19, 20, 24, 17, 20, 17, 13, 19, 21, 21, 20, 24, 17, 26, 17, 24, 19, 19, 20, 17, 19, 19, 18, 24, 21, 21, 21, 20, 19, 19, 20, 20, 19, 23, 20, 26, 19, 22, 23, 15, 19, 24, 17, 21, 20, 20, 25]
+  },
+  "expected": {
+    "n": 50,
+    "sw_status": 0,
+    "sw_w": 0.9587815841947489,
+    "sw_p": 0.079034824935408435,
+    "dp_status": 0,
+    "dp_skew_z": 0.38889976193569958,
+    "dp_kurt_z": 0.48357582211624528,
+    "dp_k2": 0.38508860056904631,
+    "dp_p": 0.82485777596002741,
+    "ad_status": 0,
+    "ad_a": 1.0059166517641884,
+    "ad_p": 0.010878528126133231,
+    "ks_status": 0,
+    "ks_d": 0.15733944474457123,
+    "ks_p": 0.0033833645069970978
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

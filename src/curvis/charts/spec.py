@@ -66,6 +66,9 @@ class ChartVariant(StrEnum):
     COLUMN_SCATTER = "column_scatter"
     """Each value as a symbol, with the mean and its error bars (Bar family)."""
     HISTOGRAM = "histogram"
+    QQ_PLOT = "qq_plot"
+    """Each value against the value a normal distribution predicts for its rank (Bar
+    family; since 1.5)."""
     KAPLAN_MEIER = "kaplan_meier"
     INTERACTION = "interaction"
 
@@ -75,6 +78,8 @@ class ChartVariant(StrEnum):
 
     @property
     def label(self) -> str:
+        if self is ChartVariant.QQ_PLOT:
+            return "QQ plot"
         return self.value.replace("_", " ").capitalize()
 
 
@@ -87,6 +92,7 @@ _VARIANT_FAMILY = {
     ChartVariant.VIOLIN: ChartFamily.BAR,
     ChartVariant.COLUMN_SCATTER: ChartFamily.BAR,
     ChartVariant.HISTOGRAM: ChartFamily.BAR,
+    ChartVariant.QQ_PLOT: ChartFamily.BAR,
     ChartVariant.KAPLAN_MEIER: ChartFamily.SURVIVAL,
     ChartVariant.INTERACTION: ChartFamily.INTERACTION,
 }
@@ -108,6 +114,9 @@ POINTS_VARIANTS = frozenset(
     {ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.BOX, ChartVariant.VIOLIN}
 )
 """Variants that can show each value with a symbol (a column scatter always does)."""
+DISTRIBUTION_VARIANTS = frozenset({ChartVariant.HISTOGRAM, ChartVariant.QQ_PLOT})
+"""Bar-family variants that draw each series' distribution on two number axes, with no
+categories: no grouping, comparisons or log axes."""
 HORIZONTAL_VARIANTS = frozenset({ChartVariant.HORIZONTAL_BAR})
 """Variants with the categories on the vertical axis and the values along the horizontal."""
 

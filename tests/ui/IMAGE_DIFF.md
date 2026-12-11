@@ -196,3 +196,9 @@ one, also where another version of the font is installed).
 When a comparison fails, both images are saved side by side in `build/image-diff/` (CI
 uploads them as an artifact), and the failure message says where each key colour's pixels
 are on screen and in the export, so it can be read from the log alone.
+
+Step 8.3 added the normal QQ plot: three series with a legend (outside and inside the
+plot) and one series in a symbol of its own without a legend. The line of identity is
+drawn over the symbols in both renderers (drawn under them, its few uncovered pixels
+differed between the two). Measured on Linux (offscreen): plot 0 to 0.002, page 0 to
+0.007.
