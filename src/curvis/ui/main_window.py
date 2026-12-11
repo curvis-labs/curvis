@@ -112,6 +112,7 @@ TYPE_ACTIONS = {
     "graph.type.violin": (ChartVariant.VIOLIN, "&Violin", "chart_box"),
     "graph.type.column_scatter": (ChartVariant.COLUMN_SCATTER, "Column s&catter", "chart_xy"),
     "graph.type.histogram": (ChartVariant.HISTOGRAM, "H&istogram", "chart_bar"),
+    "graph.type.qq_plot": (ChartVariant.QQ_PLOT, "&QQ plot", "chart_xy"),
 }
 """The graph types of the Change graph type menu (and the command palette). The Graph
 panel's toolbar shows the first four of SPEC.md (scatter, line, bar, box)."""

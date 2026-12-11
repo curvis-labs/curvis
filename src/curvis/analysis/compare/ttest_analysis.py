@@ -111,6 +111,7 @@ class TTest(GroupComparison):
             tuple(_warnings(r, kind, names)),
             tuple(_values(r, kind, names)),
             pairs=pair_ps(inputs.series, [(0, 1, r.p_value)]),
+            check_normality=kind is not TTestKind.PAIRED,
         )
 
 

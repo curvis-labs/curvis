@@ -35,6 +35,7 @@ from curvis.analysis.base import Analysis, Family, rows_match_x, x_column_id
 from curvis.charts.colors import CURVIS, ColorScheme, recolored
 from curvis.charts.grouping import Entry, grouped_layout
 from curvis.charts.spec import (
+    DISTRIBUTION_VARIANTS,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     SYMBOL_CYCLE,
@@ -70,6 +71,8 @@ INTERACTION_ONLY = "An interaction graph keeps its type"
 SURVIVAL_ONLY = "A survival graph keeps its type"
 SURVIVAL_Y_TITLE = "Survival probability"
 HISTOGRAM_Y_TITLE = "Number of values"
+QQ_X_TITLE = "Actual"
+QQ_Y_TITLE = "Predicted"
 
 
 def two_way_analyses(table: Table, analyses: Sequence[Analysis]) -> list[Analysis]:
@@ -281,7 +284,7 @@ def comparison_problem(spec: ChartSpec) -> str | None:
 
     if comparisons_drawn(spec):
         return None
-    if spec.family is not ChartFamily.BAR or spec.variant is ChartVariant.HISTOGRAM:
+    if spec.family is not ChartFamily.BAR or spec.variant in DISTRIBUTION_VARIANTS:
         return "Comparisons are shown on bar, box, violin and column scatter graphs"
     if spec.variant is ChartVariant.HORIZONTAL_BAR:
         return "Comparisons are shown on upright bars, not horizontal ones"
@@ -427,6 +430,7 @@ GRAPH_TYPES = (
     ChartVariant.VIOLIN,
     ChartVariant.COLUMN_SCATTER,
     ChartVariant.HISTOGRAM,
+    ChartVariant.QQ_PLOT,
 )
 """The types a graph can be changed to (Change graph type)."""
 
@@ -461,7 +465,7 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
     if spec.family is ChartFamily.BAR and family is ChartFamily.BAR:
         category, value = _bar_axes(spec)
         changed = replace(spec, variant=variant)
-        if variant is ChartVariant.HISTOGRAM and spec.variant is not ChartVariant.HISTOGRAM:
+        if variant in DISTRIBUTION_VARIANTS and spec.variant not in DISTRIBUTION_VARIANTS:
             # Overlaid series need their names: a legend when there are several.
             changed = replace(changed, show_legend=len(spec.series) > 1)
         changed = _recolor_for(changed, spec, table)
@@ -532,7 +536,7 @@ def _bar_axes(spec: ChartSpec) -> tuple[AxisSpec, AxisSpec]:
     A histogram's value axis is its X axis; it has no category axis."""
     if spec.variant in HORIZONTAL_VARIANTS:
         return spec.y_axis, spec.x_axis
-    if spec.variant is ChartVariant.HISTOGRAM:
+    if spec.variant in DISTRIBUTION_VARIANTS:
         return AxisSpec(), spec.x_axis
     return spec.x_axis, spec.y_axis
 
@@ -545,6 +549,16 @@ def _with_bar_axes(spec: ChartSpec, category: AxisSpec, value: AxisSpec, table: 
         if not value.title:
             value = replace(value, title=_shared_unit(table, series(table)))
         return replace(spec, x_axis=value, y_axis=AxisSpec(title=HISTOGRAM_Y_TITLE))
+    if spec.variant is ChartVariant.QQ_PLOT:
+        # Actual values on X, as GraphPad Prism; the predicted values share their units.
+        unit = _shared_unit(table, series(table))
+        x_title = f"{QQ_X_TITLE} ({unit})" if unit else QQ_X_TITLE
+        y_title = f"{QQ_Y_TITLE} ({unit})" if unit else QQ_Y_TITLE
+        return replace(
+            spec,
+            x_axis=replace(value, title=x_title, scale=Scale.LINEAR),
+            y_axis=AxisSpec(title=y_title),
+        )
     return replace(spec, x_axis=category, y_axis=value)
 
 

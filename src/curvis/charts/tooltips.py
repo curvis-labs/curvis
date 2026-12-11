@@ -12,7 +12,13 @@ import math
 import numpy as np
 
 from curvis.analysis.result import format_number
-from curvis.charts.data import CategoryData, HistogramData, SurvivalCurveData, XYSeriesData
+from curvis.charts.data import (
+    CategoryData,
+    HistogramData,
+    QQSeriesData,
+    SurvivalCurveData,
+    XYSeriesData,
+)
 from curvis.charts.spec import ChartVariant, ErrorBars
 
 _INTEGER_LIMIT = 1e15
@@ -166,4 +172,13 @@ def describe_bin(histogram: HistogramData, source: str, index: int) -> str:
     lines = [names.get(source, "")] if names.get(source) else []
     lines.append(f"Bin: {opening}{computed(low)}, {computed(high)}]")
     lines.append(f"Count: {int(counts[index])}")
+    return "\n".join(lines)
+
+
+def describe_qq(series: QQSeriesData, index: int) -> str:
+    """The tooltip of point ``index`` of a QQ plot: the value and what a normal
+    distribution predicts for it."""
+    lines = [series.name] if series.name else []
+    lines.append(f"Actual: {typed(float(series.actual[index]))}")
+    lines.append(f"Predicted: {computed(float(series.predicted[index]))}")
     return "\n".join(lines)

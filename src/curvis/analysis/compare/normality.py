@@ -261,9 +261,7 @@ def dagostino_pearson(values: npt.ArrayLike) -> DagostinoResult:
     b2 = mean(d**4) / m2**2
     # Skewness (D'Agostino 1970).
     y = b1 * math.sqrt((n + 1) * (n + 3) / (6 * (n - 2)))
-    beta2 = (
-        3 * (n**2 + 27 * n - 70) * (n + 1) * (n + 3) / ((n - 2) * (n + 5) * (n + 7) * (n + 9))
-    )
+    beta2 = 3 * (n**2 + 27 * n - 70) * (n + 1) * (n + 3) / ((n - 2) * (n + 5) * (n + 7) * (n + 9))
     w2 = math.sqrt(2 * (beta2 - 1)) - 1
     delta = 1 / math.sqrt(math.log(math.sqrt(w2)))
     alpha = math.sqrt(2 / (w2 - 1))
@@ -319,6 +317,15 @@ def anderson_darling(values: npt.ArrayLike) -> TestResult:
 
 # --- Kolmogorov-Smirnov (Lilliefors) -----------------------------------------------
 
+_KS_POLY_1 = (2.76773, -19.828315, 80.709644, -138.55152, 81.218052)
+_KS_POLY_2 = (-4.901232, 40.662806, -97.490286, 94.029866, -32.355711)
+_KS_POLY_3 = (6.198765, -19.558097, 23.186922, -12.234627, 2.423045)
+
+
+def _stephens(c: Sequence[float], kk: float) -> float:
+    """nortest's c0 + c1 kk + c2 kk^2 + c3 kk^3 + c4 kk^4, term by term as R adds them."""
+    return c[0] + c[1] * kk + c[2] * kk**2 + c[3] * kk**3 + c[4] * kk**4
+
 
 def lilliefors(values: npt.ArrayLike) -> TestResult:
     from scipy.special import ndtr
@@ -347,11 +354,11 @@ def lilliefors(values: npt.ArrayLike) -> TestResult:
         if kk <= 0.302:
             p = 1.0
         elif kk <= 0.5:
-            p = 2.76773 - 19.828315 * kk + 80.709644 * kk**2 - 138.55152 * kk**3 + 81.218052 * kk**4
+            p = _stephens(_KS_POLY_1, kk)
         elif kk <= 0.9:
-            p = -4.901232 + 40.662806 * kk - 97.490286 * kk**2 + 94.029866 * kk**3 - 32.355711 * kk**4
+            p = _stephens(_KS_POLY_2, kk)
         elif kk <= 1.31:
-            p = 6.198765 - 19.558097 * kk + 23.186922 * kk**2 - 12.234627 * kk**3 + 2.423045 * kk**4
+            p = _stephens(_KS_POLY_3, kk)
         else:
             p = 0.0
     return TestResult(KOLMOGOROV_SMIRNOV, status, k, p, KS_MIN)

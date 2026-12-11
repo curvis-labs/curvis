@@ -131,6 +131,7 @@ from curvis.charts.tooltips import (
     describe_cell,
     describe_censored,
     describe_point,
+    describe_qq,
     describe_step,
     step_at,
 )
@@ -1895,6 +1896,10 @@ class ChartView(QWidget):
                 continue
             if hit.bin >= 0 and self.data is not None and self.data.histogram is not None:
                 return describe_bin(self.data.histogram, hit.source, hit.bin)
+            if hit.bin >= 0 and self.data is not None and self.data.qq:
+                qq = next((q for q in self.data.qq if q.source == hit.source), None)
+                if qq is not None and hit.bin < len(qq.actual):
+                    return describe_qq(qq, hit.bin)
             found = next((c for c in self._drawn.categories if c.source == hit.source), None)
             if found is not None:
                 return describe_category(found, self.spec.variant)

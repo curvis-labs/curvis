@@ -41,7 +41,7 @@ def plotting_positions(n: int) -> FloatArray:
     if n == 0:
         return np.empty(0)
     a = 0.375 if n <= 10 else 0.5
-    return (np.arange(1, n + 1) - a) / (n + 1 - 2 * a)
+    return np.asarray((np.arange(1, n + 1) - a) / (n + 1 - 2 * a), dtype=np.float64)
 
 
 def qq_points(values: npt.ArrayLike) -> QQPoints:

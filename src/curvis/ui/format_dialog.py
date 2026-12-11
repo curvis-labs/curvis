@@ -99,6 +99,7 @@ from curvis.charts.spec import (
     CUSTOM_ASPECT,
     DEFAULT_AXIS_WIDTH_PT,
     DEFAULT_TICK_LENGTH_PT,
+    DISTRIBUTION_VARIANTS,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     MAX_AFFIX,
@@ -213,6 +214,8 @@ COUNT_AXIS_NOTE = "This axis counts the values in each bin."
 LEVEL_AXIS_NOTE = "The X axis of an interaction graph shows the levels of the first factor."
 BAR_LOG_NOTE = "Bars start at 0, which a log axis cannot show."
 HISTOGRAM_LOG_NOTE = "Histogram bins are equally wide, so this axis stays linear."
+QQ_NOTE = "QQ plots use the symbol, color and legend of a series."
+QQ_LOG_NOTE = "QQ plots compare values with a normal distribution, so this axis stays linear."
 Y_ANGLE_NOTE = "Y axis labels are always horizontal."
 CATEGORY_TICKS_NOTE = "It has no gridlines, tick step or number options."
 NONE = "None"
@@ -1985,9 +1988,12 @@ class FormatDialog(QDialog):
         variant = self.spec.variant
         levels_x = self.spec.family is ChartFamily.INTERACTION and key == "x_axis"
         histogram = variant is ChartVariant.HISTOGRAM
+        qq = variant is ChartVariant.QQ_PLOT
         category_key = "y_axis" if variant in HORIZONTAL_VARIANTS else "x_axis"
         categorical = (
-            self.spec.family is ChartFamily.BAR and not histogram and key == category_key
+            self.spec.family is ChartFamily.BAR
+            and variant not in DISTRIBUTION_VARIANTS
+            and key == category_key
         ) or levels_x
         bars = variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR) and not categorical
         for widget in (self.axis_from, self.axis_to, self.linear, self.log):
@@ -2010,7 +2016,7 @@ class FormatDialog(QDialog):
         self.break_share.setEnabled(not categorical and axis.has_break)
         if categorical:
             self.decimals.setEnabled(False)
-        self.log.setEnabled(not (categorical or bars or histogram))
+        self.log.setEnabled(not (categorical or bars or histogram or qq))
         self.label_angle.setEnabled(key == "x_axis")
         axis_note = LEVEL_AXIS_NOTE if levels_x else CATEGORY_AXIS_NOTE
         if categorical:
@@ -2021,6 +2027,8 @@ class FormatDialog(QDialog):
             first = (
                 f"{COUNT_AXIS_NOTE} {HISTOGRAM_LOG_NOTE}" if key == "y_axis" else HISTOGRAM_LOG_NOTE
             )
+        elif qq:
+            first = QQ_LOG_NOTE
         else:
             first = ""
         notes = [first]
@@ -2181,14 +2189,15 @@ class FormatDialog(QDialog):
         category = self.spec.family is ChartFamily.BAR
         box = variant in (ChartVariant.BOX, ChartVariant.VIOLIN)
         histogram = variant is ChartVariant.HISTOGRAM
+        qq = variant is ChartVariant.QQ_PLOT
         scatter = variant is ChartVariant.COLUMN_SCATTER
-        points = scatter or (self.spec.show_points and variant in POINTS_VARIANTS)
+        points = scatter or qq or (self.spec.show_points and variant in POINTS_VARIANTS)
         survival = self.spec.family is ChartFamily.SURVIVAL
         for widget in (self.symbol, self.symbol_size, self.line_style, self.line_width):
             widget.setEnabled(not category)
         self.symbol.setEnabled((not category or points) and not survival)
         self.symbol_size.setEnabled(not category or points)
-        has_errors = not box and not survival and not histogram
+        has_errors = not box and not survival and not histogram and not qq
         self.error_bars.setEnabled(has_errors)
         drawn = has_errors and any(s.error_bars is not ErrorBars.NONE for s in styles)
         for widget in self._error_style_widgets():
@@ -2200,6 +2209,8 @@ class FormatDialog(QDialog):
             self.error_caps.setEnabled(False)
         if histogram:
             note = HISTOGRAM_NOTE
+        elif qq:
+            note = QQ_NOTE
         elif scatter:
             note = SCATTER_NOTE
         elif category:

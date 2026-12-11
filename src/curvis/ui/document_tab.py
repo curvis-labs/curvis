@@ -169,6 +169,7 @@ class DocumentTab(QWidget, StyleActions):
             self.graph_engine.p_display = p_display
         self.results_panel.edit_requested.connect(self.edit_analysis)
         self.results_panel.delete_requested.connect(self.delete_analysis)
+        self.results_panel.normality_requested.connect(self.test_normality)
         self.results_panel.current_changed.connect(self.state_changed)
         self.graph_panel = GraphPanel(document, self.graph_engine, self.side_tabs)
         self.graph_panel.current_changed.connect(self.state_changed)
@@ -341,6 +342,37 @@ class DocumentTab(QWidget, StyleActions):
             parent=self,
         )
         return self._run_analyze_dialog(dialog, editing=True)
+
+    def test_normality(self, analysis_id: str | None = None) -> bool:
+        """Show normality tests of the groups of ``analysis_id`` (default: the one shown):
+        an existing normality analysis of the same groups, else a new one with the default
+        options, added as one undoable step. True if one is shown."""
+        from curvis.analysis.base import Analysis, get
+        from curvis.core import add_analysis
+
+        analysis_id = analysis_id or self.current_analysis_id
+        if analysis_id is None:
+            return False
+        try:
+            source = self.document.analysis(analysis_id)
+        except KeyError:
+            return False
+        kind = "normality_tests"
+        for existing in self.document.analyses_of(source.table_id):
+            if existing.type == kind and set(existing.inputs) == set(source.inputs):
+                self.results_panel.set_current(existing.id)
+                self.show_results()
+                return True
+        analysis = Analysis(kind, source.table_id, source.inputs, get(kind).default_params())
+        try:
+            self.document.execute(add_analysis(self.document, analysis))
+        except CommandError as exc:
+            self.message.emit(str(exc))
+            return False
+        self.results_panel.set_current(analysis.id)
+        self.show_results()
+        self.analysis_used.emit(kind)
+        return True
 
     def delete_analysis(self, analysis_id: str | None = None) -> bool:
         """Delete ``analysis_id`` (default: the one shown) after a warning, as an
