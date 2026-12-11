@@ -16,8 +16,7 @@
 #     Shapiro-Wilk 3 (and at most 5000), D'Agostino-Pearson DAGO_MIN_N (below),
 #     Anderson-Darling 8, Kolmogorov-Smirnov (Lilliefors) 5.
 #   "All the same" means every value is equal (range 0); then no test is defined
-#   (SD = 0) and every test has status 3, also when n is below a minimum (status 1 is
-#   checked first).
+#   (SD = 0): a test has status 1 when n is below its minimum, otherwise 3.
 #
 # Shapiro-Wilk: stats::shapiro.test (Royston's algorithm AS R94, R's C code swilk.c).
 #   shapiro.test also refuses data whose range is below 1e-10 (an absolute number, so it
@@ -36,7 +35,7 @@
 #     is compared with an absolute tolerance of 1e-14.
 #   * The cube root in the kurtosis z is sign-preserving, as in fBasics from 4052.98
 #     (2023) and in SciPy; before that, fBasics gave NaN when the base is negative (very
-#     flat data, e.g. two values only; case two_values).
+#     flat data, e.g. two values only, from about 36 values; case two_values).
 #   DAGO_MIN_N = 20: fBasics refuses fewer than 20 values (the kurtosis approximation is
 #   recommended from 20); GraphPad Prism computes the test from 8, which Curvis does
 #   not follow.
@@ -63,9 +62,11 @@
 
 DAGO_MIN_N <- 20L
 
-if (packageVersion("fBasics") < "4052.98") {
-  message("  normality: fBasics ", packageVersion("fBasics"),
-          " has no sign-preserving cube root; that comparison is skipped")
+# The sign-preserving cube root (header) is needed in fBasics for the comparison in
+# case two_values. Checked in the code rather than by version: Debian's fBasics
+# 4032.96 carries the fix as a patch.
+if (!any(grepl("sign(pos0)", deparse(body(fBasics:::.kurtosis.test)), fixed = TRUE))) {
+  stop("normality.R needs fBasics >= 4052.98 (sign-preserving cube root in dagoTest)")
 }
 
 STATUS_RAN <- 0L
@@ -117,14 +118,14 @@ dagostino_pearson <- function(x) {
   kurt_z <- (1 - 2 / (9 * a) - sign(base) * abs(base)^(1 / 3)) / sqrt(2 / (9 * a))
   k2 <- skew_z^2 + kurt_z^2
   out <- list(status = status, skew_z = skew_z, kurt_z = kurt_z, k2 = k2,
-              p = pchisq(k2, 2, lower.tail = FALSE))
+              p = pchisq(k2, 2, lower.tail = FALSE), base = base)
   stopifnot(near(out$p, exp(-k2 / 2), tolerance = 1e-13))
 
   # fBasics (header). Its functions are internal; dagoTest's result holds the
   # statistic and the three P values (omnibus, skewness, kurtosis).
   skew_fb <- fBasics:::.skewness.test(x)
   stopifnot(near(unname(skew_fb$statistic), skew_z, tolerance = 1e-12))
-  if (n >= 20L && (base > 0 || packageVersion("fBasics") >= "4052.98")) {
+  if (n >= 20L) {
     fb <- fBasics:::.omnibus.test(x)
     kurt_fb <- fBasics:::.kurtosis.test(x)
     stopifnot(near(unname(fb$statistic), k2, tolerance = 1e-12),
@@ -148,13 +149,17 @@ lilliefors <- function(x) {
   list(status = status, d = unname(ks$statistic), p = ks$p.value)
 }
 
-# Which branch of each P value formula a case used, to check that the cases cover them.
+# Which branch of each P value formula a case used, to check that the cases cover them:
+# the number of the interval, compared as a number (not cut()'s label text).
+# Anderson-Darling: 0-4 for A* below 0.2, 0.34, 0.6, 10, and from 10 (nortest's "<").
 ad_branch <- function(x, n) {
   if (length(x) < 8L || max(x) == min(x)) return(NA_character_)
   a <- unname(nortest::ad.test(x)$statistic) * (1 + 0.75 / n + 2.25 / n^2)
-  as.character(cut(a, c(-Inf, 0.2, 0.34, 0.6, 10, Inf), right = FALSE))
+  as.character(findInterval(a, c(0.2, 0.34, 0.6, 10)))
 }
 
+# Lilliefors: "small" (n <= 100) or "large", then "dw" for Dallal and Wilkinson's P, or
+# 0-4 for Stephens' KK at most 0.302, 0.5, 0.9, 1.31, and above 1.31 (nortest's "<=").
 ks_branch <- function(x, n) {
   if (length(x) < 5L || max(x) == min(x)) return(NA_character_)
   k <- unname(nortest::lillie.test(x)$statistic)
@@ -162,22 +167,24 @@ ks_branch <- function(x, n) {
   nd <- min(n, 100)
   p <- exp(-7.01256 * kd^2 * (nd + 2.78019) + 2.99587 * kd * sqrt(nd + 2.78019) -
              0.122119 + 0.974598 / sqrt(nd) + 1.67997 / nd)
-  size <- if (n <= 100) "n<=100" else "n>100"
-  if (p <= 0.1) return(paste(size, "Dallal-Wilkinson"))
+  size <- if (n <= 100) "small" else "large"
+  if (p <= 0.1) return(paste(size, "dw"))
   kk <- (sqrt(n) - 0.01 + 0.85 / sqrt(n)) * k
-  paste(size, as.character(cut(kk, c(-Inf, 0.302, 0.5, 0.9, 1.31, Inf), right = TRUE)))
+  paste(size, findInterval(kk, c(0.302, 0.5, 0.9, 1.31), left.open = TRUE))
 }
 
 .branches <- new.env()
 .branches$ad <- character()
 .branches$ks <- character()
 
-normality_fixture <- function(case, description, x) {
+# negative_base: the case must take the kurtosis cube root of a negative number.
+normality_fixture <- function(case, description, x, negative_base = FALSE) {
   x <- as.double(x)
   values <- x[!is.na(x)]
   n <- length(values)
   sw <- shapiro_wilk(values)
   dp <- dagostino_pearson(values)
+  if (negative_base) stopifnot(dp$status == STATUS_RAN, dp$base < 0)
   ad <- anderson_darling(values)
   ks <- lilliefors(values)
   .branches$ad <- c(.branches$ad, ad_branch(values, n))
@@ -242,8 +249,8 @@ qq_fixture <- function(case, description, x) {
   )
 }
 
-both <- function(case, description, x) {
-  normality_fixture(case, description, x)
+both <- function(case, description, x, negative_base = FALSE) {
+  normality_fixture(case, description, x, negative_base)
   qq_fixture(case, description, x)
 }
 
@@ -260,8 +267,10 @@ both("heavy_tails", "60 values from a t distribution with 3 df.", rt(60, 3))
 both("uniform", "25 values from a uniform distribution: flat (low kurtosis).",
      runif(25, 0, 10))
 
-both("two_values", "20 values, half 0 and half 1: the kurtosis cube root of a negative number.",
-     rep(c(0, 1), 10))
+# Half and half between two values: the base of the cube root turns negative from about
+# n = 36; near n = 34-36 it passes through 0 and the kurtosis z is huge, so n = 50.
+both("two_values", "50 values, half 0 and half 1: the kurtosis cube root of a negative number.",
+     rep(c(0, 1), 25), negative_base = TRUE)
 
 both("ties", "50 normal values rounded to whole numbers: many ties.",
      round(rnorm(50, 20, 3)))
@@ -315,9 +324,9 @@ both("n_5001", "5001 values: too many for Shapiro-Wilk; the other tests run.",
      rnorm(5001, 0, 1))
 
 # Every branch of the Anderson-Darling and Lilliefors P value formulas must be used.
-ad_needed <- c("[-Inf,0.2)", "[0.2,0.34)", "[0.34,0.6)", "[0.6,10)", "[10, Inf)")
-ks_needed <- c("n<=100 Dallal-Wilkinson", "n<=100 (-Inf,0.302]", "n<=100 (0.302,0.5]",
-               "n<=100 (0.5,0.9]", "n>100 Dallal-Wilkinson")
+# (Lilliefors above 1.31 is never reached: there the Dallal-Wilkinson P is below 0.1.)
+ad_needed <- as.character(0:4)
+ks_needed <- c("small dw", "small 0", "small 1", "small 2", "large dw")
 ad_seen <- unique(na.omit(.branches$ad))
 ks_seen <- unique(na.omit(.branches$ks))
 cat("  normality: Anderson-Darling P branches", paste(sort(ad_seen), collapse = " "), "\n")
