@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "n_two",
+  "description": "Two values: no test.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.2000000000000002, 5.9000000000000004]
+  },
+  "expected": {
+    "n": 2,
+    "sw_status": 1,
+    "sw_w": "NaN",
+    "sw_p": "NaN",
+    "dp_status": 1,
+    "dp_skew_z": "NaN",
+    "dp_kurt_z": "NaN",
+    "dp_k2": "NaN",
+    "dp_p": "NaN",
+    "ad_status": 1,
+    "ad_a": "NaN",
+    "ad_p": "NaN",
+    "ks_status": 1,
+    "ks_d": "NaN",
+    "ks_p": "NaN"
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

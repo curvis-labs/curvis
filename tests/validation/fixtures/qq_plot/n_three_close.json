@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "analysis": "qq_plot",
+  "case": "n_three_close",
+  "description": "Three values, two nearly equal: Shapiro-Wilk W near its minimum 0.75.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [1, 1.0001, 3]
+  },
+  "expected": {
+    "n": 3,
+    "sorted": [1, 1.0001, 3],
+    "quantile": [-0.86942377328888598, 0, 0.86942377328888598],
+    "predicted": [0.66280099806487813, 1.6667000000000001, 2.670599001935122],
+    "line_slope": 0.74130110925280102,
+    "line_intercept": 1.5000499999999999
+  },
+  "kinds": {
+    "n": "exact",
+    "sorted": "exact",
+    "quantile": "statistic",
+    "predicted": "statistic",
+    "line_slope": "statistic",
+    "line_intercept": "statistic"
+  }
+}

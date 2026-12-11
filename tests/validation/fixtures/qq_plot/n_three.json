@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "analysis": "qq_plot",
+  "case": "n_three",
+  "description": "Three values: Shapiro-Wilk only, with its exact P value.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.2000000000000002, 5.9000000000000004, 4.7999999999999998]
+  },
+  "expected": {
+    "n": 3,
+    "sorted": [4.2000000000000002, 4.7999999999999998, 5.9000000000000004],
+    "quantile": [-0.86942377328888598, 0, 0.86942377328888598],
+    "predicted": [4.2170774757185976, 4.9666666666666668, 5.716255857614736],
+    "line_slope": 0.63010594286488053,
+    "line_intercept": 4.9249999999999998
+  },
+  "kinds": {
+    "n": "exact",
+    "sorted": "exact",
+    "quantile": "statistic",
+    "predicted": "statistic",
+    "line_slope": "statistic",
+    "line_intercept": "statistic"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "analysis": "qq_plot",
+  "case": "n_seven",
+  "description": "Seven values: one short of Anderson-Darling.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [53.726947749983317, 54.815790644679353, 41.325895375703077, 51.247900286390475, 50.503088177877842, 47.166732879076008, 51.746277494994786]
+  },
+  "expected": {
+    "n": 7,
+    "sorted": [41.325895375703077, 47.166732879076008, 50.503088177877842, 51.247900286390475, 51.746277494994786, 53.726947749983317, 54.815790644679353],
+    "quantile": [-1.3644887481703283, -0.7582925569911515, -0.35293398612691645, 0, 0.35293398612691662, 0.7582925569911515, 1.3644887481703285],
+    "predicted": [43.843876520054657, 46.612638303643372, 48.464087283347197, 50.07609037267212, 51.688093461997042, 53.539542441700867, 56.308304225289582],
+    "line_slope": 2.8923360902651631,
+    "line_intercept": 50.785761575482987
+  },
+  "kinds": {
+    "n": "exact",
+    "sorted": "exact",
+    "quantile": "statistic",
+    "predicted": "statistic",
+    "line_slope": "statistic",
+    "line_intercept": "statistic"
+  }
+}

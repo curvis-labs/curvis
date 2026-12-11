@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "normality",
+  "case": "uniform",
+  "description": "25 values from a uniform distribution: flat (low kurtosis).",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [0.65146069042384624, 0.53704220335930586, 5.0318377651274204, 3.0152545822784305, 3.5384929110296071, 1.9249754352495074, 4.3167030601762235, 7.9949026647955179, 1.3833020301535726, 1.3753409311175346, 9.377582729794085, 8.2203467562794685, 0.43565804604440928, 8.8568145525641739, 5.3809439367614686, 6.103340145200491, 3.7056376691907644, 1.7824327410198748, 0.47109665581956506, 6.1086551239714026, 9.1475588642060757, 8.4248379268683493, 8.0703927832655609, 9.485492380335927, 7.6246973033994436]
+  },
+  "expected": {
+    "n": 25,
+    "sw_status": 0,
+    "sw_w": 0.89961944913647962,
+    "sw_p": 0.017999728523264612,
+    "dp_status": 0,
+    "dp_skew_z": -0.042849482798235444,
+    "dp_kurt_z": -3.448966896749452,
+    "dp_k2": 11.897208733049622,
+    "dp_p": 0.0026094798556667233,
+    "ad_status": 0,
+    "ad_a": 0.79096865118178172,
+    "ad_p": 0.034692433734891392,
+    "ks_status": 0,
+    "ks_d": 0.15651486011794513,
+    "ks_p": 0.11785751681428636
+  },
+  "kinds": {
+    "n": "exact",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_skew_z": "statistic",
+    "dp_kurt_z": "statistic",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}

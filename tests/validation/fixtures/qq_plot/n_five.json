@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "analysis": "qq_plot",
+  "case": "n_five",
+  "description": "Five values: Shapiro-Wilk and Kolmogorov-Smirnov.",
+  "generated_by": {
+    "script": "validation/r/scripts/normality.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "values": [4.2000000000000002, 5.9000000000000004, 4.7999999999999998, 7.7000000000000002, 5.0999999999999996]
+  },
+  "expected": {
+    "n": 5,
+    "sorted": [4.2000000000000002, 4.7999999999999998, 5.0999999999999996, 5.9000000000000004, 7.7000000000000002],
+    "quantile": [-1.1797611176118603, -0.49720057068155399, 0, 0.49720057068155399, 1.1797611176118603],
+    "predicted": [3.942741120527244, 4.8668484487710408, 5.54, 6.2131515512289592, 7.1372588794727561],
+    "line_slope": 0.81543122017808145,
+    "line_intercept": 5.3499999999999996
+  },
+  "kinds": {
+    "n": "exact",
+    "sorted": "exact",
+    "quantile": "statistic",
+    "predicted": "statistic",
+    "line_slope": "statistic",
+    "line_intercept": "statistic"
+  }
+}
