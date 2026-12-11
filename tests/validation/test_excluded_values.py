@@ -70,6 +70,7 @@ FITS = [t.id for t in types() if t.family.value == "fit" and t.id != "area_under
 CASES = [
     Case("descriptive_statistics", _groups_table, _columns(4), _first),
     Case("normality_tests", _groups_table, _columns(2), _first),
+    Case("correlation", _groups_table, _columns(3), _first),
     Case("t_test", _groups_table, _columns(2), _first),
     Case("mann_whitney", _groups_table, _columns(2), _first),
     Case("wilcoxon_signed_rank", _groups_table, _columns(2), _first),

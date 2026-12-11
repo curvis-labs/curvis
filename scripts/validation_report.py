@@ -93,6 +93,16 @@ REFERENCES: dict[str, Reference] = {
         "stats::qqnorm, stats::ppoints, stats::qqline",
         "Describe",
     ),
+    "correlation": Reference(
+        "Pearson and Spearman correlation (r, 95% CI, P value)",
+        "stats::cor.test, DescTools::SpearmanRho (Fisher z CI)",
+        "Describe",
+    ),
+    "correlation_matrix": Reference(
+        "Correlation matrix (pairwise or listwise)",
+        "stats::cor.test, stats::cor",
+        "Describe",
+    ),
     "t_test": Reference(
         "Unpaired t test, Welch's t test, paired t test", "stats::t.test", "Compare groups"
     ),
