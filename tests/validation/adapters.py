@@ -850,3 +850,46 @@ def area_under_curve(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
             inputs["x"], columns, **_area_options(inputs)
         ),
     }
+
+
+@adapter("normality")
+def normality(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/normality.R: Shapiro-Wilk, D'Agostino-Pearson,
+    Anderson-Darling and Kolmogorov-Smirnov (Lilliefors) normality tests."""
+    from curvis.analysis.compare.normality import normality as run
+
+    r = run(inputs["values"])
+    sw, dp, ad, ks = r.tests
+    return {
+        "n": r.n,
+        "sw_status": int(sw.status),
+        "sw_w": sw.statistic,
+        "sw_p": sw.p_value,
+        "dp_status": int(dp.status),
+        "dp_skew_z": r.dagostino_pearson.skew_z,
+        "dp_kurt_z": r.dagostino_pearson.kurt_z,
+        "dp_k2": dp.statistic,
+        "dp_p": dp.p_value,
+        "ad_status": int(ad.status),
+        "ad_a": ad.statistic,
+        "ad_p": ad.p_value,
+        "ks_status": int(ks.status),
+        "ks_d": ks.statistic,
+        "ks_p": ks.p_value,
+    }
+
+
+@adapter("qq_plot")
+def qq_plot(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/normality.R: the points and qqline of a normal QQ plot."""
+    from curvis.charts.qq import qq_points
+
+    r = qq_points(inputs["values"])
+    return {
+        "n": r.n,
+        "sorted": r.sorted,
+        "quantile": r.quantile,
+        "predicted": r.predicted,
+        "line_slope": r.line_slope,
+        "line_intercept": r.line_intercept,
+    }
