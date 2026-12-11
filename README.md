@@ -8,6 +8,8 @@ Curvis is an open-source desktop application for analyzing and plotting scientif
 
 Download the installer for your computer from the [latest release](https://github.com/curvis-labs/curvis/releases/latest): `Curvis-<version>-setup.exe` for Windows, `Curvis-<version>-macos-arm64.dmg` for a Mac with Apple silicon, and a `.deb` or an AppImage for Linux.
 
+On Arch Linux, install [`curvis-bin`](https://aur.archlinux.org/packages/curvis-bin) from the AUR, for example with `yay -S curvis-bin`. It is the release's Linux build, and it updates with your other packages.
+
 ### How to open
 
 The installers are not signed, so Windows and macOS warn before the first start.
