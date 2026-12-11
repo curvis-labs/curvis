@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation",
+  "case": "outlier",
+  "description": "19 unrelated pairs and one far outlier: Pearson high, Spearman not.",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.26998445057560422, 0.033331772516128122, -1.21004163286536, 1.4725369733412486, 0.13548032145375316, -1.7139331241186078, 2.1453362329089201, 0.41161844193372488, -0.20470659628326249, 1.5749094403554047, -2.5623252792369868, -0.50351796582991815, -0.39625200986835518, 0.93171149920885443, 0.46481446148984673, -0.44088560383496356, -0.65687359927765954, 1.6814365636537261, -1.9484805009464723, 25],
+    "y": [-0.98437679764118446, 1.0353848525201181, -0.32956413319910893, -0.02552723790181273, 0.38641510132522711, 0.45888246438191488, 0.49100469751431391, 2.1841809730957378, -1.0367854295828736, 0.4909963444506717, -0.30339235180418928, 0.17915363197213735, -0.30507827875111382, 0.72851902371179056, -0.7385483085512512, -0.93767228794813062, 0.83276302577071171, 0.84212053631352823, 1.1438484898499344, 30]
+  },
+  "expected": {
+    "n": 20,
+    "pearson_status": 0,
+    "pearson_r": 0.97255728149950249,
+    "pearson_r2": 0.94586766579770254,
+    "pearson_t": 17.734668097134016,
+    "pearson_df": 18,
+    "pearson_p": 7.5898941958703251e-13,
+    "pearson_ci_lower": 0.93050372180423735,
+    "pearson_ci_upper": 0.98930439507258316,
+    "spearman_status": 0,
+    "spearman_r": 0.27368421052631581,
+    "spearman_s": 966,
+    "spearman_p": 0.24200210550171758,
+    "spearman_p_method": 1,
+    "spearman_ci_lower": -0.20559943384393362,
+    "spearman_ci_upper": 0.647078411479169
+  },
+  "kinds": {
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}

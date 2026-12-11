@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation",
+  "case": "empty",
+  "description": "No complete pair.",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [1, "NaN", 3],
+    "y": ["NaN", 2, "NaN"]
+  },
+  "expected": {
+    "n": 0,
+    "pearson_status": 1,
+    "pearson_r": "NaN",
+    "pearson_r2": "NaN",
+    "pearson_t": "NaN",
+    "pearson_df": "NaN",
+    "pearson_p": "NaN",
+    "pearson_ci_lower": "NaN",
+    "pearson_ci_upper": "NaN",
+    "spearman_status": 1,
+    "spearman_r": "NaN",
+    "spearman_s": "NaN",
+    "spearman_p": "NaN",
+    "spearman_p_method": "NaN",
+    "spearman_ci_lower": "NaN",
+    "spearman_ci_upper": "NaN"
+  },
+  "kinds": {
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation",
+  "case": "ties_small",
+  "description": "Eight pairs with ties: t approximation (Prism: exact).",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [1, 2, 2, 3, 4, 5, 5, 6],
+    "y": [1.5, 2.5, 1, 4, 3.5, 6, 5, 5.5]
+  },
+  "expected": {
+    "n": 8,
+    "pearson_status": 0,
+    "pearson_r": 0.91629699900497907,
+    "pearson_r2": 0.83960019038553058,
+    "pearson_t": 5.6041527628992185,
+    "pearson_df": 6,
+    "pearson_p": 0.0013756014617321048,
+    "pearson_ci_lower": 0.59728453945823634,
+    "pearson_ci_upper": 0.98497908668863099,
+    "spearman_status": 0,
+    "spearman_r": 0.89163098151697784,
+    "spearman_s": 9.1029975525738624,
+    "spearman_p": 0.0029286809061348134,
+    "spearman_p_method": 2,
+    "spearman_ci_lower": "NaN",
+    "spearman_ci_upper": "NaN"
+  },
+  "kinds": {
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}

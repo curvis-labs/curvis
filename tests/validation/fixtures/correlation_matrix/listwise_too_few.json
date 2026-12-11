@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation_matrix",
+  "case": "listwise_too_few",
+  "description": "Listwise leaves 2 rows: every pair too few.",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [1, 2, "NaN", 4, 5, 6],
+      ["NaN", 2, 3, 4, 5, 1],
+      [3, 1, 2, "NaN", 6, "NaN"]
+    ],
+    "listwise": true
+  },
+  "expected": {
+    "pair_i": [0, 0, 1],
+    "pair_j": [1, 2, 2],
+    "n": [2, 2, 2],
+    "pearson_status": [1, 1, 1],
+    "pearson_r": ["NaN", "NaN", "NaN"],
+    "pearson_r2": ["NaN", "NaN", "NaN"],
+    "pearson_t": ["NaN", "NaN", "NaN"],
+    "pearson_df": ["NaN", "NaN", "NaN"],
+    "pearson_p": ["NaN", "NaN", "NaN"],
+    "pearson_ci_lower": ["NaN", "NaN", "NaN"],
+    "pearson_ci_upper": ["NaN", "NaN", "NaN"],
+    "spearman_status": [1, 1, 1],
+    "spearman_r": ["NaN", "NaN", "NaN"],
+    "spearman_s": ["NaN", "NaN", "NaN"],
+    "spearman_p": ["NaN", "NaN", "NaN"],
+    "spearman_p_method": ["NaN", "NaN", "NaN"],
+    "spearman_ci_lower": ["NaN", "NaN", "NaN"],
+    "spearman_ci_upper": ["NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "pair_i": "exact",
+    "pair_j": "exact",
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}
