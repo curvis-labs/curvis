@@ -36,10 +36,12 @@
 #   ("exact", "approximate"). GraphPad Prism instead computes an exact P value up to 17
 #   pairs, also with ties, and the t approximation from 18 pairs; so the two agree up to
 #   9 pairs without ties and from 18 pairs or with ties above 17 pairs, and differ a
-#   little in between. AS 89's Edgeworth series is coarse in the far tails: for
-#   rs = -1 with 12 pairs it gives P = 0 where the exact P is 2 / 12! = 4.2e-9 (case
-#   perfect_negative_ranks). With the exact P display setting Curvis would show
-#   "P = 0" there; open question for review.
+#   little in between. AS 89's Edgeworth series is coarse in the far tails and gives
+#   P = 0 exactly in three cases: rs = -1 and rs = 1 with 12 pairs (cases
+#   perfect_negative_ranks and monotone_curve; the exact P is 2 / 12! = 4.2e-9), and
+#   case strong (50 pairs, where Pearson's P is about 1e-27). The validation harness
+#   must compare these with 0 exactly, not with a relative tolerance. With the exact
+#   P display setting Curvis would show "P = 0" there; open question for review.
 #   95% CI: Fisher's z with Fieller, Hartley and
 #   Pearson's (1957) variance 1.06 / (n - 3), as in Zar's Biostatistical Analysis:
 #   tanh(atanh(rs) -/+ qnorm(0.975) sqrt(1.06 / (n - 3))). Prism cites Zar, who uses it
@@ -89,7 +91,7 @@ pearson <- function(x, y) {
   n <- length(x)
   ct <- suppressWarnings(cor.test(x, y, method = "pearson"))
   r <- unname(ct$estimate)
-  stopifnot(identical(r, cor(x, y)), identical(unname(ct$parameter), n - 2))
+  stopifnot(identical(r, cor(x, y)), identical(unname(ct$parameter), n - 2L))
   ci <- c(NaN, NaN)
   if (n >= 4L) {
     ci <- fisher_ci(r, 1 / (n - 3))
@@ -145,15 +147,16 @@ pair_expected <- function(x, y) {
 }
 
 pair_outputs <- function(e) {
+  # Every output a double (NaN where a method did not run), so each field has one type.
   list(
-    n = e$n,
-    pearson_status = as.integer(e$pearson$status), pearson_r = e$pearson$r,
-    pearson_r2 = e$pearson$r2, pearson_t = e$pearson$t, pearson_df = e$pearson$df,
+    n = as.double(e$n),
+    pearson_status = as.double(e$pearson$status), pearson_r = e$pearson$r,
+    pearson_r2 = e$pearson$r2, pearson_t = e$pearson$t, pearson_df = as.double(e$pearson$df),
     pearson_p = e$pearson$p, pearson_ci_lower = e$pearson$ci_lower,
     pearson_ci_upper = e$pearson$ci_upper,
-    spearman_status = as.integer(e$spearman$status), spearman_r = e$spearman$r,
+    spearman_status = as.double(e$spearman$status), spearman_r = e$spearman$r,
     spearman_s = e$spearman$s, spearman_p = e$spearman$p,
-    spearman_p_method = e$spearman$p_method,
+    spearman_p_method = as.double(e$spearman$p_method),
     spearman_ci_lower = e$spearman$ci_lower, spearman_ci_upper = e$spearman$ci_upper
   )
 }
@@ -171,12 +174,14 @@ OUTPUT_KINDS <- c(
 PACKAGES <- c("stats", "DescTools")
 
 # method: the Spearman P branch the case must use (NULL: no check).
-correlation_fixture <- function(case, description, x, y, method = NULL) {
+# n: the number of complete pairs the case must have (NULL: no check).
+correlation_fixture <- function(case, description, x, y, method = NULL, n = NULL) {
   x <- as.double(x)
   y <- as.double(y)
   stopifnot(length(x) == length(y))
   e <- pair_expected(x, y)
   if (!is.null(method)) stopifnot(identical(as.integer(e$spearman$p_method), method))
+  if (!is.null(n)) stopifnot(e$n == n)
   out <- pair_outputs(e)
   expected <- lapply(out, scalar)
   write_fixture(
@@ -187,7 +192,8 @@ correlation_fixture <- function(case, description, x, y, method = NULL) {
 }
 
 # columns: a list of equal-length numeric vectors (three or more).
-matrix_fixture <- function(case, description, columns, listwise = FALSE) {
+# n: the number of complete pairs of each pair (i, j), in the order of combn().
+matrix_fixture <- function(case, description, columns, n, listwise = FALSE) {
   columns <- lapply(columns, as.double)
   k <- length(columns)
   stopifnot(k >= 3L, length(unique(lengths(columns))) == 1L)
@@ -200,16 +206,19 @@ matrix_fixture <- function(case, description, columns, listwise = FALSE) {
   expected <- c(
     list(pair_i = as.integer(pairs[1L, ] - 1L), pair_j = as.integer(pairs[2L, ] - 1L)),
     lapply(stats::setNames(names(rows[[1L]]), names(rows[[1L]])), function(name) {
-      v <- vapply(rows, function(row) as.double(row[[name]]), double(1))
-      if (OUTPUT_KINDS[[name]] == "exact" && all(is.finite(v))) as.integer(v) else v
+      vapply(rows, function(row) as.double(row[[name]]), double(1))
     })
   )
+  stopifnot(length(n) == ncol(pairs), expected$n == n)
   # The pairwise r against cor() over the whole matrix.
   use <- if (listwise) "complete.obs" else "pairwise.complete.obs"
   for (method in c("pearson", "spearman")) {
     m <- suppressWarnings(cor(do.call(cbind, columns), use = use, method = method))
+    # Only the pairs that ran: cor() gives NA for a constant column and r = +-1 from
+    # 2 rows, where the fixture has no r.
+    ran <- expected[[paste0(method, "_status")]] == STATUS_RAN
     r <- expected[[paste0(method, "_r")]]
-    stopifnot(near(m[t(pairs)], r, tolerance = 1e-13))
+    stopifnot(near(m[t(pairs)][ran], r[ran], tolerance = 1e-13))
   }
   write_fixture(
     analysis = "correlation_matrix", case = case, description = description,
@@ -239,8 +248,9 @@ d <- correlated(30, 0)
 correlation_fixture("independent", "30 independent pairs: P values far from 0.", d$x, d$y)
 
 d <- correlated(50, 0.95)
-correlation_fixture("strong", "50 strongly correlated pairs: P values far below 1e-20.",
-                    d$x, d$y)
+correlation_fixture("strong",
+                    "50 strongly correlated pairs: Pearson's P far below 1e-20; Spearman's (AS 89) is 0.",
+                    d$x, d$y, method = P_EDGEWORTH)
 
 correlation_fixture("n_two", "Two pairs: too few.", c(1.2, 3.4), c(2.2, 0.7))
 correlation_fixture("n_three", "Three pairs: Pearson without a CI; Spearman exact.",
@@ -275,14 +285,14 @@ y <- d$y
 x[c(3, 11)] <- NaN
 y[c(7, 11, 20)] <- NaN
 correlation_fixture("missing", "Missing values in x and y: 20 complete pairs of 24 rows.",
-                    x, y)
+                    x, y, n = 20)
 
 correlation_fixture("constant_x", "Every x the same: no r.", rep(2.5, 8), c(1, 3, 2, 5, 4, 6, 8, 7))
 correlation_fixture("constant_y", "Every y the same: no r.", c(1, 3, 2, 5, 4, 6, 8, 7), rep(-1, 8))
 correlation_fixture("constant_complete",
                     "x varies, but not on the complete pairs: no r.",
-                    c(2, 2, 9, 2, 2, 2), c(1, 4, NaN, 2, 5, 3))
-correlation_fixture("empty", "No complete pair.", c(1, NaN, 3), c(NaN, 2, NaN))
+                    c(2, 2, 9, 2, 2, 2), c(1, 4, NaN, 2, 5, 3), n = 5)
+correlation_fixture("empty", "No complete pair.", c(1, NaN, 3), c(NaN, 2, NaN), n = 0)
 
 # Integer arithmetic throughout: sums of squares 17.5 and 70, products 35, so
 # sqrt(17.5 * 70) = 35 and r is exactly 1.
@@ -318,10 +328,10 @@ m_b <- m_a + rnorm(20, 0, 2)
 m_c <- -0.5 * m_a + rnorm(20, 0, 3)
 m_d <- rnorm(20, 0, 1)
 matrix_fixture("basic", "Four variables, 20 rows, no missing values.",
-               list(m_a, m_b, m_c, m_d))
+               list(m_a, m_b, m_c, m_d), n = rep(20, 6))
 
 matrix_fixture("three", "Three variables, 12 rows.",
-               list(1:12, c(2, 1, 4, 3, 7, 5, 6, 10, 8, 12, 9, 11), rnorm(12)))
+               list(1:12, c(2, 1, 4, 3, 7, 5, 6, 10, 8, 12, 9, 11), rnorm(12)), n = rep(12, 3))
 
 w_a <- m_a
 w_b <- m_b
@@ -332,17 +342,18 @@ w_b[c(5)] <- NaN
 w_c[c(9, 14, 17)] <- NaN
 w_d[c(1, 20)] <- NaN
 matrix_fixture("pairwise", "Missing values in every column: each pair its own n.",
-               list(w_a, w_b, w_c, w_d))
+               list(w_a, w_b, w_c, w_d), n = c(17, 16, 16, 16, 17, 15))
 matrix_fixture("listwise", "The same data, listwise: 13 rows in every pair.",
-               list(w_a, w_b, w_c, w_d), listwise = TRUE)
+               list(w_a, w_b, w_c, w_d), n = rep(13, 6), listwise = TRUE)
 
 matrix_fixture("constant_column", "One constant column: no r in its pairs.",
-               list(m_a, rep(4, 20), m_c))
+               list(m_a, rep(4, 20), m_c), n = rep(20, 3))
 
-lw <- list(c(1, 2, NaN, 4, 5, 6), c(NaN, 2, 3, 4, 5, 1), c(3, 1, 2, NaN, 6, 5))
+lw <- list(c(1, 2, NaN, 4, 5, 6), c(NaN, 2, 3, 4, 5, 1), c(3, 1, 2, NaN, 6, NaN))
 matrix_fixture("listwise_too_few", "Listwise leaves 2 rows: every pair too few.", lw,
-               listwise = TRUE)
-matrix_fixture("pairwise_small", "The same data pairwise: 4 pairs each.", lw)
+               n = rep(2, 3), listwise = TRUE)
+matrix_fixture("pairwise_small", "The same data pairwise: 4, 3 and 3 pairs.", lw,
+               n = c(4, 3, 3))
 
 # Every Spearman P branch must be used.
 missing_methods <- setdiff(c(P_EXACT, P_EDGEWORTH, P_T), .methods$seen)
