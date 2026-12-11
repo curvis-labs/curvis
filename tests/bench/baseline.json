@@ -1141,6 +1141,48 @@
       ]
     },
     {
+      "name": "test_correlation_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_correlation_10k_points",
+      "stats": {
+        "min": 0.0019061179999653177
+      },
+      "runs": [
+        {
+          "min": 0.0020655630000021574,
+          "median": 0.002180795000015223
+        },
+        {
+          "min": 0.001967976000003091,
+          "median": 0.0021606150000081925
+        },
+        {
+          "min": 0.0019061179999653177,
+          "median": 0.0021698489999835147
+        }
+      ]
+    },
+    {
+      "name": "test_spearman_correlation_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_spearman_correlation_10k_points",
+      "stats": {
+        "min": 0.0019150589999981094
+      },
+      "runs": [
+        {
+          "min": 0.0019150589999981094,
+          "median": 0.0021815814999968097
+        },
+        {
+          "min": 0.0019185360000051332,
+          "median": 0.0021601400000008653
+        },
+        {
+          "min": 0.0019535850000238497,
+          "median": 0.002190790000014431
+        }
+      ]
+    },
+    {
       "name": "test_wilcoxon_10k_pairs",
       "fullname": "tests/bench/test_stats.py::test_wilcoxon_10k_pairs",
       "stats": {
