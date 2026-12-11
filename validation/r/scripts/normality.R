@@ -4,7 +4,9 @@
 #
 # Curvis: curvis.analysis.compare.normality (tests) and curvis.charts.qq (QQ plot).
 #
-# Definitions (step 8.3; to be confirmed by the project owner):
+# Definitions (step 8.3; decisions confirmed by the project owner, Dec 11, 2026: all
+# four tests are offered, D'Agostino-Pearson starts at 20 values as in fBasics, and the
+# QQ plot is drawn as in GraphPad Prism, below):
 # - The values of one column; missing values (NaN) are left out and n counts the rest.
 #   Excluded values are missing (step 8.1), so the missing-value cases cover them.
 # - Each test has a status: 0 = ran, 1 = too few values, 2 = too many values,
@@ -35,10 +37,9 @@
 #   * The cube root in the kurtosis z is sign-preserving, as in fBasics from 4052.98
 #     (2023) and in SciPy; before that, fBasics gave NaN when the base is negative (very
 #     flat data, e.g. two values only; case two_values).
-#   DAGO_MIN_N: fBasics refuses fewer than 20 values (the kurtosis approximation is
-#   recommended from 20); GraphPad Prism computes the test from 8. With DAGO_MIN_N = 8,
-#   the cases with 8-19 values are computed by the formulas only, and the skewness z is
-#   checked against fBasics's skewness test (which starts at 8).
+#   DAGO_MIN_N = 20: fBasics refuses fewer than 20 values (the kurtosis approximation is
+#   recommended from 20); GraphPad Prism computes the test from 8, which Curvis does
+#   not follow.
 #
 # Anderson-Darling: nortest::ad.test. A from the values standardized with the mean and
 #   the sample SD (n - 1); P from Stephens' modified statistic A* = A (1 + 0.75 / n +
@@ -56,8 +57,9 @@
 #   data's mean and sample SD predicts there, mean + SD z. Tied values each get their own
 #   position, in sorted order. The reference line of qqline: through the first and third
 #   quartiles (quantile type 7) against qnorm(0.25) and qnorm(0.75); its slope and
-#   intercept on axes (normal quantile, value). (Which of these a graph draws is a
-#   display choice; all of them are in the fixture.)
+#   intercept on axes (normal quantile, value). Curvis draws the QQ plot as Prism does:
+#   the sorted values on X, the predicted values on Y and the line of identity; the
+#   quantiles and qqline's line are in the fixture as well, as a check on the rest.
 
 DAGO_MIN_N <- 20L
 
