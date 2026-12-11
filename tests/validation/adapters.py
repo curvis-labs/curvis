@@ -893,3 +893,50 @@ def qq_plot(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
         "line_slope": r.line_slope,
         "line_intercept": r.line_intercept,
     }
+
+
+def _correlation_outputs(r: Any) -> dict[str, Any]:
+    pe, sp = r.pearson, r.spearman
+    return {
+        "n": r.n,
+        "pearson_status": int(pe.status),
+        "pearson_r": pe.r,
+        "pearson_r2": pe.r2,
+        "pearson_t": pe.t,
+        "pearson_df": pe.df,
+        "pearson_p": pe.p_value,
+        "pearson_ci_lower": pe.ci_lower,
+        "pearson_ci_upper": pe.ci_upper,
+        "spearman_status": int(sp.status),
+        "spearman_r": sp.r,
+        "spearman_s": sp.s,
+        "spearman_p": sp.p_value,
+        "spearman_p_method": float("nan") if sp.p_method is None else int(sp.p_method),
+        "spearman_ci_lower": sp.ci_lower,
+        "spearman_ci_upper": sp.ci_upper,
+    }
+
+
+@adapter("correlation")
+def correlation(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/correlation.R: Pearson and Spearman correlation of two variables."""
+    from curvis.analysis.compare.correlation import correlation as run
+
+    return _correlation_outputs(run(inputs["x"], inputs["y"]))
+
+
+@adapter("correlation_matrix")
+def correlation_matrix(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/correlation.R: every pair of a correlation matrix, pairwise or
+    listwise."""
+    from curvis.analysis.compare.correlation import correlation_matrix as run
+
+    entries = run(inputs["columns"], listwise=bool(inputs["listwise"]))
+    rows = [_correlation_outputs(e.stats) for e in entries]
+    out: dict[str, npt.ArrayLike] = {
+        "pair_i": [e.i for e in entries],
+        "pair_j": [e.j for e in entries],
+    }
+    for key in rows[0]:
+        out[key] = [row[key] for row in rows]
+    return out

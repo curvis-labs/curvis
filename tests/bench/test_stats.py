@@ -205,3 +205,23 @@ def test_normality_tests_10k_points(benchmark: Any) -> None:
     result = benchmark(kind.run, data, kind.default_params())
     assert result.method == "Normality tests"
     assert benchmark.stats.stats.mean < TARGET_S
+
+
+def test_correlation_10k_points(benchmark: Any) -> None:
+    """Pearson correlation of two columns of 10,000 values."""
+    kind = base.get("correlation")
+    data = groups(2, N_POINTS)
+    result = benchmark(kind.run, data, kind.default_params())
+    assert result.method == "Pearson correlation"
+    assert benchmark.stats.stats.mean < TARGET_S
+
+
+def test_spearman_correlation_10k_points(benchmark: Any) -> None:
+    """Spearman correlation of two columns of 10,000 values (ranks, t approximation)."""
+    from curvis.analysis.compare.correlation_analysis import CorrelationParams
+
+    kind = base.get("correlation")
+    data = groups(2, N_POINTS)
+    result = benchmark(kind.run, data, CorrelationParams(method="spearman"))
+    assert result.method == "Spearman correlation"
+    assert benchmark.stats.stats.mean < TARGET_S

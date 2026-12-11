@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation",
+  "case": "ties_one_side",
+  "description": "Ties in y only, 12 pairs.",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    "y": [1, 1, 2, 3, 3, 3, 5, 4, 6, 6, 8, 7]
+  },
+  "expected": {
+    "n": 12,
+    "pearson_status": 0,
+    "pearson_r": 0.96417566953015854,
+    "pearson_r2": 0.92963472171392947,
+    "pearson_t": 11.494152722541513,
+    "pearson_df": 10,
+    "pearson_p": 4.3755445646116731e-07,
+    "pearson_ci_lower": 0.87376478513033096,
+    "pearson_ci_upper": 0.99017300148814102,
+    "spearman_status": 0,
+    "spearman_r": 0.97531981998150286,
+    "spearman_s": 7.0585314852901826,
+    "spearman_p": 6.9190047723815142e-08,
+    "spearman_p_method": 2,
+    "spearman_ci_lower": 0.90845460822449142,
+    "spearman_ci_upper": 0.99351236981743563
+  },
+  "kinds": {
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}

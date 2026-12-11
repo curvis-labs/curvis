@@ -20,6 +20,9 @@ version opens in every later version.
 - **Normality tests**: Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling and
   Kolmogorov-Smirnov for each group. Unpaired t tests and one-way ANOVA offer them with
   a **Test for normality** button; they never run on their own.
+- **Correlation**: Pearson r with its 95% confidence interval, R² and P value, or Spearman's
+  rank correlation with its P value and confidence interval. Tick two columns for one
+  result, or three or more for a correlation matrix of every pair.
 - **QQ plot** graph type: each value against the value a normal distribution predicts,
   with the line of identity.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a

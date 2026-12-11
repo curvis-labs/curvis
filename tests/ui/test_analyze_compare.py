@@ -20,6 +20,7 @@ KRUSKAL = "kruskal_wallis"
 WILCOXON = "wilcoxon_signed_rank"
 FRIEDMAN = "friedman"
 NORMALITY = "normality_tests"
+CORRELATION = "correlation"
 
 
 def three_groups() -> Document:
@@ -49,6 +50,7 @@ def test_the_comparisons_are_offered_for_two_or_more_series(qtbot: QtBot) -> Non
     assert dialog.listed_types() == [  # in sections: Describe, Two groups, Three or more
         "descriptive_statistics",
         NORMALITY,
+        CORRELATION,
         "t_test",
         "mann_whitney",
         WILCOXON,
@@ -402,3 +404,56 @@ def test_a_t_test_offers_normality_tests_of_its_groups(
     assert len(tab.document.analyses_of(tab.document.tables[0].id)) == 2
     tab.document.undo()
     assert len(tab.document.analyses_of(tab.document.tables[0].id)) == 1
+
+
+# --- correlation (step 8.4) ------------------------------------------------------------
+
+
+def test_correlation_lists_the_x_column_with_the_series(qtbot: QtBot) -> None:
+    doc = doc_with(
+        Column.new("Dose", "X", [1, 2, 3, 4], id="x"),
+        Column.new("Response", "Y", [2.0, 3.9, 6.1, 8.2], id="r"),
+    )
+    dialog = dialog_for(qtbot, doc)
+    dialog.set_analysis_type(CORRELATION)
+    assert dialog.checked_inputs() == ("x", "r")
+    assert dialog.summary.text() == ("The Pearson correlation of Dose and Response, paired by row.")
+
+
+def test_correlation_needs_two_ticked_columns(qtbot: QtBot) -> None:
+    dialog = dialog_for(qtbot, three_groups())
+    dialog.set_analysis_type(CORRELATION)
+    assert dialog.summary.text().startswith("A matrix of the Pearson correlation of every pair")
+    dialog.set_checked(["c"])
+    assert not dialog.ok_button.isEnabled()
+
+
+def test_one_click_runs_a_pearson_correlation(
+    two_series_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = two_series_tab
+    run_dialog(monkeypatch, lambda dialog: dialog.set_analysis_type(CORRELATION))
+    tab.analyze()
+    settle(qtbot, tab)
+    grid = tab.results_panel.grids[0].grid
+    assert grid.title == "Pearson correlation"
+    labels = [row[0] for row in grid.shown]
+    assert labels[:5] == ["Pearson r", "Lower 95% CI", "Upper 95% CI", "R²", "P value"]
+
+
+def test_spearman_correlation_matrix_of_three_series(
+    three_series_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = three_series_tab
+
+    def setup(dialog: AnalyzeDialog) -> None:
+        dialog.set_analysis_type(CORRELATION)
+        choose(combo(dialog, "method", CORRELATION), "spearman")
+
+    run_dialog(monkeypatch, setup)
+    tab.analyze()
+    settle(qtbot, tab)
+    titles = [g.grid.title for g in tab.results_panel.grids]
+    assert titles == ["Spearman rs", "Every pair"]
+    matrix = tab.results_panel.grids[0].grid
+    assert [row[0] for row in matrix.shown] == ["Control", "Drug", "Other"]

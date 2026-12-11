@@ -42,6 +42,7 @@ type Weight = Literal["light", "heavy"]
 BUILTIN_MODULES = (
     "curvis.analysis.descriptive",
     "curvis.analysis.compare.normality_analysis",
+    "curvis.analysis.compare.correlation_analysis",
     "curvis.analysis.compare.ttest_analysis",
     "curvis.analysis.compare.anova_analysis",
     "curvis.analysis.compare.two_way_analysis",

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "analysis": "correlation_matrix",
+  "case": "constant_column",
+  "description": "One constant column: no r in its pairs.",
+  "generated_by": {
+    "script": "validation/r/scripts/correlation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "DescTools": "0.99.60",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [10.262619097044102, 11.605388771090114, 12.543818283907605, 14.150151564526729, 8.8989093582276677, 10.434852521713895, 11.886786362123834, 8.5955664986213947, 12.822602582652992, 11.538856890536515, 9.1392807772033269, 16.821927100636756, 8.2127685820387555, 9.4103805947685188, 6.7458836996999292, 11.334697818040064, 7.234847946616207, 11.147585481481872, 10.70368639741422, 10.417453368445322],
+      [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+      [-7.9250958839408217, -1.0459359070057586, -5.2239863490881975, -8.3133036275585663, -8.1886037215981062, -3.4500615316030072, -5.2407419705442821, -3.3895470370611607, -10.973817002366303, -6.0234473861487547, -5.6150175094868287, -5.467361920789175, -1.3293616166139861, -0.66683679428758147, -3.0626479284960353, -6.238448693325477, -2.5878517224280979, -7.6797148060736715, -5.8518583704436802, -2.2482795430000655]
+    ],
+    "listwise": false
+  },
+  "expected": {
+    "pair_i": [0, 0, 1],
+    "pair_j": [1, 2, 2],
+    "n": [20, 20, 20],
+    "pearson_status": [3, 0, 3],
+    "pearson_r": ["NaN", -0.43383057641227074, "NaN"],
+    "pearson_r2": ["NaN", 0.18820896903020309, "NaN"],
+    "pearson_t": ["NaN", -2.0428396850633654, "NaN"],
+    "pearson_df": ["NaN", 18, "NaN"],
+    "pearson_p": ["NaN", 0.055993203828615314, "NaN"],
+    "pearson_ci_lower": ["NaN", -0.73520701685833456, "NaN"],
+    "pearson_ci_upper": ["NaN", 0.010754926213431958, "NaN"],
+    "spearman_status": [3, 0, 3],
+    "spearman_r": ["NaN", -0.41954887218045112, "NaN"],
+    "spearman_s": ["NaN", 1888, "NaN"],
+    "spearman_p": ["NaN", 0.066834981818296821, "NaN"],
+    "spearman_p_method": ["NaN", 1, "NaN"],
+    "spearman_ci_lower": ["NaN", -0.73363710095342949, "NaN"],
+    "spearman_ci_upper": ["NaN", 0.04224464129702276, "NaN"]
+  },
+  "kinds": {
+    "pair_i": "exact",
+    "pair_j": "exact",
+    "n": "exact",
+    "pearson_status": "exact",
+    "pearson_r": "statistic",
+    "pearson_r2": "statistic",
+    "pearson_t": "statistic",
+    "pearson_df": "exact",
+    "pearson_p": "p_value",
+    "pearson_ci_lower": "ci",
+    "pearson_ci_upper": "ci",
+    "spearman_status": "exact",
+    "spearman_r": "statistic",
+    "spearman_s": "statistic",
+    "spearman_p": "p_value",
+    "spearman_p_method": "exact",
+    "spearman_ci_lower": "ci",
+    "spearman_ci_upper": "ci"
+  }
+}
