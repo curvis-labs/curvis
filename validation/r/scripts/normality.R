@@ -36,6 +36,10 @@
 #   * The cube root in the kurtosis z is sign-preserving, as in fBasics from 4052.98
 #     (2023) and in SciPy; before that, fBasics gave NaN when the base is negative (very
 #     flat data, e.g. two values only, from about 36 values; case two_values).
+#   The skewness and kurtosis z are in the fixture as checks, but Curvis shows only K2
+#   and P: on very flat data the sign-preserving root makes the kurtosis z large and
+#   positive, which would read as heavy tails (approved by the project owner, Dec 11,
+#   2026).
 #   DAGO_MIN_N = 20: fBasics refuses fewer than 20 values (the kurtosis approximation is
 #   recommended from 20); GraphPad Prism computes the test from 8, which Curvis does
 #   not follow.
