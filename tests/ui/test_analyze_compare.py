@@ -19,6 +19,7 @@ ANOVA = "one_way_anova"
 KRUSKAL = "kruskal_wallis"
 WILCOXON = "wilcoxon_signed_rank"
 FRIEDMAN = "friedman"
+NORMALITY = "normality_tests"
 
 
 def three_groups() -> Document:
@@ -47,6 +48,7 @@ def test_the_comparisons_are_offered_for_two_or_more_series(qtbot: QtBot) -> Non
     dialog = dialog_for(qtbot, three_groups())
     assert dialog.listed_types() == [  # in sections: Describe, Two groups, Three or more
         "descriptive_statistics",
+        NORMALITY,
         "t_test",
         "mann_whitney",
         WILCOXON,
@@ -360,3 +362,43 @@ def test_one_click_runs_friedman_with_dunn_of_every_pair(
     titles = [g.grid.title for g in tab.results_panel.grids]
     assert titles[0] == "Friedman test"
     assert titles[-1] == "Dunn's multiple comparisons test"
+
+
+# --- normality tests (step 8.3) --------------------------------------------------------
+
+
+def test_normality_tests_need_a_ticked_test(qtbot: QtBot) -> None:
+    dialog = dialog_for(qtbot, three_groups())
+    dialog.set_analysis_type(NORMALITY)
+    assert dialog.ok_button.isEnabled()
+    assert dialog.summary.text().startswith("The Shapiro-Wilk, D'Agostino-Pearson,")
+    for name in ("shapiro_wilk", "dagostino_pearson", "anderson_darling", "kolmogorov_smirnov"):
+        dialog.forms[NORMALITY].fields[name].setChecked(False)  # type: ignore[attr-defined]
+    assert not dialog.ok_button.isEnabled()
+
+
+def test_a_t_test_offers_normality_tests_of_its_groups(
+    two_series_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = two_series_tab
+    run_dialog(monkeypatch, lambda dialog: dialog.set_analysis_type("t_test"))
+    tab.analyze()
+    settle(qtbot, tab)
+    panel = tab.results_panel
+    t_test = panel.current_id
+    assert panel.normality_button is not None
+    panel.normality_button.click()
+    settle(qtbot, tab)
+    analyses = tab.document.analyses_of(tab.document.tables[0].id)
+    assert [a.type for a in analyses] == ["t_test", NORMALITY]
+    assert analyses[1].inputs == analyses[0].inputs
+    assert panel.current_id == analyses[1].id
+    assert panel.normality_button is None
+    titles = [g.grid.title for g in panel.grids]
+    assert titles[0] == "Shapiro-Wilk normality test"
+    # Asked again, it shows the same analysis instead of adding one.
+    panel.set_current(t_test or "")
+    assert tab.test_normality()
+    assert len(tab.document.analyses_of(tab.document.tables[0].id)) == 2
+    tab.document.undo()
+    assert len(tab.document.analyses_of(tab.document.tables[0].id)) == 1

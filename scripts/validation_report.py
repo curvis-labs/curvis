@@ -85,8 +85,7 @@ REFERENCES: dict[str, Reference] = {
     "normality": Reference(
         "Normality tests (Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, "
         "Kolmogorov-Smirnov with Lilliefors P value)",
-        "stats::shapiro.test, fBasics::dagoTest (formulas), nortest::ad.test, "
-        "nortest::lillie.test",
+        "stats::shapiro.test, fBasics::dagoTest (formulas), nortest::ad.test, nortest::lillie.test",
         "Describe",
     ),
     "qq_plot": Reference(

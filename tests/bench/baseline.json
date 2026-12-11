@@ -1120,6 +1120,19 @@
       ]
     },
     {
+      "name": "test_normality_tests_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_normality_tests_10k_points",
+      "stats": {
+        "min": 0.005731360435190777
+      },
+      "runs": [
+        {
+          "min": 0.005731360435190777,
+          "median": 0.005731360435190777
+        }
+      ]
+    },
+    {
       "name": "test_wilcoxon_10k_pairs",
       "fullname": "tests/bench/test_stats.py::test_wilcoxon_10k_pairs",
       "stats": {

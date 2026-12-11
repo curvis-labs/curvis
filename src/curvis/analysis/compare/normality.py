@@ -191,23 +191,14 @@ def _swilk(x: FloatArray) -> tuple[float, float]:
     half = np.asarray(a_half[1:], dtype=np.float64)
     middle = [0.0] if n % 2 else []
     coef = np.concatenate([-half, middle, half[::-1]])
-    # swilk.c accumulates sa (from the coefficients) and sx in its loop order.
-    sa = 0.0
-    for c in coef:
-        sa += c
     xs = x / rng
-    sx = 0.0
-    for v in xs:
-        sx += float(v)
-    sa /= n
-    sx /= n
+    sa = float(np.sum(coef)) / n
+    sx = float(np.sum(xs)) / n
     asa = coef - sa
     xsx = xs - sx
-    ssa = ssx = sax = 0.0
-    for i in range(n):
-        ssa += float(asa[i] * asa[i])
-        ssx += float(xsx[i] * xsx[i])
-        sax += float(asa[i] * xsx[i])
+    ssa = float(np.dot(asa, asa))
+    ssx = float(np.dot(xsx, xsx))
+    sax = float(np.dot(asa, xsx))
     ssassx = math.sqrt(ssa * ssx)
     w1 = (ssassx - sax) * (ssassx + sax) / (ssa * ssx)
     w = 1.0 - w1
