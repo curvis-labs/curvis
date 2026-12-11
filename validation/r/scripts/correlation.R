@@ -3,8 +3,10 @@
 #
 # Curvis: curvis.analysis.compare.correlation.
 #
-# Definitions (step 8.4; DRAFT for review: the choices marked [decision] wait for the
-# project owner's answers and are written here with the recommended option):
+# Definitions (step 8.4; decisions confirmed by the project owner, Dec 11, 2026: the
+# Spearman P value as in stats::cor.test, the Spearman CI with Fieller's variance from
+# 11 pairs, pairwise deletion in a matrix with listwise as an option, and no heat map
+# until heat maps are on the roadmap):
 # - Two variables x and y, paired by row. A row where either value is missing (NaN) is
 #   left out; n counts the complete pairs. Excluded values are missing (step 8.1), so
 #   the missing-value cases cover them. P values are two-sided (Curvis offers no
@@ -24,7 +26,7 @@
 #
 # Spearman: stats::cor.test(method = "spearman"), defaults (exact = NULL,
 #   continuity = FALSE). rs = cor(rank(x), rank(y)), ties get midranks.
-#   S = (n^3 - n) (1 - rs) / 6. The P value [decision: R's method]:
+#   S = (n^3 - n) (1 - rs) / 6. The P value:
 #   * no ties, n <= 9: exact, by enumerating the n! permutations (R's prho.c, AS 89);
 #   * no ties, 10 <= n <= 1290: AS 89's Edgeworth series approximation;
 #   * ties in x or y, or n > 1290: the t approximation, t = rs / sqrt((1 - rs^2) / (n - 2))
@@ -38,7 +40,7 @@
 #   rs = -1 with 12 pairs it gives P = 0 where the exact P is 2 / 12! = 4.2e-9 (case
 #   perfect_negative_ranks). With the exact P display setting Curvis would show
 #   "P = 0" there; open question for review.
-#   95% CI [decision: Fieller, from 11 pairs]: Fisher's z with Fieller, Hartley and
+#   95% CI: Fisher's z with Fieller, Hartley and
 #   Pearson's (1957) variance 1.06 / (n - 3), as in Zar's Biostatistical Analysis:
 #   tanh(atanh(rs) -/+ qnorm(0.975) sqrt(1.06 / (n - 3))). Prism cites Zar, who uses it
 #   only for n > 10, and gives no CI for fewer pairs; Curvis does the same (NaN below
@@ -47,7 +49,7 @@
 #   formula with variance 1, then uses 1.06. With |rs| = 1 the CI is [rs, rs].
 #
 # Matrix (three or more variables): every pair (i, j), i < j, in column order, each as
-#   above. Missing values [decision: pairwise, listwise as an option]: pairwise uses the
+#   above. Missing values: pairwise uses the
 #   rows where both values of the pair are present, so n can differ between pairs;
 #   listwise first leaves out every row with any missing value. The script checks the
 #   pairwise r against cor(use = "pairwise.complete.obs") and the listwise r against
