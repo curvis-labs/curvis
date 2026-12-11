@@ -41,7 +41,8 @@
 #   perfect_negative_ranks and monotone_curve; the exact P is 2 / 12! = 4.2e-9), and
 #   case strong (50 pairs, where Pearson's P is about 1e-27). The validation harness
 #   must compare these with 0 exactly, not with a relative tolerance. With the exact
-#   P display setting Curvis would show "P = 0" there; open question for review.
+#   P display setting Curvis shows "P = 0" there, as R does (confirmed by the project
+#   owner, Dec 11, 2026).
 #   95% CI: Fisher's z with Fieller, Hartley and
 #   Pearson's (1957) variance 1.06 / (n - 3), as in Zar's Biostatistical Analysis:
 #   tanh(atanh(rs) -/+ qnorm(0.975) sqrt(1.06 / (n - 3))). Prism cites Zar, who uses it
