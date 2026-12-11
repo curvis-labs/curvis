@@ -184,11 +184,12 @@ def _matrix_summary(entries: Sequence[MatrixEntry], names: Sequence[str], spearm
     found = [e for e in ran if significant(_p(e.stats, spearman))]
     if not found:
         return f"No pair is significantly correlated (every P ≥ 0.05, {len(ran)} pairs)."
-    listed = name_list([f"{names[e.i]} and {names[e.j]}" for e in found[:4]])
-    more = "" if len(found) <= 4 else f", and {len(found) - 4} more"
-    pairs = "pair is" if len(found) == 1 else "pairs are"
+    listed = "; ".join(f"{names[e.i]} and {names[e.j]}" for e in found[:4])
+    more = "" if len(found) <= 4 else f"; and {len(found) - 4} more"
+    verb = "is" if len(found) == 1 else "are"
     return (
-        f"{len(found)} of {len(ran)} {pairs} significantly correlated (P < 0.05): {listed}{more}."
+        f"{len(found)} of {len(ran)} pairs {verb} significantly correlated (P < 0.05): "
+        f"{listed}{more}."
     )
 
 
