@@ -62,3 +62,30 @@ def test_survival_graph_data_4_curves_of_500(benchmark: Any) -> None:
     data = benchmark(compute, inputs)
     assert len(data.survival) == 4
     assert benchmark.stats.stats.mean < REDRAW_TARGET_S
+
+
+def test_compare_survival_two_groups_of_5k(benchmark: Any) -> None:
+    """Log-rank and Gehan-Breslow-Wilcoxon tests, hazard ratios and medians of 10,000
+    subjects in two groups (step 8.5), held to the group-comparison target."""
+    kind = base.get("compare_survival")
+    series = tuple(
+        SeriesData(f"e{g}", f"Group {g}", subjects(N_SUBJECTS // 2, 10 + g)) for g in range(2)
+    )
+    data = AnalysisInputs("T", N_SUBJECTS // 2, series)
+    kind.run(data, kind.default_params())  # SciPy loaded before timing
+    result = benchmark(kind.run, data, kind.default_params())
+    assert result.method == "Log-rank (Mantel-Cox) test"
+    assert benchmark.stats.stats.mean < ANALYSIS_TARGET_S
+
+
+def test_compare_survival_four_groups_with_pairs(benchmark: Any) -> None:
+    """Four groups of 2,500: the overall tests, the trend test and the 6 pairs."""
+    kind = base.get("compare_survival")
+    series = tuple(
+        SeriesData(f"e{g}", f"Group {g}", subjects(N_SUBJECTS // 4, 20 + g)) for g in range(4)
+    )
+    data = AnalysisInputs("T", N_SUBJECTS // 4, series)
+    kind.run(data, kind.default_params())
+    result = benchmark(kind.run, data, kind.default_params())
+    assert result.tables[-1].title.startswith("Pairs")
+    assert benchmark.stats.stats.mean < ANALYSIS_TARGET_S

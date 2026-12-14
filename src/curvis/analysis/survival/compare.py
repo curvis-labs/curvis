@@ -33,7 +33,7 @@ from itertools import combinations
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.survival.km import Z, check_survival_data, kaplan_meier, merge_near_ties
+from curvis.analysis.survival.km import Z, check_survival_data, merge_near_ties, quantile_time
 
 type FloatArray = npt.NDArray[np.float64]
 
@@ -219,26 +219,40 @@ def _last_sum(x: FloatArray) -> FloatArray:
     return total
 
 
-def curve_test(
-    time: FloatArray, event: FloatArray, group: npt.NDArray[np.intp], k: int, weight: Weight
-) -> CurveTest:
-    """A weighted log-rank test of pooled subjects (missing values already left out)."""
+@dataclass(frozen=True)
+class RiskSets:
+    """At each distinct event time of pooled subjects: the number at risk (``n_g``) and
+    the events (``d_g``) of each group, one row per time."""
+
+    n_g: FloatArray
+    d_g: FloatArray
+
+
+def risk_sets(time: FloatArray, event: FloatArray, group: npt.NDArray[np.intp], k: int) -> RiskSets:
+    """The risk sets of pooled subjects (missing values already left out), with times
+    that differ only by rounding merged."""
     t = merge_near_ties(time)
     is_event = event == 1
     times = np.unique(t[is_event])
     m = len(times)
+    n_g = np.empty((m, k))
+    d_g = np.empty((m, k))
+    for g in range(k):
+        in_g = group == g
+        tg = np.sort(t[in_g])
+        n_g[:, g] = len(tg) - np.searchsorted(tg, times, side="left")
+        d_g[:, g] = np.bincount(np.searchsorted(times, t[in_g & is_event]), minlength=m)
+    return RiskSets(n_g, d_g)
+
+
+def curve_test(sets: RiskSets, weight: Weight) -> CurveTest:
+    """A weighted log-rank test of the groups of ``sets``."""
+    n_g, d_g = sets.n_g, sets.d_g
+    m, k = n_g.shape
     nan = math.nan
     if m == 0:
         zero = np.zeros(k)
         return CurveTest(Status.NO_TEST, zero, zero, zero, np.zeros((k, k)), nan, nan, nan)
-    # n_g at risk at each event time: subjects with time >= t_j.
-    n_g = np.empty((m, k))
-    d_g = np.empty((m, k))
-    for g in range(k):
-        tg = np.sort(t[group == g])
-        n_g[:, g] = len(tg) - np.searchsorted(tg, times, side="left")
-        eg = t[(group == g) & is_event]
-        d_g[:, g] = np.bincount(np.searchsorted(times, eg), minlength=m)
     n = n_g.sum(axis=1)
     d = d_g.sum(axis=1)
     w = np.ones(m) if weight is Weight.LOGRANK else n
@@ -283,13 +297,28 @@ def _two_groups(lr: CurveTest, n_events: Sequence[int], medians: Sequence[float]
     return TwoGroups(hr_mh, hr_lr, median_ratio)
 
 
-def _compare(times: Sequence[FloatArray], events: Sequence[FloatArray]) -> Comparison:
+def median_survival(time: FloatArray, event: FloatArray) -> float:
+    """The Kaplan-Meier median of one group, as :func:`~curvis.analysis.survival.km.kaplan_meier`
+    gives it (without the rest of the estimate, which the comparison does not need)."""
+    t = merge_near_ties(time)
+    times, inverse = np.unique(t, return_inverse=True)
+    n_event = np.bincount(inverse, weights=event, minlength=len(times))
+    n_at = np.bincount(inverse, minlength=len(times))
+    n_risk = len(t) - np.concatenate(([0], np.cumsum(n_at)[:-1]))
+    survival = np.cumprod(1.0 - n_event / n_risk)
+    return quantile_time(np.concatenate(([0.0], times)), np.concatenate(([0.0], 1 - survival)), 0.5)
+
+
+def _compare(
+    times: Sequence[FloatArray], events: Sequence[FloatArray], medians: Sequence[float]
+) -> Comparison:
     k = len(times)
     time = np.concatenate(times)
     event = np.concatenate(events)
     group = np.repeat(np.arange(k), [len(t) for t in times])
-    lr = curve_test(time, event, group, k, Weight.LOGRANK)
-    gehan = curve_test(time, event, group, k, Weight.GEHAN)
+    sets = risk_sets(time, event, group, k)
+    lr = curve_test(sets, Weight.LOGRANK)
+    gehan = curve_test(sets, Weight.GEHAN)
     trend_chisq = trend_p = math.nan
     if k >= 3 and lr.status is Status.RAN:
         s = np.arange(1, k + 1, dtype=np.float64)
@@ -297,12 +326,11 @@ def _compare(times: Sequence[FloatArray], events: Sequence[FloatArray]) -> Compa
         if den > 0:
             trend_chisq = float(np.dot(s, lr.u)) ** 2 / den
             trend_p = _chisq_sf(trend_chisq, 1.0)
-    medians = tuple(kaplan_meier(t, e).median for t, e in zip(times, events, strict=True))
     n_events = tuple(int(e.sum()) for e in events)
     return Comparison(
         n=tuple(len(t) for t in times),
         n_events=n_events,
-        median=medians,
+        median=tuple(medians),
         logrank=lr,
         gehan=gehan,
         trend_chisq=trend_chisq,
@@ -322,10 +350,11 @@ def compare_survival(
     if len(times) < 2:
         raise ValueError("Comparing survival curves needs at least two groups.")
     ts, es = _clean(times, events)
+    medians = [median_survival(t, e) for t, e in zip(ts, es, strict=True)]
     pairs: tuple[PairComparison, ...] = ()
     if len(ts) >= 3:
         pairs = tuple(
-            PairComparison(i, j, _compare([ts[i], ts[j]], [es[i], es[j]]))
+            PairComparison(i, j, _compare([ts[i], ts[j]], [es[i], es[j]], [medians[i], medians[j]]))
             for i, j in combinations(range(len(ts)), 2)
         )
-    return SurvivalComparison(_compare(ts, es), pairs)
+    return SurvivalComparison(_compare(ts, es, medians), pairs)

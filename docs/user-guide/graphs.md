@@ -61,6 +61,11 @@ and grouped graphs the button says why it is not available. The brackets follow 
 they change when the data change or the test is run again, and go away when the test is
 deleted.
 
+A survival graph can show the P value of a **Compare survival curves** analysis of the same
+table in the same way (**Show comparisons**, or **Add** in the Format dialog): the test's
+name with its P value under it, in an empty corner of the plot, in the legend's text style.
+Pairwise P values are not drawn on the graph.
+
 ## The Format dialog
 
 **Format graph…** (Ctrl+Shift+F, or double-click the graph) has four sections. The

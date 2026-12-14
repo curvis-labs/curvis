@@ -18,7 +18,7 @@ from curvis.analysis.base import (
     register,
 )
 from curvis.analysis.compare.common import name_list, number, p_text, significant
-from curvis.analysis.result import Cell, Kind, Result, ResultColumn, ResultTable, Value
+from curvis.analysis.result import Cell, CurveP, Kind, Result, ResultColumn, ResultTable, Value
 from curvis.analysis.survival.compare import (
     GEHAN,
     HR_LOGRANK,
@@ -55,6 +55,8 @@ NO_TEST = (
     "There is no test: the groups have no events, or every event happens when everyone "
     "still at risk has it, so the curves cannot be compared."
 )
+SHORT_NAMES = {Weight.LOGRANK: "Log-rank", Weight.GEHAN: "Gehan-Breslow-Wilcoxon"}
+"""The test's name in the P value text on a survival graph."""
 FEW_EVENTS = 5
 HR_DISAGREE = 1.5
 """The Mantel-Haenszel and log-rank hazard ratios are flagged when one is more than this
@@ -175,7 +177,9 @@ def _result(
     else:
         warnings.append(NO_TEST)
 
-    stat = f"χ²({int(test.df)}) = {number(test.chisq)}, {p_text(test.p)}"
+    stat = ""
+    if test.status is Status.RAN:
+        stat = f"χ²({int(test.df)}) = {number(test.chisq)}, {p_text(test.p)}"
     if test.status is not Status.RAN:
         summary = f"The survival curves of {name_list(names)} cannot be compared: no test."
     elif a.k == 2:
@@ -243,8 +247,17 @@ def _result(
             "hypergeometric variance, as R's survdiff."
         )
     notes.append("Subjects with a missing time or event are left out.")
+    curve_p = None
+    if test.status is Status.RAN:
+        curve_p = CurveP(SHORT_NAMES[weight], test.p)
     return Result(
-        method, summary, tuple(warnings), tuple(values), tuple(tables), notes=tuple(notes)
+        method,
+        summary,
+        tuple(warnings),
+        tuple(values),
+        tuple(tables),
+        notes=tuple(notes),
+        curve_p=curve_p,
     )
 
 

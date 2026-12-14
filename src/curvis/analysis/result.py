@@ -282,6 +282,15 @@ class PairP:
 
 
 @dataclass(frozen=True)
+class CurveP:
+    """The P value of a comparison of survival curves, for the text on a survival graph:
+    the test's short name ("Log-rank") and its P value."""
+
+    test: str
+    p_value: float
+
+
+@dataclass(frozen=True)
 class Result:
     """What an analysis found."""
 
@@ -302,6 +311,8 @@ class Result:
     pairs: tuple[PairP, ...] = ()
     """The comparisons of two groups, for brackets on graphs (t-test, Mann-Whitney U,
     one-way ANOVA's post-hoc test, Dunn's test), in the order the results list them."""
+    curve_p: CurveP | None = None
+    """The P value a survival graph shows (Compare survival curves, when its test ran)."""
     check_normality: bool = False
     """The test assumes each group comes from a normal distribution: the Results panel
     offers to run normality tests of the same groups (unpaired t tests, ordinary one-way

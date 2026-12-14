@@ -526,6 +526,40 @@ def _with_fill(spec: ChartSpec, fill: AreaFill) -> ChartSpec:
 FILL_CASES = ["one", "two", "log", "x-break"]
 
 
+def _survival_p(case: str) -> tuple[ChartSpec, ChartData]:
+    """The P value of Compare survival curves on a survival graph (step 8.5): in the lower
+    left corner with the legend outside; with the legend inside; in bold Gehan text."""
+    from curvis.analysis.base import Analysis, get, load_builtin
+    from curvis.analysis.survival.compare_analysis import CompareSurvivalParams
+    from curvis.charts.spec import Comparisons, PLabel, TextStyle, TextStyles
+    from curvis.compute.analysis_engine import analysis_job
+
+    load_builtin()
+    table = survival_table()
+    params = CompareSurvivalParams(test="gehan" if case == "gehan-bold" else "logrank")
+    inputs = (table.columns[1].id, table.columns[2].id)
+    analysis = Analysis("compare_survival", table.id, inputs, params)
+    assert get("compare_survival")
+    result = analysis_job(table, analysis)()
+    assert isinstance(result, Result)
+    spec = replace(
+        default_spec(table, ChartFamily.SURVIVAL),
+        aspect_ratio="square" if case == "legend-outside" else "wide",
+        show_legend=True,
+        comparisons=Comparisons(analysis.id, PLabel.P_VALUE),
+    )
+    if case == "legend-inside":
+        spec = replace(spec, legend_position=LegendPosition.INSIDE)
+    if case == "gehan-bold":
+        spec = replace(spec, text_styles=TextStyles(legend=TextStyle(bold=True)))
+    data = compute(gather(table, spec, {analysis.id: result}))
+    assert data.p_text
+    return spec, data
+
+
+SURVIVAL_P_CASES = ["legend-outside", "legend-inside", "gehan-bold"]
+
+
 @pytest.fixture(params=["light", "dark"])
 def theme(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[str]:
     original = qapp.palette()
@@ -595,6 +629,12 @@ def test_error_bands_match(case: str, qapp: QApplication) -> None:
 def test_fills_match(case: str, qapp: QApplication) -> None:
     spec, data = _fill(case)
     _check(spec, data, f"fill-{case}")
+
+
+@pytest.mark.parametrize("case", SURVIVAL_P_CASES)
+def test_survival_p_values_match(case: str, qapp: QApplication) -> None:
+    spec, data = _survival_p(case)
+    _check(spec, data, f"survival-p-{case}", mask_legend=case == "legend-inside")
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

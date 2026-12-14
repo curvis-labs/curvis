@@ -85,6 +85,26 @@ results say that the net area mixes both sides.
 **Kaplan-Meier survival** estimates a survival curve with its 95% confidence interval for
 each Event column, from the table's Time column.
 
+**Compare survival curves** tests whether two or more ticked curves differ. The
+**log-rank (Mantel-Cox) test** weighs every time alike; the **Gehan-Breslow-Wilcoxon
+test** gives early events more weight. Pick the one to show first under **Test**; the
+result also gives the P value of the other. Both match R's `survdiff`.
+
+- **Two curves:** the hazard ratio of the first to the second (and the other way round),
+  by Mantel-Haenszel and by log-rank, each with its 95% confidence interval, and the
+  ratio of the median survival times with its 95% confidence interval. That interval
+  assumes exponential survival, and there is no ratio when a median is not reached. When
+  the two hazard ratios differ a lot, a warning says so: the effect is large, or the
+  hazards are not proportional.
+- **Three or more curves:** the log-rank test for trend, which scores the curves 1, 2,
+  3 … in the order they are ticked (use it only for ordered, evenly spaced groups), and
+  every pair compared on its own subjects. Pairs' P values are adjusted with Holm's method;
+  under **Advanced**, choose Bonferroni or no adjustment.
+
+There is no P value when the curves have no events, or when every event happens at a time
+when everyone still at risk has it; the result says so. A survival graph can show the P
+value (see [Graphs](graphs.md#comparisons)).
+
 ## The Results panel
 
 Results appear in the **Results** panel next to the table (**View › Results panel**).

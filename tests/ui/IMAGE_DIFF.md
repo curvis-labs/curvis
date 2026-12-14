@@ -202,3 +202,10 @@ plot) and one series in a symbol of its own without a legend. The line of identi
 drawn over the symbols in both renderers (drawn under them, its few uncovered pixels
 differed between the two). Measured on Linux (offscreen): plot 0 to 0.002, page 0 to
 0.007.
+
+Step 8.5 added the P value of Compare survival curves on survival graphs: a square graph
+with the legend outside (the text wider than the plot runs past it, alike in both), a
+wide graph with the legend inside, and a wide graph with Gehan-Breslow-Wilcoxon in bold
+legend text. The P value, like an inside legend, is text the plot measure leaves out
+(`p_text_box` in `tests/ui/image_diff.py`); the page measure compares it. Measured on
+Linux (offscreen): plot 0 in every case, page 0 to 0.028.

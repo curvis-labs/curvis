@@ -83,6 +83,7 @@ from curvis.charts.builder import (
     graph_series_names,
     is_comparison,
     is_fit,
+    new_comparisons,
     two_way_analyses,
     variant_problem,
     with_fit,
@@ -121,7 +122,6 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
-    Comparisons,
     ErrorBars,
     ErrorBarStyle,
     ErrorDirection,
@@ -223,6 +223,10 @@ FIT_PREFIX = "fit:"
 """Item data of a fitted curve in the series list: the prefix and the analysis id."""
 FIT_NOTE = "A fitted curve is drawn in the color of its series. Remove takes it off the graph."
 COMPARISONS_KEY = "comparisons"
+SURVIVAL_P_NOTE = (
+    "The P value of the comparison is shown in an empty corner of the plot, as the "
+    "Settings show P values. Remove takes it off the graph."
+)
 """Item data of the comparison brackets in the series list."""
 COMPARISONS_NOTE = (
     "Brackets join the groups the analysis compared. * P < 0.05, ** P < 0.01, "
@@ -1653,7 +1657,8 @@ class FormatDialog(QDialog):
         self.comparison_label = QComboBox()
         for choice in PLabel:
             self.comparison_label.addItem(choice.label, choice)
-        form.addRow(buddy_label("Te&xt", self.comparison_label), self.comparison_label)
+        self.comparison_text_label = buddy_label("Te&xt", self.comparison_label)
+        form.addRow(self.comparison_text_label, self.comparison_label)
         self.show_ns = QCheckBox("Show &non-significant pairs (ns)")
         form.addRow("", self.show_ns)
         layout.addLayout(form)
@@ -1684,8 +1689,11 @@ class FormatDialog(QDialog):
             self.comparison_label.setCurrentIndex(self.comparison_label.findData(comparisons.label))
         with QSignalBlocker(self.show_ns):
             self.show_ns.setChecked(comparisons.show_ns)
+        survival = self.spec.family is ChartFamily.SURVIVAL
+        for widget in (self.comparison_label, self.comparison_text_label, self.show_ns):
+            widget.setVisible(not survival)
         problem = comparison_problem(self.spec)
-        note = f"{problem}." if problem else COMPARISONS_NOTE
+        note = f"{problem}." if problem else SURVIVAL_P_NOTE if survival else COMPARISONS_NOTE
         self.comparison_note.setText(note)
 
     def _build_colors(self) -> QGroupBox:
@@ -2060,7 +2068,7 @@ class FormatDialog(QDialog):
                 item.setSelected(key in keep)
             if self.spec.comparisons is not None:
                 name = self._analysis_name(self.spec.comparisons.analysis_id)
-                item = QListWidgetItem(f"Comparisons: {name}")
+                item = QListWidgetItem(f"{self._comparisons_word()}: {name}")
                 item.setData(Qt.ItemDataRole.UserRole, COMPARISONS_KEY)
                 self.series_list.addItem(item)
                 item.setSelected(COMPARISONS_KEY in keep)
@@ -2690,6 +2698,10 @@ class FormatDialog(QDialog):
         missing += [FIT_PREFIX + a.id for a in self._missing_fits()]
         return missing + [COMPARISONS_KEY + a.id for a in self._comparison_choices()]
 
+    def _comparisons_word(self) -> str:
+        """What the series list calls the comparisons: a survival graph shows a P value."""
+        return "P value" if self.spec.family is ChartFamily.SURVIVAL else "Comparisons"
+
     def _comparison_choices(self) -> list[Analysis]:
         """The analyses of the table whose comparisons the graph can show and does not."""
         if comparison_problem(self.spec) is not None:
@@ -2698,7 +2710,7 @@ class FormatDialog(QDialog):
         return [
             a
             for a in self.document.analyses_of(self.table.id)
-            if is_comparison(a) and a.id != shown
+            if is_comparison(a, self.spec.family) and a.id != shown
         ]
 
     def _missing_fits(self) -> list[Analysis]:
@@ -2726,14 +2738,14 @@ class FormatDialog(QDialog):
         if comparisons and self.add_menu.actions():
             self.add_menu.addSeparator()
         for analysis in comparisons:
-            action = self.add_menu.addAction(f"Comparisons: {self._labels[analysis.id]}")
+            word = self._comparisons_word()
+            action = self.add_menu.addAction(f"{word}: {self._labels[analysis.id]}")
             action.triggered.connect(lambda _c=False, a=analysis: self.add_comparisons(a))
 
     def add_comparisons(self, analysis: Analysis) -> None:
         """Show the comparisons of ``analysis`` as brackets (instead of the ones shown),
         keeping how they are labelled."""
-        old = self.spec.comparisons
-        new = replace(old, analysis_id=analysis.id) if old is not None else Comparisons(analysis.id)
+        new = new_comparisons(self.spec, analysis.id)
         self._apply(replace(self.spec, comparisons=new))
         self._fill_series_list([COMPARISONS_KEY])
 

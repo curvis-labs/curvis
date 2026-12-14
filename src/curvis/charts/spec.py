@@ -650,7 +650,9 @@ class ChartSpec:
     bins: HistogramBins = HistogramBins()
     """Histograms: how the bins are chosen."""
     comparisons: Comparisons | None = None
-    """Bar-family graphs: the comparisons drawn as brackets between the groups."""
+    """Bar-family graphs: the comparisons drawn as brackets between the groups. Survival
+    graphs: the comparison of the curves whose P value is drawn in a corner (its label
+    and "ns" do not apply)."""
     title_spans: tuple[TextSpan, ...] = ()
     """The formatted parts of the title (curvis.charts.richtext)."""
     text_styles: TextStyles = TextStyles()
@@ -825,8 +827,8 @@ def spec_problem(spec: ChartSpec) -> str | None:
     overlays = [o.analysis_id for o in spec.overlays]
     if len(set(overlays)) != len(overlays):
         return "a fit is overlaid twice"
-    if spec.comparisons is not None and spec.family is not ChartFamily.BAR:
-        return "only bar-family graphs show comparisons"
+    if spec.comparisons is not None and spec.family not in (ChartFamily.BAR, ChartFamily.SURVIVAL):
+        return "only bar-family and survival graphs show comparisons"
     return axis_lines_problem(spec.axis_width, spec.tick_length)
 
 

@@ -177,6 +177,15 @@ the two renderers put it up to 2 px apart."""
 def legend_box(spec: ChartSpec, data: ChartData | None) -> Box | None:
     """The export's legend box (left, top, width, height) in pixels at :data:`SCALE`
     when the legend is inside the plot, else None."""
+    return _text_box(spec, data, legend=True)
+
+
+def p_text_box(spec: ChartSpec, data: ChartData | None) -> Box | None:
+    """The export's box of a survival graph's P value (step 8.5), as :func:`legend_box`."""
+    return _text_box(spec, data, legend=False)
+
+
+def _text_box(spec: ChartSpec, data: ChartData | None, *, legend: bool) -> Box | None:
     import matplotlib
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -186,10 +195,11 @@ def legend_box(spec: ChartSpec, data: ChartData | None) -> Box | None:
         fig = make_figure(spec, data)
         fig.set_dpi(96 * SCALE)
         FigureCanvasAgg(fig).draw()
-        legend = fig.axes[0].get_legend()
-        if legend is None:
+        ax = fig.axes[0]
+        artist = ax.get_legend() if legend else next(iter(ax.texts), None)
+        if artist is None:
             return None
-        box = legend.get_window_extent()
+        box = artist.get_window_extent()
         height = fig.get_figheight() * fig.dpi
     return (float(box.x0), float(height - box.y1), float(box.width), float(box.height))
 
@@ -213,10 +223,13 @@ def compare(spec: ChartSpec, data: ChartData | None, *, mask_legend: bool = Fals
     colors = key_colors(spec)
     page_color = _rgb(spec.palette.page)
     plot_screen, plot_export = screen, export
-    box = legend_box(spec, data) if mask_legend else None
-    if box is not None:
-        plot_screen = _blank(screen, box, page_color)
-        plot_export = _blank(export, box, page_color)
+    # Text inside the plot (an inside legend when asked, a survival graph's P value
+    # always) is compared by the page measure only: it would be the only ink in the plot.
+    boxes = [legend_box(spec, data) if mask_legend else None, p_text_box(spec, data)]
+    for box in boxes:
+        if box is not None:
+            plot_screen = _blank(plot_screen, box, page_color)
+            plot_export = _blank(plot_export, box, page_color)
     plot_screen = crop(plot_screen, screen_box, inset(spec))
     plot_export = crop(plot_export, export_box, inset(spec))
     plot = miss(plot_screen, plot_export, colors, PLOT_RADIUS, page_color)
