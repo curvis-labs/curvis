@@ -940,3 +940,65 @@ def correlation_matrix(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]
     for key in rows[0]:
         out[key] = [row[key] for row in rows]
     return out
+
+
+@adapter("survival_comparison")
+def survival_comparison(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/survival_comparison.R: log-rank, Gehan-Breslow-Wilcoxon and
+    trend tests, hazard ratios, ratio of medians and pairwise comparisons."""
+    import math
+
+    from curvis.analysis.survival.compare import Correction, Ratio, Weight, compare_survival
+
+    result = compare_survival(inputs["time"], inputs["event"])
+    a = result.all
+    none = Ratio.none()
+    two = a.two
+    hr_mh = two.hr_mh if two else none
+    hr_lr = two.hr_logrank if two else none
+    mr = two.median_ratio if two else none
+    pairs = [pc.comparison for pc in result.pairs]
+
+    def pair_ratio(name: str, part: str) -> list[float]:
+        return [getattr(getattr(c.two, name), part) if c.two else math.nan for c in pairs]
+
+    out: dict[str, npt.ArrayLike] = {
+        "n": list(a.n),
+        "n_events": list(a.n_events),
+        "median": list(a.median),
+        "status": int(a.logrank.status),
+        "logrank_observed": a.logrank.observed,
+        "logrank_expected": a.logrank.expected,
+        "logrank_chisq": a.logrank.chisq,
+        "logrank_df": a.logrank.df,
+        "logrank_p": a.logrank.p,
+        "gehan_status": int(a.gehan.status),
+        "gehan_chisq": a.gehan.chisq,
+        "gehan_df": a.gehan.df,
+        "gehan_p": a.gehan.p,
+        "trend_chisq": a.trend_chisq,
+        "trend_p": a.trend_p,
+        "pair_i": [pc.i for pc in result.pairs],
+        "pair_j": [pc.j for pc in result.pairs],
+        "pair_status": [int(c.logrank.status) for c in pairs],
+        "pair_logrank_chisq": [c.logrank.chisq for c in pairs],
+        "pair_logrank_p": [c.logrank.p for c in pairs],
+        "pair_logrank_p_holm": result.adjusted(Weight.LOGRANK, Correction.HOLM),
+        "pair_logrank_p_bonferroni": result.adjusted(Weight.LOGRANK, Correction.BONFERRONI),
+        "pair_gehan_chisq": [c.gehan.chisq for c in pairs],
+        "pair_gehan_p": [c.gehan.p for c in pairs],
+        "pair_gehan_p_holm": result.adjusted(Weight.GEHAN, Correction.HOLM),
+        "pair_gehan_p_bonferroni": result.adjusted(Weight.GEHAN, Correction.BONFERRONI),
+    }
+    for prefix, ratio, name in (
+        ("hr_mh", hr_mh, "hr_mh"),
+        ("hr_logrank", hr_lr, "hr_logrank"),
+        ("median_ratio", mr, "median_ratio"),
+    ):
+        out[prefix] = ratio.estimate
+        out[f"{prefix}_lower"] = ratio.lower
+        out[f"{prefix}_upper"] = ratio.upper
+        out[f"pair_{prefix}"] = pair_ratio(name, "estimate")
+        out[f"pair_{prefix}_lower"] = pair_ratio(name, "lower")
+        out[f"pair_{prefix}_upper"] = pair_ratio(name, "upper")
+    return out
