@@ -39,6 +39,8 @@ def graph_reads(table: Table, spec: ChartSpec) -> list[str]:
             pair = pairs.get(style.source)
             if pair is not None:
                 reads += [pair.time_id, pair.event_id]
+        if spec.comparisons is not None:
+            reads.append(spec.comparisons.analysis_id)
         return list(dict.fromkeys(reads))
     by_source = {s.group_id or s.column_ids[0]: s for s in series(table)}
     for style in spec.series:
@@ -107,7 +109,7 @@ class GraphEngine(QObject):
             g.id
             for g in self.document.graphs
             if g.comparisons is not None
-            and g.comparisons.label is PLabel.P_VALUE
+            and (g.comparisons.label is PLabel.P_VALUE or g.family is ChartFamily.SURVIVAL)
             and g.id in self._signatures
         ]
         if nodes:

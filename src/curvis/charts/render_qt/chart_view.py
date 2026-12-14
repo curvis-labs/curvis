@@ -96,10 +96,12 @@ from curvis.charts.fill import fill_baseline, fill_polygons
 from curvis.charts.fonts import ChartFont, chart_font_info
 from curvis.charts.legend import (
     LEGEND_INSET_EM,
+    Corner,
     LegendLayout,
     LegendPlace,
     graph_layout,
     legend_names,
+    p_text_corner,
 )
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
 from curvis.charts.richtext import (
@@ -1033,6 +1035,16 @@ class ChartView(QWidget):
         """(item, name, patch, clickable) of each legend entry, before the plan shortens
         or leaves out names."""
         self.plot_item.vb.sigResized.connect(self._position_inside_legend)
+        self.p_text = QGraphicsTextItem()
+        """A survival graph's P value, in a corner of the plot. A child of the plot item,
+        not of the view box, so that text wider than the plot is not cut off (as on
+        export)."""
+        self.p_text.document().setDocumentMargin(0)
+        self.p_text.setParentItem(self.plot_item)
+        self.p_text.setZValue(1000)
+        self.p_text.setVisible(False)
+        self._p_corner: Corner | None = None
+        self.plot_item.vb.sigResized.connect(self._position_p_text)
         self._xy_parts: _XYParts | None = None
         self.spec: ChartSpec | None = None
         self.data: ChartData | None = None
@@ -1137,6 +1149,7 @@ class ChartView(QWidget):
                 self.message = UNSUPPORTED
         self._fill_legend()
         self._place_legend()
+        self._show_p_text(spec, data)
         self._apply_layout(spec, self.layout_)
         self._fill_page()
 
@@ -1374,6 +1387,40 @@ class ChartView(QWidget):
         self.legend.updateSize()
         self._position_inside_legend()
         self._set_margins()
+
+    def _show_p_text(self, spec: ChartSpec, data: ChartData | None) -> None:
+        """A survival graph's P value in its corner, as on export (the legend's style)."""
+        text = data.p_text if data is not None else ""
+        if not text or spec.variant is not ChartVariant.KAPLAN_MEIER or self.layout_ is None:
+            self.p_text.setVisible(False)
+            self._p_corner = None
+            return
+        assert data is not None
+        self._p_corner = p_text_corner(spec, data, self.layout_, self._legend_plan)
+        font = styled_font(self.family, spec.text_styles.legend, self._font_pt(spec.legend_pt))
+        self.p_text.setFont(font)
+        self.p_text.setDefaultTextColor(QColor(spec.palette.ink))
+        self.p_text.setPlainText(text)
+        option = self.p_text.document().defaultTextOption()
+        option.setAlignment(
+            Qt.AlignmentFlag.AlignRight if self._p_corner.is_right else Qt.AlignmentFlag.AlignLeft
+        )
+        self.p_text.document().setDefaultTextOption(option)
+        self.p_text.setVisible(True)
+        self._position_p_text()
+
+    def _position_p_text(self) -> None:
+        """Put the P value in its corner, :data:`LEGEND_INSET_EM` from the plot's edges."""
+        corner, spec = self._p_corner, self.spec
+        if corner is None or spec is None or not self.p_text.isVisible():
+            return
+        size = self.p_text.boundingRect()
+        vb = self.plot_item.vb
+        box = vb.mapRectToParent(vb.boundingRect())
+        inset = self._px(LEGEND_INSET_EM * spec.legend_pt)
+        x = box.right() - inset - size.width() if corner.is_right else box.left() + inset
+        y = box.top() + inset if corner.is_upper else box.bottom() - inset - size.height()
+        self.p_text.setPos(x, y)
 
     def _position_inside_legend(self) -> None:
         """Put an inside legend in its corner of the plot, :data:`LEGEND_INSET_EM` from

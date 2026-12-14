@@ -81,6 +81,7 @@ CASES = [
     Case("area_under_curve", sigmoid_table, _groups, _first_y),
     Case("area_under_curve", sigmoid_table, _groups, _x, "an X value"),
     Case("kaplan_meier", survival_table, lambda t: (t.columns[1].id, t.columns[2].id), _event),
+    Case("compare_survival", survival_table, lambda t: (t.columns[1].id, t.columns[2].id), _event),
     *(Case(type_id, sigmoid_table, _groups, _first_y) for type_id in FITS),
     Case("hill_4pl", sigmoid_table, _groups, _x, "an X value"),
 ]

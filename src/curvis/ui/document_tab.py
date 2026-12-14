@@ -566,21 +566,23 @@ class DocumentTab(QWidget, StyleActions):
         """(analysis id, name) of the analyses of the graph's table whose comparisons it
         can show, in the order they were made."""
         from curvis.analysis.base import analysis_labels
-        from curvis.charts.builder import is_comparison
+        from curvis.charts.builder import comparison_problem, is_comparison
 
         graph_id = graph_id or self.current_graph_id
         if graph_id is None:
             return []
         spec = self.document.graph(graph_id)
+        if comparison_problem(spec) is not None:
+            return []
         analyses = self.document.analyses_of(spec.table_id)
         labels = analysis_labels(analyses)
-        return [(a.id, labels[a.id]) for a in analyses if is_comparison(a)]
+        return [(a.id, labels[a.id]) for a in analyses if is_comparison(a, spec.family)]
 
     def set_comparisons(self, analysis_id: str | None, graph_id: str | None = None) -> bool:
         """Show the comparisons of ``analysis_id`` on the graph ``graph_id`` (default: the
         one shown) as brackets, keeping how they are labelled; None hides them. One undo
         step."""
-        from curvis.charts.spec import Comparisons
+        from curvis.charts.builder import new_comparisons
         from curvis.core import edit_graph
 
         graph_id = graph_id or self.current_graph_id
@@ -595,11 +597,7 @@ class DocumentTab(QWidget, StyleActions):
         else:
             if old is not None and old.analysis_id == analysis_id:
                 return False
-            new = (
-                replace(old, analysis_id=analysis_id)
-                if old is not None
-                else Comparisons(analysis_id)
-            )
+            new = new_comparisons(spec, analysis_id)
             changed, summary = replace(spec, comparisons=new), "Show comparisons"
         try:
             self.document.execute(edit_graph(self.document, changed, summary))

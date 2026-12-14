@@ -240,3 +240,96 @@ def test_saved_and_opened_again(
     assert again.graph(graph_id).comparisons == Comparisons("anova")
     assert again.graph(graph_id).family is ChartFamily.BAR
     QApplication.processEvents()
+
+
+# --- the P value on survival graphs (step 8.5) ----------------------------------------------
+
+
+@pytest.fixture
+def survival_tab(window: MainWindow) -> DocumentTab:
+    from tests.unit.charts_tables import survival_table
+
+    tab = window.new_document()
+    table = survival_table()
+    tab.document.execute(AddTable(table, 0))
+    tab.select_table(table.id)
+    return tab
+
+
+def with_survival_comparison(qtbot: QtBot, window: MainWindow, tab: DocumentTab) -> str:
+    """A survival graph of the table and Compare survival curves of its two pairs."""
+    from curvis.analysis.survival.compare_analysis import CompareSurvivalParams
+
+    table = tab.document.tables[0]
+    pairs = (table.columns[1].id, table.columns[2].id)
+    analysis = Analysis("compare_survival", table.id, pairs, CompareSurvivalParams(), id="km")
+    tab.document.execute(add_analysis(tab.document, analysis))
+    window.registry.action("graph.new.survival").trigger()
+    wait_results(qtbot, tab)
+    settle(qtbot, tab)
+    graph_id = tab.current_graph_id
+    assert graph_id is not None
+    assert tab.document.graph(graph_id).family is ChartFamily.SURVIVAL
+    return graph_id
+
+
+def test_show_the_p_value_on_a_survival_graph(
+    qtbot: QtBot, window: MainWindow, survival_tab: DocumentTab
+) -> None:
+    tab = survival_tab
+    graph_id = with_survival_comparison(qtbot, window, tab)
+    window._update_state()
+    assert window.registry.action("graph.comparisons").isEnabled()
+    assert menu_texts(window) == ["Compare survival curves"]
+    window.comparisons_menu.actions()[0].trigger()
+    assert tab.document.graph(graph_id).comparisons == Comparisons("km", PLabel.P_VALUE)
+    settle(qtbot, tab)
+    engine = tab.graph_engine
+    assert engine is not None
+    assert engine.data[graph_id].p_text == "Log-rank\nP = 0.0346"
+    chart = tab.graph_panel.chart
+    assert chart is not None and chart.p_text.isVisible()
+    assert chart.p_text.toPlainText() == "Log-rank\nP = 0.0346"
+    tab.set_p_display(PDisplay.EXACT)
+    qtbot.waitUntil(lambda: "0.034" in engine.data[graph_id].p_text, timeout=10_000)
+
+
+def test_the_p_value_follows_a_new_run_and_goes_with_the_analysis(
+    qtbot: QtBot, window: MainWindow, survival_tab: DocumentTab
+) -> None:
+    tab = survival_tab
+    graph_id = with_survival_comparison(qtbot, window, tab)
+    tab.set_comparisons("km")
+    settle(qtbot, tab)
+    engine = tab.graph_engine
+    assert engine is not None
+    before = engine.data[graph_id].p_text
+    table = tab.document.tables[0]
+    placebo = table.columns[2].id
+    for row in range(4):  # Placebo's first events become censorings
+        tab.document.execute(SetCellValue(table.id, placebo, row, 0.0))
+    wait_results(qtbot, tab)
+    qtbot.waitUntil(lambda: engine.data[graph_id].p_text != before, timeout=10_000)
+    tab.document.execute(remove_analysis(tab.document, "km"))
+    assert tab.document.graph(graph_id).comparisons is None
+
+
+def test_the_format_dialog_offers_the_p_value_of_a_survival_graph(
+    qtbot: QtBot, window: MainWindow, survival_tab: DocumentTab
+) -> None:
+    from curvis.ui.format_dialog import SURVIVAL_P_NOTE
+
+    tab = survival_tab
+    graph_id = with_survival_comparison(qtbot, window, tab)
+    dialog = open_format(qtbot, tab, graph_id)
+    dialog.add_menu.aboutToShow.emit()
+    texts = [a.text() for a in dialog.add_menu.actions() if not a.isSeparator()]
+    assert texts == ["P value: Compare survival curves"]
+    dialog.add_menu.actions()[-1].trigger()
+    assert dialog.spec.comparisons == Comparisons("km", PLabel.P_VALUE)
+    assert dialog.series_list.selectedItems()[0].text() == "P value: Compare survival curves"
+    assert not dialog.comparison_label.isVisibleTo(dialog)
+    assert not dialog.show_ns.isVisibleTo(dialog)
+    assert dialog.comparison_note.text() == SURVIVAL_P_NOTE
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    assert dialog.preview.p_text.isVisible()

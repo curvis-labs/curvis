@@ -23,6 +23,11 @@ version opens in every later version.
 - **Correlation**: Pearson r with its 95% confidence interval, R² and P value, or Spearman's
   rank correlation with its P value and confidence interval. Tick two columns for one
   result, or three or more for a correlation matrix of every pair.
+- **Compare survival curves**: the log-rank (Mantel-Cox) and Gehan-Breslow-Wilcoxon
+  tests; for two curves, Mantel-Haenszel and log-rank hazard ratios and the ratio of the
+  median survival times, each with a 95% confidence interval; for three or more, the
+  log-rank test for trend and every pair compared, Holm-adjusted. A survival graph can
+  show the P value in a corner.
 - **QQ plot** graph type: each value against the value a normal distribution predicts,
   with the line of identity.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a

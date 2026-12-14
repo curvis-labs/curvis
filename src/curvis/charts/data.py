@@ -48,6 +48,7 @@ from curvis.analysis.base import x_column_id
 from curvis.analysis.result import (
     DEFAULT_P_DISPLAY,
     CellMeans,
+    CurveP,
     FittedCurve,
     PairP,
     PDisplay,
@@ -119,6 +120,9 @@ class ChartInputs:
     """Interaction graphs: (source, name) of each category group the spec draws."""
     pairs: tuple[PairP, ...] | None = None
     """Bar-family graphs with comparisons: the analysis' pairs (None: it has no result)."""
+    curve_p: CurveP | None = None
+    """Survival graphs with comparisons: the analysis' P value (None: it has no result or
+    no test)."""
     p_display: PDisplay = DEFAULT_P_DISPLAY
     """How P values are shown (Settings), for brackets labelled with their P value."""
 
@@ -153,7 +157,7 @@ def gather(
     if spec.family is ChartFamily.INTERACTION:
         return _gather_interaction(table, spec, results)
     if spec.family is ChartFamily.SURVIVAL:
-        return _gather_survival(table, spec)
+        return _gather_survival(table, spec, results, p_display)
     by_source = {s.group_id or s.column_ids[0]: s for s in series(table)}
     category_names = {c.id: c.name for c in table.category_groups}
     inputs: list[SeriesInput] = []
@@ -215,8 +219,14 @@ def _gather_interaction(
     return ChartInputs(spec, None, (), missing=missing, notes=notes, cells=cells, line_names=names)
 
 
-def _gather_survival(table: Table, spec: ChartSpec) -> ChartInputs:
-    """Survival graphs: each series is a Time + Event pair, as (time, event) columns."""
+def _gather_survival(
+    table: Table,
+    spec: ChartSpec,
+    results: Mapping[str, Result],
+    p_display: PDisplay = DEFAULT_P_DISPLAY,
+) -> ChartInputs:
+    """Survival graphs: each series is a Time + Event pair, as (time, event) columns;
+    with comparisons, the P value of the analysis that compares the curves."""
     pairs = {p.source: p for p in survival_pairs(table)}
     inputs: list[SeriesInput] = []
     missing = 0
@@ -230,11 +240,21 @@ def _gather_survival(table: Table, spec: ChartSpec) -> ChartInputs:
             for c in (pair.time_id, pair.event_id)
         )
         inputs.append(SeriesInput(style.source, pair.name, columns))
-    return ChartInputs(spec, None, tuple(inputs), missing=missing)
+    curve_p = None
+    if spec.comparisons is not None:
+        compared = results.get(spec.comparisons.analysis_id)
+        curve_p = compared.curve_p if compared is not None else None
+    return ChartInputs(
+        spec, None, tuple(inputs), missing=missing, curve_p=curve_p, p_display=p_display
+    )
 
 
 NO_TWO_WAY_RESULT = (
     "The two-way ANOVA this graph draws has no results. Check it in the Results panel."
+)
+NO_CURVE_P = (
+    "The comparison of survival curves this graph shows has no P value. Check it in the "
+    "Results panel."
 )
 NO_COMPARISON_RESULT = (
     "The analysis whose comparisons this graph shows has no results. Check it in the Results panel."
@@ -419,6 +439,9 @@ class ChartData:
     """QQ plots: the series with at least 2 values."""
     pairs: tuple[PairMark, ...] = ()
     """Bar-family graphs: the comparison brackets to draw, in the analysis' order."""
+    p_text: str = ""
+    """Survival graphs with comparisons: the P value text drawn in a corner of the plot,
+    the test on one line and the P value under it ("Log-rank\nP = 0.012"), or "" for none."""
 
 
 # --- statistics ------------------------------------------------------------------------
@@ -600,7 +623,16 @@ def compute(inputs: ChartInputs) -> ChartData:
         return ChartData(spec.family, spec.variant, xy=xy, notes=tuple(notes), levels=levels)
     if spec.family is ChartFamily.SURVIVAL:
         drawn, problems = _survival(inputs)
-        return ChartData(spec.family, spec.variant, notes=(*notes, *problems), survival=drawn)
+        p_text = ""
+        if spec.comparisons is not None:
+            if inputs.curve_p is None:
+                notes.append(NO_CURVE_P)
+            else:
+                p = inputs.curve_p
+                p_text = f"{p.test}\n{p_phrase(p.p_value, inputs.p_display)}"
+        return ChartData(
+            spec.family, spec.variant, notes=(*notes, *problems), survival=drawn, p_text=p_text
+        )
     if spec.family is ChartFamily.XY:
         xy, dropped = _xy(inputs)
         curves = _curves(inputs)
@@ -638,6 +670,8 @@ def compute(inputs: ChartInputs) -> ChartData:
 
 def comparisons_drawn(spec: ChartSpec) -> bool:
     """Whether ``spec``'s variant and grouping can draw comparison brackets."""
+    if spec.variant is ChartVariant.KAPLAN_MEIER:
+        return True
     return spec.variant in COMPARISON_VARIANTS and spec.grouping is Grouping.NONE
 
 

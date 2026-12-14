@@ -336,6 +336,34 @@ def inside_legend(
     return None
 
 
+P_TEXT_CORNERS = (Corner.LOWER_LEFT, Corner.UPPER_RIGHT, Corner.LOWER_RIGHT, Corner.UPPER_LEFT)
+"""The corners a survival graph's P value tries, in this order: Kaplan-Meier curves start
+at the upper left and fall to the right, so the lower left is nearly always free."""
+
+
+def p_text_corner(
+    spec: ChartSpec, data: ChartData, layout: AxesLayout, legend: LegendLayout | None
+) -> Corner:
+    """The corner of the plot for ``data.p_text``: the first of :data:`P_TEXT_CORNERS`
+    that an inside legend does not take and nothing drawn comes into, else the first the
+    legend does not take. The text has the legend's size and style, and sits
+    :data:`LEGEND_INSET_EM` from the plot's edges, as an inside legend."""
+    taken = legend.corner if legend is not None and legend.place is LegendPlace.INSIDE else None
+    free = [c for c in P_TEXT_CORNERS if c is not taken]
+    plot_w, plot_h = plot_size(spec, layout)
+    if plot_w > 0 and plot_h > 0 and data.p_text:
+        size = spec.legend_pt
+        lines = data.p_text.split("\n")
+        box_w = max(len(line) for line in lines) * char_em(spec, TextElement.LEGEND) * size
+        box_h = LEGEND_ROW_EM * size * len(lines)
+        occupied = occupancy(spec, data, layout)
+        for corner in free:
+            box = _corner_box(corner, box_w, box_h, LEGEND_INSET_EM * size, plot_w, plot_h)
+            if not occupied.covers(box):
+                return corner
+    return free[0]
+
+
 def _corner_box(
     corner: Corner, box_w: float, box_h: float, inset: float, plot_w: float, plot_h: float
 ) -> tuple[float, float, float, float]:

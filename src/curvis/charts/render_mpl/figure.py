@@ -62,6 +62,7 @@ from curvis.charts.legend import (
     LegendPlace,
     graph_layout,
     legend_names,
+    p_text_corner,
 )
 from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
 from curvis.charts.richtext import Run, is_formatted, one_line, with_style, wrap_runs
@@ -184,7 +185,37 @@ def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
             raise ValueError(UNSUPPORTED)
     if legend is not None:
         _legend(ax, spec, data, colors, legend, marks)
+    if data is not None and data.p_text and spec.variant is ChartVariant.KAPLAN_MEIER:
+        _p_text(ax, spec, data, layout, legend)
     return fig
+
+
+def _p_text(
+    ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout, legend: LegendLayout | None
+) -> None:
+    """A survival graph's P value in a corner of the plot
+    (:func:`~curvis.charts.legend.p_text_corner`), in the legend's text style."""
+    corner = p_text_corner(spec, data, layout, legend)
+    size = spec.legend_pt
+    inset = LEGEND_INSET_EM * size
+    style = spec.text_styles.legend
+    text = ax.annotate(
+        data.p_text,
+        xy=(1.0 if corner.is_right else 0.0, 1.0 if corner.is_upper else 0.0),
+        xycoords="axes fraction",
+        xytext=(-inset if corner.is_right else inset, -inset if corner.is_upper else inset),
+        textcoords="offset points",
+        ha="right" if corner.is_right else "left",
+        multialignment="right" if corner.is_right else "left",
+        va="top" if corner.is_upper else "bottom",
+        fontsize=size,
+        fontweight="bold" if style.bold else "normal",
+        fontstyle="italic" if style.italic else "normal",
+        color=spec.palette.ink,
+        zorder=20,
+        annotation_clip=False,
+    )
+    text.set_in_layout(False)  # in the plot, like an inside legend: no room of its own
 
 
 @functools.cache

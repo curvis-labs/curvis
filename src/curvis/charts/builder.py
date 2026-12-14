@@ -43,12 +43,14 @@ from curvis.charts.spec import (
     ChartFamily,
     ChartSpec,
     ChartVariant,
+    Comparisons,
     ErrorBars,
     FitOverlay,
     GraphDefaults,
     Grouping,
     LabelAngle,
     LineStyle,
+    PLabel,
     Scale,
     SeriesSpec,
     Symbol,
@@ -271,11 +273,27 @@ COMPARISON_TYPES = (
     "friedman",
 )
 """Analyses whose comparisons a bar-family graph can show as brackets."""
+SURVIVAL_COMPARISON_TYPES = ("compare_survival",)
+"""Analyses whose P value a survival graph can show."""
 
 
-def is_comparison(analysis: Analysis) -> bool:
-    """True for an analysis whose comparisons a graph can show (SPEC.md, Graphs)."""
+def is_comparison(analysis: Analysis, family: ChartFamily = ChartFamily.BAR) -> bool:
+    """True for an analysis whose comparisons a graph of ``family`` can show (SPEC.md,
+    Graphs): brackets on bar-family graphs, the P value on survival graphs."""
+    if family is ChartFamily.SURVIVAL:
+        return analysis.type in SURVIVAL_COMPARISON_TYPES
     return analysis.type in COMPARISON_TYPES
+
+
+def new_comparisons(spec: ChartSpec, analysis_id: str) -> Comparisons:
+    """The comparisons of ``analysis_id`` for ``spec``, keeping how the ones it shows are
+    labelled. A survival graph shows a P value, never stars."""
+    old = spec.comparisons
+    if old is not None:
+        return replace(old, analysis_id=analysis_id)
+    if spec.family is ChartFamily.SURVIVAL:
+        return Comparisons(analysis_id, label=PLabel.P_VALUE)
+    return Comparisons(analysis_id)
 
 
 def comparison_problem(spec: ChartSpec) -> str | None:

@@ -208,6 +208,12 @@ REFERENCES: dict[str, Reference] = {
         "survival::survfit (conf.type = log-log)",
         "Survival",
     ),
+    "survival_comparison": Reference(
+        "Comparing survival curves (log-rank, Gehan-Breslow-Wilcoxon, trend, hazard ratios)",
+        "survival::survdiff (rho = 0 and 1) and the score test of survival::coxph "
+        "(ties = exact); stats::p.adjust",
+        "Survival",
+    ),
     "nist_linear": Reference(
         "NIST StRD linear regression", "NIST certified values (read by R)", "NIST StRD"
     ),

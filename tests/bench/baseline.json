@@ -1246,6 +1246,48 @@
       ]
     },
     {
+      "name": "test_compare_survival_two_groups_of_5k",
+      "fullname": "tests/bench/test_survival.py::test_compare_survival_two_groups_of_5k",
+      "stats": {
+        "min": 0.003278986
+      },
+      "runs": [
+        {
+          "min": 0.003298798,
+          "median": 0.00334331
+        },
+        {
+          "min": 0.003278986,
+          "median": 0.003333038
+        },
+        {
+          "min": 0.003304353,
+          "median": 0.003353653
+        }
+      ]
+    },
+    {
+      "name": "test_compare_survival_four_groups_with_pairs",
+      "fullname": "tests/bench/test_survival.py::test_compare_survival_four_groups_with_pairs",
+      "stats": {
+        "min": 0.011393915999999999
+      },
+      "runs": [
+        {
+          "min": 0.011393915999999999,
+          "median": 0.011500606
+        },
+        {
+          "min": 0.011437694,
+          "median": 0.011516763000000001
+        },
+        {
+          "min": 0.011408638,
+          "median": 0.011493485500000001
+        }
+      ]
+    },
+    {
       "name": "test_match_style_of_20_graphs",
       "fullname": "tests/bench/test_match_style.py::test_match_style_of_20_graphs",
       "stats": {
