@@ -4,7 +4,7 @@
 #
 # Curvis: curvis.analysis.survival.compare.
 #
-# Decisions (step 8.5; the recommended options, until the project owner confirms them):
+# Decisions (step 8.5; confirmed by the project owner, Dec 14, 2026):
 # hazard ratios by Mantel-Haenszel and by log-rank (both shown, as in GraphPad Prism);
 # Gehan-Breslow-Wilcoxon and the trend test written out below and checked against
 # survival::survdiff and survival::coxph (no new R package); pairwise comparisons
