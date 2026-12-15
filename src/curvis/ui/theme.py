@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QProxyStyle,
     QStyle,
     QStyleOption,
-    QStyleOptionButton,
     QStyleOptionComplex,
     QStyleOptionTab,
     QStyleOptionToolButton,
@@ -315,15 +314,6 @@ class CurvisStyle(QProxyStyle):
             plain = QStyleOptionToolButton(option)
             plain.state &= ~QStyle.StateFlag.State_MouseOver
             super().drawControl(element, plain, painter, widget)
-            return
-        if element == QStyle.ControlElement.CE_PushButtonLabel and isinstance(
-            option, QStyleOptionButton
-        ):
-            # Same for a focused push button: Qt draws its icon in Active mode, which
-            # would turn a two-tone icon HighlightedText (white on a light button).
-            plain_button = QStyleOptionButton(option)
-            plain_button.state &= ~QStyle.StateFlag.State_HasFocus
-            super().drawControl(element, plain_button, painter, widget)
             return
         super().drawControl(element, option, painter, widget)
         if element == QStyle.ControlElement.CE_TabBarTabShape and _selected_bottom_tab(option):

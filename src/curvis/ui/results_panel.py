@@ -14,6 +14,7 @@ shown (the tooltip of a rounded number gives its full value).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import shiboken6
@@ -27,7 +28,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QFont, QGuiApplication, QKeyEvent, QKeySequence, QPalette
+from PySide6.QtGui import QAction, QFont, QGuiApplication, QKeyEvent, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -40,6 +41,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QTableView,
+    QToolBar,
     QVBoxLayout,
     QWidget,
 )
@@ -57,7 +59,7 @@ from curvis.analysis.result import (
 from curvis.core import Document
 from curvis.ui.dialogs import SECTION_SPACING, SPACING, secondary_label
 from curvis.ui.table.clipboard import to_tsv
-from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
+from curvis.ui.toolbar_icons import ICON_SIZE
 
 if TYPE_CHECKING:
     from curvis.compute.analysis_engine import AnalysisEngine
@@ -210,10 +212,6 @@ def _icon_row(icon: QStyle.StandardPixmap, text: str, parent: QWidget) -> tuple[
 class ResultsPanel(QWidget):
     """The results of the analyses of one table, one analysis at a time."""
 
-    edit_requested = Signal(str)
-    """The user asked to edit the analysis with this id."""
-    delete_requested = Signal(str)
-    """The user asked to delete the analysis with this id."""
     normality_requested = Signal(str)
     """The user asked for normality tests of the groups of the analysis with this id."""
     current_changed = Signal()
@@ -253,21 +251,20 @@ class ResultsPanel(QWidget):
         self.badge = secondary_label(RECALCULATING, self)
         self.badge.setWordWrap(False)
         self.badge.hide()
-        self.edit_button = QPushButton("Ed&it…", self)
-        self.edit_button.setToolTip("Change the data or options of this analysis")
-        self.delete_button = QPushButton("De&lete…", self)
-        self.delete_button.setToolTip("Delete this analysis and its results")
-        for button, icon in (
-            (self.edit_button, "edit_analysis"),
-            (self.delete_button, "delete_graph"),
-        ):
-            button.setIcon(toolbar_icon(icon))
-            button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        # Icon-only buttons, the same as the Graph panel's toolbar (docs/DESIGN.md §7).
+        self.toolbar = QToolBar("Results toolbar", self)
+        self.toolbar.setObjectName("resultsToolbar")
+        self.toolbar.setMovable(False)
+        self.toolbar.setFloatable(False)
+        self.toolbar.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.toolbar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        self.toolbar.setContentsMargins(0, 0, 0, 0)
+        self.toolbar.hide()  # until the window gives it its actions
         header.addWidget(title)
         header.addWidget(self.combo, 1)
         header.addWidget(self.badge)
-        header.addWidget(self.edit_button)
-        header.addWidget(self.delete_button)
+        header.addWidget(self.toolbar)
         layout.addLayout(header)
 
         self.empty = secondary_label(EMPTY_TEXT, self)
@@ -283,14 +280,20 @@ class ResultsPanel(QWidget):
         self.content: QWidget | None = None
 
         self.combo.currentIndexChanged.connect(lambda _i: self._on_current_changed())
-        self.edit_button.clicked.connect(self._on_edit)
-        self.delete_button.clicked.connect(self._on_delete)
         if engine is not None:
             engine.analyses_changed.connect(self.refresh_list)
             engine.state_changed.connect(self._on_state_changed)
         self.refresh_list()
 
     # --- public ------------------------------------------------------------------------
+
+    def set_toolbar_actions(self, actions: Sequence[QAction]) -> None:
+        """Show ``actions`` (registered actions with icons) as the panel's icon-only
+        toolbar, as the Graph panel does (docs/DESIGN.md §7)."""
+        self.toolbar.clear()
+        for action in actions:
+            self.toolbar.addAction(action)
+        self.toolbar.setVisible(bool(actions))
 
     @property
     def current_id(self) -> str | None:
@@ -357,22 +360,12 @@ class ResultsPanel(QWidget):
         if analysis_id == self.current_id:
             self._show()
 
-    def _on_edit(self) -> None:
-        if self.current_id is not None:
-            self.edit_requested.emit(self.current_id)
-
-    def _on_delete(self) -> None:
-        if self.current_id is not None:
-            self.delete_requested.emit(self.current_id)
-
     def _show(self) -> None:
         analysis_id = self.current_id
         has_analysis = analysis_id is not None
         self.empty.setVisible(not has_analysis)
         self.scroll_area.setVisible(has_analysis)
         self.combo.setEnabled(has_analysis)
-        self.edit_button.setEnabled(has_analysis)
-        self.delete_button.setEnabled(has_analysis)
         if analysis_id is None:
             self.badge.hide()
             self._set_content(None, None)

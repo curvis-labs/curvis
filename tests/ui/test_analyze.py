@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QCheckBox, QDialog, QLabel
+from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QToolButton
 from pytestqt.qtbot import QtBot
 
 from curvis.analysis import base
@@ -274,7 +274,7 @@ def test_edit_reopens_with_the_stored_parameters(
     settle(qtbot, tab)
     assert len(tab.results_panel.grids[0].grid.header) == 5
     shown = run_dialog(monkeypatch, toggle_ci)
-    tab.results_panel.edit_button.click()
+    results_button(tab, 0).click()
     (dialog,) = shown
     assert dialog.windowTitle() == "Edit analysis"
     assert dialog.ok_button.text() == "Update"
@@ -336,18 +336,17 @@ def test_delete_asks_first_and_cancel_keeps_the_analysis(
     tab.analyze()
     settle(qtbot, tab)
     shown = answer_delete(monkeypatch, accept=False)
-    panel = tab.results_panel
-    assert panel.delete_button.isEnabled()
-    panel.delete_button.click()
+    assert results_button(tab, 1).isEnabled()
+    results_button(tab, 1).click()
     assert len(shown) == 1 and len(tab.document.analyses) == 1
     dialog = shown[0]
     assert isinstance(dialog, DeleteDialog)
     assert dialog.lead.text().startswith("Deleting “Descriptive statistics”")
     assert dialog.delete_button.text() == "Delete analysis"
     answer_delete(monkeypatch)
-    panel.delete_button.click()
+    results_button(tab, 1).click()
     assert tab.document.analyses == []
-    assert not panel.delete_button.isEnabled()
+    assert not results_button(tab, 1).isEnabled()
 
 
 def test_the_combo_box_switches_between_analyses(
@@ -435,9 +434,19 @@ def test_copy_in_the_table_still_copies_table_cells(
     assert QGuiApplication.clipboard().text() == "1\r\n"
 
 
-def test_edit_and_delete_buttons_have_icons(tab: DocumentTab) -> None:
-    panel = tab.results_panel
-    for button in (panel.edit_button, panel.delete_button):
-        assert not button.icon().isNull()
-        assert button.iconSize().width() == ICON_SIZE
-        assert button.text()  # the words stay beside the icon
+def results_button(tab: DocumentTab, index: int) -> QToolButton:
+    """The Results panel's Edit (0) or Delete (1) toolbar button."""
+    toolbar = tab.results_panel.toolbar
+    button = toolbar.widgetForAction(toolbar.actions()[index])
+    assert isinstance(button, QToolButton)
+    return button
+
+
+def test_edit_and_delete_are_icon_only_buttons(tab: DocumentTab, qtbot: QtBot) -> None:
+    toolbar = tab.results_panel.toolbar
+    assert toolbar.isVisibleTo(tab.results_panel)
+    assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    assert toolbar.iconSize().width() == ICON_SIZE
+    names = [a.iconText() for a in toolbar.actions()]
+    assert names == ["Edit analysis", "Delete analysis"]
+    assert all(not a.icon().isNull() for a in toolbar.actions())

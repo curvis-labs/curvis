@@ -3,8 +3,8 @@
 20 × 20 line icons for the main, table and Graph panel toolbars (docs/DESIGN.md, section 7),
 and the eyes of the Format dialog's series list (`series_shown`, `series_hidden`) and the
 buttons that format its titles (`format_superscript`, `format_subscript`, `format_bold`,
-`format_italic`, `insert_symbol`), and the Results panel's Edit and Delete buttons
-(`edit_analysis`; Delete reuses `delete_graph`).
+`format_italic`, `insert_symbol`), and the Results panel's toolbar
+(`edit_analysis`; Delete analysis reuses `delete_graph`).
 Each file uses two colours, which the app replaces with palette colours for the theme:
 
 | Colour in the file | Part | Palette role |
