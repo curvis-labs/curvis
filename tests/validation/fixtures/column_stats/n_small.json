@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "n_small",
+  "description": "Columns with n = 0, 1 and 2.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      ["NaN", "NaN", "NaN"],
+      ["NaN", 4.2000000000000002, "NaN"],
+      [5, "NaN", 7]
+    ]
+  },
+  "expected": {
+    "n": [0, 1, 2],
+    "mean": ["NaN", 4.2000000000000002, 6],
+    "sd": ["NaN", "NaN", 1.4142135623730951],
+    "sem": ["NaN", "NaN", 1],
+    "ci_lower": ["NaN", "NaN", -6.7062047361746941],
+    "ci_upper": ["NaN", "NaN", 18.706204736174694]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

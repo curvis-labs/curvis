@@ -260,7 +260,7 @@ def test_descriptive_statistics_results() -> None:
     analysis = Analysis(kind.id, t.id, ("g", "b"), DescriptiveParams())
     result = kind.run(kind.gather(t, analysis), DescriptiveParams())
     assert result.method == "Descriptive statistics"
-    a, _b = result.tables
+    a, b = result.tables
     assert [c.label for c in a.columns] == [
         "Dose", "n", "Mean", "SD", "SEM", "Lower 95% CI", "Upper 95% CI"
     ]  # fmt: skip
@@ -268,8 +268,74 @@ def test_descriptive_statistics_results() -> None:
     assert a.rows[0][:5] == (1.0, 2, 2.0, math.sqrt(2), 1.0)
     assert math.isnan(a.rows[1][3])  # type: ignore[arg-type]  # n = 1: no SD
     assert "A has only one value in 1 row" in result.warnings[0]
-    assert "b is a single column" in result.warnings[1]
-    assert result.summary.startswith("The mean, SD, SEM and 95% confidence interval of A and b")
+    # b is a Y column on its own: its replicates are its rows (5, 6, 7).
+    assert b.title == "b"
+    assert [c.label for c in b.columns][:3] == ["Column", "n", "Mean"]
+    assert b.rows == ((
+        "b", 3, 6.0, 1.0, 1 / math.sqrt(3), pytest.approx(3.5158, abs=1e-4),
+        pytest.approx(8.4842, abs=1e-4),
+    ),)  # fmt: skip
+    assert len(result.warnings) == 1
+    assert result.summary == (
+        "The mean, SD, SEM and 95% confidence interval of A, row by row (2 rows with "
+        "values), and of b, over all the values in its column."
+    )
+
+
+def column_table() -> Table:
+    """A column table: each Y column is a group, its replicates down the rows."""
+    return Table(
+        "Data",
+        [
+            Column.new("Control", "Y", [1, 2, 3, 4], id="c"),
+            Column.new("Treated", "Y", [2, 4, NAN, 9], id="t"),
+            Column.new("One", "Y", [NAN, 5, NAN, NAN], id="o"),
+        ],
+    )
+
+
+def test_descriptive_statistics_summarise_single_columns_down_the_column() -> None:
+    kind = base.get("descriptive_statistics")
+    t = column_table()
+    params = DescriptiveParams()
+    analysis = Analysis(kind.id, t.id, ("c", "t", "o"), params)
+    assert kind.describe(t, analysis.inputs, params) == (
+        "Descriptive statistics (n, mean, SD, SEM and 95% CI) over all the values of "
+        "Control, Treated and One."
+    )
+    result = kind.run(kind.gather(t, analysis), params)
+    (table,) = result.tables
+    assert table.title == "Columns"
+    assert [row[:4] for row in table.rows] == [
+        ("Control", 4, 2.5, pytest.approx(1.2909944, rel=1e-6)),
+        ("Treated", 3, 5.0, pytest.approx(3.6055513, rel=1e-6)),
+        ("One", 1, 5.0, pytest.approx(NAN, nan_ok=True)),
+    ]
+    assert result.warnings == (
+        "One has only one value, so the SD, SEM and confidence interval are missing.",
+    )
+    assert result.summary.endswith(
+        "of Control, Treated and One, over all the values in each column."
+    )
+
+
+def test_descriptive_statistics_mixed_order_and_describe() -> None:
+    kind = base.get("descriptive_statistics")
+    t = grouped_table()
+    params = DescriptiveParams(confidence_interval=False)
+    assert kind.describe(t, ("g", "b"), params) == (
+        "Descriptive statistics (n, mean, SD and SEM) for each row of A and over all the "
+        "values of b."
+    )
+    result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("b",), params)), params)
+    (b,) = result.tables
+    assert [c.label for c in b.columns] == ["Column", "n", "Mean", "SD", "SEM"]
+
+
+def test_descriptive_statistics_of_empty_single_columns_says_what_to_do() -> None:
+    inputs = AnalysisInputs("T", 2, (SeriesData("s", "S", (np.array([NAN, NAN]),)),))
+    with pytest.raises(AnalysisError, match="no values"):
+        DescriptiveStatistics.run(inputs, DescriptiveParams())
 
 
 def test_descriptive_statistics_options() -> None:

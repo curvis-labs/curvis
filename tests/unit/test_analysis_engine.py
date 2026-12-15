@@ -151,10 +151,11 @@ def test_it_waits_for_a_calculated_column_it_reads(lab: Lab) -> None:
     lab.settle()
     calc_column = lab.doc.calculations[0].columns[0].column_id
     analysis = lab.add((calc_column,))
-    assert lab.means(analysis) == [100, 200, 300]
+    # A single column is summarised down the column: one mean of 100, 200 and 300.
+    assert lab.means(analysis) == [200]
     lab.doc.execute(SetCellValue("T", "b", 0, 1))
     lab.settle()
-    assert lab.means(analysis) == [10, 200, 300]
+    assert lab.means(analysis) == [170]
 
 
 def test_editing_parameters_reruns_it(lab: Lab) -> None:
@@ -184,7 +185,7 @@ def test_a_deleted_column_gives_an_error_that_says_what_to_do(lab: Lab) -> None:
     assert "Click Edit…" in lab.engine.errors[analysis.id]
     lab.doc.undo()
     lab.settle()
-    assert lab.means(analysis) == [10, 20, 30]
+    assert lab.means(analysis) == [20]  # the mean of 10, 20 and 30
 
 
 def test_removing_an_analysis_forgets_it(lab: Lab) -> None:

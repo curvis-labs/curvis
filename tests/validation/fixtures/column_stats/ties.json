@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "ties",
+  "description": "Repeated values within columns.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [2, 2, 3, 3],
+      [1, 1, 1, 5],
+      [4, 4, 4, 4.5]
+    ]
+  },
+  "expected": {
+    "n": [4, 4, 4],
+    "mean": [2.5, 2, 4.125],
+    "sd": [0.57735026918962573, 2, 0.25],
+    "sem": [0.28867513459481287, 1, 0.125],
+    "ci_lower": [1.5813068844814606, -1.1824463052837078, 3.7271942118395365],
+    "ci_upper": [3.4186931155185394, 5.1824463052837082, 4.5228057881604631]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

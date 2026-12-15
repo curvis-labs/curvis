@@ -44,6 +44,9 @@ version opens in every later version.
 
 ### Fixed
 
+- **Descriptive statistics** of a Y column that is not in a replicate group now summarise
+  all its values (n, mean, SD, SEM and 95% CI), as in a column table, instead of giving
+  each row on its own with n = 1. Replicate groups are still summarised row by row.
 - A Y axis title longer than the plot is high is no longer cut off at the page edge:
   the plot gets shorter so that the whole title fits, on screen and on export.
 

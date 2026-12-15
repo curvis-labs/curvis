@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "large_offset",
+  "description": "Small spread on a large offset, where naive sums lose precision.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [1000000000.1, 1000000000.2, 1000000000.3, 1000000000.4, 1000000000.5],
+      [1000000000000001, 1000000000000002, 1000000000000003, 1000000000000004, 1000000000000006],
+      [1.5000000000000001e-300, 2.5e-300, 3.5000000000000002e-300, "NaN", "NaN"]
+    ]
+  },
+  "expected": {
+    "n": [5, 5, 3],
+    "mean": [1000000000.3, 1000000000000003.2, 2.5e-300],
+    "sd": [0.15811386415978768, 1.9243505397925815, 0],
+    "sem": [0.070710669689290573, 0.86059572390292527, 0],
+    "ci_lower": [1000000000.1036756, 1000000000000000.9, 2.5e-300],
+    "ci_upper": [1000000000.4963243, 1000000000000005.6, 2.5e-300]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}
