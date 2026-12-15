@@ -345,6 +345,92 @@ def two_way_comparisons(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike
     }
 
 
+def _two_way_rm(inputs: Mapping[str, Any]) -> Any:
+    from curvis.analysis.compare.two_way_rm_anova import two_way_rm_anova
+
+    return two_way_rm_anova(inputs["cells"], inputs["repeated"])
+
+
+@adapter("two_way_rm_anova")
+def two_way_rm_anova(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/two_way_rm_anova.R: the ANOVA table and Greenhouse-Geisser."""
+    r = _two_way_rm(inputs)
+    out: dict[str, npt.ArrayLike] = {
+        "n_subjects": list(r.n_subjects),
+        "n_incomplete": r.n_incomplete,
+        "cell_mean": r.cell_means.ravel(),
+        "ss_subjects": r.ss_subjects,
+        "df_subjects": r.df_subjects,
+    }
+    for name, e in (("a", r.a), ("b", r.b), ("interaction", r.interaction)):
+        out[f"ss_{name}"] = e.ss
+        out[f"df_{name}"] = e.df
+        out[f"ms_{name}"] = e.ms
+        out[f"f_{name}"] = e.f
+        out[f"p_{name}"] = e.p_value
+        out[f"ss_error_{name}"] = e.ss_error
+        out[f"df_error_{name}"] = e.df_error
+        out[f"ms_error_{name}"] = e.ms_error
+        out[f"gg_epsilon_{name}"] = e.epsilon
+        out[f"gg_p_{name}"] = e.gg_p_value
+    return out
+
+
+def _two_way_rm_tukey(inputs: Mapping[str, Any], factor: str) -> Mapping[str, npt.ArrayLike]:
+    from curvis.analysis.compare.two_way_rm_anova import tukey_marginal_rm
+
+    r = _two_way_rm(inputs)
+    rows = tukey_marginal_rm(r, factor)
+    return {
+        **_comparisons(rows),
+        "df": r.effect(factor).df_error,
+        "q": [c.statistic for c in rows],
+        "p_value": [c.p_value for c in rows],
+        "ci_lower": [c.ci_lower for c in rows],
+        "ci_upper": [c.ci_upper for c in rows],
+    }
+
+
+@adapter("two_way_rm_tukey_a")
+def two_way_rm_tukey_a(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/two_way_rm_anova.R: Tukey on the marginal means of A."""
+    return _two_way_rm_tukey(inputs, "a")
+
+
+@adapter("two_way_rm_tukey_b")
+def two_way_rm_tukey_b(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/two_way_rm_anova.R: Tukey on the marginal means of B."""
+    return _two_way_rm_tukey(inputs, "b")
+
+
+@adapter("two_way_rm_comparisons")
+def two_way_rm_comparisons(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/two_way_rm_anova.R: comparisons of the cell means."""
+    from curvis.analysis.compare.two_way_rm_anova import rm_comparisons
+
+    r = rm_comparisons(
+        _two_way_rm(inputs),
+        inputs["compare"],
+        inputs["type"],
+        inputs["correction"],
+        int(inputs["control"]),
+        bool(inputs["one_family"]),
+    )
+    return {
+        "by": [c.by for c in r.rows],
+        "group_i": [c.i for c in r.rows],
+        "group_j": [c.j for c in r.rows],
+        "comparisons": r.comparisons_per_family,
+        "df": [c.df for c in r.rows],
+        "difference": [c.difference for c in r.rows],
+        "se": [c.se for c in r.rows],
+        "t": [c.t for c in r.rows],
+        "p_value": [c.p_value for c in r.rows],
+        "ci_lower": [c.ci_lower for c in r.rows],
+        "ci_upper": [c.ci_upper for c in r.rows],
+    }
+
+
 @adapter("two_way_tukey_a")
 def two_way_tukey_a(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/two_way_anova.R: Tukey on the marginal means of factor A."""
