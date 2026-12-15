@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "one_column",
+  "description": "A single column of twelve replicates.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.5.3"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [0.3655175900470895, 0.46801796566491083, 0.49138821279363681, 0.52340016817148927, 0.41119895448764182, 0.27336436739864384, 0.38992052841438968, 0.5223446576358266, 0.51021833196694455, 0.54463109184193326, 0.64043402242256708, 0.40926711505633401]
+    ]
+  },
+  "expected": {
+    "n": [12],
+    "mean": [0.46247525049178395],
+    "sd": [0.097584204719332004],
+    "sem": [0.028170133431680941],
+    "ci_lower": [0.40047320485085286],
+    "ci_upper": [0.5244772961327151]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "infinite",
+  "description": "Infinite values: the mean is infinite (or NaN), SD, SEM and CI are NaN.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.5.3"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [1, 2, "Inf"],
+      ["Inf", "-Inf", 1],
+      ["-Inf", "NaN", 3]
+    ]
+  },
+  "expected": {
+    "n": [3, 3, 2],
+    "mean": ["Inf", "NaN", "-Inf"],
+    "sd": ["NaN", "NaN", "NaN"],
+    "sem": ["NaN", "NaN", "NaN"],
+    "ci_lower": ["NaN", "NaN", "NaN"],
+    "ci_upper": ["NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

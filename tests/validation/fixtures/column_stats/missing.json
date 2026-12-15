@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "missing",
+  "description": "Missing values scattered inside the columns.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.5.3"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [1.2, "NaN", 3.3999999999999999, 2.2000000000000002, "NaN", 2.8999999999999999],
+      ["NaN", "NaN", 10, 12, 11.5, "NaN"],
+      [7, 8, 9, 10, 11, 12]
+    ]
+  },
+  "expected": {
+    "n": [4, 3, 6],
+    "mean": [2.4249999999999998, 11.166666666666666, 9.5],
+    "sd": [0.95350231602585345, 1.0408329997330663, 1.8708286933869707],
+    "sem": [0.47675115801292672, 0.60092521257733156, 0.76376261582597338],
+    "ci_lower": [0.90776503864203217, 8.5810941603955335, 7.5366856930196757],
+    "ci_upper": [3.9422349613579679, 13.752239172937795, 11.463314306980324]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}
