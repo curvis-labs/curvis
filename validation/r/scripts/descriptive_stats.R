@@ -175,3 +175,97 @@ descriptive_fixture(
 # 1e307), and mean(c(1e308, -1e308, 5)) is 2.78 (true mean 5/3), because the
 # refinement pass subtracts the mean in double precision. A fixture must hold correct
 # answers, so this range is left untested.
+
+# --- Column statistics ---------------------------------------------------------------
+#
+# A Y column on its own (not in a replicate group) holds its replicates down the rows,
+# as in a GraphPad Prism column table. Descriptive statistics then summarise all values
+# of the column: one n, mean, SD, SEM and 95% CI per column, with the same definitions
+# as describe_row above.
+#
+# Curvis: curvis.analysis.descriptive, for each ticked series that is a single column.
+#
+# These cases come after the row cases so the row cases keep their random numbers.
+
+# columns: list of numeric vectors, one per Y column. Columns of a table have the same
+# length, so shorter ones are padded with NaN (empty cells), which the statistics leave
+# out like any missing value.
+column_fixture <- function(case, description, columns) {
+  stopifnot(length(columns) > 0L)
+  length_out <- max(lengths(columns))
+  padded <- lapply(columns, function(x) c(as.double(x), rep(NaN, length_out - length(x))))
+  stats <- lapply(padded, describe_row)
+  column <- function(name) vapply(stats, `[[`, numeric(1), name)
+  write_fixture(
+    analysis = "column_stats",
+    case = case,
+    description = description,
+    inputs = list(columns = padded),
+    expected = list(
+      n = as.integer(column("n")),
+      mean = column("mean"),
+      sd = column("sd"),
+      sem = column("sem"),
+      ci_lower = column("ci_lower"),
+      ci_upper = column("ci_upper")
+    ),
+    kinds = c(n = "exact", mean = "statistic", sd = "statistic", sem = "statistic",
+              ci_lower = "ci", ci_upper = "ci"),
+    packages = "stats"
+  )
+}
+
+column_fixture(
+  "basic", "Three columns of eight normal replicates each (a column table).",
+  list(rnorm(8, mean = 10, sd = 2), rnorm(8, mean = 14, sd = 3), rnorm(8, mean = 9, sd = 1))
+)
+
+column_fixture(
+  "one_column", "A single column of twelve replicates.",
+  list(rnorm(12, mean = 0.5, sd = 0.1))
+)
+
+column_fixture(
+  "unbalanced", "Columns of 3, 10 and 25 values; the shorter ones end in empty cells.",
+  list(rnorm(3, 1, 0.2), rnorm(10, 2, 0.5), rnorm(25, 3, 1))
+)
+
+column_fixture(
+  "n_small", "Columns with n = 0, 1 and 2.",
+  list(c(NaN, NaN, NaN), c(NaN, 4.2, NaN), c(5, NaN, 7))
+)
+
+column_fixture(
+  "missing", "Missing values scattered inside the columns.",
+  list(c(1.2, NaN, 3.4, 2.2, NaN, 2.9), c(NaN, NaN, 10, 12, 11.5, NaN), c(7, 8, 9, 10, 11, 12))
+)
+
+column_fixture(
+  "ties", "Repeated values within columns.",
+  list(c(2, 2, 3, 3), c(1, 1, 1, 5), c(4, 4, 4, 4.5))
+)
+
+column_fixture(
+  "constant", "All values equal: SD and SEM are 0 and the CI is [mean, mean].",
+  list(rep(3.3, 6), rep(-7.77, 4), c(1e300, 1e300, NaN), rep(0, 5))
+)
+
+column_fixture(
+  "large_offset", "Small spread on a large offset, where naive sums lose precision.",
+  list(1e9 + c(0.1, 0.2, 0.3, 0.4, 0.5), 1e15 + c(1, 2, 3, 4, 6), 1e-300 * c(1.5, 2.5, 3.5))
+)
+
+column_fixture(
+  "infinite", "Infinite values: the mean is infinite (or NaN), SD, SEM and CI are NaN.",
+  list(c(1, 2, Inf), c(Inf, -Inf, 1), c(-Inf, NaN, 3))
+)
+
+column_fixture(
+  "many_values", "10,000 values in one column and 5,000 in another, some missing.",
+  local({
+    a <- rnorm(10000, mean = 100, sd = 15)
+    b <- rnorm(5000, mean = -2, sd = 0.3)
+    a[sample(10000, 200)] <- NaN
+    list(a, b)
+  })
+)
