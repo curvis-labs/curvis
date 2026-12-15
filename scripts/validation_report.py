@@ -66,6 +66,11 @@ REFERENCES: dict[str, Reference] = {
         "stats::sd, stats::qt, stats::t.test",
         "Describe",
     ),
+    "column_stats": Reference(
+        "Descriptive statistics of a single Y column (all its values)",
+        "stats::sd, stats::qt, stats::t.test",
+        "Describe",
+    ),
     "box_stats": Reference(
         "Box plot five-number summary", "stats::quantile (type = 6)", "Describe"
     ),

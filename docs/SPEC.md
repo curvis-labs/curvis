@@ -62,7 +62,7 @@ In the dialog the analyses of a family are one list, grouped in sections (for cu
 
 | Family | Analysis | Details |
 | --- | --- | --- |
-| Compare groups | Descriptive statistics | n, mean, SD, SEM and 95% confidence interval of each replicate group, row by row |
+| Compare groups | Descriptive statistics | n, mean, SD, SEM and 95% confidence interval of each replicate group, row by row, and of each Y column that is not in a replicate group, over all its values (its replicates are its rows, as in a column table) |
 | Compare groups | t-test | Unpaired or paired; mean difference with a confidence interval |
 | Compare groups | One-way ANOVA | Ordinary or repeated measures; Dunnett (vs. control), Holm or Tukey post-hoc tests |
 | Compare groups | Two-way ANOVA | Two named factors, built from category groups; Tukey post-hoc test for each significant factor; since 1.5, multiple comparisons of the cell means: the series within each category (Prism's "within each row"), the categories within each series, or all cells with each other, either all pairs (Tukey's test by default) or each against a chosen control (Dunnett's test by default), with Šídák or Bonferroni as options. Comparisons use the pooled error of the full model (MS residual and its df). Each category (or series) is one family by default; an option makes all of them one family, with Šídák or Bonferroni. Each comparison gives the difference, its 95% confidence interval, t and the adjusted P value |

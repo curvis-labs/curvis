@@ -10,7 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.validation.adapters import ADAPTERS, AWAITING_FIXTURES, run_descriptive_analysis
+from tests.validation.adapters import (
+    ADAPTERS,
+    AWAITING_FIXTURES,
+    run_column_analysis,
+    run_descriptive_analysis,
+)
 from tests.validation.harness import (
     FIXTURE_DIR,
     REPO_ROOT,
@@ -73,7 +78,12 @@ def test_tolerance_exceptions_are_documented() -> None:
     assert not missing, f"tolerance exceptions not listed in TOLERANCES.md: {sorted(missing)}"
 
 
-DESCRIPTIVE = [p for p in FIXTURES if p.parent.name == "descriptive_stats"]
+# A single Y column is summarised down the column, not row by row, so the
+# single_column case is checked against row_stats only.
+DESCRIPTIVE = [
+    p for p in FIXTURES if p.parent.name == "descriptive_stats" and p.stem != "single_column"
+]
+COLUMNS = [p for p in FIXTURES if p.parent.name == "column_stats"]
 
 
 @pytest.mark.parametrize("path", DESCRIPTIVE, ids=fixture_id)
@@ -82,5 +92,15 @@ def test_descriptive_statistics_analysis_matches_r(path: Path) -> None:
     fixtures as row_stats and mean_ci."""
     fixture = load_fixture(path)
     mismatches = compare(fixture, run_descriptive_analysis(fixture.inputs))
+    if mismatches:
+        pytest.fail(format_report(fixture, mismatches), pytrace=False)
+
+
+@pytest.mark.parametrize("path", COLUMNS, ids=fixture_id)
+def test_descriptive_statistics_of_single_columns_matches_r(path: Path) -> None:
+    """The Descriptive statistics analysis on ticked Y columns without a replicate group:
+    each column summarised over all its values."""
+    fixture = load_fixture(path)
+    mismatches = compare(fixture, run_column_analysis(fixture.inputs))
     if mismatches:
         pytest.fail(format_report(fixture, mismatches), pytrace=False)
