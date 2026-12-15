@@ -155,7 +155,7 @@ def main() -> None:
                 dialog.deleteLater()
                 app.processEvents()
             recent_projects(settings, root)
-            window_shot(settings, app, "launcher", launcher, (1000, 620))
+            window_shot(settings, app, "launcher", launcher, (1000, 700))
             window_shot(settings, app, "main-window", dose_response_results)
             window_shot(settings, app, "graph-panel", dose_response_graph)
             window_shot(settings, app, "results-panel", group_comparison_results)

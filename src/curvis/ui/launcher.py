@@ -10,6 +10,7 @@ launcher follows the theme.
 from __future__ import annotations
 
 import functools
+import itertools
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -238,10 +239,50 @@ def draw_xy(painter: QPainter, rect: QRectF, palette: QPalette) -> None:
     painter.restore()
 
 
+def draw_paired(painter: QPainter, rect: QRectF, palette: QPalette) -> None:
+    """The picture of *Paired comparison*: two columns of points with their means, and a
+    bracket over them."""
+    painter.save()
+    _thumb_origin(painter, rect)
+    _axes(painter, palette)
+    link = palette.color(_R.Link)
+    before = [(32, 30), (40, 36), (28, 40), (36, 44), (44, 34), (32, 48)]
+    after = [(76, 44), (84, 50), (72, 54), (80, 58), (88, 48), (76, 60)]
+    _dots(painter, link, before + after)
+    painter.setPen(_pen(link, 2.0))
+    painter.drawLine(QPointF(26, 39), QPointF(50, 39))
+    painter.drawLine(QPointF(70, 52), QPointF(94, 52))
+    painter.setPen(_pen(link, 1.5))
+    painter.drawPolyline([QPointF(36, 22), QPointF(36, 16), QPointF(82, 16), QPointF(82, 22)])
+    painter.restore()
+
+
+def draw_survival(painter: QPainter, rect: QRectF, palette: QPalette) -> None:
+    """The picture of *Survival comparison*: two falling step curves."""
+    painter.save()
+    _thumb_origin(painter, rect)
+    _axes(painter, palette)
+    link = palette.color(_R.Link)
+    light = QColor(link)
+    light.setAlphaF(0.45)
+    for color, steps in (
+        (light, [(14, 10), (30, 22), (44, 34), (58, 46), (74, 56), (110, 56)]),
+        (link, [(14, 10), (40, 16), (62, 24), (86, 32), (110, 32)]),
+    ):
+        points = [QPointF(*steps[0])]
+        for (_, y0), (x, y) in itertools.pairwise(steps):
+            points += [QPointF(x, y0), QPointF(x, y)]
+        painter.setPen(_pen(color, 2.0))
+        painter.drawPolyline(points)
+    painter.restore()
+
+
 SAMPLE_PICTURES: dict[str, PictureFn] = {
     "group_comparison": draw_bars,
     "dose_response": draw_dose_response,
     "xy_replicates": draw_xy,
+    "paired": draw_paired,
+    "survival": draw_survival,
 }
 """The picture of each sample tile, by sample key (see curvis.samples)."""
 
@@ -249,6 +290,8 @@ SAMPLE_NAMES = {
     "group_comparison": "Group comparison",
     "dose_response": "Dose-response",
     "xy_replicates": "XY with replicates",
+    "paired": "Paired comparison",
+    "survival": "Survival comparison",
 }
 """The sample names, here so the launcher does not import curvis.samples at start-up
 (a test checks that they match)."""

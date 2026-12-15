@@ -12,14 +12,16 @@ from dataclasses import dataclass, replace
 
 from curvis.analysis.base import Analysis, get, load_builtin
 from curvis.analysis.compare.anova_analysis import DUNNETT
-from curvis.charts.builder import default_spec
-from curvis.charts.spec import ChartFamily, ChartSpec, ErrorBars
+from curvis.charts.builder import default_spec, new_comparisons
+from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, ErrorBars
 from curvis.core.document import Document
 from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 
 GROUP_COMPARISON = "group_comparison"
 DOSE_RESPONSE = "dose_response"
 XY_REPLICATES = "xy_replicates"
+PAIRED = "paired"
+SURVIVAL = "survival"
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,15 @@ def _document(
     analysis: Analysis,
     family: ChartFamily,
     error_bars: ErrorBars = ErrorBars.SD,
+    *,
+    variant: ChartVariant | None = None,
+    comparisons: bool = False,
 ) -> Document:
     graph: ChartSpec = default_spec(table, family, [analysis], error_bars=error_bars)
+    if variant is not None:
+        graph = replace(graph, variant=variant)
+    if comparisons:
+        graph = replace(graph, comparisons=new_comparisons(graph, analysis.id))
     return Document(name=name, tables=[table], analyses=[analysis], graphs=[graph])
 
 
@@ -124,10 +133,66 @@ def xy_replicates() -> Document:
     return _document("XY with replicates", table, linear, ChartFamily.XY, ErrorBars.SEM)
 
 
+HEART_RATE = {
+    "Before": [72, 68, 80, 75, 66, 84, 70, 77, 79, 73],
+    "After": [65, 66, 71, 74, 60, 76, 73, 73, 69, 68],
+}
+
+
+def paired() -> Document:
+    """Resting heart rate of ten people before and after eight weeks of training: a
+    Wilcoxon signed-rank test, drawn as a column scatter with its P value."""
+    table = Table(
+        "Heart rate",
+        [Column.new(name, ColumnRole.Y, v, unit="bpm") for name, v in HEART_RATE.items()],
+    )
+    wilcoxon = _analysis("wilcoxon_signed_rank", table)
+    return _document(
+        "Paired comparison",
+        table,
+        wilcoxon,
+        ChartFamily.BAR,
+        variant=ChartVariant.COLUMN_SCATTER,
+        comparisons=True,
+    )
+
+
+SURVIVAL_DAYS = {
+    "Control": (
+        [6, 8, 9, 11, 12, 13, 14, 15, 16, 18, 19, 21, 23, 26, 30],
+        [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0],
+    ),
+    "Treated": (
+        [10, 14, 17, 19, 21, 22, 24, 26, 28, 30, 30, 30, 30, 30, 30],
+        [1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0],
+    ),
+}
+
+
+def survival() -> Document:
+    """Survival of mice in two groups over 30 days, with censored animals: Kaplan-Meier
+    curves compared with the log-rank test, whose P value the graph shows."""
+    columns: list[Column] = []
+    for name, (days, events) in SURVIVAL_DAYS.items():
+        columns.append(Column.new(f"{name} days", ColumnRole.TIME, days, unit="days"))
+        columns.append(Column.new(name, ColumnRole.EVENT, events))
+    table = Table("Survival", columns)
+    compare = _analysis("compare_survival", table)
+    document = _document(
+        "Survival comparison", table, compare, ChartFamily.SURVIVAL, comparisons=True
+    )
+    # The X axis is named after the first Time column ("Control days"); both are days.
+    graph = document.graphs[0]
+    document.graphs[0] = replace(graph, x_axis=replace(graph.x_axis, title="Days"))
+    return document
+
+
 SAMPLES: tuple[Sample, ...] = (
     Sample(GROUP_COMPARISON, "Group comparison", group_comparison),
     Sample(DOSE_RESPONSE, "Dose-response", dose_response),
     Sample(XY_REPLICATES, "XY with replicates", xy_replicates),
+    Sample(PAIRED, "Paired comparison", paired),
+    Sample(SURVIVAL, "Survival comparison", survival),
 )
 
 

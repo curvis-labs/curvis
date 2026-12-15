@@ -7,7 +7,7 @@ import pytest
 
 from curvis import samples
 from curvis.analysis.base import Analysis
-from curvis.charts.spec import ChartFamily, ErrorBars, Scale
+from curvis.charts.spec import ChartFamily, ChartVariant, ErrorBars, PLabel, Scale
 from curvis.core.document import Document
 from curvis.io import project
 from curvis.ui.launcher import SAMPLE_NAMES, SAMPLE_PICTURES
@@ -95,3 +95,30 @@ def test_sample_saves_and_opens_unchanged(key: str, tmp_path: Path) -> None:
 def test_unknown_sample() -> None:
     with pytest.raises(KeyError):
         samples.sample("nothing")
+
+
+def test_paired_comparison_is_a_wilcoxon_test_with_its_bracket() -> None:
+    document = samples.paired()
+    result = run(document)
+    assert result.method == "Wilcoxon matched-pairs signed rank test"  # type: ignore[attr-defined]
+    assert "statistically significant" in result.summary  # type: ignore[attr-defined]
+    graph = document.graphs[0]
+    assert graph.family is ChartFamily.BAR
+    assert graph.variant is ChartVariant.COLUMN_SCATTER
+    assert graph.comparisons is not None
+    assert graph.comparisons.analysis_id == document.analyses[0].id
+
+
+def test_survival_comparison_is_a_log_rank_test_shown_on_the_curves() -> None:
+    document = samples.survival()
+    assert len(document.analyses[0].inputs) == 2
+    result = run(document)
+    assert result.method == "Log-rank (Mantel-Cox) test"  # type: ignore[attr-defined]
+    assert "differs significantly" in result.summary  # type: ignore[attr-defined]
+    graph = document.graphs[0]
+    assert graph.family is ChartFamily.SURVIVAL
+    assert len(graph.series) == 2
+    assert graph.comparisons is not None
+    assert graph.comparisons.analysis_id == document.analyses[0].id
+    assert graph.comparisons.label is PLabel.P_VALUE
+    assert graph.x_axis.title == "Days"

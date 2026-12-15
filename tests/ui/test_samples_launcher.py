@@ -26,7 +26,11 @@ def settle(qtbot: QtBot, tab: DocumentTab) -> None:
     )
 
 
-@pytest.mark.parametrize("index", [1, 2, 3])
+def sample_entries(window: MainWindow) -> list[object]:
+    return [e for e in window.registry.entries() if e.category == "New from sample"]
+
+
+@pytest.mark.parametrize("index", [1, 2, 3, 4, 5])
 def test_a_sample_tile_opens_a_new_untitled_copy(
     window: MainWindow, qtbot: QtBot, index: int
 ) -> None:
@@ -90,9 +94,9 @@ def test_sample_actions_are_made_when_first_needed(
     file_menu.aboutToShow.emit()
     texts = [a.text() for a in file_menu.actions() if not a.isSeparator()]
     assert texts[:3] == ["&New project", "New from sa&mple", "&Open…"]
-    assert len([e for e in window.registry.entries() if e.category == "New from sample"]) == 3
+    assert len(sample_entries(window)) == len(SAMPLE_NAMES)
     file_menu.aboutToShow.emit()  # made once
-    assert len([e for e in window.registry.entries() if e.category == "New from sample"]) == 3
+    assert len(sample_entries(window)) == len(SAMPLE_NAMES)
 
 
 def test_palette_lists_the_samples(window: MainWindow, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -128,7 +132,7 @@ def test_sample_menu_works_while_a_project_is_open(window: MainWindow) -> None:
     assert [t.title for t in window.document_tabs()] == ["Untitled", "Group comparison"]
 
 
-@pytest.mark.parametrize("index", [1, 2, 3])
+@pytest.mark.parametrize("index", [1, 2, 3, 4, 5])
 def test_sample_pictures_draw_with_the_link_colour(window: MainWindow, index: int) -> None:
     tile = window.launcher.tiles[index]
     image = QImage(tile.size(), QImage.Format.Format_ARGB32)
