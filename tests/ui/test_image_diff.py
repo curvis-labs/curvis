@@ -163,6 +163,21 @@ def _long_y_title(turned: bool) -> tuple[ChartSpec, ChartData]:
     return replace(spec, title=title, aspect_ratio="square", show_legend=True, y_axis=y_axis), data
 
 
+def _wrapped_y_title(formatted: bool) -> tuple[ChartSpec, ChartData]:
+    """A Y axis title longer than the page: broken into lines no longer than the plot,
+    plain, or bold with italic and superscript parts."""
+    spec, data = _long_y_title(True)
+    if not formatted:
+        title = "Membrane thickness of the cells after treatment [nm]"
+        return replace(spec, y_axis=replace(spec.y_axis, title=title)), data
+    title = "Growth of E. coli per cm2 after a long treatment"
+    at, sup = title.index("E. coli"), title.index("2")
+    spans = (TextSpan(at, at + 7, italic=True), TextSpan(sup, sup + 1, script=Script.SUPER))
+    y_axis = replace(spec.y_axis, title=title, title_spans=spans)
+    styles = TextStyles(axis_titles=TextStyle(bold=True))
+    return replace(spec, y_axis=y_axis, text_styles=styles), data
+
+
 def _turned_bars(aspect_ratio: str, legend: bool) -> tuple[ChartSpec, ChartData]:
     """Category labels turned by 45°."""
     table = Table(
@@ -199,6 +214,8 @@ LAYOUTS = {
     "interaction-wide-legend": lambda: _wide_interaction(),
     "long-y-title-turned-labels": lambda: _long_y_title(True),
     "long-y-title-under-long-title": lambda: _long_y_title(False),
+    "y-title-in-lines": lambda: _wrapped_y_title(False),
+    "y-title-in-lines-formatted": lambda: _wrapped_y_title(True),
 }
 """Layouts that once differed between the renderers: a title wider than the plot, and
 turned category labels (both renderers now lay out a title and turned labels as

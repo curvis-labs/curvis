@@ -131,7 +131,8 @@ looks the same on screen, in an export and on every computer.
 
 The page leaves room for everything the graph shows: tick labels that reach past the plot
 get a margin, turned labels too long for the page are shortened with "…", and a legend
-too wide or too tall for the right of the plot moves under it.
+too wide or too tall for the right of the plot moves under it. A long Y axis title makes
+the plot shorter so the whole title fits; one longer than the page breaks into lines.
 
 The legend never squeezes the plot. Under the plot it takes at most 30% of the page
 height: it spreads over columns, then uses smaller text, then shortens long names in

@@ -237,9 +237,21 @@ def test_a_long_y_axis_title_shrinks_the_plot_to_fit_the_page() -> None:
     assert plot_high < short_high - 10
 
 
-def test_a_y_axis_title_longer_than_the_page_leaves_the_plot_alone() -> None:
+def test_a_y_axis_title_longer_than_the_page_breaks_into_lines() -> None:
+    import matplotlib
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from curvis.charts.render_mpl.figure import chart_rc, make_figure
+
     title = "Membrane thickness of the cells after treatment [nm]"
-    low, high, plot_low, plot_high, page, _pad = _y_title_extent(*_membrane(title))
-    assert high - low > page  # it cannot fit
+    spec, data = _membrane(title)
+    low, high, plot_low, plot_high, page, pad = _y_title_extent(spec, data)
+    assert low >= pad - 0.5 and high <= page - pad + 0.5
+    assert high - low <= plot_high - plot_low + 0.5  # each line no longer than the plot
     _l, _h, short_low, short_high, _p, _d = _y_title_extent(*_membrane("Thickness"))
-    assert (plot_low, plot_high) == pytest.approx((short_low, short_high))
+    assert (plot_low, plot_high) == pytest.approx((short_low, short_high))  # not shrunk
+    with matplotlib.rc_context(chart_rc(spec)):
+        fig = make_figure(spec, data)
+        FigureCanvasAgg(fig).draw()
+        lines = fig.axes[0].yaxis.label.get_text().split("\n")
+    assert len(lines) > 1 and " ".join(lines) == title

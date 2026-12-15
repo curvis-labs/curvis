@@ -1,5 +1,6 @@
 """A Y axis title longer than the plot is high: the plot shrinks so that the title fits
-the page, on screen as on export (the image-diff tests compare the two)."""
+the page; one longer than the page breaks into lines. On screen as on export (the
+image-diff tests compare the two)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from curvis.charts.axes import PAGE_PAD_PT, page_px, points_to_px
 from curvis.charts.builder import default_spec
 from curvis.charts.data import compute, gather
 from curvis.charts.render_qt.chart_view import ChartView
+from curvis.charts.richtext import plain_text
 from curvis.charts.spec import ChartFamily, ChartSpec, LabelAngle
 from tests.unit.charts_tables import column_table
 
@@ -83,9 +85,18 @@ def test_a_shorter_title_gives_the_plot_its_height_back(qtbot: QtBot) -> None:
     assert plot_box(view) == short
 
 
-def test_a_title_longer_than_the_page_leaves_the_plot_alone(qtbot: QtBot) -> None:
+def test_a_title_longer_than_the_page_breaks_into_lines(qtbot: QtBot) -> None:
     view = make_view(qtbot)
     show(qtbot, view, "Thickness")
     short = plot_box(view)
-    show(qtbot, view, "Membrane thickness of the cells after treatment [nm]")
-    assert plot_box(view) == short
+    title = "Membrane thickness of the cells after treatment [nm]"
+    show(qtbot, view, title)
+    label = view.plot_item.getAxis("left").label
+    lines = [plain_text(line) for line in label.lines]
+    assert len(lines) > 1 and " ".join(lines) == title
+    box, plot = title_box(view), plot_box(view)
+    assert box.height() <= plot.height() + 1  # each line no longer than the plot
+    assert plot.top() == pytest.approx(short.top())  # not shrunk
+    assert plot.bottom() == pytest.approx(short.bottom())
+    show(qtbot, view, "Thickness")  # back on one line
+    assert not label.lines and plot_box(view) == short
