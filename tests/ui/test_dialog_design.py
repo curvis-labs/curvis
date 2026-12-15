@@ -40,6 +40,7 @@ from curvis.compute import Scheduler
 from curvis.core import CalculationKind
 from curvis.settings import Settings
 from curvis.ui.dialogs import (
+    ANALYZE_MINIMUM,
     WORKBENCH_MINIMUM,
     WORKBENCH_SIZE,
     DialogSkeleton,
@@ -258,7 +259,8 @@ def test_workbench_dialogs_have_the_design_sizes(
         assert dialog.size() == QSize(WORKBENCH_SIZE.width(), max(FORMAT_HEIGHT, minimum.height()))
         return
     assert dialog.size() == WORKBENCH_SIZE
-    assert dialog.minimumSize() == WORKBENCH_MINIMUM
+    expected = ANALYZE_MINIMUM if name.startswith("analyze") else WORKBENCH_MINIMUM
+    assert dialog.minimumSize() == expected
 
 
 @pytest.mark.parametrize("name", SAMPLES)
