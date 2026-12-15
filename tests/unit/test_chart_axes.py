@@ -13,10 +13,12 @@ from curvis.charts.axes import (
     FONT_ASCENT_EM,
     FONT_DESCENT_EM,
     FONT_LINE_GAP_EM,
+    MIN_PLOT_SHARE,
     PADDING,
     axes_layout,
     chart_font_path,
     column_major,
+    fit_centred_title,
     label_ticks,
     legend_columns,
     linear_ticks,
@@ -427,3 +429,61 @@ def test_grid_color_is_a_light_tint_of_the_ink() -> None:
 
     assert grid_color("#000000", "#ffffff") == "#cccccc"
     assert grid_color("#ffffff", "#000000") == "#333333"
+
+
+# --- a long Y axis title -------------------------------------------------------------
+
+
+def test_a_title_that_fits_leaves_the_plot_alone() -> None:
+    assert fit_centred_title((20.0, 80.0), (30.0, 70.0), (0.0, 100.0)) == (0.0, 0.0)
+
+
+def test_a_title_past_the_high_end_shrinks_the_plot_there() -> None:
+    # Centred on 60, 70 long: it reaches 95 past a page that ends at 90.
+    low, high = fit_centred_title((40.0, 80.0), (25.0, 95.0), (10.0, 90.0))
+    # The plot ends at 70 now, centred on 55: the title runs from 20 to 90.
+    assert (low, high) == (0.0, pytest.approx(10.0))
+
+
+def test_a_title_past_the_low_end_shrinks_the_plot_there() -> None:
+    low, high = fit_centred_title((20.0, 60.0), (5.0, 75.0), (10.0, 90.0))
+    assert (low, high) == (pytest.approx(10.0), 0.0)
+
+
+def test_an_off_centre_title_is_moved_by_its_own_extent() -> None:
+    # The title's centre sits 5 above the plot's: it reaches 100, 10 past the page.
+    low, high = fit_centred_title((40.0, 80.0), (30.0, 100.0), (10.0, 90.0))
+    assert (low, high) == (0.0, pytest.approx(20.0))
+
+
+def test_a_title_longer_than_the_page_leaves_the_plot_alone() -> None:
+    assert fit_centred_title((20.0, 80.0), (-10.0, 110.0), (0.0, 100.0)) == (0.0, 0.0)
+
+
+def test_the_plot_keeps_a_share_of_its_height() -> None:
+    low, high = fit_centred_title((80.0, 100.0), (50.0, 130.0), (0.0, 100.0))
+    assert (low, high) == (0.0, pytest.approx(20.0 * (1 - MIN_PLOT_SHARE)))
+
+
+@given(
+    start=st.floats(0.0, 400.0),
+    size=st.floats(10.0, 400.0),
+    length=st.floats(1.0, 500.0),
+)
+def test_a_title_that_can_fit_does(start: float, size: float, length: float) -> None:
+    room = (0.0, 500.0)
+    end = min(start + size, room[1])
+    assume(end - start > 1.0)
+    low, high = fit_centred_title(
+        (start, end), ((start + end - length) / 2, (start + end + length) / 2), room
+    )
+    assert low >= 0.0 and high >= 0.0 and low * high == 0.0
+    if length > room[1] - room[0]:
+        assert (low, high) == (0.0, 0.0)
+        return
+    new_start, new_end = start + low, end - high
+    assert new_end - new_start >= MIN_PLOT_SHARE * (end - start) - 1e-9
+    centre = (new_start + new_end) / 2
+    if new_end - new_start > MIN_PLOT_SHARE * (end - start) + 1e-9:
+        assert centre - length / 2 >= room[0] - 1e-6
+        assert centre + length / 2 <= room[1] + 1e-6

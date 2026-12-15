@@ -189,3 +189,57 @@ def test_a_title_wider_than_the_plot_breaks_into_lines(title: str, lines: int) -
 
 def test_a_title_that_fits_is_left_whole() -> None:
     assert titled("Dose")[0] == "Dose"
+
+
+def _membrane(y_title: str):  # type: ignore[no-untyped-def]
+    """The bug report: bars with turned category labels, a title and a Y axis title
+    longer than the plot is high."""
+    from curvis.charts.spec import LabelAngle
+
+    spec, data = bars(ChartVariant.BAR)
+    spec = replace(
+        spec,
+        title="Membrane thickness",
+        text_size=12.0,
+        x_axis=replace(spec.x_axis, label_angle=LabelAngle.ANGLED),
+        y_axis=replace(spec.y_axis, title=y_title),
+    )
+    return spec, data
+
+
+def _y_title_extent(spec, data) -> tuple[float, ...]:  # type: ignore[no-untyped-def]
+    """(title bottom, title top, plot bottom, plot top, page height, page padding) in
+    pixels."""
+    import matplotlib
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from curvis.charts.axes import PAGE_PAD_PT
+    from curvis.charts.render_mpl.figure import chart_rc, make_figure
+
+    with matplotlib.rc_context(chart_rc(spec)):
+        fig = make_figure(spec, data)
+        canvas = FigureCanvasAgg(fig)
+        canvas.draw()
+        ax = fig.axes[0]
+        title = ax.yaxis.label.get_window_extent(canvas.get_renderer())
+        plot = ax.get_window_extent()
+        pad = PAGE_PAD_PT / 72 * fig.dpi
+        return title.y0, title.y1, plot.y0, plot.y1, fig.bbox.height, pad
+
+
+def test_a_long_y_axis_title_shrinks_the_plot_to_fit_the_page() -> None:
+    spec, data = _membrane("Membrane thickness [nm]")
+    low, high, plot_low, plot_high, page, pad = _y_title_extent(spec, data)
+    assert low >= pad - 0.5 and high <= page - pad + 0.5
+    assert high == pytest.approx(page - pad, abs=0.5)  # no more than it takes
+    _l, _h, short_low, short_high, _p, _d = _y_title_extent(*_membrane("Thickness"))
+    assert plot_low == pytest.approx(short_low)  # shrunk at the top only
+    assert plot_high < short_high - 10
+
+
+def test_a_y_axis_title_longer_than_the_page_leaves_the_plot_alone() -> None:
+    title = "Membrane thickness of the cells after treatment [nm]"
+    low, high, plot_low, plot_high, page, _pad = _y_title_extent(*_membrane(title))
+    assert high - low > page  # it cannot fit
+    _l, _h, short_low, short_high, _p, _d = _y_title_extent(*_membrane("Thickness"))
+    assert (plot_low, plot_high) == pytest.approx((short_low, short_high))
