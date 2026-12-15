@@ -8,7 +8,8 @@
 # Each case writes two_way_rm_anova/<case>, two_way_rm_tukey_a/<case> and
 # two_way_rm_tukey_b/<case>; comparisons cases write two_way_rm_comparisons/<case>.
 #
-# Decisions (proposed for step 8.7, to be confirmed by the project owner):
+# Decisions for step 8.7 (pooled error confirmed by the project owner, 2026-12-15; the
+# others follow repeated-measures one-way ANOVA):
 # - Subjects are rows, as in repeated-measures one-way ANOVA. Factor A is the series,
 #   factor B the category groups (as in two_way_anova.R). repeated = "a": the series
 #   are repeated; each subject belongs to one category and row r of that category's
