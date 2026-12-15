@@ -52,6 +52,8 @@ FIELD_WIDTH = 120
 
 WORKBENCH_SIZE = QSize(900, 640)
 WORKBENCH_MINIMUM = QSize(820, 540)
+ANALYZE_MINIMUM = QSize(820, 550)
+"""The Analyze dialog is 10 px taller at least, for the options of two-way ANOVA."""
 SIMPLE_MINIMUM_WIDTH = 360
 
 
@@ -199,9 +201,9 @@ class DialogSkeleton:
         return isinstance(label, QLabel) and bool(label.text()) and label.isVisible()
 
 
-def size_workbench(dialog: QDialog) -> None:
+def size_workbench(dialog: QDialog, minimum: QSize = WORKBENCH_MINIMUM) -> None:
     """Default and minimum size of a workbench dialog."""
-    dialog.setMinimumSize(WORKBENCH_MINIMUM)
+    dialog.setMinimumSize(minimum)
     dialog.resize(WORKBENCH_SIZE)
 
 

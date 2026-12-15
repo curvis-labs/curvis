@@ -124,7 +124,7 @@ CORRECTION_CHOICES = (
 
 @dataclass(frozen=True)
 class TwoWayParams(Params):
-    factor_name: str = param(DEFAULT_FACTOR, "Name of the first &factor", advanced=True)
+    factor_name: str = param(DEFAULT_FACTOR, "Name of the first &factor")
     design: str = param(ORDINARY, "De&sign", choices=DESIGN_CHOICES)
     comparisons: str = param(MAIN_EFFECTS, "&Multiple comparisons", choices=COMPARE_CHOICES)
     compare_with: str = param(PAIRS, "Compare each &with", choices=COMPARE_WITH_CHOICES)
