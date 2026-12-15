@@ -32,8 +32,9 @@ with a double-click.
 Curvis opens on the start screen. Click a tile to begin:
 
 - **Blank project**: an empty table (also Ctrl+N).
-- **Group comparison**, **Dose-response** and **XY with replicates**: sample projects
-  with data, an analysis and a graph. Each opens as a new copy, so you can change it
+- **Group comparison**, **Dose-response**, **XY with replicates**, **Paired comparison**
+  (a Wilcoxon signed-rank test) and **Survival comparison** (a log-rank test): sample
+  projects with data, an analysis and a graph. Each opens as a new copy, so you can change it
   freely; **Save** asks where to keep it. The samples are also under **File › New from
   sample**.
 

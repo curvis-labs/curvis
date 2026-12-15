@@ -43,7 +43,8 @@ When Curvis starts, and whenever no project is open, it shows the launcher.
 ![The launcher with recent projects](images/launcher.png)
 
 - Tiles to start from: a blank project and the sample projects (Group comparison,
-  Dose-response and XY with replicates), each sample with a small picture of its graph.
+  Dose-response, XY with replicates, Paired comparison and Survival comparison), each
+  sample with a small picture of its graph.
 - **Open project…** to pick a file.
 - The recent projects, with their folder and when they were last used ("2 days ago").
   Click one to open it. Right-click it to remove it from the list (the file is kept). A
