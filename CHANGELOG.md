@@ -39,6 +39,11 @@ version opens in every later version.
 - **Arch Linux**: Curvis is on the AUR as `curvis-bin` (`yay -S curvis-bin`), updated
   with every release.
 
+### Fixed
+
+- A Y axis title longer than the plot is high is no longer cut off at the page edge:
+  the plot gets shorter so that the whole title fits, on screen and on export.
+
 ## 1.4.0 — 2026-12-09
 
 ### New
