@@ -9,8 +9,16 @@ not respond (the worker holding the GIL, say).
 The warm-up round writes the session's first copy, which loads what pyarrow loads on
 first use; in the app the preloader has loaded those modules long before the first
 autosave, which comes minutes after a project is opened.
+
+The window fixture freezes the objects that exist once the window is up, as the app
+does when start-up is over (:func:`curvis.compute.gc_main_thread.freeze_startup_objects`).
+Without that, a full garbage collection here visits every object that the benchmarks
+before this one left behind (about 300,000), which takes 100-200 ms on CI; when one fell
+due during a round, the timer below measured that collection instead of the copy, and the
+benchmark failed now and then. The garbage the copies make is still collected, and timed.
 """
 
+import gc
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +28,7 @@ import pytest
 from PySide6.QtCore import QSettings, Qt, QTimer
 from pytestqt.qtbot import QtBot
 
+from curvis.compute import gc_main_thread
 from curvis.core import RenameTable
 from curvis.io.recovery import RecoveryStore
 from curvis.settings import Settings
@@ -36,12 +45,22 @@ def window(qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ite
     settings = Settings(QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
     win = MainWindow(settings, recovery=RecoveryStore(tmp_path / "recovery"))
     qtbot.addWidget(win)
-    yield win
-    # Shut the scheduler down (and wait) before closing: the window's own shutdown does
-    # not wait, which leaves garbage collection on the main thread for later benchmarks.
-    if win._scheduler is not None:
-        win._scheduler.shutdown()
-    win.close()
+    # Start-up is over: freeze what is alive, as the app does (see the module docstring).
+    gc.collect()
+    gc.freeze()
+    gc_main_thread._long_lived_total, gc_main_thread._long_lived_pending = 0, 0
+    try:
+        yield win
+    finally:
+        # Shut the scheduler down (and wait) before closing: the window's own shutdown
+        # does not wait, which leaves garbage collection on the main thread for later
+        # benchmarks.
+        if win._scheduler is not None:
+            win._scheduler.shutdown()
+        win.close()
+        gc.unfreeze()
+        gc_main_thread._long_lived_total = len(gc.get_objects(2))
+        gc_main_thread._long_lived_pending = 0
 
 
 def test_recovery_copy_of_10mb_project_does_not_block_ui(
