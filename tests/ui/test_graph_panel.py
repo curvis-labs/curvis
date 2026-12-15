@@ -5,8 +5,9 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QHelpEvent
+from PySide6.QtWidgets import QApplication, QDialog, QToolTip
 from pytestqt.qtbot import QtBot
 
 from curvis.analysis.base import Analysis
@@ -135,6 +136,28 @@ def test_hovering_a_point_shows_its_table_values(tab: DocumentTab, qtbot: QtBot)
     ]
     far = point_scene_pos(chart, 1, 2) + QPointF(40, 40)
     assert chart.tooltip_at(far) is None
+
+
+def test_tooltip_stays_while_the_pointer_rests(tab: DocumentTab, qtbot: QtBot) -> None:
+    """Qt sends a tooltip event when the pointer rests; the graphics scene answers it by
+    hiding tooltips no item set, so the chart answers it itself."""
+    tab.plot(ChartFamily.XY)
+    settle(qtbot, tab)
+    chart = chart_of(tab)
+    chart.resize(640, 480)
+    chart.show()
+    qtbot.waitExposed(chart)
+    view = chart.plot_widget
+    at = view.mapFromScene(point_scene_pos(chart, 1, 2))
+    chart._on_mouse_moved(view.mapToScene(at))
+    assert QToolTip.isVisible()
+    rest = QHelpEvent(QEvent.Type.ToolTip, at, view.viewport().mapToGlobal(at))
+    QApplication.sendEvent(view.viewport(), rest)
+    assert rest.isAccepted()
+    qtbot.wait(600)  # longer than Qt's delay before it hides a tooltip
+    assert QToolTip.isVisible()
+    assert QToolTip.text().startswith("Drug · row 3")
+    QToolTip.hideText()
 
 
 def test_tooltip_on_a_log_axis_shows_the_typed_x(tab: DocumentTab, qtbot: QtBot) -> None:
