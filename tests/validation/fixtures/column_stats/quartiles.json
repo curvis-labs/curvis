@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "analysis": "column_stats",
+  "case": "quartiles",
+  "description": "Columns of 1, 2, 3, 4, 7 and 11 values, with ties and negatives.",
+  "generated_by": {
+    "script": "validation/r/scripts/descriptive_stats.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "columns": [
+      [6.5, "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+      [2, -2, "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+      [1, 5, 3, "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+      [4, 4, 1, 9, "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+      [-3, 8, 0, 0, 2.5, 11, 6, "NaN", "NaN", "NaN", "NaN"],
+      [1, 2, 2, 2, 3, 5, 8, 13, 21, 34, 55]
+    ]
+  },
+  "expected": {
+    "n": [1, 2, 3, 4, 7, 11],
+    "mean": [6.5, 0, 3, 4.5, 3.5, 13.272727272727273],
+    "sd": ["NaN", 2.8284271247461903, 2, 3.3166247903553998, 5.0083264004389063, 17.216799406921769],
+    "sem": ["NaN", 2, 1.1547005383792517, 1.6583123951776999, 1.892969448600091, 5.1910603385066256],
+    "ci_lower": ["NaN", -25.412409472349388, -1.9682754235006596, -0.77749015503944674, -1.1319293776349202, 1.7063240494956391],
+    "ci_upper": ["NaN", 25.412409472349388, 7.9682754235006596, 9.7774901550394464, 8.1319293776349202, 24.839130495958909],
+    "cv": ["NaN", "NaN", 66.666666666666671, 73.702773119008896, 143.09504001254018, 129.71561196995853],
+    "min": [6.5, -2, 1, 1, -3, 1],
+    "q1": [6.5, -2, 1, 1.75, 0, 2],
+    "median": [6.5, 0, 3, 4, 2.5, 5],
+    "q3": [6.5, 2, 5, 7.75, 8, 21],
+    "max": [6.5, 2, 5, 9, 11, 55],
+    "range": [0, 4, 4, 8, 14, 54],
+    "iqr": [0, 4, 4, 6, 8, 19]
+  },
+  "kinds": {
+    "n": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_lower": "ci",
+    "ci_upper": "ci",
+    "cv": "statistic",
+    "min": "exact",
+    "q1": "statistic",
+    "median": "statistic",
+    "q3": "statistic",
+    "max": "exact",
+    "range": "exact",
+    "iqr": "statistic"
+  }
+}

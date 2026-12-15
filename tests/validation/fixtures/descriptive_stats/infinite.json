@@ -25,7 +25,15 @@
     "sd": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
     "sem": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
     "ci_lower": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
-    "ci_upper": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"]
+    "ci_upper": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+    "cv": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+    "min": [1, "-Inf", "-Inf", "Inf", "-Inf", "Inf", "-Inf"],
+    "q1": [1, "-Inf", "-Inf", "Inf", "-Inf", "Inf", "-Inf"],
+    "median": [2, 1, 1, "Inf", "-Inf", "Inf", "-Inf"],
+    "q3": ["Inf", 2, "Inf", "Inf", "-Inf", "Inf", 3],
+    "max": ["Inf", 2, "Inf", "Inf", "-Inf", "Inf", 3],
+    "range": ["Inf", "Inf", "Inf", "NaN", "NaN", "NaN", "Inf"],
+    "iqr": ["Inf", "Inf", "Inf", "NaN", "NaN", "NaN", "Inf"]
   },
   "kinds": {
     "n": "exact",
@@ -33,6 +41,14 @@
     "sd": "statistic",
     "sem": "statistic",
     "ci_lower": "ci",
-    "ci_upper": "ci"
+    "ci_upper": "ci",
+    "cv": "statistic",
+    "min": "exact",
+    "q1": "statistic",
+    "median": "statistic",
+    "q3": "statistic",
+    "max": "exact",
+    "range": "exact",
+    "iqr": "statistic"
   }
 }

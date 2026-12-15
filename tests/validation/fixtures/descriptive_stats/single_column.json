@@ -23,7 +23,15 @@
     "sd": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
     "sem": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
     "ci_lower": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
-    "ci_upper": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"]
+    "ci_upper": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+    "cv": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN"],
+    "min": [1.5, "NaN", -2, 0, 1000000, "NaN"],
+    "q1": [1.5, "NaN", -2, 0, 1000000, "NaN"],
+    "median": [1.5, "NaN", -2, 0, 1000000, "NaN"],
+    "q3": [1.5, "NaN", -2, 0, 1000000, "NaN"],
+    "max": [1.5, "NaN", -2, 0, 1000000, "NaN"],
+    "range": [0, "NaN", 0, 0, 0, "NaN"],
+    "iqr": [0, "NaN", 0, 0, 0, "NaN"]
   },
   "kinds": {
     "n": "exact",
@@ -31,6 +39,14 @@
     "sd": "statistic",
     "sem": "statistic",
     "ci_lower": "ci",
-    "ci_upper": "ci"
+    "ci_upper": "ci",
+    "cv": "statistic",
+    "min": "exact",
+    "q1": "statistic",
+    "median": "statistic",
+    "q3": "statistic",
+    "max": "exact",
+    "range": "exact",
+    "iqr": "statistic"
   }
 }
