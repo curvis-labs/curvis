@@ -639,6 +639,48 @@
       ]
     },
     {
+      "name": "test_two_way_rm_anova_analysis_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_two_way_rm_anova_analysis_10k_points",
+      "stats": {
+        "min": 0.29070681400000353
+      },
+      "runs": [
+        {
+          "min": 0.29070681400000353,
+          "median": 0.29213374299999373
+        },
+        {
+          "min": 0.29296724599998925,
+          "median": 0.29341103999996676
+        },
+        {
+          "min": 0.29177484499996353,
+          "median": 0.2926055629999951
+        }
+      ]
+    },
+    {
+      "name": "test_two_way_rm_anova_10k_points",
+      "fullname": "tests/bench/test_stats.py::test_two_way_rm_anova_10k_points",
+      "stats": {
+        "min": 0.0007882279999762432
+      },
+      "runs": [
+        {
+          "min": 0.0007952560000035191,
+          "median": 0.0008219704999987698
+        },
+        {
+          "min": 0.0007939199999782431,
+          "median": 0.0008203900000012254
+        },
+        {
+          "min": 0.0007882279999762432,
+          "median": 0.0008168569999611464
+        }
+      ]
+    },
+    {
       "name": "test_4pl_12_points_by_20_series",
       "fullname": "tests/bench/test_fit.py::test_4pl_12_points_by_20_series",
       "stats": {

@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "both_n_two",
+  "description": "2 x 2 design, both repeated on 2 subjects (every error on 1 df).",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [1, 2.1000000000000001],
+        [2.2000000000000002, 3]
+      ],
+      [
+        [1.8999999999999999, 2.6000000000000001],
+        [4.0999999999999996, 4.4000000000000004]
+      ]
+    ],
+    "repeated": "both"
+  },
+  "expected": {
+    "n_subjects": [2],
+    "n_incomplete": 0,
+    "cell_mean": [1.55, 2.6000000000000001, 2.25, 4.25],
+    "ss_subjects": 1.0512500000000007,
+    "df_subjects": 1,
+    "ss_a": 2.7612499999999991,
+    "df_a": 1,
+    "ms_a": 2.7612499999999991,
+    "f_a": 27.271604938271683,
+    "p_a": 0.12044783838145055,
+    "ss_error_a": 0.10124999999999967,
+    "df_error_a": 1,
+    "ms_error_a": 0.10124999999999967,
+    "gg_epsilon_a": 1,
+    "gg_p_a": 0.12044783838145055,
+    "ss_b": 4.6512499999999992,
+    "df_b": 1,
+    "ms_b": 4.6512499999999992,
+    "f_b": 75.938775510204223,
+    "p_b": 0.072736564258822536,
+    "ss_error_b": 0.061249999999999874,
+    "df_error_b": 1,
+    "ms_error_b": 0.061249999999999874,
+    "gg_epsilon_b": 1,
+    "gg_p_b": 0.072736564258822536,
+    "ss_interaction": 0.4512500000000006,
+    "df_interaction": 1,
+    "ms_interaction": 0.4512500000000006,
+    "f_interaction": 361.0000000000054,
+    "p_interaction": 0.033475416713147965,
+    "ss_error_interaction": 0.0012499999999999829,
+    "df_error_interaction": 1,
+    "ms_error_interaction": 0.0012499999999999829,
+    "gg_epsilon_interaction": 1,
+    "gg_p_interaction": 0.033475416713147965
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "series_n_two",
+  "description": "3 series repeated; 2 subjects in each of 2 categories (df 2 and 4).",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [4.0999999999999996, 5],
+        [6.2000000000000002, 7.0999999999999996]
+      ],
+      [
+        [5.2999999999999998, 5.9000000000000004],
+        [7, 8.4000000000000004]
+      ],
+      [
+        [6, 7.2000000000000002],
+        [7.7000000000000002, 9.3000000000000007]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "n_subjects": [2, 2],
+    "n_incomplete": 0,
+    "cell_mean": [4.5499999999999998, 6.6500000000000004, 5.5999999999999996, 7.7000000000000002, 6.5999999999999996, 8.5],
+    "ss_subjects": 3.7500000000000018,
+    "df_subjects": 2,
+    "ss_a": 7.6200000000000019,
+    "df_a": 2,
+    "ms_a": 3.8100000000000009,
+    "f_a": 69.272727272727252,
+    "p_a": 0.00078743231986672297,
+    "ss_error_a": 0.22000000000000011,
+    "df_error_a": 4,
+    "ms_error_a": 0.055000000000000028,
+    "gg_epsilon_a": 0.90298507462686528,
+    "gg_p_a": 0.0013664917065185124,
+    "ss_b": 12.40333333333334,
+    "df_b": 1,
+    "ms_b": 12.40333333333334,
+    "f_b": 6.6151111111111112,
+    "p_b": 0.12372962334182096,
+    "ss_error_b": 3.7500000000000018,
+    "df_error_b": 2,
+    "ms_error_b": 1.8750000000000009,
+    "gg_epsilon_b": 1,
+    "gg_p_b": 0.12372962334182096,
+    "ss_interaction": 0.026666666666666672,
+    "df_interaction": 2,
+    "ms_interaction": 0.013333333333333336,
+    "f_interaction": 0.24242424242424235,
+    "p_interaction": 0.7954711468224982,
+    "ss_error_interaction": 0.22000000000000011,
+    "df_error_interaction": 4,
+    "ms_error_interaction": 0.055000000000000028,
+    "gg_epsilon_interaction": 0.90298507462686528,
+    "gg_p_interaction": 0.7773315143772066
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

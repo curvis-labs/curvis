@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_comparisons",
+  "case": "both_n_two_within_b_tukey",
+  "description": "Series within each category, Tukey on 1 df.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "emmeans": "2.0.4",
+      "jsonlite": "2.0.0",
+      "lme4": "2.1.0",
+      "pbkrtest": "0.5.5",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [1, 2.1000000000000001],
+        [2.2000000000000002, 3]
+      ],
+      [
+        [1.8999999999999999, 2.6000000000000001],
+        [4.0999999999999996, 4.4000000000000004]
+      ]
+    ],
+    "repeated": "both",
+    "compare": "within_b",
+    "type": "pairs",
+    "control": -1,
+    "correction": "tukey",
+    "one_family": false
+  },
+  "expected": {
+    "by": [0, 1],
+    "group_i": [0, 0],
+    "group_j": [1, 1],
+    "comparisons": 1,
+    "df": [1.0246875952453518, 1.0246875952453518],
+    "difference": [0.69999999999999996, 1.6499999999999999],
+    "se": [0.22638462845343504, 0.22638462845343504],
+    "t": [3.0920827300957083, 7.2884807209398836],
+    "p_value": [0.19427644695978996, 0.083034239157878581],
+    "ci_lower": [-2.0177790580049049, -1.0677790580049051],
+    "ci_upper": [3.4177790580049052, 4.3677790580049045]
+  },
+  "kinds": {
+    "by": "exact",
+    "group_i": "exact",
+    "group_j": "exact",
+    "comparisons": "exact",
+    "df": "statistic",
+    "difference": "statistic",
+    "se": "statistic",
+    "t": "statistic",
+    "p_value": "p_value",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

@@ -32,6 +32,9 @@ version opens in every later version.
   treated against control at each time point), the categories within each series, or
   every cell, with Tukey's, Dunnett's, Šídák's or Bonferroni's test on the pooled error.
   Grouped bar, box and violin graphs can show them as brackets inside each cluster.
+- **Repeated-measures two-way ANOVA**: the series, the categories or both measured on the
+  same subjects (one per row), with the Greenhouse-Geisser correction, and the same
+  multiple comparisons as the ordinary two-way ANOVA.
 - **QQ plot** graph type: each value against the value a normal distribution predicts,
   with the line of identity.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a

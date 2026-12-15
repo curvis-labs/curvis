@@ -66,6 +66,7 @@ from curvis.core import Document
 from curvis.data import ColumnRole, Table
 from curvis.ui.analyze_options import FixedTable, XRangeEditor
 from curvis.ui.dialogs import (
+    ANALYZE_MINIMUM,
     FIELD_WIDTH,
     CollapsibleSection,
     DialogSkeleton,
@@ -430,7 +431,7 @@ class AnalyzeDialog(QDialog):
                 family_types.append(kind)
         self.setWindowTitle("Edit analysis" if analysis else "Analyze")
         self._build()
-        size_workbench(self)
+        size_workbench(self, ANALYZE_MINIMUM)
         if analysis is not None:
             self._load(analysis)
         else:
