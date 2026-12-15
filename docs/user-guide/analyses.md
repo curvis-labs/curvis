@@ -62,6 +62,26 @@ one comparison per category and no correction. Under Advanced, **Correction** of
 or Bonferroni instead, and **One family for all categories or series** corrects for every
 comparison at once (with Šídák or Bonferroni), as older versions of Prism did.
 
+### Repeated measures in a two-way ANOVA
+
+When the same subjects are measured more than once, choose a repeated-measures **Design**.
+Each row is one subject; a series with several replicate columns is matched column by
+column.
+
+- **Series repeated**: each category holds its own subjects, and each row is measured in
+  every series. For example, the categories are Control and Drug and the series are time
+  points: row 3 of Control is one animal measured on every day.
+- **Categories repeated**: each series holds its own subjects, and each row is measured in
+  every category.
+- **Both repeated**: each row is one subject measured in every cell.
+
+A subject with a missing value is left out, and the result says how many. Each effect is
+tested against its own error term, with the Greenhouse-Geisser correction (under
+Advanced, **Assume sphericity** turns it off). Tukey's test and the multiple comparisons
+use the pooled error of the model and assume sphericity, as Prism does when sphericity is
+assumed; comparisons between different subjects get their own degrees of freedom, shown
+in the results. Comparing every cell uses Šídák's or Bonferroni's test.
+
 ## Fit a curve
 
 | Section | Fits | Reports |
