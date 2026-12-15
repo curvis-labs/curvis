@@ -184,7 +184,9 @@ R references: `afex::aov_car` (or `stats::aov` with an `Error()` term) and `emme
 **Done when**
 - [x] The validation report covers every analysis added in this phase.
 - [x] The user guide has pages or sections for excluded values, the new tests and survival comparisons; a sample project shows a paired non-parametric analysis and a survival comparison.
-- [ ] All benchmarks meet their targets; 1.5.0 is released and offered by the updater.
+- [x] All benchmarks meet their targets; 1.5.0 is released and offered by the updater.
+
+**Released (Dec 15, 2026):** [v1.5.0](https://github.com/curvis-labs/curvis/releases/tag/v1.5.0) has all four installers, `SHA256SUMS.txt` and the validation report (48 analyses, 901 fixtures, all within tolerance), and is the latest release, which the updater offers. The benchmarks passed in CI. Not yet on the AUR: `curvis-bin` waits until an AUR account can be registered (registration is closed for now) and its key is the `AUR_SSH_PRIVATE_KEY` secret; then re-run the AUR job of the v1.5.0 release.
 
 **Gate for phase 8:** all validation tests pass, and excluded values behave the same in every analysis and graph.
 
