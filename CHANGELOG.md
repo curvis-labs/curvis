@@ -3,7 +3,7 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
-## Unreleased
+## 1.5.0 — 2026-12-15
 
 ### New
 
@@ -37,6 +37,9 @@ version opens in every later version.
   multiple comparisons as the ordinary two-way ANOVA.
 - **QQ plot** graph type: each value against the value a normal distribution predicts,
   with the line of identity.
+- Two new sample projects on the start screen and under **File › New from sample**:
+  **Paired comparison** (a Wilcoxon signed-rank test) and **Survival comparison**
+  (Kaplan-Meier curves compared with the log-rank test).
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a
   project saved with this version.
 - **Arch Linux**: Curvis is on the AUR as `curvis-bin` (`yay -S curvis-bin`), updated
