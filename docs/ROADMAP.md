@@ -159,6 +159,8 @@ R references: `emmeans::emmeans` and `contrast(..., by = ...)` with `adjust = "s
 - Default correction (Prism's default is Šídák)?
 - Use the pooled error term from the full model (as Prism does), or separate tests per row?
 
+**Decision (Dec 15, 2026):** pooled error of the full model; Tukey for all pairs and Dunnett against a control by default, with Šídák and Bonferroni as options; one family per category (or series) by default, as Prism 10 recommends and emmeans does, with an option for one family over all of them (Šídák or Bonferroni only). The R reference is `validation/r/scripts/two_way_comparisons.R` (exact Tukey and Dunnett integrals checked against `ptukey` and `multcomp`, Šídák and Bonferroni against `emmeans` at 1e-8). Grouped graphs draw only brackets within a cluster.
+
 ### Step 8.7 — Repeated-measures two-way ANOVA
 
 - One factor repeated (for example time measured on the same subjects), or both factors repeated.

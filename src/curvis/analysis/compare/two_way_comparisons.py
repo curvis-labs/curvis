@@ -81,7 +81,9 @@ class CellComparisons:
         return METHOD_NAMES[self.correction]
 
 
-def allowed(type_: ComparisonType, correction: Correction, compare: Compare, one_family: bool) -> str | None:
+def allowed(
+    type_: ComparisonType, correction: Correction, compare: Compare, one_family: bool
+) -> str | None:
     """Why this combination is not offered, or None."""
     if correction == "tukey" and type_ != "pairs":
         return "Tukey's test compares all pairs."
@@ -192,6 +194,8 @@ def two_way_comparisons(
                 else:
                     p = min(1.0, m * p_raw)
             rows.append(
-                CellComparison(by, gi, gj, diff, se, t, p, diff - family_crit * se, diff + family_crit * se)
+                CellComparison(
+                    by, gi, gj, diff, se, t, p, diff - family_crit * se, diff + family_crit * se
+                )
             )
     return CellComparisons(compare, type_, correction, one_family, control, m, df, tuple(rows))

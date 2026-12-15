@@ -154,6 +154,12 @@ REFERENCES: dict[str, Reference] = {
         "emmeans::emmeans, pairs (adjust = tukey)",
         "Compare groups",
     ),
+    "two_way_comparisons": Reference(
+        "Comparisons of the cells after two-way ANOVA (Tukey, Dunnett, Šídák, Bonferroni)",
+        "emmeans::contrast (adjust = sidak, bonferroni); exact studentized range and "
+        "Dunnett integrals, checked against stats::ptukey and multcomp::glht",
+        "Compare groups",
+    ),
     "kruskal_wallis": Reference("Kruskal-Wallis test", "stats::kruskal.test", "Compare groups"),
     "dunn_all_pairs": Reference(
         "Dunn's multiple comparisons test, all pairs (Holm)",

@@ -271,6 +271,7 @@ COMPARISON_TYPES = (
     "one_way_anova",
     "kruskal_wallis",
     "friedman",
+    "two_way_anova",
 )
 """Analyses whose comparisons a bar-family graph can show as brackets."""
 SURVIVAL_COMPARISON_TYPES = ("compare_survival",)
@@ -306,7 +307,7 @@ def comparison_problem(spec: ChartSpec) -> str | None:
         return "Comparisons are shown on bar, box, violin and column scatter graphs"
     if spec.variant is ChartVariant.HORIZONTAL_BAR:
         return "Comparisons are shown on upright bars, not horizontal ones"
-    return "Comparisons are shown on graphs that are not grouped"
+    return "Comparisons are shown on bar, box, violin and column scatter graphs"
 
 
 def fits_on_log_x(analysis: Analysis) -> bool:

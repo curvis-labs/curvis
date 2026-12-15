@@ -59,6 +59,7 @@ from curvis.analysis.result import (
 from curvis.analysis.survival.km import KaplanMeier, kaplan_meier
 from curvis.charts.spec import (
     COMPARISON_VARIANTS,
+    GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     ChartFamily,
     ChartSpec,
@@ -259,9 +260,8 @@ NO_CURVE_P = (
 NO_COMPARISON_RESULT = (
     "The analysis whose comparisons this graph shows has no results. Check it in the Results panel."
 )
-COMPARISONS_NOT_DRAWN = (
-    "Comparisons are drawn on bar, box, violin and column scatter graphs that are not grouped."
-)
+COMPARISONS_NOT_DRAWN = "Comparisons are drawn on bar, box, violin and column scatter graphs."
+BETWEEN_CLUSTERS = "Comparisons between bars of different clusters are not drawn on grouped graphs."
 
 
 # --- outputs ---------------------------------------------------------------------------
@@ -672,7 +672,7 @@ def comparisons_drawn(spec: ChartSpec) -> bool:
     """Whether ``spec``'s variant and grouping can draw comparison brackets."""
     if spec.variant is ChartVariant.KAPLAN_MEIER:
         return True
-    return spec.variant in COMPARISON_VARIANTS and spec.grouping is Grouping.NONE
+    return spec.variant in COMPARISON_VARIANTS
 
 
 def pair_text(p: float, label: PLabel, display: PDisplay = DEFAULT_P_DISPLAY) -> str:
@@ -696,14 +696,37 @@ def _pair_marks(inputs: ChartInputs, notes: list[str]) -> tuple[PairMark, ...]:
     if inputs.pairs is None:
         notes.append(NO_COMPARISON_RESULT)
         return ()
+    cluster = _clusters(inputs)
     out: list[PairMark] = []
+    skipped = False
     for pair in inputs.pairs:
+        if cluster is not None and (
+            pair.first not in cluster
+            or pair.second not in cluster
+            or cluster[pair.first] != cluster[pair.second]
+        ):
+            skipped = True
+            continue
         significant = bool(stars(pair.p_value))
         if not (significant or comparisons.show_ns) or math.isnan(pair.p_value):
             continue
         text = pair_text(pair.p_value, comparisons.label, inputs.p_display)
         out.append(PairMark(pair.first, pair.second, text, pair.p_value))
+    if skipped:
+        notes.append(BETWEEN_CLUSTERS)
     return tuple(out)
+
+
+def _clusters(inputs: ChartInputs) -> dict[str, int] | None:
+    """The cluster of each series of a grouped graph (None when not grouped): brackets
+    are drawn only between the bars of one cluster."""
+    from curvis.charts.grouping import Entry, grouped_layout
+
+    spec = inputs.spec
+    if spec.grouping is Grouping.NONE or spec.variant not in GROUPABLE_VARIANTS:
+        return None
+    entries = [Entry(s.source, s.name, s.category) for s in inputs.series]
+    return {p.source: p.cluster for p in grouped_layout(entries, spec.grouping).places}
 
 
 def _histogram(inputs: ChartInputs) -> tuple[HistogramData, int]:

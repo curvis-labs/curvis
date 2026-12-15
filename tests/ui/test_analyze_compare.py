@@ -242,6 +242,55 @@ def test_one_click_runs_two_way_anova(
     assert "Tukey's multiple comparisons test: Group" in titles
 
 
+def test_two_way_comparisons_in_the_dialog(qtbot: QtBot) -> None:
+    from curvis.analysis.compare.two_way_analysis import TwoWayParams
+    from tests.ui.dialog_samples import two_way_document
+
+    dialog = AnalyzeDialog(two_way_document(), "t")
+    qtbot.addWidget(dialog)
+    dialog.set_analysis_type("two_way_anova")
+    choose(combo(dialog, "comparisons", "two_way_anova"), "within_b")
+    assert dialog.summary.text().endswith(
+        "followed by Tukey's multiple comparisons test of Group within each level of Sex in pairs."
+    )
+    control = combo(dialog, "control", "two_way_anova")
+    assert not control.isEnabled()
+    choose(combo(dialog, "compare_with", "two_way_anova"), "control")
+    assert control.isEnabled()
+    assert "Dunnett's multiple comparisons test" in dialog.summary.text()
+    one_family = dialog.forms["two_way_anova"].fields["one_family"]
+    one_family.setChecked(True)  # type: ignore[attr-defined]
+    assert not dialog.ok_button.isEnabled()
+    assert dialog.skeleton.feedback.text() == (
+        "One family for all comparisons needs Šídák or Bonferroni."
+    )
+    choose(combo(dialog, "correction", "two_way_anova"), "sidak")
+    assert dialog.ok_button.isEnabled()
+    params = dialog.params()
+    assert isinstance(params, TwoWayParams)
+    assert (params.comparisons, params.compare_with, params.correction, params.one_family) == (
+        "within_b",
+        "control",
+        "sidak",
+        True,
+    )
+
+
+def test_one_click_shows_two_way_comparisons(
+    two_way_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def setup(dialog: AnalyzeDialog) -> None:
+        dialog.set_analysis_type("two_way_anova")
+        choose(combo(dialog, "comparisons", "two_way_anova"), "within_b")
+
+    tab = two_way_tab
+    run_dialog(monkeypatch, setup)
+    tab.analyze()
+    settle(qtbot, tab)
+    titles = [g.grid.title for g in tab.results_panel.grids]
+    assert "Tukey's multiple comparisons test: Group within each Sex" in titles
+
+
 # --- Kruskal-Wallis with Dunn's test (step 3.2) ---------------------------------------
 
 

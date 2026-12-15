@@ -125,6 +125,23 @@ def test_two_way_anova_analysis_10k_points(benchmark: Any) -> None:
     assert sum(t.title.startswith("Tukey") for t in result.tables) == 2
 
 
+def test_two_way_comparisons_analysis_10k_points(benchmark: Any) -> None:
+    """The analysis with Tukey's test of the series within each category (4 x 5 cells)."""
+    from curvis.analysis.compare.two_way_analysis import TwoWayParams
+
+    rng = np.random.default_rng(5)
+    series = tuple(
+        SeriesData(f"s{i}{j}", f"A{i}", (rng.normal(10 + i + 0.5 * j, 2, N_POINTS // 20),), f"B{j}")
+        for j in range(5)
+        for i in range(4)
+    )
+    data = AnalysisInputs("T", N_POINTS // 20, series, category_factor="B")
+    kind = base.get("two_way_anova")
+    params = TwoWayParams(comparisons="within_b")
+    result = benchmark.pedantic(kind.run, (data, params), rounds=5, iterations=1)
+    assert len(result.tables[-1].rows) == 30  # 6 pairs in each of 5 categories
+
+
 def run_kruskal(benchmark: Any, posthoc: str) -> None:
     kind = base.get("kruskal_wallis")
     kind.run(groups(4, 10), kind.default_params())  # import scikit-posthocs first

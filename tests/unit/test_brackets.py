@@ -179,7 +179,7 @@ def test_notes_without_a_result_or_on_a_graph_that_cannot_draw_them() -> None:
         assert data.pairs == () and COMPARISONS_NOT_DRAWN in data.notes
         assert comparison_problem(bar_graph(table, variant)) is not None
     assert comparison_problem(bar_graph(table)) is None
-    assert comparison_problem(replace(bar_graph(table), grouping=Grouping.BY_SERIES)) is not None
+    assert comparison_problem(replace(bar_graph(table), grouping=Grouping.BY_SERIES)) is None
 
 
 def test_only_bar_family_graphs_store_comparisons() -> None:
@@ -343,3 +343,32 @@ def test_deleting_the_analysis_removes_the_brackets_in_one_undo_step() -> None:
     assert doc.graph(spec.id).comparisons is None
     doc.undo()
     assert doc.graph(spec.id).comparisons == spec.comparisons
+
+
+def test_grouped_graphs_draw_two_way_comparisons_within_each_cluster() -> None:
+    from curvis.analysis.compare.two_way_analysis import TwoWayParams
+    from curvis.charts.data import BETWEEN_CLUSTERS
+    from tests.unit.charts_tables import two_way_table
+
+    table = two_way_table()
+    inputs = tuple(g.id for g in table.replicate_groups)
+    analysis = Analysis(
+        "two_way_anova",
+        table.id,
+        inputs,
+        TwoWayParams("Dose", comparisons="within_b"),
+        id="anova",
+    )
+    assert is_comparison(analysis)
+    result = run(table, analysis)
+    assert len(result.pairs) == 6  # 3 doses, 3 pairs in each of 2 categories
+    spec = replace(bar_graph(table, show_ns=True), grouping=Grouping.BY_CATEGORY)
+    data = data_of(table, spec, result)
+    assert len(data.pairs) == 6 and data.notes == ()
+    # Clustered the other way, the pairs span clusters and are left out, with a note.
+    other = data_of(table, replace(spec, grouping=Grouping.BY_SERIES), result)
+    assert other.pairs == () and BETWEEN_CLUSTERS in other.notes
+    layout = axes_layout(spec, data)
+    assert len(layout.brackets) == 6
+    for b in layout.brackets:
+        assert abs(b.x1 - b.x0) < 1  # inside one cluster

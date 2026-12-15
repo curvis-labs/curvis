@@ -101,7 +101,7 @@ _VARIANT_FAMILY = {
 COMPARISON_VARIANTS = frozenset(
     {ChartVariant.BAR, ChartVariant.BOX, ChartVariant.VIOLIN, ChartVariant.COLUMN_SCATTER}
 )
-"""Variants that draw comparison brackets (when not grouped)."""
+"""Variants that draw comparison brackets (grouped: only within a cluster)."""
 XY_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE, ChartVariant.INTERACTION})
 """Variants drawn as points with error bars (an interaction graph draws its lines so)."""
 LINE_VARIANTS = frozenset({ChartVariant.LINE, ChartVariant.INTERACTION})

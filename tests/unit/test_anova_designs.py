@@ -297,3 +297,68 @@ def test_two_way_refuses_one_value_per_cell() -> None:
 def test_two_way_blank_factor_name_falls_back_to_group() -> None:
     result = run_table(two_way_table(), factor_name="  ")
     assert result.tables[0].rows[0][0] == "Group"
+
+
+# --- Multiple comparisons of the cells (step 8.6) ------------------------------------
+
+
+def test_two_way_comparisons_within_each_category() -> None:
+    from curvis.analysis.compare.two_way_anova import two_way_anova
+    from curvis.analysis.compare.two_way_comparisons import two_way_comparisons
+
+    table = two_way_table()
+    result = run_table(table, factor_name="Treatment", comparisons="within_b")
+    shown = result.tables[-1]
+    assert shown.title == "Tukey's multiple comparisons test: Treatment within each Sex"
+    assert [c.label for c in shown.columns][:2] == ["Sex", "Comparison"]
+    assert [r[:2] for r in shown.rows] == [
+        ("Male", "Drug − Control"),
+        ("Female", "Drug − Control"),
+    ]
+    assert "one comparison for each Sex, so not adjusted" in result.summary
+    # The same numbers as the validated function on the same cells.
+    cells = [
+        [[5.1, 5.4, 4.9, 5.3], [5.0, 5.6, 5.2, 4.8]],
+        [[6.8, 7.1, 6.5, 7.3], [5.6, 5.9, 5.3, 6.1]],
+    ]
+    expected = two_way_comparisons(two_way_anova(cells), "within_b")
+    assert [r[-1] for r in shown.rows] == pytest.approx([c.p_value for c in expected.rows])
+    # Brackets link the two series of each category.
+    assert [(p.first, p.second) for p in result.pairs] == [
+        ("Control_Male", "Drug_Male"),
+        ("Control_Female", "Drug_Female"),
+    ]
+
+
+def test_two_way_comparisons_against_a_control_and_one_family() -> None:
+    table = two_way_table()
+    control = run_table(
+        table, comparisons="within_a", compare_with="control", control="Control_Female"
+    )
+    shown = control.tables[-1]
+    assert shown.title.startswith("Dunnett's multiple comparisons test: Sex within each")
+    assert [r[1] for r in shown.rows] == ["Male − Female", "Male − Female"]
+    sidak = run_table(table, comparisons="within_b", correction="sidak", one_family=True)
+    assert "(Šídák's multiple comparisons test, one family of 2)" in sidak.summary
+    every = run_table(table, comparisons="all_cells")
+    assert len(every.tables[-1].rows) == 6
+    assert every.pairs == ()  # comparisons between all cells are not drawn
+
+
+def test_two_way_comparisons_refuse_options_that_do_not_go_together() -> None:
+    table = two_way_table()
+    kind = base.get("two_way_anova")
+    inputs = kind.default_inputs(table)
+    bad = replace(TwoWayParams(), comparisons="within_b", one_family=True)
+    assert kind.check(table, inputs, bad) == (
+        "One family for all comparisons needs Šídák or Bonferroni."
+    )
+    assert kind.check(table, inputs, replace(bad, correction="bonferroni")) is None
+    assert kind.check(table, inputs, replace(TwoWayParams(), one_family=True)) is None
+    described = kind.describe(
+        table, inputs, replace(TwoWayParams(), comparisons="within_b", compare_with="control")
+    )
+    assert described.endswith(
+        "followed by Dunnett's multiple comparisons test of Group within each level of Sex "
+        "against a control."
+    )
