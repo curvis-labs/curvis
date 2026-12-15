@@ -23,8 +23,11 @@
 #   Mixed-effects models stay in the backlog.
 # - Type III sums of squares (unweighted means), as two_way_anova.R and car::Anova.
 # - Multiple comparisons assume sphericity and use the pooled error of the univariate
-#   model, as GraphPad Prism does by default and emmeans does on the aov model with an
-#   Error() term. The Greenhouse-Geisser correction applies only to the F tests.
+#   model (as emmeans does on the aov model with an Error() term, and as GraphPad Prism
+#   does when sphericity is assumed). The Greenhouse-Geisser correction applies only to
+#   the F tests; the comparisons do not change with it (Prism, when told not to assume
+#   sphericity, instead compares each pair on its own data; Curvis does not offer that).
+#   series_sphericity has comparisons, so this behaviour is fixed in a fixture.
 # - A comparison family must share one error term: Tukey and Dunnett for the families
 #   within each category or each series; the family of all cells mixes error terms in
 #   a repeated-measures design, so it takes Šídák or Bonferroni only.
@@ -85,12 +88,24 @@
 #   Šídák and Bonferroni are checked against emmeans(adjust = ...) at 1e-8; Tukey
 #   against ptukey within its accuracy; Dunnett against mvtnorm::pmvt (integer df) or
 #   bracketed by it at the neighbouring integer df (Satterthwaite df).
-# - When an error SS involved is 0 (see above) t, P and the CIs are NaN.
+# - When the variance of the difference (V, or MS_E for two cells of one group) is 0,
+#   t, P and the CIs are NaN; a single zero error term inside a Satterthwaite
+#   combination drops out of the combination.
+# - Unbalanced mixed designs are also checked against an independent method: a
+#   compound-symmetric mixed model (lme4::lmer with a random subject intercept, REML)
+#   with Kenward-Roger df (pbkrtest via emmeans), whose SE and df agree with the
+#   univariate formulas when the subject variance estimate is positive (at 1e-6, the
+#   accuracy of the REML optimum).
+#
+# Reproducibility: each case draws its data from its own seed (from the case name), so
+# adding or changing a case never changes the data of another; the Dunnett cross-check
+# draws from its own seed and restores the random number state afterwards.
 
 suppressPackageStartupMessages({
   library(car)
   library(emmeans)
   library(mvtnorm)
+  library(lme4)
 })
 source(file.path(r_project_dir(), "R", "posthoc.R"), local = TRUE)
 
@@ -111,7 +126,9 @@ subjects <- function(cells, repeated) {
   a <- length(cells)
   b <- length(cells[[1]])
   pick <- function(vs) {
-    stopifnot(length(unique(lengths(vs))) == 1L)
+    if (length(unique(lengths(vs))) != 1L) {
+      stop("all cells of one subject group must have the same number of rows")
+    }
     m <- do.call(cbind, vs)
     present <- rowSums(!is.na(m))
     list(m = m[present == ncol(m), , drop = FALSE],
@@ -225,24 +242,18 @@ both_anova <- function(Y, a, b, scale, zero) {
 
 # Long data frame (subject, A, B, y) for the cross-checks.
 long_data <- function(groups, repeated, a, b) {
-  rows <- list()
-  s <- 0L
-  for (h in seq_along(groups)) {
-    Y <- groups[[h]]
-    for (r in seq_len(nrow(Y))) {
-      s <- s + 1L
-      for (k in seq_len(ncol(Y))) {
-        ij <- switch(repeated, a = c(k, h), b = c(h, k),
-                     both = c((k - 1L) %/% b + 1L, (k - 1L) %% b + 1L))
-        rows[[length(rows) + 1L]] <- data.frame(subject = s, A = ij[1], B = ij[2], y = Y[r, k])
-      }
-    }
-  }
-  d <- do.call(rbind, rows)
-  d$subject <- factor(d$subject)
-  d$A <- factor(paste0("a", d$A), levels = paste0("a", seq_len(a)))
-  d$B <- factor(paste0("b", d$B), levels = paste0("b", seq_len(b)))
-  d
+  n_h <- vapply(groups, nrow, integer(1))
+  k <- ncol(groups[[1]])
+  Y <- do.call(rbind, groups)  # subjects x k
+  subject <- rep(seq_len(nrow(Y)), times = k)
+  group <- rep(rep(seq_along(groups), n_h), times = k)
+  col <- rep(seq_len(k), each = nrow(Y))
+  ai <- switch(repeated, a = col, b = group, both = (col - 1L) %/% b + 1L)
+  bj <- switch(repeated, a = group, b = col, both = (col - 1L) %% b + 1L)
+  data.frame(subject = factor(subject),
+             A = factor(paste0("a", ai), levels = paste0("a", seq_len(a))),
+             B = factor(paste0("b", bj), levels = paste0("b", seq_len(b))),
+             y = as.vector(Y))
 }
 
 aov_fit <- function(d, repeated) {
@@ -256,8 +267,27 @@ aov_fit <- function(d, repeated) {
 
 # --- The ANOVA ---------------------------------------------------------------------
 
+# A seed from the case name, so each case's data do not depend on the other cases.
+case_seed <- function(case) {
+  codes <- utf8ToInt(case)
+  as.integer(sum(codes * seq_along(codes) * 7919L) %% 2147483647L)
+}
+
+# Runs expr with the given seed and restores the caller's random number state.
+with_seed <- function(seed, expr) {
+  had <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  old <- if (had) get(".Random.seed", envir = globalenv())
+  on.exit(if (had) assign(".Random.seed", old, envir = globalenv())
+          else rm(".Random.seed", envir = globalenv()))
+  set.seed(seed)
+  expr
+}
+
 rm_case <- function(case, description, cells, repeated, comparisons = list()) {
   stopifnot(repeated %in% c("a", "b", "both"))
+  # cells is a promise: its simulation runs here, with this case's own seed.
+  set.seed(case_seed(case))
+  force(cells)
   a <- length(cells)
   b <- unique(lengths(cells))
   stopifnot(a >= 2L, length(b) == 1L, b >= 2L)
@@ -297,10 +327,12 @@ rm_case <- function(case, description, cells, repeated, comparisons = list()) {
 
   # Cross-check with car (multivariate linear model, type 3, univariate tests), on the
   # centred values like the sums of squares.
-  check_car(centred, repeated, a, b, eff, all_y)
+  by_car <- check_car(centred, repeated, a, b, eff, all_y)
   d <- long_data(centred, repeated, a, b)
   balanced <- length(unique(vapply(groups, nrow, integer(1)))) == 1L
   if (balanced) check_aov(d, repeated, eff, all_y)
+  # aov gives Type I sums of squares, so unbalanced cases rest on car.
+  stopifnot(balanced || by_car)
 
   out_effect <- function(e, prefix) {
     x <- list(e$ss, as.integer(e$df), e$ms, e$f, e$p, e$ss_error, as.integer(e$df_error),
@@ -339,6 +371,7 @@ check_car <- function(groups, repeated, a, b, eff, all_y) {
     idesign <- ~ A * B
     rows <- c(a = "A", b = "B", interaction = "A:B")
     df_ok <- nrow(Y) - 1L
+    sscp_dim <- (a - 1L) * (b - 1L)  # the largest error SSCP matrix
   } else {
     Y <- do.call(rbind, groups)
     G <- factor(rep(seq_along(groups), vapply(groups, nrow, integer(1))))
@@ -350,18 +383,22 @@ check_car <- function(groups, repeated, a, b, eff, all_y) {
     rows <- if (repeated == "a") c(a = "W", b = "G", interaction = "G:W")
             else c(a = "G", b = "W", interaction = "G:W")
     df_ok <- nrow(Y) - length(groups)
+    sscp_dim <- ncol(Y) - 1L
   }
-  w_levels <- if (repeated == "both") max(a, b) else ncol(Y)
-  if (df_ok < w_levels) {
-    message("  two_way_rm_anova: too few subjects for car's tests; checked by aov only")
-    return(invisible())
-  }
+  # car needs a non-singular error SSCP matrix: enough subjects and some residual
+  # variation. Only then may it fail; any other error stops the script.
+  expected_fail <- df_ok < sscp_dim ||
+    any(vapply(eff, function(e) e$ss_error == 0, logical(1)))
   sm <- tryCatch(suppressWarnings(summary(Anova(fit, idata = idata, idesign = idesign,
                                                  type = 3), multivariate = FALSE)),
-                 error = function(e) NULL)
+                 error = function(e) {
+                   if (!expected_fail) stop("car failed: ", conditionMessage(e))
+                   NULL
+                 })
   if (is.null(sm)) {
-    message("  two_way_rm_anova: car refused this case (no residual variation); skipped")
-    return(invisible())
+    message("  two_way_rm_anova: car cannot test this case (too few subjects or no ",
+            "residual variation); checked by aov only")
+    return(FALSE)
   }
   uni <- sm$univariate.tests
   adj <- sm$pval.adjustments
@@ -384,6 +421,7 @@ check_car <- function(groups, repeated, a, b, eff, all_y) {
       if (e$ss > 1e-6 * ss_scale) stopifnot(near(adj[row, "Pr(>F[GG])"], e$gg_p, tolerance = 1e-8))
     }
   }
+  TRUE
 }
 
 check_aov <- function(d, repeated, eff, all_y) {
@@ -425,49 +463,49 @@ tukey_marginal <- function(ctx, factor_name) {
   marg <- rowMeans(M)
   is_between <- (ctx$repeated == "a" && factor_name == "b") ||
                 (ctx$repeated == "b" && factor_name == "a")
-  pairs <- do.call(rbind, lapply(seq_len(m - 1L), function(i) cbind(i, (i + 1L):m)))
-  pi <- pairs[, 1]
-  pj <- pairs[, 2]
-  diff <- marg[pj] - marg[pi]
-  df <- e$df_error
+  pr <- do.call(rbind, lapply(seq_len(m - 1L), function(i) cbind(i, (i + 1L):m)))
+  pi_ <- pr[, 1]
+  pj_ <- pr[, 2]
+  dif <- marg[pj_] - marg[pi_]
+  df_ <- e$df_error
   if (is_between) {
     # Level i of the between factor is one group of n_i subjects (Nn[i, ] all equal).
-    se <- sqrt(e$ms_error / other * (1 / Nn[pi, 1] + 1 / Nn[pj, 1]))
+    se <- sqrt(e$ms_error / other * (1 / Nn[pi_, 1] + 1 / Nn[pj_, 1]))
   } else if (ctx$repeated == "both") {
-    se <- rep(sqrt(2 * e$ms_error / (other * ctx$res$n)), length(diff))
+    se <- rep(sqrt(2 * e$ms_error / (other * ctx$res$n)), length(dif))
   } else {
     # Within factor: groups are the levels of the other factor (columns of Nn).
-    se <- rep(sqrt(2 * e$ms_error * sum(1 / Nn[1, ]) / other^2), length(diff))
+    se <- rep(sqrt(2 * e$ms_error * sum(1 / Nn[1, ]) / other^2), length(dif))
   }
   fixture <- paste0("two_way_rm_tukey_", factor_name)
   if (e$ss_error > 0) {
-    q <- abs(diff) / (se / sqrt(2))
-    p <- vapply(q, tukey_upper, numeric(1), k = m, df = df)
-    q_crit <- critical_value(function(x) tukey_upper(x, m, df))
-    lwr <- diff - q_crit * se / sqrt(2)
-    upr <- diff + q_crit * se / sqrt(2)
+    q <- abs(dif) / (se / sqrt(2))
+    p <- vapply(q, tukey_upper, numeric(1), k = m, df = df_)
+    q_crit <- critical_value(function(x) tukey_upper(x, m, df_))
+    lwr <- dif - q_crit * se / sqrt(2)
+    upr <- dif + q_crit * se / sqrt(2)
     fac <- if (factor_name == "a") "A" else "B"
     em <- suppressMessages(summary(pairs(emmeans(aov_fit(ctx$d, ctx$repeated), fac),
                                          adjust = "tukey", reverse = TRUE),
                                    infer = c(TRUE, TRUE)))
-    lab <- paste0(tolower(fac), pj, " - ", tolower(fac), pi)
+    lab <- paste0(tolower(fac), pj_, " - ", tolower(fac), pi_)
     idx <- match(lab, as.character(em$contrast))
     stopifnot(!anyNA(idx),
-              near(em$estimate[idx], diff, tolerance = 1e-10, scale = max(abs(ctx$mu))),
+              near(em$estimate[idx], dif, tolerance = 1e-10, scale = max(abs(ctx$mu))),
               near(em$SE[idx], se, tolerance = 1e-8),
-              near(em$df[idx], rep(df, length(idx)), tolerance = 1e-8))
-    usable <- p >= 1e-6 & df >= 2  # ptukey needs df >= 2
+              near(em$df[idx], rep(df_, length(idx)), tolerance = 1e-8))
+    usable <- p >= 1e-6 & df_ >= 2  # ptukey needs df >= 2
     rel <- max(c(0, abs(em$p.value[idx][usable] - p[usable]) / p[usable]))
-    message(sprintf("  %s/%s: emmeans (ptukey) P rel. diff %.1e", fixture, ctx$case, rel))
+    message(sprintf("  %s/%s: emmeans (ptukey) P rel. dif %.1e", fixture, ctx$case, rel))
     stopifnot(rel < 1e-2)
   } else {
-    q <- p <- lwr <- upr <- rep(NaN, length(diff))
+    q <- p <- lwr <- upr <- rep(NaN, length(dif))
   }
   write_fixture(
     fixture, ctx$case, ctx$description, ctx$inputs,
-    expected = list(group_i = as.integer(pi - 1L), group_j = as.integer(pj - 1L),
-                    df = scalar(as.integer(df)),
-                    difference = diff, se = se, q = q, p_value = p,
+    expected = list(group_i = as.integer(pi_ - 1L), group_j = as.integer(pj_ - 1L),
+                    df = scalar(as.integer(df_)),
+                    difference = dif, se = se, q = q, p_value = p,
                     ci_lower = lwr, ci_upper = upr),
     kinds = c(group_i = "exact", group_j = "exact", df = "exact", difference = "statistic",
               se = "statistic", q = "statistic", p_value = "p_value",
@@ -518,6 +556,29 @@ pair_error <- function(ctx, i1, j1, i2, j2) {
   }
 }
 
+# Independent check of SE and df for unbalanced mixed designs: a compound-symmetric
+# mixed model with Kenward-Roger df. It matches the univariate model only when the
+# REML subject variance is positive (MS of subjects above MS_E), so only then.
+check_lmer <- function(ctx, vecs, se, df_, ok) {
+  if (ctx$repeated == "both") return(invisible())
+  n_h <- ctx$res$n_h
+  within <- if (ctx$repeated == "a") "a" else "b"
+  between <- if (ctx$repeated == "a") "b" else "a"
+  if (length(unique(n_h)) == 1L ||
+      !(ctx$eff[[between]]$ms_error > ctx$eff[[within]]$ms_error)) return(invisible())
+  old <- options(contrasts = c("contr.sum", "contr.poly"))
+  on.exit(options(old))
+  fit <- lmer(y ~ A * B + (1 | subject), data = ctx$d, REML = TRUE,
+              control = lmerControl(optimizer = "bobyqa",
+                                    optCtrl = list(rhobeg = 1e-2, rhoend = 1e-12)))
+  emm <- suppressMessages(emmeans(fit, ~ A * B, lmer.df = "kenward-roger"))
+  em <- summary(contrast(emm, vecs, adjust = "none"))
+  stopifnot(near(em$SE[ok], se[ok], tolerance = 1e-6),
+            near(em$df[ok], df_[ok], tolerance = 1e-6))
+  message(sprintf("  lmer (Kenward-Roger) SE and df within %.1e",
+                  max(abs(c(em$SE[ok] / se[ok], em$df[ok] / df_[ok]) - 1))))
+}
+
 comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
                              control = -1L, correction = NULL, one_family = FALSE) {
   if (is.null(correction)) {
@@ -554,13 +615,13 @@ comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
     data.frame(by = f$by, gi = pr[, 1], gj = pr[, 2], ci = f$idx[pr[, 1]], cj = f$idx[pr[, 2]])
   }))
   m <- if (one_family) nrow(rows) else nrow(rows) / length(families)
-  diff <- mu[rows$cj] - mu[rows$ci]
+  dif <- mu[rows$cj] - mu[rows$ci]
   errs <- lapply(seq_len(nrow(rows)), function(r) {
     x <- ij(rows$ci[r]); y <- ij(rows$cj[r])
     pair_error(ctx, x[1], x[2], y[1], y[2])
   })
   se <- vapply(errs, `[[`, numeric(1), "se")
-  df <- vapply(errs, `[[`, numeric(1), "df")
+  df_ <- vapply(errs, `[[`, numeric(1), "df")
   ok <- vapply(errs, `[[`, logical(1), "ok")
   n_flat <- as.vector(t(ctx$n_cell))
   t_ <- p <- lwr <- upr <- rep(NaN, nrow(rows))
@@ -569,34 +630,33 @@ comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
     if (correction %in% c("tukey", "dunnett")) {
       # One error term per family (stopifnot), so one df.
       stopifnot(length(unique(vapply(errs[r], `[[`, character(1), "stratum"))) == 1L,
-                near(df[r], rep(df[r][1], length(r)), tolerance = 1e-12))
+                near(df_[r], rep(df_[r][1], length(r)), tolerance = 1e-12))
     }
     if (!all(ok[r])) next
-    t_[r] <- diff[r] / se[r]
-    p_raw <- 2 * pt(abs(t_[r]), df[r], lower.tail = FALSE)
+    t_[r] <- dif[r] / se[r]
+    p_raw <- 2 * pt(abs(t_[r]), df_[r], lower.tail = FALSE)
     if (correction == "tukey") {
-      d0 <- df[r][1]
+      d0 <- df_[r][1]
       p[r] <- vapply(abs(t_[r]) * sqrt(2), tukey_upper, numeric(1), k = k, df = d0)
       crit <- critical_value(function(x) tukey_upper(x, k, d0)) / sqrt(2)
       # ptukey needs df >= 2; on 1 df the integral is checked by the case alone.
       pt_p <- if (d0 >= 2) ptukey(abs(t_[r]) * sqrt(2), k, d0, lower.tail = FALSE) else p[r]
       usable <- p[r] >= 1e-6
       rel <- max(c(0, abs(pt_p[usable] - p[r][usable]) / p[r][usable]))
-      message(sprintf("  two_way_rm_comparisons/%s: ptukey P rel. diff %.1e", case, rel))
+      message(sprintf("  two_way_rm_comparisons/%s: ptukey P rel. dif %.1e", case, rel))
       stopifnot(rel < 1e-2)
       crit <- rep(crit, length(r))
     } else if (correction == "dunnett") {
-      d0 <- df[r][1]
+      d0 <- df_[r][1]
       lambda <- sqrt(n_flat[rows$cj[r]] / (n_flat[rows$cj[r]] + n_flat[rows$ci[r]]))
       p[r] <- vapply(abs(t_[r]), dunnett_upper, numeric(1), lambda = lambda, df = d0)
       crit <- rep(critical_value(function(x) dunnett_upper(x, lambda, d0)), length(r))
       corr <- outer(lambda, lambda)
       diag(corr) <- 1
-      mv <- function(x, dfi) {
-        set.seed(1L)
+      mv <- function(x, dfi) with_seed(1L, {
         1 - pmvt(lower = rep(-x, length(r)), upper = rep(x, length(r)), df = dfi,
                  corr = corr, algorithm = GenzBretz(abseps = 1e-6, maxpts = 1e6))
-      }
+      })
       for (q in seq_along(r)) {
         x <- abs(t_[r][q])
         if (d0 == round(d0)) {
@@ -608,13 +668,13 @@ comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
       }
     } else if (correction == "sidak") {
       p[r] <- -expm1(m * log1p(-p_raw))
-      crit <- qt(1 - (-expm1(log1p(-ALPHA) / m)) / 2, df[r])
+      crit <- qt(1 - (-expm1(log1p(-ALPHA) / m)) / 2, df_[r])
     } else {
       p[r] <- pmin(1, m * p_raw)
-      crit <- qt(1 - ALPHA / (2 * m), df[r])
+      crit <- qt(1 - ALPHA / (2 * m), df_[r])
     }
-    lwr[r] <- diff[r] - crit * se[r]
-    upr[r] <- diff[r] + crit * se[r]
+    lwr[r] <- dif[r] - crit * se[r]
+    upr[r] <- dif[r] + crit * se[r]
   }
 
   # Cross-check SE, df and Šídák / Bonferroni with emmeans on the aov model.
@@ -631,9 +691,11 @@ comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
   })
   names(vecs) <- paste0("r", seq_len(nrow(rows)))
   em_none <- summary(contrast(emm, vecs, adjust = "none"), infer = c(TRUE, TRUE))
-  stopifnot(near(em_none$estimate, diff, tolerance = 1e-10, scale = max(abs(mu))))
+  stopifnot(near(em_none$estimate, dif, tolerance = 1e-10, scale = max(abs(mu))))
+  stopifnot(near(em_none$SE[ok], se[ok], tolerance = 1e-8),
+            near(em_none$df[ok], df_[ok], tolerance = 1e-8))
+  check_lmer(ctx, vecs, se, df_, ok)
   if (all(ok)) {
-    stopifnot(near(em_none$SE, se, tolerance = 1e-8), near(em_none$df, df, tolerance = 1e-8))
     if (correction %in% c("sidak", "bonferroni")) {
       groups <- if (one_family) list(seq_len(nrow(rows))) else split(seq_len(nrow(rows)), rows$by)
       for (r in groups) {
@@ -657,12 +719,12 @@ comparisons_case <- function(ctx, suffix, description, compare, type = "pairs",
                     group_i = as.integer(pos(rows$ci, rows$gi)),
                     group_j = as.integer(pos(rows$cj, rows$gj)),
                     comparisons = scalar(as.integer(m)),
-                    df = df, difference = diff, se = se, t = t_, p_value = p,
+                    df = df_, difference = dif, se = se, t = t_, p_value = p,
                     ci_lower = lwr, ci_upper = upr),
     kinds = c(by = "exact", group_i = "exact", group_j = "exact", comparisons = "exact",
               df = "statistic", difference = "statistic", se = "statistic", t = "statistic",
               p_value = "p_value", ci_lower = "ci", ci_upper = "ci"),
-    packages = c("stats", "emmeans", if (correction == "dunnett") "mvtnorm")
+    packages = c("stats", "emmeans", "lme4", "pbkrtest", if (correction == "dunnett") "mvtnorm")
   )
 }
 
@@ -727,8 +789,8 @@ rm_case("series_unbalanced", "3 series repeated; 3 categories of 4, 7 and 5 subj
           list("all_cells_control", "Every cell against cell (0, 0), Šídák.", "all_cells",
                type = "control", control = 0L)))
 
-rm_case("series_missing", "As series_unbalanced with 3 incomplete subjects and one empty row; listwise.",
-        knock_out(c(simulate_rm(rbind(c(5, 6), c(6, 8), c(7, 9.5)), "a", c(6L, 6L))),
+rm_case("series_missing", "3 series repeated; 2 categories of 6 with 3 incomplete subjects and one empty row; listwise leaves 4 + 4.",
+        knock_out(simulate_rm(rbind(c(5, 6), c(6, 8), c(7, 9.5)), "a", c(6L, 6L)),
                   list(c(1, 1, 2), c(3, 1, 5), c(2, 2, 1), c(1, 2, 6), c(2, 2, 6), c(3, 2, 6))),
         "a",
         comparisons = list(
@@ -748,7 +810,10 @@ rm_case("series_sphericity", "4 series with very unequal variances of the differ
           cells <- simulate_rm(matrix(10, 4, 2), "a", 8L, sd = 0.3, sd_subject = 1)
           for (j in 1:2) cells[[4]][[j]] <- cells[[4]][[j]] + rnorm(8, 1, 4)
           cells
-        }), "a")
+        }), "a",
+        comparisons = list(
+          list("tukey", "Series within each category with small epsilon: pooled error (sphericity assumed).", "within_b"),
+          list("dunnett", "Each series against the first, pooled error.", "within_b", type = "control", control = 0L)))
 
 # --- Cases: categories repeated (each series its own subjects) ----------------------
 
