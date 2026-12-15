@@ -189,7 +189,7 @@ def test_without_x_values_n_is_the_number_of_values(qtbot: QtBot) -> None:
 def test_run_is_disabled_with_a_reason_when_nothing_is_ticked(qtbot: QtBot) -> None:
     dialog = dialog_for(qtbot, doc_with(Column.new("a", "Y", [1, 2], id="a")))
     assert dialog.ok_button.isEnabled()
-    assert dialog.summary.text().startswith("Descriptive statistics (n, mean, SD, SEM and 95% CI)")
+    assert dialog.summary.text().startswith("Descriptive statistics (n, mean, SD, SEM, 95% CI,")
     dialog.deselect_all_button.click()
     assert not dialog.ok_button.isEnabled()
     assert dialog.skeleton.feedback.text() == "Tick at least one series."
@@ -234,7 +234,7 @@ def test_one_click_on_run_shows_results_in_the_panel(
     assert not panel.empty.isVisible()
     assert panel.content is not None
     reading = panel.content.findChild(QLabel, "reading")
-    assert reading is not None and reading.text().startswith("The mean, SD, SEM and 95%")
+    assert reading is not None and reading.text().startswith("The mean, SD, SEM, 95%")
     assert means(tab) == ["3.000", "4.000", "5.000"]
     assert window.settings.recent_analyses == [DESCRIPTIVE]
     assert window.registry.action("analyze.edit").isEnabled()
@@ -271,7 +271,7 @@ def test_edit_reopens_with_the_stored_parameters(
     run_dialog(monkeypatch, toggle_ci)
     tab.analyze()
     settle(qtbot, tab)
-    assert len(tab.results_panel.grids[0].grid.header) == 5
+    assert len(tab.results_panel.grids[0].grid.header) == 12  # 14 less the CI
     shown = run_dialog(monkeypatch, toggle_ci)
     tab.results_panel.edit_button.click()
     (dialog,) = shown
@@ -280,7 +280,7 @@ def test_edit_reopens_with_the_stored_parameters(
     settle(qtbot, tab)
     assert len(tab.document.analyses) == 1
     assert tab.document.analyses[0].params == DescriptiveParams()
-    assert len(tab.results_panel.grids[0].grid.header) == 7
+    assert len(tab.results_panel.grids[0].grid.header) == 14
 
 
 def test_an_analysis_that_cannot_run_says_what_to_change(
@@ -409,7 +409,8 @@ def test_selecting_everything_copies_the_headers_too(
     window.registry.action("edit.copy").trigger()  # Copy from the Edit menu
     lines = QGuiApplication.clipboard().text().split("\r\n")
     assert lines[0].split("\t") == [
-        "X", "n", "Mean", "SD", "SEM", "Lower 95% CI", "Upper 95% CI"
+        "X", "n", "Mean", "SD", "SEM", "Lower 95% CI", "Upper 95% CI",
+        "Minimum", "Q1", "Median", "Q3", "Maximum", "Range", "IQR",
     ]  # fmt: skip
     assert lines[1].split("\t")[:4] == ["1", "3", "3.000", "2.000"]
     assert len(lines) == 5  # header, three rows, and the final line break

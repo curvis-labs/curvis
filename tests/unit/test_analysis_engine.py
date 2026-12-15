@@ -160,7 +160,7 @@ def test_it_waits_for_a_calculated_column_it_reads(lab: Lab) -> None:
 
 def test_editing_parameters_reruns_it(lab: Lab) -> None:
     analysis = lab.add()
-    assert len(lab.result(analysis).tables[0].columns) == 7
+    assert len(lab.result(analysis).tables[0].columns) == 14
     edited = Analysis(
         analysis.type,
         "T",
@@ -172,7 +172,7 @@ def test_editing_parameters_reruns_it(lab: Lab) -> None:
     lab.settle()
     result = lab.result(analysis)
     assert len(result.tables) == 2
-    assert len(result.tables[0].columns) == 5
+    assert len(result.tables[0].columns) == 12
     lab.doc.undo()
     lab.settle()
     assert len(lab.result(analysis).tables) == 1

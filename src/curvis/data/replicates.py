@@ -3,6 +3,9 @@
 A *series* is one replicate group, or one Y column that is not in a group. For each
 row, :func:`row_stats` gives the mean, SD, SEM and n of a series' replicates, leaving
 out missing values (NaN), and :func:`mean_ci` the 95% confidence interval of the mean.
+:func:`row_quartiles` and :func:`row_spread` give the quartiles (R's ``quantile`` type
+6, as box plots), the minimum, maximum, range and IQR, and :func:`coefficient_of_variation`
+the CV.
 """
 
 from __future__ import annotations
@@ -17,6 +20,9 @@ from curvis.data.roles import ColumnRole
 from curvis.data.table import Table
 
 type FloatArray = npt.NDArray[np.float64]
+
+QUANTILE_FUZZ = 4 * np.finfo(np.float64).eps
+"""R's ``quantile.default`` fuzz: a position this close to a whole number is one."""
 
 
 @dataclass(frozen=True)
@@ -74,6 +80,82 @@ def row_stats(arrays: Sequence[npt.ArrayLike]) -> ReplicateStats:
         sd = np.sqrt(variance)
         sem = sd / np.sqrt(n)
     return ReplicateStats(mean=mean, sd=sd, sem=sem, n=n.astype(np.int64))
+
+
+@dataclass(frozen=True)
+class RowSpread:
+    """Per-row order statistics of replicate columns; NaN where a row has no values.
+
+    - ``minimum``, ``maximum``: the smallest and largest value.
+    - ``q1``, ``median``, ``q3``: the quartiles by R's ``quantile(type = 6)``.
+    - ``range``: maximum - minimum; ``iqr``: Q3 - Q1 (both 0 for a single value).
+    """
+
+    minimum: FloatArray
+    q1: FloatArray
+    median: FloatArray
+    q3: FloatArray
+    maximum: FloatArray
+    range: FloatArray
+    iqr: FloatArray
+
+
+def row_quartiles(data: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Q1, median and Q3 of each column of ``data`` (shape: values x groups), ignoring
+    NaN; NaN where a group has no values.
+
+    Follows R's ``quantile.default`` with type = 6 exactly: position j + h = (n + 1) p
+    (with R's fuzz for h), clamped to the smallest and largest value, and the value
+    (1 - h) x[j] + h x[j + 1] where the two neighbours differ. Infinite values take
+    part as in R (a quartile between -Inf and Inf is NaN).
+    """
+    x = np.sort(np.asarray(data, dtype=np.float64), axis=0)  # NaN last
+    n = np.count_nonzero(~np.isnan(x), axis=0)
+    columns = np.arange(x.shape[1])
+    out: list[FloatArray] = []
+    for p in (0.25, 0.5, 0.75):
+        position = p * (n + 1)
+        j = np.floor(position + QUANTILE_FUZZ).astype(np.int64)
+        h = position - j
+        h[np.abs(h) < QUANTILE_FUZZ] = 0.0
+        last = np.maximum(n - 1, 0)
+        low = x[np.clip(j - 1, 0, last), columns]
+        high = x[np.clip(j, 0, last), columns]
+        between = (h > 0.0) & (h < 1.0) & (low != high)
+        with np.errstate(invalid="ignore"):
+            value = np.where(between, (1.0 - h) * low + h * high, low)
+        value = np.where(h == 1.0, high, value)
+        value[n == 0] = np.nan
+        out.append(value)
+    return out[0], out[1], out[2]
+
+
+def row_spread(arrays: Sequence[npt.ArrayLike] | FloatArray) -> RowSpread:
+    """Minimum, quartiles, maximum, range and IQR for each row across ``arrays`` (the
+    replicates, all of the same length), ignoring NaN. A 2-D array is taken as is:
+    one row per replicate, one column per table row."""
+    if len(arrays) == 0:
+        raise ValueError("row_spread needs at least one array")
+    if isinstance(arrays, np.ndarray) and arrays.ndim == 2:
+        data = arrays.astype(np.float64, copy=False)
+    else:
+        data = np.vstack([np.asarray(a, dtype=np.float64) for a in arrays])
+    missing = np.isnan(data)
+    empty = np.all(missing, axis=0)
+    minimum = np.where(empty, np.nan, np.min(np.where(missing, np.inf, data), axis=0))
+    maximum = np.where(empty, np.nan, np.max(np.where(missing, -np.inf, data), axis=0))
+    q1, median, q3 = row_quartiles(data)
+    with np.errstate(invalid="ignore"):
+        return RowSpread(minimum, q1, median, q3, maximum, maximum - minimum, q3 - q1)
+
+
+def coefficient_of_variation(stats: ReplicateStats) -> FloatArray:
+    """100 · SD / mean, in percent, with the sign of the mean (as GraphPad Prism); NaN
+    where the SD is NaN or the mean is 0."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cv = 100.0 * stats.sd / stats.mean
+    cv[np.isnan(stats.sd) | (stats.mean == 0)] = np.nan
+    return cv
 
 
 def mean_ci(stats: ReplicateStats) -> tuple[FloatArray, FloatArray]:

@@ -262,7 +262,8 @@ def test_descriptive_statistics_results() -> None:
     assert result.method == "Descriptive statistics"
     a, b = result.tables
     assert [c.label for c in a.columns] == [
-        "Dose", "n", "Mean", "SD", "SEM", "Lower 95% CI", "Upper 95% CI"
+        "Dose", "n", "Mean", "SD", "SEM", "Lower 95% CI", "Upper 95% CI",
+        "Minimum", "Q1", "Median", "Q3", "Maximum", "Range", "IQR",
     ]  # fmt: skip
     assert len(a.rows) == 2  # the row without values is left out
     assert a.rows[0][:5] == (1.0, 2, 2.0, math.sqrt(2), 1.0)
@@ -273,12 +274,13 @@ def test_descriptive_statistics_results() -> None:
     assert [c.label for c in b.columns][:3] == ["Column", "n", "Mean"]
     assert b.rows == ((
         "b", 3, 6.0, 1.0, 1 / math.sqrt(3), pytest.approx(3.5158, abs=1e-4),
-        pytest.approx(8.4842, abs=1e-4),
+        pytest.approx(8.4842, abs=1e-4), 5.0, 5.0, 6.0, 7.0, 7.0, 2.0, 2.0,
     ),)  # fmt: skip
     assert len(result.warnings) == 1
     assert result.summary == (
-        "The mean, SD, SEM and 95% confidence interval of A, row by row (2 rows with "
-        "values), and of b, over all the values in its column."
+        "The mean, SD, SEM, 95% confidence interval, minimum, Q1, median, Q3, maximum, "
+        "range and interquartile range of A, row by row (2 rows with values), and of b, "
+        "over all the values in its column."
     )
 
 
@@ -300,8 +302,8 @@ def test_descriptive_statistics_summarise_single_columns_down_the_column() -> No
     params = DescriptiveParams()
     analysis = Analysis(kind.id, t.id, ("c", "t", "o"), params)
     assert kind.describe(t, analysis.inputs, params) == (
-        "Descriptive statistics (n, mean, SD, SEM and 95% CI) over all the values of "
-        "Control, Treated and One."
+        "Descriptive statistics (n, mean, SD, SEM, 95% CI, minimum, Q1, median, Q3, "
+        "maximum, range and IQR) over all the values of Control, Treated and One."
     )
     result = kind.run(kind.gather(t, analysis), params)
     (table,) = result.tables
@@ -322,7 +324,7 @@ def test_descriptive_statistics_summarise_single_columns_down_the_column() -> No
 def test_descriptive_statistics_mixed_order_and_describe() -> None:
     kind = base.get("descriptive_statistics")
     t = grouped_table()
-    params = DescriptiveParams(confidence_interval=False)
+    params = DescriptiveParams(confidence_interval=False, quartiles=False, min_max=False)
     assert kind.describe(t, ("g", "b"), params) == (
         "Descriptive statistics (n, mean, SD and SEM) for each row of A and over all the "
         "values of b."
@@ -341,10 +343,50 @@ def test_descriptive_statistics_of_empty_single_columns_says_what_to_do() -> Non
 def test_descriptive_statistics_options() -> None:
     kind = base.get("descriptive_statistics")
     t = grouped_table()
-    params = DescriptiveParams(confidence_interval=False, skip_empty_rows=False)
+    params = DescriptiveParams(
+        confidence_interval=False, quartiles=False, min_max=False, skip_empty_rows=False
+    )
     result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("g",), params)), params)
     (a,) = result.tables
     assert len(a.columns) == 5 and len(a.rows) == 3
+
+
+@pytest.mark.parametrize(
+    ("options", "labels"),
+    [
+        ({"quartiles": False}, ["Minimum", "Maximum", "Range"]),
+        ({"min_max": False}, ["Q1", "Median", "Q3", "IQR"]),
+        (
+            {"cv": True},
+            ["CV (%)", "Minimum", "Q1", "Median", "Q3", "Maximum", "Range", "IQR"],
+        ),
+    ],
+)
+def test_descriptive_statistics_optional_columns(
+    options: dict[str, bool], labels: list[str]
+) -> None:
+    kind = base.get("descriptive_statistics")
+    t = column_table()
+    params = DescriptiveParams(confidence_interval=False, **options)
+    result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("c", "t"), params)), params)
+    (table,) = result.tables
+    assert [c.label for c in table.columns] == ["Column", "n", "Mean", "SD", "SEM", *labels]
+
+
+def test_descriptive_statistics_quartiles_and_cv_of_columns() -> None:
+    kind = base.get("descriptive_statistics")
+    t = column_table()
+    params = DescriptiveParams(confidence_interval=False, cv=True)
+    result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("c", "t", "o"), params)), params)
+    (table,) = result.tables
+    control, treated, one = (row[5:] for row in table.rows)
+    # 1, 2, 3, 4: quantile(type = 6) puts Q1 at 1.25 and Q3 at 3.75.
+    sd = 1.2909944487358056
+    assert control == pytest.approx((100 * sd / 2.5, 1, 1.25, 2.5, 3.75, 4, 3, 2.5))
+    # 2, 4, 9: Q1 and Q3 are clamped to the minimum and maximum.
+    assert treated[1:] == (2, 2, 4, 9, 9, 7, 7)
+    # One value: every order statistic is that value; no CV without an SD.
+    assert math.isnan(one[0]) and one[1:] == (5, 5, 5, 5, 5, 0, 0)  # type: ignore[arg-type]
 
 
 def test_descriptive_statistics_without_values_says_what_to_do() -> None:
