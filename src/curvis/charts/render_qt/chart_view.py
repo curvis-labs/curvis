@@ -36,12 +36,13 @@ from typing import Any
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
     QFontMetricsF,
+    QHelpEvent,
     QImage,
     QPainter,
     QPainterPath,
@@ -1058,6 +1059,9 @@ class ChartView(QWidget):
         for name in ("bottom", "left"):
             self._axis(name).on_overflow = self._update_margins
         self.plot_widget.scene().sigMouseMoved.connect(self._on_mouse_moved)
+        # When the pointer rests, Qt sends the view a tooltip event; the scene answers
+        # it by hiding any tooltip that no graphics item set, i.e. ours. Answer it here.
+        self.plot_widget.viewport().installEventFilter(self)
         self.plot_widget.scene().sigMouseClicked.connect(self._on_scene_clicked)
 
     # --- layout ----------------------------------------------------------------------
@@ -1951,6 +1955,19 @@ class ChartView(QWidget):
             if found is not None:
                 return describe_category(found, self.spec.variant)
         return None
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        if (
+            event.type() == QEvent.Type.ToolTip
+            and watched is self.plot_widget.viewport()
+            and isinstance(event, QHelpEvent)
+        ):
+            scene_pos = self.plot_widget.mapToScene(event.pos())
+            text = self.tooltip_at(QPointF(scene_pos))
+            if text:
+                QToolTip.showText(event.globalPos(), text, self.plot_widget)
+                return True
+        return super().eventFilter(watched, event)
 
     def _on_mouse_moved(self, scene_pos: QPointF) -> None:
         text = self.tooltip_at(scene_pos)
