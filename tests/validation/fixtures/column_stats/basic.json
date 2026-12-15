@@ -5,19 +5,11 @@
   "description": "Three columns of eight normal replicates each (a column table).",
   "generated_by": {
     "script": "validation/r/scripts/descriptive_stats.R",
-<<<<<<< HEAD
     "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
     "platform": "x86_64-w64-mingw32",
     "packages": {
       "jsonlite": "2.0.0",
       "stats": "4.6.1"
-=======
-    "r_version": "R version 4.5.3 (2026-03-11)",
-    "platform": "x86_64-conda-linux-gnu",
-    "packages": {
-      "jsonlite": "2.0.0",
-      "stats": "4.5.3"
->>>>>>> 05030e985649a99cccca5d7e27faf678fe6a1565
     }
   },
   "inputs": {
@@ -32,11 +24,7 @@
     "mean": [10.698649567014154, 13.358188590530958, 8.7617948675787964],
     "sd": [1.343193233083269, 2.5944060586978717, 1.0429655933154443],
     "sem": [0.47489052177853119, 0.91726105862836449, 0.36874402178880072],
-<<<<<<< HEAD
     "ci_lower": [9.5757119223650893, 11.189210846256657, 7.889853811027141],
-=======
-    "ci_lower": [9.5757119223650893, 11.189210846256655, 7.889853811027141],
->>>>>>> 05030e985649a99cccca5d7e27faf678fe6a1565
     "ci_upper": [11.821587211663219, 15.527166334805258, 9.6337359241304537]
   },
   "kinds": {
