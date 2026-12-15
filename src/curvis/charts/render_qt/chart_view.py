@@ -304,19 +304,25 @@ class RunFonts:
 
 
 class RichLabel(QGraphicsTextItem):
-    """An axis title that can be formatted. Formatted (:meth:`set_runs`), it draws its
-    runs on one line as the export does (``render_mpl.rich``): its box is the line's
-    width and its extent above and below the baseline
-    (:func:`~curvis.charts.richtext.line_extent`), the baseline at the top plus that
-    ascent. Plain, it is pyqtgraph's label as before."""
+    """An axis title that can be formatted or broken into lines. Then (:meth:`set_runs`,
+    :meth:`set_lines`) it draws its runs as the export does (``render_mpl.rich``): each
+    line centred, as high as :func:`~curvis.charts.richtext.line_extent` says and spaced
+    as Matplotlib spaces lines (as ``ChartTitle``); its box is the widest line's width
+    and the lines' height. Plain, it is pyqtgraph's label as before."""
 
     def __init__(self, parent: QGraphicsItem) -> None:
         super().__init__(parent)
-        self.runs: tuple[Run, ...] = ()
+        self.lines: tuple[tuple[Run, ...], ...] = ()
         self.fonts: RunFonts | None = None
         self.color = QColor()
-        self.ascent = self.descent = 0.0
-        self.width_px = 0.0
+        self.baselines: tuple[float, ...] = ()
+        self.widths: tuple[float, ...] = ()
+        self.width_px = self.height_px = 0.0
+
+    @property
+    def runs(self) -> tuple[Run, ...]:
+        """The first line's runs (empty: drawn as pyqtgraph's label)."""
+        return self.lines[0] if self.lines else ()
 
     def set_runs(
         self,
@@ -325,26 +331,45 @@ class RichLabel(QGraphicsTextItem):
         color: QColor | None = None,
         metrics: ChartFont | None = None,
     ) -> None:
-        """Draw ``runs`` (empty: the label's HTML, as pyqtgraph sets it)."""
+        """Draw ``runs`` on one line (empty: the label's HTML, as pyqtgraph sets it)."""
+        self.set_lines((runs,) if runs else (), fonts, color, metrics)
+
+    def set_lines(
+        self,
+        lines: tuple[tuple[Run, ...], ...],
+        fonts: RunFonts | None = None,
+        color: QColor | None = None,
+        metrics: ChartFont | None = None,
+    ) -> None:
+        """Draw ``lines`` of runs, each centred (none: the label's HTML)."""
         self.prepareGeometryChange()
-        self.runs = runs
-        if runs and fonts is not None and metrics is not None:
+        self.lines = lines
+        if lines and fonts is not None and metrics is not None:
             self.fonts = fonts
             self.color = color if color is not None else QColor()
-            ascent, descent = line_extent(runs, metrics.ascent_em, metrics.descent_em)
-            self.ascent, self.descent = ascent * fonts.em, descent * fonts.em
-            _placed, width = place_line(runs, fonts.measure)
-            self.width_px = width * fonts.em
+            em = fonts.em
+            gap = metrics.line_gap_em * em / 2 if len(lines) > 1 else 0.0
+            baselines: list[float] = []
+            y = descent = 0.0
+            for line in lines:
+                up, down = line_extent(line, metrics.ascent_em, metrics.descent_em)
+                y += descent + up * em + gap
+                baselines.append(y)
+                descent = down * em + gap
+            self.baselines = tuple(baselines)
+            self.height_px = y + descent - gap
+            self.widths = tuple(place_line(line, fonts.measure)[1] * em for line in lines)
+            self.width_px = max(self.widths)
         self.update()
 
     @property
     def formatted(self) -> bool:
-        return bool(self.runs) and self.fonts is not None
+        return bool(self.lines) and self.fonts is not None
 
     def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
         if not self.formatted:
             return super().boundingRect()
-        return QRectF(0, 0, self.width_px, self.ascent + self.descent)
+        return QRectF(0, 0, self.width_px, self.height_px)
 
     def paint(
         self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: Any = None
@@ -354,7 +379,8 @@ class RichLabel(QGraphicsTextItem):
             return
         assert self.fonts is not None
         painter.setPen(self.color)
-        self.fonts.draw(painter, self.runs, 0.0, self.ascent)
+        for line, width, baseline in zip(self.lines, self.widths, self.baselines, strict=True):
+            self.fonts.draw(painter, line, (self.width_px - width) / 2, baseline)
 
 
 class ChartAxis(pg.AxisItem):  # type: ignore[misc]
@@ -1058,6 +1084,8 @@ class ChartView(QWidget):
         self._drawn = _Drawn()
         self._margins = (0.0, 0.0, 0.0)
         self._title_fit = (0.0, 0.0)
+        self._y_lines: tuple[tuple[Run, ...], ...] = ()
+        """The lines the Y axis title is drawn in (:meth:`_wrap_y_title`)."""
         """How much the plot is shrunk at its top and bottom so that a long Y axis title
         fits the page (:meth:`_fit_y_title`)."""
         for name in ("bottom", "left"):
@@ -1178,6 +1206,7 @@ class ChartView(QWidget):
         ink = QColor(colors.ink)
         widget.setBackground(QColor(colors.page))
         self._set_margins()
+        self._y_lines = ()  # the Y axis title on one line, as set below
         widget.ci.setSpacing(0)
         styles = spec.text_styles
         tick_font = styled_font(self.family, styles.tick_labels, self._font_pt(spec.tick_pt))
@@ -1307,10 +1336,12 @@ class ChartView(QWidget):
         self._place_legend()
 
     def _fit_y_title(self, *_args: Any) -> None:
-        """Shrink the plot so that the Y axis title, centred on it, fits the page, as on
-        export (:func:`~curvis.charts.axes.fit_centred_title`). The room goes round the
-        plot item, so the graph title moves down with the plot and a legend below it
-        stays where it is."""
+        """Make the Y axis title fit the page, as on export: one longer than the page
+        is high is broken into lines no longer than the plot is high
+        (:meth:`_wrap_y_title`); a shorter one longer than the plot shrinks the plot so
+        that the title, centred on it, fits (:func:`~curvis.charts.axes.fit_centred_title`).
+        The room goes round the plot item, so the graph title moves down with the plot
+        and a legend below it stays where it is."""
         top, bottom = self._title_fit
         wanted = (0.0, 0.0)
         label = self._axis("left").label
@@ -1319,17 +1350,43 @@ class ChartView(QWidget):
             page = self.plot_widget.ci.geometry()
             pad = self._px(PAGE_PAD_PT)
             start, end = plot.top() - top, plot.bottom() + bottom  # before any shrinking
+            room = (page.top() + pad, page.bottom() - pad)
+            self._wrap_y_title(self.spec, room[1] - room[0], end - start)
             length = label.boundingRect().width()  # turned: its width is its height
             centre = (start + end) / 2
             wanted = fit_centred_title(
-                (start, end),
-                (centre - length / 2, centre + length / 2),
-                (page.top() + pad, page.bottom() - pad),
+                (start, end), (centre - length / 2, centre + length / 2), room
             )
         if all(abs(a - b) < 0.5 for a, b in zip(wanted, self._title_fit, strict=True)):
             return
         self._title_fit = wanted
         self.plot_item.layout.setContentsMargins(0, wanted[0], 0, wanted[1])
+
+    def _wrap_y_title(self, spec: ChartSpec, room: float, plot: float) -> None:
+        """Break the Y axis title into lines no longer than ``plot`` pixels when it is
+        longer than ``room`` (the page's height less its padding), as the export does
+        (``render_mpl.figure``); else draw it on one line, as :meth:`_style` set it."""
+        style = spec.text_styles.axis_titles
+        runs = with_style(spec.y_axis.title_runs, style.bold, style.italic)
+        fonts = RunFonts(
+            self.family, self._font_pt(spec.axis_title_pt), self._px(spec.axis_title_pt)
+        )
+        whole = one_line(runs)
+        lines: tuple[tuple[Run, ...], ...] = (whole,)
+        if fonts.em and place_line(whole, fonts.measure)[1] * fonts.em > room:
+            lines = wrap_runs(runs, plot / fonts.em, fonts.measure)
+        if lines == self._y_lines:
+            return
+        self._y_lines = lines
+        axis = self._axis("left")
+        if len(lines) > 1:
+            axis.label.set_lines(lines, fonts, QColor(spec.palette.ink), self.font_info)
+        elif is_formatted(spec.y_axis.title_runs):
+            axis.label.set_runs(lines[0], fonts, QColor(spec.palette.ink), self.font_info)
+        else:
+            axis.label.set_runs(())
+        axis._updateWidth()
+        axis.resizeEvent()
 
     def _legend_wanted(self, spec: ChartSpec) -> bool:
         return spec.show_legend and any(s.in_legend for s in spec.series)

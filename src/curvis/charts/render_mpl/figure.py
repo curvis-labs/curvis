@@ -66,7 +66,15 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
-from curvis.charts.richtext import Run, is_formatted, one_line, with_style, wrap_runs
+from curvis.charts.richtext import (
+    Run,
+    is_formatted,
+    one_line,
+    place_line,
+    plain_text,
+    with_style,
+    wrap_runs,
+)
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
@@ -241,13 +249,49 @@ def _chart_axes() -> type[Axes]:
         """The title's runs, when it is formatted (drawn by render_mpl.rich)."""
         chart_font: Any = None
         renderer: Any = None
+        y_title_runs: tuple[Run, ...] = ()
+        """The Y axis title's runs, styled (:meth:`_wrap_y_title`)."""
+        y_title_lines: tuple[tuple[Run, ...], ...] = ()
 
         def _wrap_title(self, renderer: Any) -> bool:
-            """Wrap the title to the plot's width now; True if its lines changed."""
+            """Wrap the title to the plot's width and the Y axis title to its height
+            now; True if their lines changed."""
             if renderer is not None:
                 self.renderer = renderer
             renderer = self.renderer
-            if not self.full_title or renderer is None:
+            if renderer is None:
+                return False
+            changed = self._wrap_y_title(renderer)
+            return self._wrap_top_title(renderer) or changed
+
+        def _wrap_y_title(self, renderer: Any) -> bool:
+            """Break a Y axis title longer than the page is high (less its padding)
+            into lines no longer than the plot is high (SPEC: the page leaves room for
+            everything it shows); True if its lines changed."""
+            if not self.y_title_runs:
+                return False
+            from curvis.charts.render_mpl.rich import em_px, measure_with, set_rich
+
+            label = self.yaxis.label
+            em = em_px(label)
+            measure = measure_with(renderer, label.get_fontproperties(), em)
+            whole = one_line(self.y_title_runs)
+            fig: Any = self.figure
+            room = fig.bbox.height - 2 * PAGE_PAD_PT / 72 * fig.dpi
+            lines: tuple[tuple[Run, ...], ...] = (whole,)
+            if em and place_line(whole, measure)[1] * em > room:
+                lines = wrap_runs(self.y_title_runs, self.bbox.height / em, measure)
+            if lines == self.y_title_lines:
+                return False
+            self.y_title_lines = lines
+            if len(lines) > 1 or bool(getattr(label, "rich_lines", None)):
+                set_rich(label, lines, self.chart_font)  # also back to one line
+            else:
+                label.set_text(plain_text(whole))
+            return True
+
+        def _wrap_top_title(self, renderer: Any) -> bool:
+            if not self.full_title:
                 return False
             if self.title_runs:
                 return self._wrap_rich_title(renderer)
@@ -369,14 +413,17 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
         )
         ax.full_title = spec.title  # type: ignore[attr-defined]  # ChartAxes
         ax.title_runs = runs if formatted else ()  # type: ignore[attr-defined]
-        ax.chart_font = font  # type: ignore[attr-defined]
+    ax.chart_font = font  # type: ignore[attr-defined]  # ChartAxes
     for axis_spec, label in ((spec.x_axis, ax.xaxis.label), (spec.y_axis, ax.yaxis.label)):
         label.set_text(axis_spec.title)
         label.set_fontsize(spec.axis_title_pt)
         label.set_color(ink)
+        title_style = styles.axis_titles
+        runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
+        if label is ax.yaxis.label and axis_spec.title:
+            ax.y_title_runs = runs  # type: ignore[attr-defined]  # wrapped by ChartAxes
+            ax.y_title_lines = (one_line(runs),)  # type: ignore[attr-defined]
         if is_formatted(axis_spec.title_runs):
-            title_style = styles.axis_titles
-            runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
             from curvis.charts.render_mpl.rich import set_rich
 
             set_rich(label, [one_line(runs)], font)

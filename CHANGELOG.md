@@ -42,7 +42,8 @@ version opens in every later version.
 ### Fixed
 
 - A Y axis title longer than the plot is high is no longer cut off at the page edge:
-  the plot gets shorter so that the whole title fits, on screen and on export.
+  the plot gets shorter so that the whole title fits, on screen and on export. A Y axis
+  title longer than the page is high is broken into lines, each no longer than the plot.
 
 ## 1.4.0 — 2026-12-09
 
