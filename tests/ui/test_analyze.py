@@ -18,6 +18,7 @@ from curvis.ui.close_table_dialog import DeleteDialog
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
 from curvis.ui.results_panel import EMPTY_TEXT, RECALCULATING, ResultGrid
+from curvis.ui.toolbar_icons import ICON_SIZE
 from tests.unit.test_analysis_base import FakeFit, FakeSurvival
 
 DESCRIPTIVE = "descriptive_statistics"
@@ -432,3 +433,11 @@ def test_copy_in_the_table_still_copies_table_cells(
     qtbot.waitUntil(tab.table_view.hasFocus)
     window.registry.action("edit.copy").trigger()
     assert QGuiApplication.clipboard().text() == "1\r\n"
+
+
+def test_edit_and_delete_buttons_have_icons(tab: DocumentTab) -> None:
+    panel = tab.results_panel
+    for button in (panel.edit_button, panel.delete_button):
+        assert not button.icon().isNull()
+        assert button.iconSize().width() == ICON_SIZE
+        assert button.text()  # the words stay beside the icon

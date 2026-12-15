@@ -23,6 +23,7 @@ from PySide6.QtCore import (
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QSize,
     Qt,
     Signal,
 )
@@ -56,6 +57,7 @@ from curvis.analysis.result import (
 from curvis.core import Document
 from curvis.ui.dialogs import SECTION_SPACING, SPACING, secondary_label
 from curvis.ui.table.clipboard import to_tsv
+from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
 
 if TYPE_CHECKING:
     from curvis.compute.analysis_engine import AnalysisEngine
@@ -255,6 +257,12 @@ class ResultsPanel(QWidget):
         self.edit_button.setToolTip("Change the data or options of this analysis")
         self.delete_button = QPushButton("De&lete…", self)
         self.delete_button.setToolTip("Delete this analysis and its results")
+        for button, icon in (
+            (self.edit_button, "edit_analysis"),
+            (self.delete_button, "delete_graph"),
+        ):
+            button.setIcon(toolbar_icon(icon))
+            button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         header.addWidget(title)
         header.addWidget(self.combo, 1)
         header.addWidget(self.badge)
