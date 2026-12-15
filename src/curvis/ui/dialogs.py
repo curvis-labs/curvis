@@ -52,8 +52,9 @@ FIELD_WIDTH = 120
 
 WORKBENCH_SIZE = QSize(900, 640)
 WORKBENCH_MINIMUM = QSize(820, 540)
-ANALYZE_MINIMUM = QSize(820, 550)
-"""The Analyze dialog is 10 px taller at least, for the options of two-way ANOVA."""
+ANALYZE_MINIMUM = QSize(820, 560)
+"""The Analyze dialog is 20 px taller at least, for the options of two-way ANOVA
+(Windows fonts need 554 px)."""
 SIMPLE_MINIMUM_WIDTH = 360
 
 
