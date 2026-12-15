@@ -142,6 +142,42 @@ def test_two_way_comparisons_analysis_10k_points(benchmark: Any) -> None:
     assert len(result.tables[-1].rows) == 30  # 6 pairs in each of 5 categories
 
 
+def test_two_way_rm_anova_analysis_10k_points(benchmark: Any) -> None:
+    """Repeated-measures two-way ANOVA, series repeated: 4 series x 5 categories of 500
+    subjects, with Tukey's test of the series within each category."""
+    from curvis.analysis.compare.two_way_analysis import RM_SERIES, TwoWayParams
+
+    rng = np.random.default_rng(6)
+    n = N_POINTS // 20
+    subjects = [rng.normal(0, 2, n) for _ in range(5)]
+    series = tuple(
+        SeriesData(
+            f"s{i}{j}", f"A{i}", (subjects[j] + rng.normal(10 + i + 0.5 * j, 1, n),), f"B{j}"
+        )
+        for j in range(5)
+        for i in range(4)
+    )
+    data = AnalysisInputs("T", n, series, category_factor="B")
+    kind = base.get("two_way_anova")
+    params = TwoWayParams(design=RM_SERIES, comparisons="within_b")
+    result = benchmark.pedantic(kind.run, (data, params), rounds=5, iterations=1)
+    assert len(result.tables[-1].rows) == 30
+
+
+def test_two_way_rm_anova_10k_points(benchmark: Any) -> None:
+    """The repeated-measures two-way ANOVA itself, series repeated: 4 series x 5
+    categories of 500 subjects."""
+    from curvis.analysis.compare.two_way_rm_anova import two_way_rm_anova
+
+    rng = np.random.default_rng(7)
+    n = N_POINTS // 20
+    subjects = [rng.normal(0, 2, n) for _ in range(5)]
+    cells = [[subjects[j] + rng.normal(10 + i + 0.5 * j, 1, n) for j in range(5)] for i in range(4)]
+    r = benchmark(two_way_rm_anova, cells, "a")
+    assert sum(r.n_subjects) == N_POINTS // 4
+    assert benchmark.stats.stats.mean < TARGET_S
+
+
 def run_kruskal(benchmark: Any, posthoc: str) -> None:
     kind = base.get("kruskal_wallis")
     kind.run(groups(4, 10), kind.default_params())  # import scikit-posthocs first

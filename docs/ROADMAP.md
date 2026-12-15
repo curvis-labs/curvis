@@ -170,12 +170,14 @@ R references: `emmeans::emmeans` and `contrast(..., by = ...)` with `adjust = "s
 R references: `afex::aov_car` (or `stats::aov` with an `Error()` term) and `emmeans` for the comparisons.
 
 **Done when**
-- [ ] Matches R fixtures for one and both factors repeated, balanced and with a missing subject.
-- [ ] The Analyze dialog explains how the table must be laid out for each design.
+- [x] Matches R fixtures for one and both factors repeated, balanced and with a missing subject.
+- [x] The Analyze dialog explains how the table must be laid out for each design.
 
 **Decisions to confirm**
 - How subjects are identified in the table for each design (rows, columns or a subject column)?
 - Missing values: drop the subject for now, with mixed-effects models in the backlog?
+
+**Decision (Dec 15, 2026):** subjects are rows, as in repeated-measures one-way ANOVA (series repeated: each category holds its own subjects; categories repeated: each series holds its own; both: a row is one subject in every cell); a subject with a missing value is left out, with mixed-effects models in the backlog. Comparisons assume sphericity and use the pooled error of the univariate model (as Prism does when sphericity is assumed); Greenhouse-Geisser corrects the F tests only. With repeated measures, comparing all cells takes Šídák or Bonferroni, since its comparisons mix error terms. The R reference is `validation/r/scripts/two_way_rm_anova.R` (`car::Anova`, `aov` with `Error()`, `emmeans`, and `lme4::lmer` with Kenward-Roger df for unbalanced designs).
 
 ### Step 8.8 — Release 1.5.0
 

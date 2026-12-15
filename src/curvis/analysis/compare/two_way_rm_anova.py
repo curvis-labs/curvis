@@ -246,11 +246,14 @@ def _effect(ss: float, df: int, ss_e: float, df_e: int, eps: float = 1.0) -> RME
 
 
 def _epsilon(e: FloatArray) -> float:
-    r = e.shape[0]
+    r = int(e.shape[0])
     if r == 1:
         return 1.0
     trace = float(np.trace(e))
-    return float(trace**2 / (r * float(np.sum(e * e))))
+    squares = float(np.sum(e * e))
+    if squares == 0:
+        return math.nan  # no error variation: the test is not defined anyway
+    return float(trace**2) / (r * squares)
 
 
 def _rounded(ss: float, scale: float, count: int) -> float:

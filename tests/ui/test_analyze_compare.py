@@ -291,6 +291,55 @@ def test_one_click_shows_two_way_comparisons(
     assert "Tukey's multiple comparisons test: Group within each Sex" in titles
 
 
+# --- repeated-measures two-way ANOVA (step 8.7) ------------------------------------
+
+
+def test_two_way_design_explains_the_table_layout(qtbot: QtBot) -> None:
+    from curvis.analysis.compare.two_way_analysis import TwoWayParams
+    from tests.ui.dialog_samples import two_way_document
+
+    dialog = AnalyzeDialog(two_way_document(), "t")
+    qtbot.addWidget(dialog)
+    dialog.set_analysis_type("two_way_anova")
+    design = combo(dialog, "design", "two_way_anova")
+    assert [design.itemData(i) for i in range(design.count())] == [
+        "ordinary",
+        "rm_series",
+        "rm_categories",
+        "rm_both",
+    ]
+    assert "Values are independent" in dialog.assumptions.text()
+    choose(design, "rm_series")
+    assert "Each category holds its own subjects" in dialog.assumptions.text()
+    assert dialog.summary.text().startswith(
+        "Repeated-measures two-way ANOVA with the Greenhouse-Geisser correction"
+    )
+    choose(design, "rm_both")
+    assert "Each row is one subject" in dialog.assumptions.text()
+    assert dialog.ok_button.isEnabled()
+    params = dialog.params()
+    assert isinstance(params, TwoWayParams) and params.design == "rm_both"
+
+
+def test_one_click_runs_repeated_measures_two_way_anova(
+    two_way_tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def setup(dialog: AnalyzeDialog) -> None:
+        dialog.set_analysis_type("two_way_anova")
+        choose(combo(dialog, "design", "two_way_anova"), "rm_series")
+        choose(combo(dialog, "comparisons", "two_way_anova"), "within_b")
+
+    tab = two_way_tab
+    run_dialog(monkeypatch, setup)
+    tab.analyze()
+    settle(qtbot, tab)
+    panel = tab.results_panel
+    assert panel.grids[0].grid.title.startswith("Repeated-measures two-way ANOVA")
+    titles = [g.grid.title for g in panel.grids]
+    assert "Cells (complete subjects)" in titles
+    assert "Tukey's multiple comparisons test: Group within each Sex" in titles
+
+
 # --- Kruskal-Wallis with Dunn's test (step 3.2) ---------------------------------------
 
 
