@@ -204,6 +204,12 @@ class TwoWayAnova(GroupComparison):
         ),
         option="design",
         by_option={
+            ORDINARY: Hypothesis(
+                "Three hypotheses: neither factor changes the mean, and the effect of one "
+                "factor does not depend on the other (no interaction).",
+                "Values are independent and roughly normal in every combination of the "
+                "factors, with similar SDs.",
+            ),
             RM_SERIES: Hypothesis(
                 "Three hypotheses: neither factor changes the mean, and the effect of one "
                 "factor does not depend on the other (no interaction).",

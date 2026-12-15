@@ -160,6 +160,28 @@ REFERENCES: dict[str, Reference] = {
         "Dunnett integrals, checked against stats::ptukey and multcomp::glht",
         "Compare groups",
     ),
+    "two_way_rm_anova": Reference(
+        "Repeated-measures two-way ANOVA (Type III, Greenhouse-Geisser)",
+        "car::Anova (multivariate lm, idata / idesign, type 3), stats::aov (Error term)",
+        "Compare groups",
+    ),
+    "two_way_rm_tukey_a": Reference(
+        "Tukey's test on factor A after repeated-measures two-way ANOVA",
+        "emmeans::emmeans on aov with Error term, pairs (adjust = tukey)",
+        "Compare groups",
+    ),
+    "two_way_rm_tukey_b": Reference(
+        "Tukey's test on factor B after repeated-measures two-way ANOVA",
+        "emmeans::emmeans on aov with Error term, pairs (adjust = tukey)",
+        "Compare groups",
+    ),
+    "two_way_rm_comparisons": Reference(
+        "Comparisons of the cells after repeated-measures two-way ANOVA (pooled error)",
+        "emmeans::contrast on aov with Error term (adjust = sidak, bonferroni); "
+        "lme4::lmer with Kenward-Roger df (pbkrtest); exact studentized range and Dunnett "
+        "integrals, checked against stats::ptukey and mvtnorm::pmvt",
+        "Compare groups",
+    ),
     "kruskal_wallis": Reference("Kruskal-Wallis test", "stats::kruskal.test", "Compare groups"),
     "dunn_all_pairs": Reference(
         "Dunn's multiple comparisons test, all pairs (Holm)",
