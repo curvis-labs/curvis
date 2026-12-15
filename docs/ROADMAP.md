@@ -65,9 +65,9 @@ This was already planned after 1.0. It comes first because every new analysis in
 - Prism import maps Prism's excluded values to excluded instead of empty, and the import note is updated.
 
 **Done when**
-- [ ] For every existing analysis, a fixture shows that excluding a value gives the same result as deleting it.
-- [ ] Projects in older formats open with no exclusions; save and open round-trips the mask (hypothesis test).
-- [ ] Excluding a value re-runs dependent analyses and redraws graphs within the existing benchmark targets.
+- [x] For every existing analysis, a fixture shows that excluding a value gives the same result as deleting it.
+- [x] Projects in older formats open with no exclusions; save and open round-trips the mask (hypothesis test).
+- [x] Excluding a value re-runs dependent analyses and redraws graphs within the existing benchmark targets.
 
 **Decisions to confirm**
 - Do formulas and calculated columns see excluded values, or treat them as missing?
@@ -86,8 +86,8 @@ These are the non-parametric partners of the paired t test and repeated-measures
 R references: `stats::wilcox.test(paired = TRUE)` (and `coin::wilcoxsign_test` if Pratt's method is offered), `stats::friedman.test`, and the Friedman post-hoc functions in `PMCMRplus`.
 
 **Done when**
-- [ ] Both match R fixtures, including ties, zero differences and n = 2.
-- [ ] The result states whether an exact or approximate P value was used.
+- [x] Both match R fixtures, including ties, zero differences and n = 2.
+- [x] The result states whether an exact or approximate P value was used.
 
 **Decisions to confirm**
 - Zero differences in Wilcoxon: drop them (Wilcoxon, R's default) or keep them (Pratt)?
@@ -102,8 +102,8 @@ R references: `stats::wilcox.test(paired = TRUE)` (and `coin::wilcoxsign_test` i
 R references: `stats::shapiro.test`, `fBasics::dagoTest`, `nortest::ad.test`, `nortest::lillie.test`.
 
 **Done when**
-- [ ] All four tests match R fixtures, including n below each test's minimum (a clear message instead of a result).
-- [ ] The QQ plot draws and exports in both renderers (image-diff test).
+- [x] All four tests match R fixtures, including n below each test's minimum (a clear message instead of a result).
+- [x] The QQ plot draws and exports in both renderers (image-diff test).
 
 **Decisions to confirm**
 - Offer all four tests, or only Shapiro-Wilk and D'Agostino-Pearson?
@@ -117,7 +117,7 @@ R references: `stats::shapiro.test`, `fBasics::dagoTest`, `nortest::ad.test`, `n
 R references: `stats::cor.test`; for Spearman's CI, `DescTools::SpearmanRho(conf.level = 0.95)` or another method agreed in the decisions.
 
 **Done when**
-- [ ] Both match R fixtures, including ties, constant columns and missing or excluded values.
+- [x] Both match R fixtures, including ties, constant columns and missing or excluded values.
 
 **Decisions to confirm**
 - Which method gives Spearman's CI (R's `cor.test` gives none)?
@@ -133,8 +133,8 @@ R references: `stats::cor.test`; for Spearman's CI, `DescTools::SpearmanRho(conf
 R references: `survival::survdiff` (`rho = 0` for log-rank) and `survival::coxph` for the hazard ratio. `survdiff` with `rho = 1` is the Peto-Peto test, not Gehan-Breslow, so the Gehan-Breslow reference has to be chosen separately.
 
 **Done when**
-- [ ] Tests and hazard ratios match R fixtures, including ties, all-censored groups and one event per group.
-- [ ] The P value shown on a survival graph stays in sync when the analysis re-runs.
+- [x] Tests and hazard ratios match R fixtures, including ties, all-censored groups and one event per group.
+- [x] The P value shown on a survival graph stays in sync when the analysis re-runs.
 
 **Decisions to confirm**
 - Hazard ratio method: Mantel-Haenszel, log-rank (O/E), or Cox (what is the default)?
@@ -182,8 +182,8 @@ R references: `afex::aov_car` (or `stats::aov` with an `Error()` term) and `emme
 ### Step 8.8 — Release 1.5.0
 
 **Done when**
-- [ ] The validation report covers every analysis added in this phase.
-- [ ] The user guide has pages or sections for excluded values, the new tests and survival comparisons; a sample project shows a paired non-parametric analysis and a survival comparison.
+- [x] The validation report covers every analysis added in this phase.
+- [x] The user guide has pages or sections for excluded values, the new tests and survival comparisons; a sample project shows a paired non-parametric analysis and a survival comparison.
 - [ ] All benchmarks meet their targets; 1.5.0 is released and offered by the updater.
 
 **Gate for phase 8:** all validation tests pass, and excluded values behave the same in every analysis and graph.
