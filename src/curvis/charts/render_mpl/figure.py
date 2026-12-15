@@ -42,6 +42,7 @@ from curvis.charts.axes import (
     AxesLayout,
     AxisLayout,
     column_major,
+    fit_centred_title,
     grid_color,
     shows_band,
     shows_fill,
@@ -304,9 +305,33 @@ def _title_layout() -> type[Any]:
                 if not any(changed):
                     break
                 result = super().execute(fig)
+            for ax in fig.axes:
+                if isinstance(ax, chart_axes):
+                    _fit_y_title(fig, ax)
             return result
 
     return TitleLayout
+
+
+def _fit_y_title(fig: Any, ax: Any) -> None:
+    """Shrink the plot so that its Y axis title, centred on it, fits the page
+    (:func:`~curvis.charts.axes.fit_centred_title`), as the Graph panel does. The
+    constrained layout leaves the title's length out (only its width counts), so a title
+    longer than the plot would otherwise run off the page."""
+    label = ax.yaxis.label
+    if not label.get_visible() or not label.get_text():
+        return
+    extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
+    height = fig.bbox.height
+    pad = PAGE_PAD_PT / 72 * fig.dpi
+    box = ax.get_position()
+    low, high = fit_centred_title(
+        (box.y0 * height, box.y1 * height), (extent.y0, extent.y1), (pad, height - pad)
+    )
+    if low or high:
+        ax._set_position(  # as the constrained layout places it (both positions)
+            [box.x0, box.y0 + low / height, box.width, box.height - (low + high) / height]
+        )
 
 
 # --- frame -------------------------------------------------------------------------------

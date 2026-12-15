@@ -36,12 +36,13 @@ from typing import Any
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
     QFontMetricsF,
+    QHelpEvent,
     QImage,
     QPainter,
     QPainterPath,
@@ -78,6 +79,7 @@ from curvis.charts.axes import (
     TITLE_PAD_PT,
     AxesLayout,
     AxisLayout,
+    fit_centred_title,
     grid_color,
     page_px,
     points_to_px,
@@ -1055,9 +1057,16 @@ class ChartView(QWidget):
         """Why nothing is drawn (an unsupported variant), or ""."""
         self._drawn = _Drawn()
         self._margins = (0.0, 0.0, 0.0)
+        self._title_fit = (0.0, 0.0)
+        """How much the plot is shrunk at its top and bottom so that a long Y axis title
+        fits the page (:meth:`_fit_y_title`)."""
         for name in ("bottom", "left"):
             self._axis(name).on_overflow = self._update_margins
+        self.plot_item.vb.sigResized.connect(self._fit_y_title)
         self.plot_widget.scene().sigMouseMoved.connect(self._on_mouse_moved)
+        # When the pointer rests, Qt sends the view a tooltip event; the scene answers
+        # it by hiding any tooltip that no graphics item set, i.e. ours. Answer it here.
+        self.plot_widget.viewport().installEventFilter(self)
         self.plot_widget.scene().sigMouseClicked.connect(self._on_scene_clicked)
 
     # --- layout ----------------------------------------------------------------------
@@ -1111,6 +1120,7 @@ class ChartView(QWidget):
                 self.layout_ = layout
                 self._update_xy(spec, warp_data(data, layout))
                 self._apply_layout(spec, self.layout_)
+                self._fit_y_title()
                 return
         self._redraw()
 
@@ -1152,6 +1162,7 @@ class ChartView(QWidget):
         self._show_p_text(spec, data)
         self._apply_layout(spec, self.layout_)
         self._fill_page()
+        self._fit_y_title()
 
     def _fill_page(self) -> None:
         """Size the graph's layout to the page again. pyqtgraph sizes it only when the
@@ -1294,6 +1305,31 @@ class ChartView(QWidget):
         self._margins = wanted
         self._set_margins()
         self._place_legend()
+
+    def _fit_y_title(self, *_args: Any) -> None:
+        """Shrink the plot so that the Y axis title, centred on it, fits the page, as on
+        export (:func:`~curvis.charts.axes.fit_centred_title`). The room goes round the
+        plot item, so the graph title moves down with the plot and a legend below it
+        stays where it is."""
+        top, bottom = self._title_fit
+        wanted = (0.0, 0.0)
+        label = self._axis("left").label
+        if self.spec is not None and self.spec.y_axis.title and label.isVisible():
+            plot = self.plot_item.vb.sceneBoundingRect()
+            page = self.plot_widget.ci.geometry()
+            pad = self._px(PAGE_PAD_PT)
+            start, end = plot.top() - top, plot.bottom() + bottom  # before any shrinking
+            length = label.boundingRect().width()  # turned: its width is its height
+            centre = (start + end) / 2
+            wanted = fit_centred_title(
+                (start, end),
+                (centre - length / 2, centre + length / 2),
+                (page.top() + pad, page.bottom() - pad),
+            )
+        if all(abs(a - b) < 0.5 for a, b in zip(wanted, self._title_fit, strict=True)):
+            return
+        self._title_fit = wanted
+        self.plot_item.layout.setContentsMargins(0, wanted[0], 0, wanted[1])
 
     def _legend_wanted(self, spec: ChartSpec) -> bool:
         return spec.show_legend and any(s.in_legend for s in spec.series)
@@ -1951,6 +1987,19 @@ class ChartView(QWidget):
             if found is not None:
                 return describe_category(found, self.spec.variant)
         return None
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        if (
+            event.type() == QEvent.Type.ToolTip
+            and watched is self.plot_widget.viewport()
+            and isinstance(event, QHelpEvent)
+        ):
+            scene_pos = self.plot_widget.mapToScene(event.pos())
+            text = self.tooltip_at(QPointF(scene_pos))
+            if text:
+                QToolTip.showText(event.globalPos(), text, self.plot_widget)
+                return True
+        return super().eventFilter(watched, event)
 
     def _on_mouse_moved(self, scene_pos: QPointF) -> None:
         text = self.tooltip_at(scene_pos)

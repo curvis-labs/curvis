@@ -265,6 +265,39 @@ def points_to_px(points: float, dpi: float = SCREEN_DPI) -> float:
     return points * dpi / 72.0
 
 
+MIN_PLOT_SHARE = 0.25
+"""The plot keeps at least this share of its height when it shrinks for a long Y axis
+title (:func:`fit_centred_title`)."""
+
+
+def fit_centred_title(
+    span: tuple[float, float], title: tuple[float, float], room: tuple[float, float]
+) -> tuple[float, float]:
+    """How much to shrink the plot at its low and high ends so that an axis title
+    centred on it fits ``room``.
+
+    ``span`` is the plot along the axis, ``title`` the title's extent and ``room`` where
+    it may go (the page less its padding), all as (low, high) in one coordinate. The
+    title moves with the plot's centre, so the plot shrinks at one end only, by twice
+    what the title reaches past the page; it keeps at least :data:`MIN_PLOT_SHARE` of
+    its length. A title longer than ``room`` cannot fit: the plot keeps its size."""
+    start, end = span
+    low, high = room
+    length = title[1] - title[0]
+    centre = (start + end) / 2
+    offset = (title[0] + title[1]) / 2 - centre  # the title's centre off the plot's
+    if length > high - low:
+        return (0.0, 0.0)  # it cannot fit, however small the plot
+    target = min(max(centre, low + length / 2 - offset), high - length / 2 - offset)
+    most = (1.0 - MIN_PLOT_SHARE) * (end - start)
+    shift = target - centre
+    if shift > 0:
+        return (min(2 * shift, most), 0.0)
+    if shift < 0:
+        return (0.0, min(-2 * shift, most))
+    return (0.0, 0.0)
+
+
 def page_px(spec: ChartSpec, dpi: float = SCREEN_DPI) -> tuple[int, int]:
     """The graph's page in whole pixels at ``dpi``, cut off as Matplotlib does."""
     width, height = spec.page_size_cm
@@ -338,6 +371,7 @@ def _axes_layout(
     x = _shorten(replace(x, label_angle=angle), x_room, spec.page_size_cm[1] / CM_PER_INCH * 72)
     y_room = _room(spec, legend, horizontal=False)
     y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
+    y_room = replace(y_room, length=y_room.length * _y_title_share(spec, x, x_room))
     if spec.family is ChartFamily.BAR:
         brackets: list[Bracket] = []
         y = _value_axis(spec, spec.y_axis, data, positions, y_room, brackets)
@@ -384,6 +418,7 @@ def _histogram_layout(
     x = replace(x, label_angle=label_angle(spec.x_axis, x, x_room))
     y_room = _room(spec, legend, horizontal=False)
     y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
+    y_room = replace(y_room, length=y_room.length * _y_title_share(spec, x, x_room))
     top = max(tallest, 1) * (1 + PADDING)
     y = _axis(spec.y_axis, (0.0, top), log=False, room=y_room)
     return AxesLayout(x, y, {})
@@ -409,6 +444,7 @@ def _qq_layout(spec: ChartSpec, data: ChartData | None, legend: tuple[float, flo
     x = replace(x, label_angle=label_angle(spec.x_axis, x, x_room))
     y_room = _room(spec, legend, horizontal=False)
     y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
+    y_room = replace(y_room, length=y_room.length * _y_title_share(spec, x, x_room))
     y = _axis(spec.y_axis, (low, high), log=False, room=y_room)
     return AxesLayout(x, y, {})
 
@@ -439,6 +475,40 @@ def _shorten_side(axis: AxisLayout, spec: ChartSpec, width: float) -> AxisLayout
         for t in axis.major
     )
     return replace(axis, major=ticks)
+
+
+def _y_title_share(spec: ChartSpec, x: AxisLayout, x_room: Room) -> float:
+    """The share of its height the plot keeps when it shrinks for a long Y axis title
+    (:func:`fit_centred_title`), estimated from the page, the title, the X tick labels
+    and the X axis title, so that the Y tick labels are thinned to the plot as drawn."""
+    title = spec.y_axis.title
+    if not title:
+        return 1.0
+    height = spec.page_size_cm[1] / CM_PER_INCH * 72.0
+    text = spec.tick_pt
+    axis_title = spec.axis_title_pt
+    ticks = TICK_LENGTH_PT * 0.8 + spec.tick_length_pt
+    bottom = PAGE_PAD_PT + ticks
+    if spec.x_axis.show_labels:
+        bottom += 1.2 * text + _label_depth(x, x_room)
+    if spec.x_axis.title:
+        bottom += 1.2 * axis_title + 4.0
+    top = PAGE_PAD_PT + text / 2
+    if spec.title:
+        title_char = char_em(spec, TextElement.TITLE) * spec.title_pt
+        lines = math.ceil(len(spec.title) * title_char / max(x_room.length, 1.0))
+        top = PAGE_PAD_PT + TITLE_PAD_PT + 1.2 * spec.title_pt * max(lines, 1)
+    start, end = bottom, height - top
+    if end - start <= 0:
+        return 1.0
+    length = len(title) * char_em(spec, TextElement.AXIS_TITLES) * axis_title
+    centre = (start + end) / 2
+    low, high = fit_centred_title(
+        (start, end),
+        (centre - length / 2, centre + length / 2),
+        (PAGE_PAD_PT, height - PAGE_PAD_PT),
+    )
+    return 1.0 - (low + high) / (end - start)
 
 
 def _label_depth(axis: AxisLayout, room: Room) -> float:
