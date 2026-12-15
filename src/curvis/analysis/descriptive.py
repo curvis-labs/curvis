@@ -17,6 +17,7 @@ import numpy as np
 
 from curvis.analysis.base import (
     About,
+    Analysis,
     AnalysisError,
     AnalysisInputs,
     AnalysisType,
@@ -28,6 +29,8 @@ from curvis.analysis.base import (
 )
 from curvis.analysis.result import Cell, Kind, Result, ResultColumn, ResultTable
 from curvis.data import ReplicateStats, Table, mean_ci, row_stats
+from curvis.data.layout import FULL_NAME_SEPARATOR
+from curvis.data.replicates import series
 
 METHOD = "Descriptive statistics"
 
@@ -78,6 +81,19 @@ class DescriptiveStatistics(AnalysisType):
             parts.append(f"over all the values of {name_list(columns)}")
         return f"{METHOD} ({stats}) " + " and ".join(parts) + "."
 
+    def gather(self, table: Table, analysis: Analysis) -> AnalysisInputs:
+        """The inputs, each series tagged with the name of its category group (if any),
+        so the results can tell "Male: Control" from "Female: Control"."""
+        data = super().gather(table, analysis)
+        names = {c.id: c.name for c in table.category_groups}
+        category = {
+            s.group_id or s.column_ids[0]: names.get(s.category_id or "", "") for s in series(table)
+        }
+        tagged = tuple(
+            SeriesData(s.id, s.name, s.columns, category.get(s.id, "")) for s in data.series
+        )
+        return AnalysisInputs(data.table_name, data.n_rows, tagged, data.x, data.x_name)
+
     @staticmethod
     def run(inputs: AnalysisInputs, params: DescriptiveParams) -> Result:
         if not inputs.series:
@@ -108,8 +124,8 @@ class DescriptiveStatistics(AnalysisType):
                 row: list[Cell] = [labels[1][i], int(stats.n[i])]
                 row += [float(a[i]) for a in arrays]
                 body.append(tuple(row))
-            tables.append(ResultTable(s.name, tuple(columns), tuple(body)))
-            warnings += _warnings(s.name, stats.n)
+            tables.append(ResultTable(_shown(s), tuple(columns), tuple(body)))
+            warnings += _warnings(_shown(s), stats.n)
         if not filled.any() and not columns_n.any():
             raise AnalysisError("The ticked series have no values. Enter data or tick others.")
         what = (
@@ -120,13 +136,13 @@ class DescriptiveStatistics(AnalysisType):
         parts = []
         if groups:
             parts.append(
-                f"of {name_list([s.name for s in groups])}, row by row "
+                f"of {name_list([_shown(s) for s in groups])}, row by row "
                 f"({plural(int(filled.sum()), 'row')} with values)"
             )
         if singles:
             each = "its column" if len(singles) == 1 else "each column"
             parts.append(
-                f"of {name_list([s.name for s in singles])}, over all the values in {each}"
+                f"of {name_list([_shown(s) for s in singles])}, over all the values in {each}"
             )
         summary = f"The {what} " + ", and ".join(parts) + "."
         return Result(METHOD, summary, tuple(warnings), (), tuple(tables))
@@ -154,17 +170,27 @@ def column_stats(columns: Sequence[np.ndarray]) -> ReplicateStats:
 def _column_table(
     singles: Sequence[SeriesData], params: DescriptiveParams
 ) -> tuple[ResultTable, np.ndarray]:
-    """One row per single-column series: its values are its replicates."""
+    """One row per single-column series: its values are its replicates. When any of
+    them sits in a category group, a Category column comes first."""
     stats = column_stats([s.columns[0] for s in singles])
     arrays, columns = _stat_columns(stats, params)
+    categories = any(s.category for s in singles)
     body: list[tuple[Cell, ...]] = []
     for i, s in enumerate(singles):
-        row: list[Cell] = [s.name, int(stats.n[i])]
+        row: list[Cell] = [s.category, s.name] if categories else [s.name]
+        row += [int(stats.n[i])]
         row += [float(a[i]) for a in arrays]
         body.append(tuple(row))
-    title = singles[0].name if len(singles) == 1 else "Columns"
-    header = (ResultColumn("Column", Kind.LABEL), *columns)
-    return ResultTable(title, header, tuple(body)), stats.n
+    title = _shown(singles[0]) if len(singles) == 1 else "Columns"
+    labels = [ResultColumn("Column", Kind.LABEL)]
+    if categories:
+        labels.insert(0, ResultColumn("Category", Kind.LABEL))
+    return ResultTable(title, (*labels, *columns), tuple(body)), stats.n
+
+
+def _shown(s: SeriesData) -> str:
+    """The series' name, after its category's ("Male: Control") when it has one."""
+    return f"{s.category}{FULL_NAME_SEPARATOR}{s.name}" if s.category else s.name
 
 
 def _row_labels(inputs: AnalysisInputs) -> tuple[ResultColumn, list[Cell]]:
@@ -185,7 +211,7 @@ def _warnings(name: str, n: np.ndarray) -> list[str]:
 
 
 def _column_warnings(singles: Sequence[SeriesData], n: np.ndarray) -> list[str]:
-    few = [s.name for s, k in zip(singles, n, strict=True) if k == 1]
+    few = [_shown(s) for s, k in zip(singles, n, strict=True) if k == 1]
     if not few:
         return []
     verb = "has" if len(few) == 1 else "each have"

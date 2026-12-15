@@ -27,7 +27,7 @@ from curvis.analysis.base import (
 )
 from curvis.analysis.descriptive import DescriptiveParams, DescriptiveStatistics
 from curvis.analysis.result import Result
-from curvis.data import Column, ColumnRole, Table
+from curvis.data import CategoryGroup, Column, ColumnRole, ReplicateGroup, Table
 
 NAN = math.nan
 
@@ -383,3 +383,68 @@ def test_analysis_labels_number_analyses_of_the_same_type() -> None:
         "c": "One-way ANOVA 2",
         "d": "gone",
     }
+
+
+def category_table() -> Table:
+    """Control and Treated in categories Male and Female (one column each), and a column
+    outside categories."""
+    male, female = CategoryGroup("Male", id="male"), CategoryGroup("Female", id="female")
+    return Table(
+        "Data",
+        [
+            Column.new("Control", "Y", [1, 2, 3], id="mc", category_id="male"),
+            Column.new("Treated", "Y", [4, 5, 6], id="mt", category_id="male"),
+            Column.new("Control", "Y", [7, 8, 9], id="fc", category_id="female"),
+            Column.new("Other", "Y", [1, 1, 2], id="o"),
+        ],
+        category_groups=[male, female],
+    )
+
+
+def test_descriptive_statistics_show_the_category_of_each_column() -> None:
+    kind = base.get("descriptive_statistics")
+    t = category_table()
+    params = DescriptiveParams()
+    analysis = Analysis(kind.id, t.id, ("mc", "mt", "fc", "o"), params)
+    result = kind.run(kind.gather(t, analysis), params)
+    (table,) = result.tables
+    assert [c.label for c in table.columns][:3] == ["Category", "Column", "n"]
+    assert [row[:3] for row in table.rows] == [
+        ("Male", "Control", 3),
+        ("Male", "Treated", 3),
+        ("Female", "Control", 3),
+        ("", "Other", 3),
+    ]
+    assert "of Male: Control, Male: Treated, Female: Control and Other," in result.summary
+
+
+def test_descriptive_statistics_name_replicate_groups_with_their_category() -> None:
+    kind = base.get("descriptive_statistics")
+    male, female = CategoryGroup("Male", id="male"), CategoryGroup("Female", id="female")
+    groups = [
+        ReplicateGroup("Control", "male", id="m"),
+        ReplicateGroup("Control", "female", id="f"),
+    ]
+    t = Table(
+        "Data",
+        [
+            Column.new("m1", "Y", [1, 2], id="m1", group_id="m"),
+            Column.new("m2", "Y", [3, NAN], id="m2", group_id="m"),
+            Column.new("f1", "Y", [5, 6], id="f1", group_id="f"),
+            Column.new("f2", "Y", [7, 8], id="f2", group_id="f"),
+        ],
+        groups,
+        [male, female],
+    )
+    params = DescriptiveParams()
+    result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("m", "f"), params)), params)
+    assert [table.title for table in result.tables] == ["Male: Control", "Female: Control"]
+    assert result.warnings[0].startswith("Male: Control has only one value in 1 row")
+
+
+def test_descriptive_statistics_without_categories_have_no_category_column() -> None:
+    kind = base.get("descriptive_statistics")
+    t = column_table()
+    params = DescriptiveParams()
+    result = kind.run(kind.gather(t, Analysis(kind.id, t.id, ("c", "t"), params)), params)
+    assert result.tables[0].columns[0].label == "Column"
