@@ -45,10 +45,68 @@ def descriptive_stats(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     }
 
 
+@adapter("column_stats")
+def column_stats(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/descriptive_stats.R: stats of all values of each Y column."""
+    import numpy as np
+
+    from curvis.analysis.descriptive import column_stats as run
+
+    stats = run([np.asarray(c, dtype=np.float64) for c in inputs["columns"]])
+    low, high = mean_ci(stats)
+    return {
+        "n": stats.n,
+        "mean": stats.mean,
+        "sd": stats.sd,
+        "sem": stats.sem,
+        "ci_lower": low,
+        "ci_upper": high,
+    }
+
+
+def run_column_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """The Descriptive statistics analysis on a column_stats fixture: each fixture
+    column is a ticked Y column of its own. Reads the numbers back from the result."""
+    import numpy as np
+
+    from curvis.analysis.base import AnalysisError, AnalysisInputs, SeriesData
+    from curvis.analysis.descriptive import DescriptiveParams, DescriptiveStatistics
+
+    columns = [np.asarray(c, dtype=np.float64) for c in inputs["columns"]]
+    series = tuple(SeriesData(f"c{i}", f"C{i}", (c,)) for i, c in enumerate(columns))
+    data = AnalysisInputs("T", len(columns[0]), series)
+    try:
+        result = DescriptiveStatistics.run(data, DescriptiveParams())
+    except AnalysisError:  # no values at all: compare like column_stats does
+        return column_stats(inputs)
+    (table,) = result.tables
+    return _read_back(table)
+
+
+def _read_back(table: Any) -> Mapping[str, npt.ArrayLike]:
+    import numpy as np
+
+    by_name = {c.label: i for i, c in enumerate(table.columns)}
+
+    def column(label: str) -> npt.NDArray[np.float64]:
+        return np.array([row[by_name[label]] for row in table.rows], dtype=np.float64)
+
+    return {
+        "n": column("n"),
+        "mean": column("Mean"),
+        "sd": column("SD"),
+        "sem": column("SEM"),
+        "ci_lower": column("Lower 95% CI"),
+        "ci_upper": column("Upper 95% CI"),
+    }
+
+
 def run_descriptive_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """The Descriptive statistics analysis (curvis.analysis.descriptive) on a
-    descriptive_stats fixture: one series whose replicates are the fixture's columns,
-    every row kept. Reads the numbers back from the result table."""
+    descriptive_stats fixture with two or more replicate columns: one series whose
+    replicates are the fixture's columns, every row kept. Reads the numbers back from
+    the result table. (A single column is summarised down the column, so the
+    single_column case checks row_stats only; see column_stats.)"""
     import numpy as np
 
     from curvis.analysis.base import AnalysisInputs, SeriesData
@@ -66,19 +124,7 @@ def run_descriptive_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.Arra
             raise
         return descriptive_stats(inputs)
     (table,) = result.tables
-    by_name = {c.label: i for i, c in enumerate(table.columns)}
-
-    def column(label: str) -> npt.NDArray[np.float64]:
-        return np.array([row[by_name[label]] for row in table.rows], dtype=np.float64)
-
-    return {
-        "n": column("n"),
-        "mean": column("Mean"),
-        "sd": column("SD"),
-        "sem": column("SEM"),
-        "ci_lower": column("Lower 95% CI"),
-        "ci_upper": column("Upper 95% CI"),
-    }
+    return _read_back(table)
 
 
 @adapter("t_test")

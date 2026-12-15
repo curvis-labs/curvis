@@ -39,6 +39,12 @@ version opens in every later version.
 - **Arch Linux**: Curvis is on the AUR as `curvis-bin` (`yay -S curvis-bin`), updated
   with every release.
 
+### Fixed
+
+- **Descriptive statistics** of a Y column that is not in a replicate group now summarise
+  all its values (n, mean, SD, SEM and 95% CI), as in a column table, instead of giving
+  each row on its own with n = 1. Replicate groups are still summarised row by row.
+
 ## 1.4.0 — 2026-12-09
 
 ### New
