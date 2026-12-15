@@ -152,8 +152,8 @@ The most common grouped analysis in Prism compares treatment and control at each
 R references: `emmeans::emmeans` and `contrast(..., by = ...)` with `adjust = "sidak"`, `"bonferroni"`, `"tukey"` and `"dunnettx"` or `"mvt"`.
 
 **Done when**
-- [ ] Every comparison family and correction matches R fixtures, balanced and unbalanced.
-- [ ] Dunnett P values from numerical integration stay within an approved exception in `TOLERANCES.md`, or match exactly.
+- [x] Every comparison family and correction matches R fixtures, balanced and unbalanced.
+- [x] Dunnett P values from numerical integration stay within an approved exception in `TOLERANCES.md`, or match exactly.
 
 **Decisions to confirm**
 - Default correction (Prism's default is Šídák)?
