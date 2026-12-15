@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "constant_between",
+  "description": "Series repeated; every subject has the same mean in its category: Subjects SS 0.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [1, 2, 3],
+        [5, 6, 7]
+      ],
+      [
+        [3, 2, 1],
+        [7, 6, 5]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "n_subjects": [3, 3],
+    "n_incomplete": 0,
+    "cell_mean": [2, 6, 2, 6],
+    "ss_subjects": 0,
+    "df_subjects": 4,
+    "ss_a": 0,
+    "df_a": 1,
+    "ms_a": 0,
+    "f_a": 0,
+    "p_a": 1,
+    "ss_error_a": 8.0000000000000018,
+    "df_error_a": 4,
+    "ms_error_a": 2.0000000000000004,
+    "gg_epsilon_a": 1,
+    "gg_p_a": 1,
+    "ss_b": 47.999999999999986,
+    "df_b": 1,
+    "ms_b": 47.999999999999986,
+    "f_b": "NaN",
+    "p_b": "NaN",
+    "ss_error_b": 0,
+    "df_error_b": 4,
+    "ms_error_b": 0,
+    "gg_epsilon_b": "NaN",
+    "gg_p_b": "NaN",
+    "ss_interaction": 0,
+    "df_interaction": 1,
+    "ms_interaction": 0,
+    "f_interaction": 0,
+    "p_interaction": 1,
+    "ss_error_interaction": 8.0000000000000018,
+    "df_error_interaction": 4,
+    "ms_error_interaction": 2.0000000000000004,
+    "gg_epsilon_interaction": 1,
+    "gg_p_interaction": 1
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

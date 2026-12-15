@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_tukey_b",
+  "case": "ties",
+  "description": "Series repeated, integer scores with many ties; 2 categories of 5.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "emmeans": "2.0.4",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [3, 3, 4, 4, 5],
+        [2, 3, 3, 4, 4]
+      ],
+      [
+        [4, 4, 4, 5, 6],
+        [3, 3, 4, 4, 5]
+      ],
+      [
+        [5, 4, 6, 6, 6],
+        [3, 4, 4, 4, 5]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "group_i": [0],
+    "group_j": [1],
+    "df": 8,
+    "difference": [-0.93333333333333313],
+    "se": [0.48762462794425987],
+    "q": [2.7068621693278572],
+    "p_value": [0.091956667232347397],
+    "ci_lower": [-2.0577977418001892],
+    "ci_upper": [0.19113107513352312]
+  },
+  "kinds": {
+    "group_i": "exact",
+    "group_j": "exact",
+    "df": "exact",
+    "difference": "statistic",
+    "se": "statistic",
+    "q": "statistic",
+    "p_value": "p_value",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "series_unbalanced",
+  "description": "3 series repeated; 3 categories of 4, 7 and 5 subjects.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [2.4347802412809019, 5.7813218672636033, 3.3016892656867562, 3.9350365966781702],
+        [13.022256514704534, 3.0803535630162928, 1.6754356908992656, 4.1052315471511669, 9.7070370575253619, 7.6957498126526263, 7.3904024549674538],
+        [2.3057610364433425, 5.3758675743144355, 6.332018777486069, 7.8653098467195628, 11.889833521286214]
+      ],
+      [
+        [2.155199030793121, 7.0035874919826782, 5.7760619858059989, 4.7871823911582583],
+        [15.109819947998412, 3.981945627636553, 4.2308637854468802, 5.7016992346770916, 11.026698720000587, 10.2692971846477, 9.8550603803839021],
+        [2.2996035368645913, 3.763896949644975, 7.4848476404391464, 8.4483290194896075, 12.986937737326972]
+      ],
+      [
+        [4.4571913887245227, 8.8410465676178109, 5.9148202595945252, 8.09815657011805],
+        [14.282344171628926, 6.3262648459384998, 7.721010432665075, 6.9657480041747206, 10.590998832182279, 12.819177407365478, 8.2913919397541171],
+        [5.1352632482369707, 8.3881578137136632, 9.8440864257954033, 12.057125844805816, 15.079827575980373]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "n_subjects": [4, 7, 5],
+    "n_incomplete": 0,
+    "cell_mean": [3.863206992727358, 6.6680666629881005, 6.753758151249925, 4.9305077249350138, 8.5964835543987324, 6.9967229767530581, 6.827803696513727, 9.570990804815585, 10.100892181706445],
+    "ss_subjects": 436.23985338185844,
+    "df_subjects": 13,
+    "ss_a": 73.717126471720604,
+    "df_a": 2,
+    "ms_a": 36.858563235860302,
+    "f_a": 39.420467774700747,
+    "p_a": 1.3419983541508056e-08,
+    "ss_error_a": 24.310280882749943,
+    "df_error_a": 26,
+    "ms_error_a": 0.93501080318269014,
+    "gg_epsilon_a": 0.78553162507939156,
+    "gg_p_a": 3.5302616530620028e-07,
+    "ss_b": 78.451264550954619,
+    "df_b": 2,
+    "ms_b": 39.225632275477309,
+    "f_b": 1.1689285507228515,
+    "p_b": 0.3413196745511356,
+    "ss_error_b": 436.23985338185844,
+    "df_error_b": 13,
+    "ms_error_b": 33.556911798604496,
+    "gg_epsilon_b": 1,
+    "gg_p_b": 0.3413196745511356,
+    "ss_interaction": 7.4048733216805278,
+    "df_interaction": 4,
+    "ms_interaction": 1.851218330420132,
+    "f_interaction": 1.979889776801248,
+    "p_interaction": 0.12725391588302534,
+    "ss_error_interaction": 24.310280882749943,
+    "df_error_interaction": 26,
+    "ms_error_interaction": 0.93501080318269014,
+    "gg_epsilon_interaction": 0.78553162507939156,
+    "gg_p_interaction": 0.14677578359387031
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

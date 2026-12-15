@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "large_offset",
+  "description": "Small spread on a large offset (1e6), series repeated.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [999999.96424379642, 1000000.2781841687, 999999.98678647098, 999999.98885971075, 999999.89237911126],
+        [1000000.3937659689, 1000000.2241519006, 1000000.1594290603, 1000000.2197058852, 1000000.3141953896]
+      ],
+      [
+        [1000000.2326396086, 1000000.4086632363, 1000000.1992829551, 1000000.1118721287, 1000000.2066791648],
+        [1000000.4779736913, 1000000.2972217064, 1000000.1481226232, 1000000.2976682597, 1000000.3447345312]
+      ],
+      [
+        [1000000.0248754665, 1000000.2712467439, 1000000.1083136437, 1000000.0077273657, 1000000.1418449747],
+        [1000000.5970915009, 1000000.4560059315, 1000000.3675127976, 1000000.4132493725, 1000000.3743021573]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "n_subjects": [5, 5],
+    "n_incomplete": 0,
+    "cell_mean": [1000000.0220906517, 1000000.2622496409, 1000000.2318274187, 1000000.3131441624, 1000000.1108016389, 1000000.441632352],
+    "ss_subjects": 0.26294789427059428,
+    "df_subjects": 8,
+    "ss_a": 0.11654882265619212,
+    "df_a": 2,
+    "ms_a": 0.058274411328096062,
+    "f_a": 22.116781229050009,
+    "p_a": 2.4788569331776318e-05,
+    "ss_error_a": 0.042157607456226862,
+    "df_error_a": 16,
+    "ms_error_a": 0.0026348504660141788,
+    "gg_epsilon_a": 0.84199057475408612,
+    "gg_p_a": 9.0303833729915773e-05,
+    "ss_b": 0.35458641625948278,
+    "df_b": 1,
+    "ms_b": 0.35458641625948278,
+    "f_b": 10.788035926070895,
+    "p_b": 0.011112648631508779,
+    "ss_error_b": 0.26294789427059428,
+    "df_error_b": 8,
+    "ms_error_b": 0.032868486783824286,
+    "gg_epsilon_b": 1,
+    "gg_p_b": 0.011112648631508779,
+    "ss_interaction": 0.079757867833208956,
+    "df_interaction": 2,
+    "ms_interaction": 0.039878933916604478,
+    "f_interaction": 15.135179180369425,
+    "p_interaction": 0.00020442638862167906,
+    "ss_error_interaction": 0.042157607456226862,
+    "df_error_interaction": 16,
+    "ms_error_interaction": 0.0026348504660141788,
+    "gg_epsilon_interaction": 0.84199057475408612,
+    "gg_p_interaction": 0.00054175460323246309
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

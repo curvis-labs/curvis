@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "categories_unbalanced",
+  "description": "3 categories repeated; 3 series of 3, 6 and 4 subjects.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [5.2714559902286506, 1.157444344388078, 3.5864080610414009],
+        [3.5999726588385079, 3.7049002940665532, 5.8444733253545005],
+        [7.0064914137874439, 4.2991143806178291, 3.6257115734882834]
+      ],
+      [
+        [-0.58530748451592918, 2.1838239098402772, 4.2546584546125183, 4.1757333846244178, 2.4450056040367243, 2.4155121622055615],
+        [0.31592005118680999, 2.9705057548074967, 6.9560543585654315, 6.6162248641729882, 3.2107457143865519, 3.5246182083917312],
+        [2.0875029637293996, 5.7326228832052823, 7.1403539783614569, 7.9897395341405151, 4.2646297042877741, 5.5533705033786642]
+      ],
+      [
+        [4.4956120520028158, -2.0214597582637523, 0.32911420250068546, 1.2471274710802194],
+        [5.6609656771094361, 0.82666401357313835, 5.4871422754317143, 5.5398910880069661],
+        [6.5811346309203653, 3.0198431051715744, 4.1120334302590917, 5.4858262697614757]
+      ]
+    ],
+    "repeated": "b"
+  },
+  "expected": {
+    "n_subjects": [3, 6, 4],
+    "n_incomplete": 0,
+    "cell_mean": [3.3384361318860432, 4.3831154260865208, 4.9771057892978519, 2.4815710051339281, 3.9323448252518349, 5.461369927850515, 1.012598491829992, 4.3786657635303134, 4.7997093590281263],
+    "ss_subjects": 111.90815229953392,
+    "df_subjects": 10,
+    "ss_a": 3.9936011262863005,
+    "df_a": 2,
+    "ms_a": 1.9968005631431502,
+    "f_a": 0.17843209114904371,
+    "p_a": 0.83918670494279191,
+    "ss_error_a": 111.90815229953392,
+    "df_error_a": 10,
+    "ms_error_a": 11.190815229953392,
+    "gg_epsilon_a": 1,
+    "gg_p_a": 0.83918670494279191,
+    "ss_b": 49.548188261534889,
+    "df_b": 2,
+    "ms_b": 24.774094130767445,
+    "f_b": 23.705320817338489,
+    "p_b": 5.2846392692066991e-06,
+    "ss_error_b": 20.901715966355738,
+    "df_error_b": 20,
+    "ms_error_b": 1.0450857983177868,
+    "gg_epsilon_b": 0.84314058908481149,
+    "gg_p_b": 2.3678475427464107e-05,
+    "ss_interaction": 7.8113068346178292,
+    "df_interaction": 4,
+    "ms_interaction": 1.9528267086544573,
+    "f_interaction": 1.8685802752250655,
+    "p_interaction": 0.15546358615366407,
+    "ss_error_interaction": 20.901715966355738,
+    "df_error_interaction": 20,
+    "ms_error_interaction": 1.0450857983177868,
+    "gg_epsilon_interaction": 0.84314058908481149,
+    "gg_p_interaction": 0.16936480746641486
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_anova",
+  "case": "series_basic",
+  "description": "Time (4 series) repeated within subjects; 2 treatment categories of 6 subjects.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "car": "3.1.5",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [12.988466373095591, 7.2247821037413482, 9.6874668455126773, 6.3233663577310617, 8.9097511526370319, 9.5901744996005363],
+        [12.86095215847773, 11.001984855182137, 15.182420838821105, 6.8260676703812457, 12.122687546818232, 9.6299757822033083]
+      ],
+      [
+        [12.816805078975577, 10.749308843502551, 12.30189887168549, 8.7954705811316281, 14.589988557947061, 10.556184403279978],
+        [15.460549435734931, 14.584083076564049, 17.526761184188715, 10.869122388509979, 14.798009000866093, 13.904092442388995]
+      ],
+      [
+        [14.713332666892976, 9.3723650213085143, 13.411041631469983, 11.450305702724252, 14.542068897560297, 9.7128452431314365],
+        [19.526906109964809, 16.638481121720737, 21.612775383038233, 13.085563535320938, 20.605813963122163, 14.60265545254326]
+      ],
+      [
+        [15.197531261127077, 12.252191652420745, 13.156156273823644, 11.444541736385252, 15.085804348517975, 10.766944412059267],
+        [20.333611835951071, 18.719884923368188, 23.614366544638855, 17.289774178923569, 21.758400947751863, 19.022441390662195]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "n_subjects": [6, 6],
+    "n_incomplete": 0,
+    "cell_mean": [9.1206678887197086, 11.27068147531396, 11.634942722753713, 14.523769588042127, 12.200326527181243, 17.678699260951689, 12.983861614055661, 20.123079970215958],
+    "ss_subjects": 208.47534202475509,
+    "df_subjects": 10,
+    "ss_a": 268.12712069465516,
+    "df_a": 3,
+    "ms_a": 89.375706898218382,
+    "f_a": 78.257524354787279,
+    "p_a": 2.7571354295966487e-14,
+    "ss_error_a": 34.262152157928938,
+    "df_error_a": 30,
+    "ms_error_a": 1.1420717385976313,
+    "gg_epsilon_a": 0.82638987213734072,
+    "gg_p_a": 3.7474196107436956e-12,
+    "ss_b": 233.81218109305757,
+    "df_b": 1,
+    "ms_b": 233.81218109305757,
+    "f_b": 11.215339848934937,
+    "p_b": 0.0073786113403166579,
+    "ss_error_b": 208.47534202475509,
+    "df_error_b": 10,
+    "ms_error_b": 20.847534202475508,
+    "gg_epsilon_b": 1,
+    "gg_p_b": 0.0073786113403166579,
+    "ss_interaction": 48.034475788565146,
+    "df_interaction": 3,
+    "ms_interaction": 16.011491929521714,
+    "f_interaction": 14.019690172162466,
+    "p_interaction": 6.8404305023212691e-06,
+    "ss_error_interaction": 34.262152157928938,
+    "df_error_interaction": 30,
+    "ms_error_interaction": 1.1420717385976313,
+    "gg_epsilon_interaction": 0.82638987213734072,
+    "gg_p_interaction": 3.471294837173866e-05
+  },
+  "kinds": {
+    "n_subjects": "exact",
+    "n_incomplete": "exact",
+    "cell_mean": "statistic",
+    "ss_subjects": "statistic",
+    "df_subjects": "exact",
+    "ss_a": "statistic",
+    "df_a": "exact",
+    "ms_a": "statistic",
+    "f_a": "statistic",
+    "p_a": "p_value",
+    "ss_error_a": "statistic",
+    "df_error_a": "exact",
+    "ms_error_a": "statistic",
+    "gg_epsilon_a": "statistic",
+    "gg_p_a": "p_value",
+    "ss_b": "statistic",
+    "df_b": "exact",
+    "ms_b": "statistic",
+    "f_b": "statistic",
+    "p_b": "p_value",
+    "ss_error_b": "statistic",
+    "df_error_b": "exact",
+    "ms_error_b": "statistic",
+    "gg_epsilon_b": "statistic",
+    "gg_p_b": "p_value",
+    "ss_interaction": "statistic",
+    "df_interaction": "exact",
+    "ms_interaction": "statistic",
+    "f_interaction": "statistic",
+    "p_interaction": "p_value",
+    "ss_error_interaction": "statistic",
+    "df_error_interaction": "exact",
+    "ms_error_interaction": "statistic",
+    "gg_epsilon_interaction": "statistic",
+    "gg_p_interaction": "p_value"
+  }
+}

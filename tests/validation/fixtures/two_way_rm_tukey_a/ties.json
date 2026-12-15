@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_rm_tukey_a",
+  "case": "ties",
+  "description": "Series repeated, integer scores with many ties; 2 categories of 5.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_rm_anova.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "emmeans": "2.0.4",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [3, 3, 4, 4, 5],
+        [2, 3, 3, 4, 4]
+      ],
+      [
+        [4, 4, 4, 5, 6],
+        [3, 3, 4, 4, 5]
+      ],
+      [
+        [5, 4, 6, 6, 6],
+        [3, 4, 4, 4, 5]
+      ]
+    ],
+    "repeated": "a"
+  },
+  "expected": {
+    "group_i": [0, 0, 1],
+    "group_j": [1, 2, 2],
+    "df": 16,
+    "difference": [0.69999999999999929, 1.2000000000000002, 0.50000000000000089],
+    "se": [0.17795130420052185, 0.17795130420052185, 0.17795130420052185],
+    "q": [5.5630358996731779, 9.5366329708683164, 3.9735970711951385],
+    "p_value": [0.0032121968909076429, 1.3414845234432801e-05, 0.031946013605064105],
+    "ci_lower": [0.24082675352093624, 0.74082675352093719, 0.040826753520937842],
+    "ci_upper": [1.1591732464790623, 1.6591732464790632, 0.95917324647906388]
+  },
+  "kinds": {
+    "group_i": "exact",
+    "group_j": "exact",
+    "df": "exact",
+    "difference": "statistic",
+    "se": "statistic",
+    "q": "statistic",
+    "p_value": "p_value",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}
