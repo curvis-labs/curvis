@@ -28,6 +28,10 @@ version opens in every later version.
   median survival times, each with a 95% confidence interval; for three or more, the
   log-rank test for trend and every pair compared, Holm-adjusted. A survival graph can
   show the P value in a corner.
+- **Comparisons after two-way ANOVA**: compare the series within each category (such as
+  treated against control at each time point), the categories within each series, or
+  every cell, with Tukey's, Dunnett's, Šídák's or Bonferroni's test on the pooled error.
+  Grouped bar, box and violin graphs can show them as brackets inside each cluster.
 - **QQ plot** graph type: each value against the value a normal distribution predicts,
   with the line of identity.
 - Projects use file format 22. Older projects open unchanged; Curvis 1.4 cannot open a

@@ -317,6 +317,34 @@ def _two_way_tukey(inputs: Mapping[str, Any], factor: str) -> Mapping[str, npt.A
     }
 
 
+@adapter("two_way_comparisons")
+def two_way_comparisons(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/two_way_comparisons.R: comparisons of the cell means."""
+    from curvis.analysis.compare.two_way_comparisons import two_way_comparisons as run
+
+    r = run(
+        _two_way(inputs),
+        inputs["compare"],
+        inputs["type"],
+        inputs["correction"],
+        int(inputs["control"]),
+        bool(inputs["one_family"]),
+    )
+    return {
+        "by": [c.by for c in r.rows],
+        "group_i": [c.i for c in r.rows],
+        "group_j": [c.j for c in r.rows],
+        "comparisons": r.comparisons_per_family,
+        "df": r.df,
+        "difference": [c.difference for c in r.rows],
+        "se": [c.se for c in r.rows],
+        "t": [c.t for c in r.rows],
+        "p_value": [c.p_value for c in r.rows],
+        "ci_lower": [c.ci_lower for c in r.rows],
+        "ci_upper": [c.ci_upper for c in r.rows],
+    }
+
+
 @adapter("two_way_tukey_a")
 def two_way_tukey_a(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/two_way_anova.R: Tukey on the marginal means of factor A."""

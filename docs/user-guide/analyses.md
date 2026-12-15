@@ -32,13 +32,35 @@ marked (a fixed parameter is drawn at its value).
 | Correlation | Whether two variables measured on the same rows rise or fall together. Pearson: r with its 95% confidence interval, R² and the P value. Spearman: rs from ranks, its P value (exact up to 9 pairs without ties, otherwise approximate; the result says which) and, from 11 pairs, its 95% confidence interval. The variables are the ticked Y columns (a replicate group by its row means) and the X column, which is listed first. Two ticked give one result; three or more a matrix of r and a table of every pair with its n, confidence interval and P value. A pair needs at least 3 rows with both values. P values are two-tailed and not adjusted for multiple comparisons | Pearson (the default) or Spearman; under Advanced, leave out any row with a missing value in a ticked column, so every pair has the same rows |
 | t test | Two groups: the mean difference with its confidence interval | Unpaired with Welch's correction (the default; SDs may differ), unpaired assuming equal SDs (Student), or paired (values matched by row) |
 | One-way ANOVA | Three or more groups | Ordinary, or repeated measures matched by row (with the Greenhouse-Geisser correction, or assuming sphericity); post-hoc Tukey (every pair), Dunnett (each group against a control) or Holm (t tests of every pair, Holm-corrected) |
-| Two-way ANOVA | Two factors: the replicate groups and the table's categories (see [Data tables](tables.md#categories-a-second-factor)), with their interaction; Tukey's test for each significant factor | The name of the first factor |
+| Two-way ANOVA | Two factors: the replicate groups and the table's categories (see [Data tables](tables.md#categories-a-second-factor)), with their interaction; Tukey's test for each significant factor | The name of the first factor; **Multiple comparisons** of the cells (see below) |
 | Mann-Whitney test | Non-parametric test for two groups | — |
 | Wilcoxon signed-rank test | Non-parametric test for two matched groups (pairs by row): the median of the differences, and the Hodges-Lehmann estimate with its 95% confidence interval (exact below 200 pairs). Pairs with no difference are left out of the test. The P value is exact below 50 differing pairs, and the result says which method it used | — |
 | Kruskal-Wallis test | Non-parametric test for three or more groups | Dunn's test of every pair, or of each group against a control, Holm-corrected |
 | Friedman test | Non-parametric test for three or more matched groups (each row a subject; rows with a missing value are left out) | Dunn's test of every pair, or of each group against a control, Holm-corrected |
 
 ![A two-way ANOVA of the factors Group and Sex](images/analyze-two-way.png)
+
+### Comparisons after a two-way ANOVA
+
+Besides Tukey's test for each significant factor, a two-way ANOVA can compare the means of
+its cells. Choose them under **Multiple comparisons**:
+
+- **Series within each category**: for example treated against control at each time
+  point (Prism calls this "within each row").
+- **Categories within each series**: for example each time point against the first,
+  within each treatment.
+- **Every cell with every other cell**.
+
+**Compare each with** every other one (Tukey's test) or a control (Dunnett's test); the
+control is the series, category or cell of the ticked series you pick. Every comparison
+uses the error of the whole ANOVA (its residual mean square and degrees of freedom), as
+Prism does. The results list each difference with its 95% confidence interval, t and the
+adjusted P value.
+
+Each category (or series) is its own family of comparisons, so with two series there is
+one comparison per category and no correction. Under Advanced, **Correction** offers Šídák
+or Bonferroni instead, and **One family for all categories or series** corrects for every
+comparison at once (with Šídák or Bonferroni), as older versions of Prism did.
 
 ## Fit a curve
 

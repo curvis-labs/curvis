@@ -25,6 +25,7 @@ from curvis.analysis.base import (
     InputChoice,
     Params,
     SeriesData,
+    input_param,
     param,
     register,
 )
@@ -45,7 +46,24 @@ from curvis.analysis.compare.two_way_anova import (
     tukey_marginal,
     two_way_anova,
 )
-from curvis.analysis.result import Cell, CellMeans, Kind, Result, ResultColumn, ResultTable, Value
+from curvis.analysis.compare.two_way_comparisons import (
+    CellComparisons,
+    Compare,
+    ComparisonType,
+    Correction,
+    allowed,
+    two_way_comparisons,
+)
+from curvis.analysis.result import (
+    Cell,
+    CellMeans,
+    Kind,
+    PairP,
+    Result,
+    ResultColumn,
+    ResultTable,
+    Value,
+)
 from curvis.data import Table, name_key, series
 
 METHOD = "Two-way ANOVA"
@@ -53,10 +71,39 @@ TUKEY = "Tukey's multiple comparisons test"
 SS_TYPE = "Type III sums of squares"
 DEFAULT_FACTOR = "Group"
 
+MAIN_EFFECTS = "main"
+COMPARE_CHOICES = (
+    (MAIN_EFFECTS, "Main effects only (Tukey for each significant factor)"),
+    ("within_b", "Series within each category"),
+    ("within_a", "Categories within each series"),
+    ("all_cells", "Every cell with every other cell"),
+)
+PAIRS = "pairs"
+CONTROL = "control"
+COMPARE_WITH_CHOICES = ((PAIRS, "Every other one"), (CONTROL, "A control"))
+AUTO = "auto"
+CORRECTION_CHOICES = (
+    (AUTO, "Tukey for pairs, Dunnett for a control"),
+    ("sidak", "Šídák"),
+    ("bonferroni", "Bonferroni"),
+)
+
 
 @dataclass(frozen=True)
 class TwoWayParams(Params):
     factor_name: str = param(DEFAULT_FACTOR, "Name of the first &factor")
+    comparisons: str = param(MAIN_EFFECTS, "&Multiple comparisons", choices=COMPARE_CHOICES)
+    compare_with: str = param(PAIRS, "Compare each &with", choices=COMPARE_WITH_CHOICES)
+    control: str = param(
+        "",
+        "&Control (series and category)",
+        from_inputs=True,
+        enabled_when=("compare_with", CONTROL),
+    )
+    correction: str = param(AUTO, "C&orrection", advanced=True, choices=CORRECTION_CHOICES)
+    one_family: bool = param(
+        False, "One famil&y for all categories or series (Šídák or Bonferroni)", advanced=True
+    )
 
 
 @dataclass(frozen=True)
@@ -153,7 +200,10 @@ class TwoWayAnova(GroupComparison):
 
     def check(self, table: Table, inputs: Sequence[str], params: Params) -> str | None:
         found = layout(self._entries(table, inputs))
-        return found if isinstance(found, str) else None
+        if isinstance(found, str):
+            return found
+        assert isinstance(params, TwoWayParams)
+        return _options_problem(params)
 
     def describe(self, table: Table, inputs: Sequence[str], params: Params) -> str:
         assert isinstance(params, TwoWayParams)
@@ -164,7 +214,7 @@ class TwoWayAnova(GroupComparison):
         return (
             f"{METHOD} ({SS_TYPE}) of {factor_a} ({name_list(found.levels_a)}) and "
             f"{table.category_factor} ({name_list(found.levels_b)}) with their interaction, "
-            f"followed by {TUKEY} for each significant factor."
+            f"followed by {_followed_by(params, factor_a, table.category_factor)}."
         )
 
     def gather(self, table: Table, analysis: Analysis) -> AnalysisInputs:
@@ -222,6 +272,34 @@ class TwoWayAnova(GroupComparison):
             if significant(effect.p_value):
                 posthoc.append(_tukey_table(factor, tukey_marginal(stats, key), levels))
         summary = _summary(effects, stats.df_residual, len(posthoc))
+        pairs: tuple[PairP, ...] = ()
+        if params.comparisons != MAIN_EFFECTS:
+            problem = _options_problem(params)
+            if problem is not None:
+                raise AnalysisError(problem)
+            compare, type_, correction = _options(params)
+            control = -1
+            if type_ == CONTROL:
+                ids = [s.id for s in inputs.series]
+                control_id = input_param(params, "control", ids)
+                index = ids.index(control_id) if control_id in ids else 0
+                ci, cj = next(
+                    (i, j)
+                    for i, row in enumerate(found.cells)
+                    for j, x in enumerate(row)
+                    if x == index
+                )
+                control = {"within_b": ci, "within_a": cj}.get(
+                    compare, ci * len(found.levels_b) + cj
+                )
+            found_cmp = two_way_comparisons(
+                stats, compare, type_, correction, control, params.one_family
+            )
+            posthoc.append(_comparisons_table(found_cmp, found, factor_a, factor_b))
+            by_factor = factor_b if compare == "within_b" else factor_a
+            summary += " " + _comparisons_summary(found_cmp, by_factor)
+            if compare != "all_cells":
+                pairs = _pairs(found_cmp, found, inputs.series)
         warnings = _warnings(stats, found, factor_a, factor_b, interaction)
         values = (
             Value(f"P value, {factor_a}", stats.a.p_value, Kind.P_VALUE),
@@ -241,6 +319,7 @@ class TwoWayAnova(GroupComparison):
             values,
             tables,
             cells=_cell_means(stats, found, factor_a, factor_b),
+            pairs=pairs,
         )
 
 
@@ -368,6 +447,125 @@ def _cell_means(stats: TwoWayStats, found: Layout, factor_a: str, factor_b: str)
         tuple(tuple(s.mean for s in row) for row in stats.cells),
         tuple(tuple(s.sd for s in row) for row in stats.cells),
         tuple(tuple(_sem(s) for s in row) for row in stats.cells),
+    )
+
+
+def _options(params: TwoWayParams) -> tuple[Compare, ComparisonType, Correction]:
+    compare: Compare = params.comparisons  # type: ignore[assignment]
+    type_: ComparisonType = "control" if params.compare_with == CONTROL else "pairs"
+    if params.correction == AUTO:
+        correction: Correction = "dunnett" if type_ == CONTROL else "tukey"
+    else:
+        correction = params.correction  # type: ignore[assignment]
+    return compare, type_, correction
+
+
+def _options_problem(params: TwoWayParams) -> str | None:
+    """Why the comparison options do not go together, or None."""
+    if params.comparisons == MAIN_EFFECTS:
+        return None
+    compare, type_, correction = _options(params)
+    return allowed(type_, correction, compare, params.one_family)
+
+
+def _followed_by(params: TwoWayParams, factor_a: str, factor_b: str) -> str:
+    if params.comparisons == MAIN_EFFECTS or _options_problem(params) is not None:
+        return f"{TUKEY} for each significant factor"
+    compare, type_, correction = _options(params)
+    from curvis.analysis.compare.two_way_comparisons import METHOD_NAMES
+
+    what = {
+        "within_b": f"{factor_a} within each level of {factor_b}",
+        "within_a": f"{factor_b} within each level of {factor_a}",
+        "all_cells": "every cell",
+    }[compare]
+    against = "against a control" if type_ == CONTROL else "in pairs"
+    return f"{METHOD_NAMES[correction]} of {what} {against}"
+
+
+def _level_name(found: Layout, compare: Compare, index: int) -> str:
+    if compare == "within_b":
+        return found.levels_a[index]
+    if compare == "within_a":
+        return found.levels_b[index]
+    b = len(found.levels_b)
+    return f"{found.levels_a[index // b]}: {found.levels_b[index % b]}"
+
+
+def _by_name(found: Layout, compare: Compare, by: int) -> str:
+    if compare == "within_b":
+        return found.levels_b[by]
+    if compare == "within_a":
+        return found.levels_a[by]
+    return ""
+
+
+def _comparisons_table(
+    result: CellComparisons, found: Layout, factor_a: str, factor_b: str
+) -> ResultTable:
+    compare = result.compare
+    by_heading = {"within_b": factor_b, "within_a": factor_a}.get(compare)
+    columns = (
+        *((ResultColumn(by_heading, Kind.TEXT),) if by_heading else ()),
+        ResultColumn("Comparison", Kind.TEXT),
+        ResultColumn("Mean difference"),
+        ResultColumn("Lower 95% CI"),
+        ResultColumn("Upper 95% CI"),
+        ResultColumn("t"),
+        ResultColumn("Adjusted P value", Kind.P_VALUE),
+    )
+    rows = tuple(
+        (
+            *((_by_name(found, compare, c.by),) if by_heading else ()),
+            f"{_level_name(found, compare, c.j)} − {_level_name(found, compare, c.i)}",
+            c.difference,
+            c.ci_lower,
+            c.ci_upper,
+            c.t,
+            c.p_value,
+        )
+        for c in result.rows
+    )
+    what = {
+        "within_b": f"{factor_a} within each {factor_b}",
+        "within_a": f"{factor_b} within each {factor_a}",
+        "all_cells": "all cells",
+    }[compare]
+    return ResultTable(f"{result.method}: {what}", columns, rows)
+
+
+def _comparisons_summary(result: CellComparisons, by_factor: str) -> str:
+    """ "2 of 4 comparisons are significant (Šídák's multiple comparisons test, one
+    family of 4)." """
+    hits = sum(1 for c in result.rows if significant(c.p_value))
+    total = len(result.rows)
+    verb = "is" if total == 1 or hits == 1 else "are"
+    m = result.comparisons_per_family
+    if result.compare == "all_cells":
+        family = ""
+    elif result.one_family:
+        family = f", one family of {m}"
+    elif m == 1:
+        family = f", one comparison for each {by_factor}, so not adjusted"
+    else:
+        family = f", a family of {m} for each {by_factor}"
+    word = "comparison" if total == 1 else "comparisons"
+    return f"{hits} of {total} {word} {verb} significant ({result.method}{family})."
+
+
+def _pairs(
+    result: CellComparisons, found: Layout, series: Sequence[SeriesData]
+) -> tuple[PairP, ...]:
+    """The comparisons as pairs of series (each cell is one series), for brackets."""
+
+    def cell(by: int, level: int) -> int:
+        if result.compare == "within_b":
+            return found.cells[level][by]
+        return found.cells[by][level]
+
+    return tuple(
+        PairP(series[cell(c.by, c.i)].id, series[cell(c.by, c.j)].id, c.p_value)
+        for c in result.rows
     )
 
 

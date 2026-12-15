@@ -152,12 +152,14 @@ The most common grouped analysis in Prism compares treatment and control at each
 R references: `emmeans::emmeans` and `contrast(..., by = ...)` with `adjust = "sidak"`, `"bonferroni"`, `"tukey"` and `"dunnettx"` or `"mvt"`.
 
 **Done when**
-- [ ] Every comparison family and correction matches R fixtures, balanced and unbalanced.
-- [ ] Dunnett P values from numerical integration stay within an approved exception in `TOLERANCES.md`, or match exactly.
+- [x] Every comparison family and correction matches R fixtures, balanced and unbalanced.
+- [x] Dunnett P values from numerical integration stay within an approved exception in `TOLERANCES.md`, or match exactly.
 
 **Decisions to confirm**
 - Default correction (Prism's default is Šídák)?
 - Use the pooled error term from the full model (as Prism does), or separate tests per row?
+
+**Decision (Dec 15, 2026):** pooled error of the full model; Tukey for all pairs and Dunnett against a control by default, with Šídák and Bonferroni as options; one family per category (or series) by default, as Prism 10 recommends and emmeans does, with an option for one family over all of them (Šídák or Bonferroni only). The R reference is `validation/r/scripts/two_way_comparisons.R` (exact Tukey and Dunnett integrals checked against `ptukey` and `multcomp`, Šídák and Bonferroni against `emmeans` at 1e-8). Grouped graphs draw only brackets within a cluster.
 
 ### Step 8.7 — Repeated-measures two-way ANOVA
 

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_comparisons",
+  "case": "constant_cells_dunnett",
+  "description": "Every cell constant, Dunnett: NaN.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_comparisons.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "emmeans": "2.0.4",
+      "jsonlite": "2.0.0",
+      "multcomp": "1.4.32",
+      "mvtnorm": "1.4.2",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [1, 1, 1],
+        [2, 2, 2]
+      ],
+      [
+        [3, 3, 3],
+        [5, 5, 5]
+      ],
+      [
+        [2, 2, 2],
+        [4, 4, 4]
+      ]
+    ],
+    "compare": "within_b",
+    "type": "control",
+    "control": 0,
+    "correction": "dunnett",
+    "one_family": false
+  },
+  "expected": {
+    "by": [0, 0, 1, 1],
+    "group_i": [0, 0, 0, 0],
+    "group_j": [1, 2, 1, 2],
+    "comparisons": 2,
+    "df": 12,
+    "difference": [2, 1, 3, 2],
+    "se": [0, 0, 0, 0],
+    "t": ["NaN", "NaN", "NaN", "NaN"],
+    "p_value": ["NaN", "NaN", "NaN", "NaN"],
+    "ci_lower": ["NaN", "NaN", "NaN", "NaN"],
+    "ci_upper": ["NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "by": "exact",
+    "group_i": "exact",
+    "group_j": "exact",
+    "comparisons": "exact",
+    "df": "exact",
+    "difference": "statistic",
+    "se": "statistic",
+    "t": "statistic",
+    "p_value": "p_value",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}

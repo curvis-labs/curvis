@@ -56,8 +56,11 @@ left out unless you turn on **Show non-significant pairs (ns)**. Both choices ar
 Format dialog's Series section, where the comparisons are listed with the series. Short
 brackets sit lowest, and longer ones go over them; the value axis grows to make room.
 
-Comparisons are drawn on upright graphs that are not grouped; on horizontal bars, histograms
-and grouped graphs the button says why it is not available. The brackets follow the test:
+Comparisons are drawn on upright graphs; on horizontal bars and histograms the button says
+why it is not available. A grouped graph draws only the brackets inside a cluster, so it
+can show the comparisons of a two-way ANOVA: the series within each category when it is
+clustered by category, the categories within each series when it is clustered by series.
+Comparisons between all cells are not drawn. The brackets follow the test:
 they change when the data change or the test is run again, and go away when the test is
 deleted.
 
