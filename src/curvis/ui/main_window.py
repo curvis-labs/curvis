@@ -48,6 +48,7 @@ from curvis.ui.toolbars import (
     build_main_toolbar,
     build_table_toolbar,
     graph_panel_actions,
+    results_panel_actions,
     set_tooltips,
 )
 
@@ -136,7 +137,10 @@ NO_COMPARISONS = (
     "Run a t-test, Mann-Whitney U test, one-way ANOVA or Kruskal-Wallis test on this table first"
 )
 HIDE_COMPARISONS = "&Hide comparisons"
-NO_ANALYSIS = "There is no analysis to change"
+NO_ANALYSIS = {
+    "analyze.edit": "There is no analysis to edit",
+    "analyze.delete": "There is no analysis to delete",
+}
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
 
@@ -961,6 +965,7 @@ class MainWindow(QMainWindow):
         tab.analysis_used.connect(self.settings.add_recent_analysis)
         tab.state_changed.connect(functools.partial(self._on_tab_state_changed, tab))
         tab.graph_panel.set_toolbar_actions(graph_panel_actions(self.registry))
+        tab.results_panel.set_toolbar_actions(results_panel_actions(self.registry))
         index = self.tabs.addTab(tab, tab.title)
         self.tabs.setTabToolTip(index, str(path) if path else tab.title)
         document.undo_stack.subscribe(functools.partial(self._on_undo_event, tab))
@@ -1525,7 +1530,7 @@ class MainWindow(QMainWindow):
         has_analysis = view is not None and tab is not None and tab.current_analysis_id
         for action_id in ANALYSIS_ACTIONS:
             a(action_id).setEnabled(bool(has_analysis))
-            reasons[action_id] = NO_ANALYSIS
+            reasons[action_id] = NO_ANALYSIS[action_id]
         has_graph = view is not None and tab is not None and tab.current_graph_id is not None
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),

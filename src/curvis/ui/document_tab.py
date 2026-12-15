@@ -167,8 +167,6 @@ class DocumentTab(QWidget, StyleActions):
         self.results_panel.set_p_display(p_display)
         if self.graph_engine is not None:
             self.graph_engine.p_display = p_display
-        self.results_panel.edit_requested.connect(self.edit_analysis)
-        self.results_panel.delete_requested.connect(self.delete_analysis)
         self.results_panel.normality_requested.connect(self.test_normality)
         self.results_panel.current_changed.connect(self.state_changed)
         self.graph_panel = GraphPanel(document, self.graph_engine, self.side_tabs)

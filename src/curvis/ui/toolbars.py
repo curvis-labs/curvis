@@ -30,6 +30,7 @@ __all__ = [
     "build_main_toolbar",
     "build_table_toolbar",
     "graph_panel_actions",
+    "results_panel_actions",
     "set_tooltips",
 ]
 
@@ -72,6 +73,11 @@ GRAPH_BUTTONS: tuple[Button, ...] = (
     Button("graph.export", "export_graph", "Export graph"),
 )
 """The Graph panel's toolbar (docs/mockups/graph-panel.html)."""
+RESULTS_BUTTONS: tuple[Button, ...] = (
+    Button("analyze.edit", "edit_analysis", "Edit analysis"),
+    Button("analyze.delete", "delete_graph", "Delete analysis"),
+)
+"""The Results panel's toolbar: icon-only, like the Graph panel's."""
 FAMILY_ICONS = {
     "graph.new.xy": "chart_xy",
     "graph.new.bar": "chart_bar",
@@ -143,8 +149,17 @@ def build_table_toolbar(window: QMainWindow, registry: ActionRegistry) -> QToolB
 
 def graph_panel_actions(registry: ActionRegistry) -> list[QAction]:
     """The Graph panel toolbar's actions, with their icons."""
+    return _panel_actions(registry, GRAPH_BUTTONS)
+
+
+def results_panel_actions(registry: ActionRegistry) -> list[QAction]:
+    """The Results panel toolbar's actions, with their icons."""
+    return _panel_actions(registry, RESULTS_BUTTONS)
+
+
+def _panel_actions(registry: ActionRegistry, buttons: tuple[Button, ...]) -> list[QAction]:
     actions = []
-    for button in GRAPH_BUTTONS:
+    for button in buttons:
         action = registry.action(button.action_id)
         action.setIcon(toolbar_icon(button.icon))
         action.setIconText(button.name)
@@ -154,7 +169,7 @@ def graph_panel_actions(registry: ActionRegistry) -> list[QAction]:
 
 def toolbar_buttons() -> dict[str, Button]:
     """Every toolbar button by action id."""
-    buttons = (*MAIN_BUTTONS, *TABLE_BUTTONS, *GRAPH_BUTTONS)
+    buttons = (*MAIN_BUTTONS, *TABLE_BUTTONS, *GRAPH_BUTTONS, *RESULTS_BUTTONS)
     return {b.action_id: b for b in buttons if b is not None}
 
 
