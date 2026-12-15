@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "analysis": "two_way_comparisons",
+  "case": "single_values_dunnett",
+  "description": "Some cells hold a single value, Dunnett within categories.",
+  "generated_by": {
+    "script": "validation/r/scripts/two_way_comparisons.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "emmeans": "2.0.4",
+      "jsonlite": "2.0.0",
+      "multcomp": "1.4.32",
+      "mvtnorm": "1.4.2",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "cells": [
+      [
+        [3.2000000000000002],
+        [4.0999999999999996, 4.5999999999999996, 3.8999999999999999]
+      ],
+      [
+        [5, 5.7000000000000002, 4.4000000000000004],
+        [6.2999999999999998]
+      ],
+      [
+        [4, 4.7999999999999998],
+        [7.2000000000000002, 6.5999999999999996, 7.9000000000000004]
+      ]
+    ],
+    "compare": "within_b",
+    "type": "control",
+    "control": 0,
+    "correction": "dunnett",
+    "one_family": false
+  },
+  "expected": {
+    "by": [0, 0, 1, 1],
+    "group_i": [0, 0, 0, 0],
+    "group_j": [1, 2, 1, 2],
+    "comparisons": 2,
+    "df": 7,
+    "difference": [1.833333333333333, 1.2000000000000002, 2.1000000000000005, 3.0333333333333341],
+    "se": [0.65803941600475058, 0.69795620001749203, 0.65803941600475058, 0.46530413334499465],
+    "t": [2.7860539790523697, 1.7193055953510064, 3.1912981941872611, 6.5190337157059002],
+    "p_value": [0.0437451864684568, 0.1978783882881574, 0.028099539144776135, 0.00062117695976232233],
+    "ci_lower": [0.062440743581567704, -0.67831523844971975, 0.2725228909911761, 1.7411118770900069],
+    "ci_upper": [3.6042259230850986, 3.0783152384497203, 3.9274771090088247, 4.3255547895766613]
+  },
+  "kinds": {
+    "by": "exact",
+    "group_i": "exact",
+    "group_j": "exact",
+    "comparisons": "exact",
+    "df": "exact",
+    "difference": "statistic",
+    "se": "statistic",
+    "t": "statistic",
+    "p_value": "p_value",
+    "ci_lower": "ci",
+    "ci_upper": "ci"
+  }
+}
