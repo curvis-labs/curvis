@@ -1,0 +1,25 @@
+{#- curvis.org docs: search-friendly titles and link previews.
+    build.py gives each page a `seo_title` and a `description` (front matter). -#}
+{% extends "base.html" %}
+
+{% block htmltitle %}
+  {% if page.meta and page.meta.seo_title %}
+    <title>{{ page.meta.seo_title }} · Curvis</title>
+  {% elif page.title %}
+    <title>{{ page.title | striptags }} · Curvis docs</title>
+  {% else %}
+    <title>Curvis docs</title>
+  {% endif %}
+{% endblock %}
+
+{% block extrahead %}
+  {% set title = (page.meta.seo_title if page.meta and page.meta.seo_title else page.title | striptags) %}
+  {% set desc = (page.meta.description if page.meta and page.meta.description else config.site_description) %}
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Curvis">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ desc }}">
+  <meta property="og:image" content="https://curvis.org/assets/og.png">
+  {% if page.canonical_url %}<meta property="og:url" content="{{ page.canonical_url }}">{% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}
