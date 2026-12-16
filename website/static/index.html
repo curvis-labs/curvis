@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curvis — statistics and graphs for lab data</title>
+<meta name="claude:search" content="The home page of Curvis, a free open-source desktop app for analyzing and plotting scientific data, similar to GraphPad Prism. It shows screenshots of the app, lists its statistical tests and curve fits, explains how every result is validated against R, and links to the download and the documentation. Navy and teal product landing page.">
+<meta name="description" content="Curvis is a free, open-source desktop app for lab scientists: data tables, t tests, ANOVA, dose-response fits, survival analysis and publication-ready graphs, with every analysis validated against R. Windows, macOS and Linux.">
+<meta property="og:title" content="Curvis — statistics and graphs for lab data">
+<meta property="og:description" content="Free, open-source data analysis and plotting for lab scientists. Every analysis validated against R.">
+<meta property="og:image" content="https://curvis.org/assets/og.png">
+<meta property="og:url" content="https://curvis.org/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/logo.svg" alt="">Curvis</a>
+    <nav aria-label="Main">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#validation">Validation</a>
+      <a href="docs/">Docs</a>
+      <a class="opt" href="docs/changelog.html">Changelog</a>
+      <a class="opt" href="https://github.com/curvis-labs/curvis">GitHub</a>
+      <a class="cta" href="download/">Download</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+.hero { background: var(--band); color: #fff; padding: clamp(40px, 7vw, 88px) 0 0; overflow: hidden }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 13fr); gap: clamp(28px, 4vw, 56px); align-items: center }
+.hero h1 { color: #fff; font-size: clamp(34px, 4.2vw, 50px) }
+.hero h1 span { color: var(--mint) }
+.hero .lede { font-size: 19px; color: #d9e2ec; margin-bottom: 28px }
+.hero .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px }
+.hero .facts { font-size: 15px; color: #9aa8bc; margin: 0 }
+.hero .facts b { color: #d9e2ec; font-weight: 600 }
+.hero .pic { align-self: end; margin-bottom: -2px; margin-right: calc(-1 * clamp(16px, 4vw, 32px)) }
+.hero .shot { border-radius: 12px 12px 0 0 }
+.hero .cap { font-size: 13px; color: #9aa8bc; margin: 10px 0 18px }
+@media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr) } .hero .pic { margin-right: 0 } }
+</style>
+<section class="hero">
+  <div class="wrap">
+    <div class="pitch">
+      <h1>Statistics and graphs for your lab data, <span>checked against R</span></h1>
+      <p class="lede">Curvis is a free desktop app for lab scientists. Put your measurements in a table, run a t test, an ANOVA, a dose-response fit or a survival analysis, and export the graph for your paper. No code, no licence fees.</p>
+      <div class="acts">
+        <a class="btn primary" href="download/" data-download-main data-fallback="download/"><span data-label>Download Curvis</span> <small>v<span data-version>{{VERSION}}</span></small></a>
+        <a class="btn ghost" href="docs/getting-started.html">Get started in 5 minutes</a>
+      </div>
+      <p class="facts"><b>Windows, macOS and Linux</b> · open source (GPL-3.0) · no account · <a href="download/" style="color:inherit">all downloads</a></p>
+    </div>
+    <div class="pic">
+      <div class="shot"><img src="assets/shots/graph-panel.webp" width="1800" height="900" alt="Curvis main window: a dose-response table on the left and its fitted sigmoidal curve on the right"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.proof { background: var(--soft); border-bottom: 1px solid var(--line) }
+.proof .wrap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding-block: 32px }
+.proof b { display: block; font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; letter-spacing: -.02em; color: var(--ink); line-height: 1.1 }
+.proof span { color: var(--muted); font-size: 15px }
+@media (max-width: 760px) { .proof .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+</style>
+<section class="proof" aria-label="Validation in numbers">
+  <div class="wrap">
+    <div><b>{{N_ANALYSES}}</b><span>analyses validated against R and NIST</span></div>
+    <div><b>{{N_FIXTURES}}</b><span>reference cases, edge cases included</span></div>
+    <div><b>{{N_VALUES}}</b><span>values compared on every release</span></div>
+    <div><b>1e-8</b><span>agreement required for test statistics and P values</span></div>
+  </div>
+</section>
+
+<style>
+.feat { padding: clamp(56px, 8vw, 104px) 0 }
+.feat .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 72px); align-items: center }
+.feat .row + .row { margin-top: clamp(56px, 8vw, 104px) }
+.feat .row.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) }
+.feat .row.flip .txt { order: 2 }
+.feat ul { padding-left: 1.1em; margin: 0 0 1em; color: var(--muted) }
+.feat li { margin: .35em 0 }
+.feat li b { color: var(--ink); font-weight: 600 }
+.feat .k { display: inline-block; font-size: 14px; font-weight: 700; color: var(--link); margin-bottom: 10px }
+@media (max-width: 900px) { .feat .row, .feat .row.flip { grid-template-columns: minmax(0, 1fr) } .feat .row.flip .txt { order: 0 } }
+</style>
+<section class="feat" id="features">
+  <div class="wrap">
+    <div class="row">
+      <div class="txt">
+        <span class="k">Data tables</span>
+        <h2>Tables that know what each column means</h2>
+        <p>Every column has a role (X, Y, error, or a time and event pair for survival), so Curvis knows how to analyze and plot it.</p>
+        <ul>
+          <li><b>Replicate groups</b> combine Y columns into one series with mean, SD and SEM.</li>
+          <li><b>Categories</b> add a second factor for two-way ANOVA and grouped graphs.</li>
+          <li><b>Exclude an outlier</b> with Ctrl+E without deleting it; results say how many values were left out.</li>
+          <li><b>Formulas and calculated columns</b> for baseline subtraction, normalizing and fold change, with physical constants built in.</li>
+          <li><b>Import</b> CSV, TSV, Excel and GraphPad Prism (.pzfx, .prism) files.</li>
+        </ul>
+      </div>
+      <div class="shot"><img src="assets/shots/categories.webp" width="1480" height="560" loading="lazy" alt="A table whose header groups replicate columns into Control and Drug, under the categories Male and Female"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="txt">
+        <span class="k">Analyses</span>
+        <h2>The Analyze dialog offers what fits your data</h2>
+        <p>It lists only the analyses your table can support and opens on the best family: survival for time and event columns, curve fits for XY data, group comparisons otherwise. Type "ec50" to find every fit that reports one.</p>
+        <p><b>About this analysis</b> explains each choice before it runs: its null hypothesis and assumptions, or its equation with a sketch of the curve.</p>
+      </div>
+      <div class="shot"><img src="assets/shots/analyze-fit.webp" width="1800" height="1280" loading="lazy" alt="The Analyze dialog with the curve-fit list and a sketch of the 4PL equation"></div>
+    </div>
+
+    <div class="row">
+      <div class="txt">
+        <span class="k">Results</span>
+        <h2>Results you can read, and that stay current</h2>
+        <p>Each result starts with one plain sentence, such as "The group means differ significantly (F(3, 20) = 138.6, P &lt; 0.001); 3 of 3 comparisons are significant in Dunnett's multiple comparisons test." Then come the assumptions to check, and the full tables with exact method names and significance stars.</p>
+        <p>An analysis stays linked to its table. Change a value and every result and graph that depends on it updates. Change a parameter and it runs again.</p>
+      </div>
+      <div class="shot"><img src="assets/shots/results-panel.webp" width="1040" height="730" loading="lazy" alt="The Results panel: a one-way ANOVA with a plain-language sentence, a Test for normality button and the ANOVA table"></div>
+    </div>
+
+    <div class="row flip">
+      <div class="txt">
+        <span class="k">Graphs</span>
+        <h2>Graphs ready for the journal</h2>
+        <p>XY plots with fitted curves, bar, box, violin, column scatter, histograms, QQ plots, Kaplan-Meier curves and interaction plots, with comparison brackets drawn from your results.</p>
+        <p>Set axes, symbols, colors and size in the Format dialog, copy one graph's look to others with <b>Match style</b>, and export PNG at any dpi, PDF with embedded fonts, or SVG.</p>
+      </div>
+      <div class="shot"><img src="assets/shots/graph-comparisons.webp" width="1040" height="700" loading="lazy" alt="A bar graph of viability for a control and three drugs, with comparison brackets and significance stars"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.list { background: var(--soft); padding: clamp(56px, 8vw, 96px) 0; border-block: 1px solid var(--line) }
+.list .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 32px }
+.list .col { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 24px }
+.list .col h3 { display: flex; align-items: center; gap: 10px }
+.list .col h3 i { width: 12px; height: 12px; border-radius: 50%; background: var(--teal); flex: none }
+.list ul { list-style: none; padding: 0; margin: 0; font-size: 15px }
+.list li { padding: 8px 0; border-top: 1px solid var(--line) }
+.list li small { display: block; color: var(--muted); font-size: 14px }
+@media (max-width: 900px) { .list .cols { grid-template-columns: minmax(0, 1fr) } }
+</style>
+<section class="list" id="analyses">
+  <div class="wrap">
+    <h2>The statistics a lab uses every week</h2>
+    <p class="muted">Every analysis below is in Curvis {{VERSION}} and has its own section in the <a href="docs/validation-report.html">validation report</a>.</p>
+    <div class="cols">
+      <div class="col">
+        <h3><i></i>Compare groups</h3>
+        <ul>
+          <li>t tests<small>Welch's (default), Student's or paired, with the mean difference and its CI</small></li>
+          <li>One-way ANOVA<small>Ordinary or repeated measures; Tukey, Dunnett or Holm</small></li>
+          <li>Two-way ANOVA<small>Ordinary or repeated measures; Tukey, Dunnett, Šídák or Bonferroni within rows, columns or all cells</small></li>
+          <li>Non-parametric tests<small>Mann-Whitney, Wilcoxon signed-rank, Kruskal-Wallis and Friedman with Dunn's test</small></li>
+          <li>Normality tests<small>Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov</small></li>
+          <li>Correlation and descriptive statistics<small>Pearson and Spearman with CIs, correlation matrices; mean, SD, SEM, quartiles</small></li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3><i></i>Fit a curve</h3>
+        <ul>
+          <li>Linear and polynomial<small>Degree 1 to 6, with R² and confidence bands</small></li>
+          <li>Dose-response<small>Hill 4PL, 3PL, biphasic and bell-shaped; EC50 with its CI</small></li>
+          <li>Kinetics<small>Exponential association and decay, Michaelis-Menten (Vmax, Km)</small></li>
+          <li>Shape-based<small>Gaussian peak center, width and amplitude</small></li>
+          <li>Area under the curve<small>Trapezoid rule, peaks, and its standard error and CI</small></li>
+          <li>Every parameter<small>Reported with its standard error and 95% CI; fit an X range or many series at once</small></li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3><i></i>Survival</h3>
+        <ul>
+          <li>Kaplan-Meier<small>Survival curves with 95% confidence bands and censor marks</small></li>
+          <li>Comparing curves<small>Log-rank (Mantel-Cox) and Gehan-Breslow-Wilcoxon tests</small></li>
+          <li>Three or more groups<small>Log-rank test for trend, and every pair compared, Holm-adjusted</small></li>
+          <li>Effect sizes<small>Hazard ratios and the ratio of median survival, each with its CI</small></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.valid { background: var(--deep); color: #d9e2ec; padding: clamp(56px, 8vw, 104px) 0 }
+.valid h2 { color: #fff }
+.valid .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(28px, 5vw, 72px); align-items: start }
+.valid a { color: var(--mint) }
+.valid .tol { width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 18px }
+.valid .tol td { padding: 10px 0; border-bottom: 1px solid #24405f }
+.valid .tol td:last-child { text-align: right; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums }
+.valid .steps { list-style: none; padding: 0; margin: 24px 0; counter-reset: s }
+.valid .steps li { position: relative; padding: 0 0 14px 44px; counter-increment: s }
+.valid .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--teal); color: #0f1f33; font-weight: 800; display: grid; place-items: center; font-size: 15px }
+.valid .acts { display: flex; flex-wrap: wrap; gap: 12px }
+.valid .btn.ghost { color: #fff }
+@media (max-width: 900px) { .valid .wrap { grid-template-columns: minmax(0, 1fr) } }
+</style>
+<section class="valid" id="validation">
+  <div class="wrap">
+    <div>
+      <h2>Correct statistics come first</h2>
+      <p>A wrong P value in a paper is worse than a slow program. So every Curvis analysis is checked against reference results computed in R with established packages (stats, emmeans, multcomp, drc, minpack.lm, survival), and every nonlinear fit against the certified NIST Statistical Reference Datasets.</p>
+      <ol class="steps">
+        <li>An R script computes the reference results, before any Curvis code is written.</li>
+        <li>The cases include the hard ones: n = 2, ties, missing and excluded values, unbalanced groups, constant data and fits that cannot converge.</li>
+        <li>Every release regenerates the report. A tolerance is never loosened to make a test pass.</li>
+      </ol>
+      <div class="acts">
+        <a class="btn primary" href="docs/validation-report.html">Read the validation report</a>
+        <a class="btn ghost" href="docs/validation-report.pdf">PDF</a>
+      </div>
+    </div>
+    <div>
+      <h3 style="color:#fff">Largest difference allowed from R</h3>
+      <table class="tol">
+        <tr><td>Test statistics</td><td>1 in 100,000,000</td></tr>
+        <tr><td>P values</td><td>1 in 100,000,000</td></tr>
+        <tr><td>Fitted parameters</td><td>1 in 1,000,000</td></tr>
+        <tr><td>Confidence intervals</td><td>1 in 10,000</td></tr>
+        <tr><td>Counts and degrees of freedom</td><td>exact</td></tr>
+      </table>
+      <p style="font-size:15px">Report for Curvis {{VERSION}}: {{N_TESTS}} validation tests passed. Cite it in your methods section with the version you used.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.duo { padding: clamp(56px, 8vw, 96px) 0 }
+.duo .wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.duo .card { border: 1px solid var(--line); border-radius: 12px; padding: clamp(24px, 3vw, 36px) }
+.duo .card h2 { font-size: clamp(24px, 2.6vw, 30px) }
+.duo ul { padding-left: 1.1em; color: var(--muted); margin: 0 }
+.duo li { margin: .4em 0 }
+.duo .wide { grid-column: 1 / -1; background: var(--soft) }
+.perf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-top: 8px }
+.perf b { display: block; font-size: clamp(26px, 3vw, 36px); font-weight: 800; color: var(--link); letter-spacing: -.02em }
+.perf span { color: var(--muted); font-size: 15px }
+@media (max-width: 760px) { .perf { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 900px) { .duo .wrap { grid-template-columns: minmax(0, 1fr) } }
+</style>
+<section class="duo">
+  <div class="wrap">
+    <div class="card wide" id="fast">
+      <h2>Fast enough that you never wait</h2>
+      <p>Every release is held to these targets. A change that makes any of them more than 15% slower fails the build.</p>
+      <div class="perf">
+        <div><b>&lt; 1.5 s</b><span>from launch to the start screen</span></div>
+        <div><b>&lt; 1 s</b><span>to import a 100,000-row CSV</span></div>
+        <div><b>&lt; 20 ms</b><span>for a t test or ANOVA on 10,000 points</span></div>
+        <div><b>&lt; 50 ms</b><span>to redraw a graph after you edit a value</span></div>
+      </div>
+    </div>
+    <div class="card" id="prism">
+      <h2>Coming from GraphPad Prism?</h2>
+      <p>Open your .pzfx and .prism files in the import dialog. XY, column, grouped and survival tables come in with their replicates, error columns and categories, and values Prism marks as excluded stay excluded.</p>
+      <p class="muted" style="font-size:15px">Prism's analyses, graphs and styling are not imported; you re-run them in Curvis. <a href="docs/import.html#graphpad-prism-files">What imports</a></p>
+    </div>
+    <div class="card" id="open">
+      <h2>Free, open and on your computer</h2>
+      <ul>
+        <li>Open source under the GPL-3.0. Read, audit or build it from the <a href="https://github.com/curvis-labs/curvis">source on GitHub</a>.</li>
+        <li>No account, no licence server and no telemetry. Your data stays on your computer.</li>
+        <li>The update check only asks GitHub for the latest version; you can turn it off.</li>
+        <li>A project is one .cvp file with its tables, analyses, graphs and a change log. Autosave keeps a recovery copy every 3 minutes.</li>
+        <li>Every action works from the keyboard (Ctrl+K opens the command palette), with light and dark themes and screen-reader labels.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.final { background: var(--teal); color: #0f1f33; padding: clamp(48px, 7vw, 80px) 0; text-align: center }
+.final h2 { color: #0f1f33 }
+.final p { margin: 0 auto 24px; font-size: 18px }
+.final .btn.primary { background: #0f1f33; color: #fff }
+.final .btn.ghost { color: #0f1f33 }
+.final .acts { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap }
+</style>
+<section class="final">
+  <div class="wrap">
+    <h2>Try it on your own data</h2>
+    <p>Curvis <span data-version>{{VERSION}}</span> was released on <span data-date>{{DATE}}</span>. Sample projects are on the start screen.</p>
+    <div class="acts">
+      <a class="btn primary" href="download/" data-download-main data-fallback="download/"><span data-label>Download Curvis</span></a>
+      <a class="btn ghost" href="docs/">Read the docs</a>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="about">
+      <a class="brand" href="./"><img src="assets/logo.svg" alt="">Curvis</a>
+      <p>Open-source data analysis and plotting for lab scientists.</p>
+    </div>
+    <div><h4>Curvis</h4><a href="download/">Download</a><a href="docs/changelog.html">Changelog</a><a href="docs/validation-report.html">Validation report</a></div>
+    <div><h4>Learn</h4><a href="docs/getting-started.html">Getting started</a><a href="docs/">User guide</a><a href="docs/models.html">Curve-fit equations</a></div>
+    <div><h4>Project</h4><a href="https://github.com/curvis-labs/curvis">Source code</a><a href="https://github.com/curvis-labs/curvis/issues">Report a problem</a><a href="https://github.com/curvis-labs/curvis/blob/main/LICENSE">License (GPL-3.0)</a></div>
+  </div>
+</footer>
+
+<script>window.CURVIS_RELEASE = {{RELEASE_JSON}};</script>
+<script src="assets/site.js"></script>
+</body>
+</html>

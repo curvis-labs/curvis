@@ -1,0 +1,44 @@
+/* Curvis brand colours for MkDocs Material (same as static/assets/site.css). */
+:root, [data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1d3557;
+  --md-primary-fg-color--light: #24405f;
+  --md-primary-fg-color--dark: #0f1f33;
+  --md-accent-fg-color: #007a7a;
+  --md-typeset-a-color: #007a7a;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #152840;
+  --md-primary-fg-color--dark: #0f1f33;
+  --md-default-bg-color: #0f1f33;
+  --md-accent-fg-color: #4fd1d1;
+  --md-typeset-a-color: #4fd1d1;
+}
+.md-typeset img { border-radius: 8px; box-shadow: 0 0 0 1px #0000001a, 0 8px 24px -12px #0006 }
+.md-typeset table:not([class]) { font-size: .72rem }
+/* The validation report's tables are wide; let them scroll. */
+.md-typeset__table { overflow-x: auto; max-width: 100% }
+
+/* Header: same as .top in static/assets/site.css (64px, navy, Inter 800 brand). */
+.cv-header { background: #1d3557; color: #fff; border-bottom: 1px solid #ffffff1a; box-shadow: none }
+[data-md-color-scheme="slate"] .cv-header { background: #1d3557 }
+.cv-inner { min-height: 64px; height: 64px; display: flex; align-items: center; gap: 4px;
+  max-width: 1240px; padding: 0 clamp(16px, 4vw, 32px); font-family: Inter, system-ui, sans-serif }
+.md-header .cv-brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800;
+  font-size: 21px; letter-spacing: -.02em; margin-right: auto }
+.cv-brand img { width: 34px; height: 34px; display: block }
+.md-header .cv-links { display: flex; gap: 4px }
+.md-header .cv-links a, .md-header .cv-cta { color: #d9e2ec; padding: 8px 12px; border-radius: 8px;
+  font-size: 15px; font-weight: 600; line-height: 1.6; white-space: nowrap }
+.md-header .cv-links a:hover, .md-header .cv-links a[aria-current] { color: #fff; background: #ffffff14 }
+.md-header .cv-cta { background: #20c997; color: #0f1f33; margin-left: 6px }
+.md-header .cv-cta:hover { background: #3ad8a8; color: #0f1f33 }
+.md-header a:focus-visible { outline: 3px solid #00a6a6; outline-offset: 3px }
+.cv-header .md-search { margin-left: 8px }
+.cv-header .md-search__form { background: #ffffff1a; border-radius: 8px }
+.cv-header .md-search__input::placeholder { color: #d9e2ec }
+@media (min-width: 76.25em) { .cv-menu { display: none } }
+@media (max-width: 960px) { .md-header .cv-opt { display: none } }
+@media (max-width: 480px) { .md-header .cv-links { display: none } }
+/* Headings as on the home page. */
+.md-typeset h1 { font-weight: 800; letter-spacing: -.02em; color: var(--md-default-fg-color) }
+.md-typeset h2 { font-weight: 700; letter-spacing: -.01em }

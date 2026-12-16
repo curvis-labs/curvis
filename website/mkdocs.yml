@@ -1,0 +1,69 @@
+# Docs for curvis.org/docs/. build.py stages the pages from the Curvis repo into
+# build/docs_src first; edit the guide in the repo, not here.
+site_name: Curvis docs
+site_url: https://curvis.org/docs/
+site_description: User guide, getting started, curve-fit equations and validation report for Curvis.
+repo_url: https://github.com/curvis-labs/curvis
+repo_name: curvis-labs/curvis
+edit_uri: ""
+docs_dir: build/docs_src
+use_directory_urls: false
+
+theme:
+  name: material
+  custom_dir: docs-theme/overrides
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+
+extra:
+  homepage: ../index.html
+  generator: false
+
+extra_css:
+  - stylesheets/curvis.css
+
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.highlight
+
+nav:
+  - Getting started: getting-started.md
+  - User guide:
+      - Overview: index.md
+      - Data tables: tables.md
+      - Importing data: import.md
+      - Calculations and formulas: calculations.md
+      - Analyses: analyses.md
+      - Graphs: graphs.md
+      - Projects and settings: projects.md
+      - Keyboard and accessibility: keyboard.md
+  - Reference:
+      - Curve-fit equations: models.md
+      - Validation report: validation-report.md
+      - Changelog: changelog.md
+  - Download Curvis: ../download/index.html
