@@ -72,11 +72,11 @@ from curvis.charts.spec import (
 )
 from curvis.charts.stats import ViolinDensity, histogram_bins, violin_density
 from curvis.data import ReplicateStats, Table, mean_ci, name_key, row_stats, series, survival_pairs
+from curvis.data.replicates import QUANTILE_FUZZ, row_quartiles
 
 type FloatArray = npt.NDArray[np.float64]
 type IntArray = npt.NDArray[np.int64]
 
-_QUANTILE_FUZZ = 4 * np.finfo(np.float64).eps
 _SYMMETRIC = frozenset({ErrorBars.SD, ErrorBars.SEM, ErrorBars.ERROR_COLUMN})
 """Error bars of one size both ways: drawn from the size itself, not from the ends."""
 
@@ -464,9 +464,9 @@ def box_stats(values: npt.ArrayLike) -> BoxStats:
     quartiles: list[float] = []
     for p in (0.25, 0.5, 0.75):
         position = p * (n + 1)
-        j = math.floor(position + _QUANTILE_FUZZ)
+        j = math.floor(position + QUANTILE_FUZZ)
         h = position - j
-        if abs(h) < _QUANTILE_FUZZ:
+        if abs(h) < QUANTILE_FUZZ:
             h = 0.0
         # R (1-based, x padded with two copies at each end): x[j + 2] and x[j + 3].
         low, high = float(padded[j + 1]), float(padded[j + 2])
@@ -487,31 +487,6 @@ def pooled_stats(values: FloatArray) -> tuple[float, float, float, int]:
         return math.nan, math.nan, math.nan, 0
     stats = row_stats([present[:, np.newaxis]])  # one column: summed in one pass
     return float(stats.mean[0]), float(stats.sd[0]), float(stats.sem[0]), int(stats.n[0])
-
-
-def row_quartiles(data: FloatArray) -> tuple[FloatArray, FloatArray, FloatArray]:
-    """Q1, median and Q3 of each column of ``data`` (shape: values x groups), ignoring
-    NaN; NaN where a group has no values. The same definition as :func:`box_stats` (R
-    ``quantile`` type 6), for many groups at once."""
-    x = np.sort(np.asarray(data, dtype=np.float64), axis=0)  # NaN last
-    n = np.count_nonzero(~np.isnan(x), axis=0)
-    columns = np.arange(x.shape[1])
-    out: list[FloatArray] = []
-    for p in (0.25, 0.5, 0.75):
-        position = p * (n + 1)
-        j = np.floor(position + _QUANTILE_FUZZ).astype(np.int64)
-        h = position - j
-        h[np.abs(h) < _QUANTILE_FUZZ] = 0.0
-        last = np.maximum(n - 1, 0)
-        low = x[np.clip(j - 1, 0, last), columns]
-        high = x[np.clip(j, 0, last), columns]
-        between = (h > 0.0) & (h < 1.0) & (low != high)
-        with np.errstate(invalid="ignore"):
-            value = np.where(between, (1.0 - h) * low + h * high, low)
-        value = np.where(h == 1.0, high, value)
-        value[n == 0] = np.nan
-        out.append(value)
-    return out[0], out[1], out[2]
 
 
 def row_error_bars(

@@ -1,7 +1,10 @@
 # Descriptive statistics of replicate groups: for each row of a table of replicate
-# columns, n, mean, SD, SEM and the 95% confidence interval of the mean.
+# columns, n, mean, SD, SEM, the 95% confidence interval of the mean, the coefficient
+# of variation, the minimum, quartiles and maximum, the range and the interquartile
+# range.
 #
-# Curvis: curvis.data.replicates.row_stats (n, mean, SD, SEM) and mean_ci (95% CI).
+# Curvis: curvis.data.replicates.row_stats (n, mean, SD, SEM), mean_ci (95% CI) and
+# row_quantiles (minimum, quartiles, maximum, range, IQR, CV).
 #
 # Definitions (the same as GraphPad Prism and R):
 # - Missing values (NaN) are left out; n counts the rest. Infinite values are not missing.
@@ -15,6 +18,17 @@
 #   - SD > 0 but tiny next to the mean (t.test: "data are essentially constant", e.g.
 #     1e15 + small spread): the same formula with stats::qt, which is what t.test
 #     computes when it does accept the data.
+# - Coefficient of variation: 100 * SD / mean, in percent, with the sign of the mean
+#   (as GraphPad Prism). NaN when the SD is NaN or the mean is 0.
+# - Minimum and maximum: base::min and base::max. NaN when n = 0.
+# - Quartiles (Q1, median, Q3): stats::quantile with type = 6, the (n + 1)p definition
+#   of GraphPad Prism, SPSS and Minitab, and of Curvis's box plots and IQR error bars
+#   (box_stats.R, error_bars.R). The median is the same for every type and is checked
+#   against stats::median. With n = 1 all three are the single value. NaN when n = 0.
+# - Range: maximum - minimum. Interquartile range (IQR): Q3 - Q1, checked against
+#   stats::IQR(type = 6). Both are 0 when n = 1.
+# - Infinite values take part as in R: a quartile between -Inf and Inf is NaN, one
+#   between a finite value and Inf is Inf, and so are the range and IQR.
 
 describe_row <- function(row) {
   x <- row[!is.na(row)]  # drops NA and NaN, keeps -Inf and Inf
@@ -23,8 +37,38 @@ describe_row <- function(row) {
   s <- if (n >= 2L) sd(x) else NaN
   sem <- s / sqrt(n)
   ci <- ci95_of_mean(x, m, sem)
-  list(n = n, mean = m, sd = s, sem = sem, ci_lower = ci[1], ci_upper = ci[2])
+  cv <- if (is.nan(s) || m == 0) NaN else 100 * s / m
+  q <- quartiles(x)
+  low <- if (n > 0L) min(x) else NaN
+  high <- if (n > 0L) max(x) else NaN
+  list(n = n, mean = m, sd = s, sem = sem, ci_lower = ci[1], ci_upper = ci[2], cv = cv,
+       min = low, q1 = q[1], median = q[2], q3 = q[3], max = high,
+       range = high - low, iqr = q[3] - q[1])
 }
+
+quartiles <- function(x) {
+  if (length(x) == 0L) return(c(NaN, NaN, NaN))
+  q <- unname(quantile(x, probs = c(0.25, 0.5, 0.75), type = 6, names = FALSE))
+  if (all(is.finite(x))) {
+    stopifnot(q[2] == median(x), near(q[3] - q[1], IQR(x, type = 6), tolerance = 0))
+  }
+  q
+}
+
+# The expected outputs and their tolerance classes, shared by the row and column cases.
+expected_of <- function(stats) {
+  column <- function(name) vapply(stats, function(s) as.double(s[[name]]), numeric(1))
+  names <- c("mean", "sd", "sem", "ci_lower", "ci_upper", "cv",
+             "min", "q1", "median", "q3", "max", "range", "iqr")
+  c(list(n = as.integer(column("n"))), setNames(lapply(names, column), names))
+}
+
+EXPECTED_KINDS <- c(
+  n = "exact", mean = "statistic", sd = "statistic", sem = "statistic",
+  ci_lower = "ci", ci_upper = "ci", cv = "statistic",
+  min = "exact", q1 = "statistic", median = "statistic", q3 = "statistic", max = "exact",
+  range = "exact", iqr = "statistic"
+)
 
 ci95_of_mean <- function(x, m, sem) {
   n <- length(x)
@@ -49,22 +93,13 @@ descriptive_fixture <- function(case, description, rows) {
   table <- do.call(rbind, rows)  # rows x replicates
   storage.mode(table) <- "double"
   stats <- lapply(rows, describe_row)
-  column <- function(name) vapply(stats, `[[`, numeric(1), name)
   write_fixture(
     analysis = "descriptive_stats",
     case = case,
     description = description,
     inputs = list(replicates = table),  # written as a list of replicate columns
-    expected = list(
-      n = as.integer(column("n")),
-      mean = column("mean"),
-      sd = column("sd"),
-      sem = column("sem"),
-      ci_lower = column("ci_lower"),
-      ci_upper = column("ci_upper")
-    ),
-    kinds = c(n = "exact", mean = "statistic", sd = "statistic", sem = "statistic",
-              ci_lower = "ci", ci_upper = "ci"),
+    expected = expected_of(stats),
+    kinds = EXPECTED_KINDS,
     packages = "stats"
   )
 }
@@ -180,8 +215,8 @@ descriptive_fixture(
 #
 # A Y column on its own (not in a replicate group) holds its replicates down the rows,
 # as in a GraphPad Prism column table. Descriptive statistics then summarise all values
-# of the column: one n, mean, SD, SEM and 95% CI per column, with the same definitions
-# as describe_row above.
+# of the column: one row of statistics per column, with the same definitions as
+# describe_row above.
 #
 # Curvis: curvis.analysis.descriptive, for each ticked series that is a single column.
 #
@@ -195,22 +230,13 @@ column_fixture <- function(case, description, columns) {
   length_out <- max(lengths(columns))
   padded <- lapply(columns, function(x) c(as.double(x), rep(NaN, length_out - length(x))))
   stats <- lapply(padded, describe_row)
-  column <- function(name) vapply(stats, `[[`, numeric(1), name)
   write_fixture(
     analysis = "column_stats",
     case = case,
     description = description,
     inputs = list(columns = padded),
-    expected = list(
-      n = as.integer(column("n")),
-      mean = column("mean"),
-      sd = column("sd"),
-      sem = column("sem"),
-      ci_lower = column("ci_lower"),
-      ci_upper = column("ci_upper")
-    ),
-    kinds = c(n = "exact", mean = "statistic", sd = "statistic", sem = "statistic",
-              ci_lower = "ci", ci_upper = "ci"),
+    expected = expected_of(stats),
+    kinds = EXPECTED_KINDS,
     packages = "stats"
   )
 }
@@ -268,4 +294,43 @@ column_fixture(
     a[sample(10000, 200)] <- NaN
     list(a, b)
   })
+)
+
+# --- Quartile positions (added with the median and quartiles) -------------------------
+#
+# These cases come last so every case above keeps its random numbers.
+
+descriptive_fixture(
+  "quartile_positions",
+  paste("n = 1 to 8 in eight replicate columns: the quartiles fall on a value, between",
+        "two values, or (n < 3) outside the values and are clamped to the minimum or",
+        "maximum."),
+  lapply(1:8, function(n) c(c(3, -1, 8, 2.5, 10, 0.25, 7, 4)[seq_len(n)], rep(NaN, 8 - n)))
+)
+
+descriptive_fixture(
+  "quartile_ties", "Ties at and around the quartile positions, and a negative mean.",
+  list(
+    c(1, 1, 1, 2, 2, 2, 3, 3),
+    c(5, 5, 5, 5, 5, 5, 5, 9),
+    c(-4, -4, -2, -2, -1, -1, -1, NaN),
+    c(-10, -12, -11, -10, -13, -12, NaN, NaN),
+    c(0, 0, 0, 0, 1, 1, 1, 1)
+  )
+)
+
+descriptive_fixture(
+  "cv_zero_mean", "Rows whose mean is 0 (no coefficient of variation) or negative.",
+  list(
+    c(-1, 1, -2, 2),
+    c(-3, 0, 3, NaN),
+    c(-1, -2, -3, -4),
+    c(0, 0, 0, 0)
+  )
+)
+
+column_fixture(
+  "quartiles", "Columns of 1, 2, 3, 4, 7 and 11 values, with ties and negatives.",
+  list(c(6.5), c(2, -2), c(1, 5, 3), c(4, 4, 1, 9), c(-3, 8, 0, 0, 2.5, 11, 6),
+       c(1, 2, 2, 2, 3, 5, 8, 13, 21, 34, 55))
 )

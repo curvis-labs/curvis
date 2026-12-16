@@ -19,9 +19,12 @@ from curvis.data.names import name_key
 from curvis.data.pairing import Pairing, role_name_problem, role_values
 from curvis.data.replicates import (
     ReplicateStats,
+    RowSpread,
     Series,
+    coefficient_of_variation,
     mean_ci,
     replicate_stats,
+    row_spread,
     row_stats,
     series,
 )
@@ -41,9 +44,11 @@ __all__ = [
     "Pairing",
     "ReplicateGroup",
     "ReplicateStats",
+    "RowSpread",
     "Series",
     "SurvivalPair",
     "Table",
+    "coefficient_of_variation",
     "full_name",
     "full_names",
     "has_survival_pair",
@@ -58,6 +63,7 @@ __all__ = [
     "resolve_reference",
     "role_name_problem",
     "role_values",
+    "row_spread",
     "row_stats",
     "series",
     "survival_pairs",

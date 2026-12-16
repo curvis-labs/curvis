@@ -9,7 +9,14 @@ from typing import Any
 
 import numpy.typing as npt
 
-from curvis.data import mean_ci, row_stats
+from curvis.data import (
+    ReplicateStats,
+    RowSpread,
+    coefficient_of_variation,
+    mean_ci,
+    row_spread,
+    row_stats,
+)
 
 type Adapter = Callable[[Mapping[str, Any]], Mapping[str, npt.ArrayLike]]
 
@@ -33,7 +40,11 @@ def adapter(analysis: str) -> Callable[[Adapter], Adapter]:
 @adapter("descriptive_stats")
 def descriptive_stats(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/descriptive_stats.R: per-row stats of replicate columns."""
-    stats = row_stats(inputs["replicates"])
+    return _outputs(row_stats(inputs["replicates"]), row_spread(inputs["replicates"]))
+
+
+def _outputs(stats: ReplicateStats, spread: RowSpread) -> Mapping[str, npt.ArrayLike]:
+    """The outputs of descriptive_stats.R, from Curvis's statistics."""
     low, high = mean_ci(stats)
     return {
         "n": stats.n,
@@ -42,6 +53,14 @@ def descriptive_stats(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
         "sem": stats.sem,
         "ci_lower": low,
         "ci_upper": high,
+        "cv": coefficient_of_variation(stats),
+        "min": spread.minimum,
+        "q1": spread.q1,
+        "median": spread.median,
+        "q3": spread.q3,
+        "max": spread.maximum,
+        "range": spread.range,
+        "iqr": spread.iqr,
     }
 
 
@@ -50,18 +69,10 @@ def column_stats(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/descriptive_stats.R: stats of all values of each Y column."""
     import numpy as np
 
-    from curvis.analysis.descriptive import column_stats as run
+    from curvis.analysis.descriptive import column_spread, column_stats
 
-    stats = run([np.asarray(c, dtype=np.float64) for c in inputs["columns"]])
-    low, high = mean_ci(stats)
-    return {
-        "n": stats.n,
-        "mean": stats.mean,
-        "sd": stats.sd,
-        "sem": stats.sem,
-        "ci_lower": low,
-        "ci_upper": high,
-    }
+    columns = [np.asarray(c, dtype=np.float64) for c in inputs["columns"]]
+    return _outputs(column_stats(columns), column_spread(columns))
 
 
 def run_column_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
@@ -76,7 +87,7 @@ def run_column_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike
     series = tuple(SeriesData(f"c{i}", f"C{i}", (c,)) for i, c in enumerate(columns))
     data = AnalysisInputs("T", len(columns[0]), series)
     try:
-        result = DescriptiveStatistics.run(data, DescriptiveParams())
+        result = DescriptiveStatistics.run(data, DescriptiveParams(cv=True))
     except AnalysisError:  # no values at all: compare like column_stats does
         return column_stats(inputs)
     (table,) = result.tables
@@ -98,6 +109,14 @@ def _read_back(table: Any) -> Mapping[str, npt.ArrayLike]:
         "sem": column("SEM"),
         "ci_lower": column("Lower 95% CI"),
         "ci_upper": column("Upper 95% CI"),
+        "cv": column("CV (%)"),
+        "min": column("Minimum"),
+        "q1": column("Q1"),
+        "median": column("Median"),
+        "q3": column("Q3"),
+        "max": column("Maximum"),
+        "range": column("Range"),
+        "iqr": column("IQR"),
     }
 
 
@@ -114,7 +133,7 @@ def run_descriptive_analysis(inputs: Mapping[str, Any]) -> Mapping[str, npt.Arra
 
     columns = tuple(np.asarray(c, dtype=np.float64) for c in inputs["replicates"])
     data = AnalysisInputs("T", len(columns[0]), (SeriesData("s", "S", columns),))
-    params = DescriptiveParams(confidence_interval=True, skip_empty_rows=False)
+    params = DescriptiveParams(confidence_interval=True, cv=True, skip_empty_rows=False)
     try:
         result = DescriptiveStatistics.run(data, params)
     except Exception as exc:  # e.g. no values at all: compare like row_stats does

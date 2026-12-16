@@ -594,7 +594,13 @@ def test_analyses_are_saved_with_their_inputs_and_parameters(tmp_path: Path) -> 
     assert loaded.analyses == [analysis]
     with zipfile.ZipFile(tmp_path / "a.cvp") as zf:
         stored = json.loads(zf.read(PROJECT_JSON))["document"]["analyses"][0]
-    assert stored["params"] == {"confidence_interval": False, "skip_empty_rows": True}
+    assert stored["params"] == {
+        "confidence_interval": False,
+        "quartiles": True,
+        "min_max": True,
+        "cv": False,
+        "skip_empty_rows": True,
+    }
     assert "result" not in stored  # results are derived, not saved
 
 
