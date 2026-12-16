@@ -1,0 +1,32 @@
+{#- curvis.org: the same header as the home and download pages (static/index.html),
+    with the docs search added. Links are relative to /docs/. -#}
+<header class="md-header md-header--shadow cv-header" data-md-component="header">
+  <nav class="md-header__inner md-grid cv-inner" aria-label="Main">
+    <label class="md-header__button md-icon cv-menu" for="__drawer" aria-label="Docs menu">
+      {% include ".icons/material/menu.svg" %}
+    </label>
+    <a class="cv-brand" href="../" data-md-component="logo"><img src="{{ 'assets/logo.svg' | url }}" alt="">Curvis</a>
+    <div class="cv-links">
+      <a class="cv-opt" href="../#features">Features</a>
+      <a class="cv-opt" href="../#validation">Validation</a>
+      <a href="./" aria-current="page">Docs</a>
+      <a class="cv-opt" href="{{ 'changelog.html' | url }}">Changelog</a>
+      <a class="cv-opt" href="https://github.com/curvis-labs/curvis">GitHub</a>
+    </div>
+    <script>
+      /* No theme switch, as on the rest of the site: follow the system. */
+      (function () {
+        var q = matchMedia("(prefers-color-scheme: dark)");
+        var set = function () { document.body.setAttribute("data-md-color-scheme", q.matches ? "slate" : "default"); };
+        set(); q.addEventListener("change", set);
+      })();
+    </script>
+    {% if "material/search" in config.plugins %}
+      <label class="md-header__button md-icon" for="__search" aria-label="Search">
+        {% include ".icons/material/magnify.svg" %}
+      </label>
+      {% include "partials/search.html" %}
+    {% endif %}
+    <a class="cv-cta" href="../download/">Download</a>
+  </nav>
+</header>

@@ -1,0 +1,65 @@
+/* curvis.org — shared styles. Colours come from the app icon and theme
+   (src/curvis/ui/icons, src/curvis/ui/theme.py). */
+:root {
+  color-scheme: light dark;
+  --navy: #1d3557;
+  --deep: #0f1f33;
+  --teal: #00a6a6;
+  --mint: #20c997;
+  --bg: light-dark(#ffffff, #0f1f33);
+  --soft: light-dark(#f4f6f8, #16293f);
+  --line: light-dark(#dde2e8, #24405f);
+  --ink: light-dark(#0f1f33, #e8edf3);
+  --muted: light-dark(#556070, #9aa8bc);
+  --link: light-dark(#007a7a, #4fd1d1);
+  --band: #1d3557;
+  --wrap: 1240px;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 80px }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip }
+h1, h2, h3 { line-height: 1.1; margin: 0 0 .5em; letter-spacing: -.02em }
+h1 { font-size: clamp(36px, 5vw, 56px); font-weight: 800 }
+h2 { font-size: clamp(28px, 3.4vw, 40px); font-weight: 800 }
+h3 { font-size: 20px; font-weight: 700 }
+p { margin: 0 0 1em; max-width: 68ch }
+a { color: var(--link) }
+code { font: .88em/1.4 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; background: var(--soft); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere }
+pre { overflow-x: auto; background: var(--deep); color: #e8edf3; padding: 14px 16px; border-radius: 8px; margin: 0 }
+pre code { background: none; padding: 0; color: inherit }
+img { max-width: 100%; height: auto; display: block }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px) }
+.muted { color: var(--muted) }
+.btn { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 10px; font-weight: 700; font-size: 16px; text-decoration: none; border: 2px solid transparent; cursor: pointer }
+.btn.primary { background: var(--mint); color: #0f1f33 }
+.btn.primary:hover { background: #3ad8a8 }
+.btn.ghost { border-color: currentColor; color: inherit }
+.btn:focus-visible, a:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px }
+.btn small { font-weight: 500; opacity: .75 }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+
+/* Header */
+.top { position: sticky; top: 0; z-index: 10; background: var(--band); color: #fff; border-bottom: 1px solid #ffffff1a }
+.top .wrap { display: flex; align-items: center; gap: 24px; min-height: 64px; flex-wrap: wrap }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 21px; letter-spacing: -.02em }
+.brand img { width: 34px; height: 34px }
+.top nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; align-items: center }
+.top nav a { color: #d9e2ec; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 600 }
+.top nav a:hover, .top nav a[aria-current] { color: #fff; background: #ffffff14 }
+.top nav a.cta { background: var(--mint); color: #0f1f33; margin-left: 6px }
+@media (max-width: 760px) { .top nav .opt { display: none } .top .wrap { gap: 8px } }
+
+/* Footer */
+.foot { background: var(--deep); color: #9aa8bc; padding: 48px 0 40px; font-size: 15px }
+.foot .wrap { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 32px }
+.foot h4 { color: #fff; margin: 0 0 10px; font-size: 15px }
+.foot a { color: #c3cad4; text-decoration: none; display: block; padding: 3px 0 }
+.foot a:hover { color: #fff }
+.foot .brand { margin-bottom: 10px }
+@media (max-width: 760px) { .foot .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } .foot .about { grid-column: 1 / -1 } }
+
+/* Screenshot frame */
+.shot { border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 24px 60px -20px #0009, 0 0 0 1px #0000001a }
+.shot img { width: 100% }

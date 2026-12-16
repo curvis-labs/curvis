@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Curvis</title>
+<meta name="claude:search" content="The download page for Curvis, a free desktop app for scientific data analysis. It offers the latest installers for Windows, macOS and Linux with the visitor's own system first, explains how to open the unsigned installers, how to check a download's SHA-256 checksum and build attestation, and how updates work.">
+<meta name="description" content="Download the latest Curvis for Windows, macOS (Apple silicon) and Linux (.deb, AppImage). Free and open source.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/logo.svg" alt="">Curvis</a>
+    <nav aria-label="Main">
+      <a class="opt" href="../#features">Features</a>
+      <a class="opt" href="../#validation">Validation</a>
+      <a href="../docs/">Docs</a>
+      <a class="opt" href="../docs/changelog.html">Changelog</a>
+      <a class="opt" href="https://github.com/curvis-labs/curvis">GitHub</a>
+      <a class="cta" href="./" aria-current="page">Download</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+.dl-head { background: var(--band); color: #fff; padding: clamp(40px, 6vw, 72px) 0 clamp(100px, 10vw, 128px) }
+.dl-head h1 { color: #fff; margin-bottom: 12px }
+.dl-head p { color: #d9e2ec; font-size: 18px; margin: 0 }
+.dl-head a { color: var(--mint) }
+.dl-body { margin-top: clamp(-88px, -8vw, -64px) }
+#dl-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px }
+.dl-card { display: flex; flex-direction: column; gap: 6px; padding: 22px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--ink); text-decoration: none; box-shadow: 0 12px 32px -18px #0007; min-height: 176px }
+.dl-card:hover { border-color: var(--teal) }
+.dl-card strong { font-size: 20px }
+.dl-card .note { color: var(--muted); font-size: 14px; line-height: 1.4 }
+.dl-card code { margin-top: auto; font-size: 13px; background: var(--soft) }
+.dl-card .size { font-size: 13px; color: var(--muted); min-height: 1.2em }
+.dl-card.mine { background: var(--mint); border-color: var(--mint); color: #0f1f33 }
+.dl-card.mine .note, .dl-card.mine .size { color: #0f1f33; opacity: .8 }
+.dl-card.mine code { background: #ffffff66 }
+.dl-card.mine .size { font-weight: 700; opacity: 1 }
+.dl-more { margin: 16px 0 0; font-size: 15px }
+@media (max-width: 1000px) { #dl-list { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 520px) { #dl-list { grid-template-columns: minmax(0, 1fr) } }
+</style>
+<section class="dl-head">
+  <div class="wrap">
+    <h1>Download Curvis <span data-version>{{VERSION}}</span></h1>
+    <p>Released <span data-date>{{DATE}}</span> · free and open source · <a href="{{RELEASE_URL}}" data-notes>what's new</a></p>
+  </div>
+</section>
+<div class="wrap dl-body">
+  <div id="dl-list" aria-live="polite">{{ASSET_CARDS}}</div>
+  <p class="dl-more muted">Older versions and every file are on <a href="https://github.com/curvis-labs/curvis/releases">GitHub releases</a>.</p>
+</div>
+
+<style>
+.dl-sec { padding: clamp(48px, 6vw, 72px) 0 0 }
+.dl-sec:last-of-type { padding-bottom: clamp(56px, 8vw, 96px) }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.box { border: 1px solid var(--line); border-radius: 12px; padding: 24px }
+.box h3 { margin-bottom: .6em }
+.box p:last-child, .box ol:last-child { margin-bottom: 0 }
+.box ol { padding-left: 1.2em; margin: 0 0 1em }
+.box li { margin: .35em 0 }
+.req { width: 100%; border-collapse: collapse; font-size: 15px }
+.req th, .req td { text-align: left; padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+.req th { font-size: 14px; color: var(--muted); font-weight: 600 }
+.cmd { display: grid; gap: 10px }
+.cmd div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; align-items: center }
+.cmd span { font-size: 14px; color: var(--muted) }
+@media (max-width: 800px) { .grid2 { grid-template-columns: minmax(0, 1fr) } .cmd div { grid-template-columns: minmax(0, 1fr); gap: 4px } }
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+
+<section class="dl-sec" id="install">
+  <div class="wrap">
+    <h2>Install and open</h2>
+    <p class="muted">The installers are not code-signed yet, so Windows and macOS ask once before the first start. No administrator rights are needed.</p>
+    <div class="grid2">
+      <div class="box">
+        <h3>Windows</h3>
+        <ol>
+          <li>Run <code>Curvis-<span data-version>{{VERSION}}</span>-setup.exe</code>.</li>
+          <li>When SmartScreen says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</li>
+        </ol>
+      </div>
+      <div class="box">
+        <h3>macOS</h3>
+        <ol>
+          <li>Open the .dmg and drag <b>Curvis</b> to <b>Applications</b>.</li>
+          <li>Open Curvis once. When it's blocked, go to <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>.</li>
+        </ol>
+      </div>
+      <div class="box">
+        <h3>Debian and Ubuntu</h3>
+        <pre><code>sudo apt install ./curvis_<span data-version>{{VERSION}}</span>_amd64.deb</code></pre>
+        <p style="margin-top:12px">Then start Curvis from the app menu or with <code>curvis</code>.</p>
+      </div>
+      <div class="box">
+        <h3>Other Linux</h3>
+        <pre><code>chmod +x Curvis-<span data-version>{{VERSION}}</span>-x86_64.AppImage
+./Curvis-<span data-version>{{VERSION}}</span>-x86_64.AppImage</code></pre>
+        <p style="margin-top:12px">The AppImage doesn't register .cvp files; the other installers let you open projects with a double-click.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dl-sec" id="requirements">
+  <div class="wrap">
+    <h2>System requirements</h2>
+    <table class="req stack">
+      <thead><tr><th>System</th><th>Supported</th><th>Not yet</th></tr></thead>
+      <tbody>
+        <tr><td>Windows</td><td>Windows 10 or 11, 64-bit</td><td>32-bit Windows</td></tr>
+        <tr><td>macOS</td><td>macOS 12 or later on Apple silicon (M1 or later)</td><td>Intel Macs: run Curvis from source</td></tr>
+        <tr><td>Linux</td><td>64-bit x86 (amd64): .deb or AppImage</td><td>ARM Linux: run from source</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="dl-sec" id="updates">
+  <div class="wrap grid2">
+    <div class="box">
+      <h3>Updates install themselves</h3>
+      <p>When a new version is out, a bar at the top of the window says so. <b>Install and restart</b> downloads it, checks its SHA-256 checksum, asks you to save open projects and installs it over the old version. Settings and projects are kept.</p>
+      <p class="muted" style="font-size:15px">The check only asks GitHub for the latest version. Turn it off under Settings.</p>
+    </div>
+    <div class="box">
+      <h3>Projects open in later versions</h3>
+      <p>A project saved by one version opens in every later version. When a release changes the file format, the <a href="../docs/changelog.html">changelog</a> says so, because older versions can't open the new files.</p>
+    </div>
+  </div>
+</section>
+
+<section class="dl-sec" id="verify">
+  <div class="wrap">
+    <h2>Check your download</h2>
+    <p class="muted">Each release lists the SHA-256 checksum of every file in <a href="{{SUMS_URL}}" data-sums>SHA256SUMS.txt</a>. Compare it with the checksum of the file you downloaded:</p>
+    <div class="cmd">
+      <div><span>Windows</span><pre><code>Get-FileHash .\Curvis-<span data-version>{{VERSION}}</span>-setup.exe</code></pre></div>
+      <div><span>macOS</span><pre><code>shasum -a 256 Curvis-<span data-version>{{VERSION}}</span>-macos-arm64.dmg</code></pre></div>
+      <div><span>Linux</span><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt</code></pre></div>
+    </div>
+    <p style="margin-top:24px">Every file also has a build provenance attestation that records the commit and the GitHub Actions run that built it. Check it with the <a href="https://cli.github.com">GitHub CLI</a>:</p>
+    <pre><code>gh attestation verify &lt;file&gt; --repo curvis-labs/curvis</code></pre>
+    <p class="muted" style="font-size:15px;margin-top:12px">This proves where a file came from. It does not remove the Windows and macOS warnings.</p>
+  </div>
+</section>
+
+<section class="dl-sec" id="source">
+  <div class="wrap">
+    <h2>Run from source</h2>
+    <p>On any system with Python 3.12 and <a href="https://docs.astral.sh/uv/">uv</a>:</p>
+    <pre><code>git clone https://github.com/curvis-labs/curvis
+cd curvis
+uv sync
+uv run curvis</code></pre>
+  </div>
+</section>
+
+<footer class="foot" style="margin-top:clamp(56px,8vw,96px)">
+  <div class="wrap">
+    <div class="about">
+      <a class="brand" href="../"><img src="../assets/logo.svg" alt="">Curvis</a>
+      <p>Open-source data analysis and plotting for lab scientists.</p>
+    </div>
+    <div><h4>Curvis</h4><a href="./">Download</a><a href="../docs/changelog.html">Changelog</a><a href="../docs/validation-report.html">Validation report</a></div>
+    <div><h4>Learn</h4><a href="../docs/getting-started.html">Getting started</a><a href="../docs/">User guide</a><a href="../docs/models.html">Curve-fit equations</a></div>
+    <div><h4>Project</h4><a href="https://github.com/curvis-labs/curvis">Source code</a><a href="https://github.com/curvis-labs/curvis/issues">Report a problem</a><a href="https://github.com/curvis-labs/curvis/blob/main/LICENSE">License (GPL-3.0)</a></div>
+  </div>
+</footer>
+
+<script>window.CURVIS_RELEASE = {{RELEASE_JSON}};</script>
+<script src="../assets/site.js"></script>
+<script>for(const c of document.querySelectorAll('.stack td')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}</script>
+</body>
+</html>
