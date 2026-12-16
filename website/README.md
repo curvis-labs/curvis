@@ -15,6 +15,23 @@ Nothing about features is typed twice: edit the user guide in the repo, cut a re
 and the site follows. The download page also asks GitHub for the latest release when
 it loads, so it is right even before the site is rebuilt.
 
+## Search engines
+
+The build adds, on every release:
+
+- `sitemap.xml` (every page and the validation-report PDF) and `robots.txt` pointing to it.
+- A canonical link, a unique title and description, and link-preview tags on every page.
+  Docs titles and the descriptions that a page's first paragraph doesn't cover are in
+  `SEO_TITLES` and `DESCRIPTIONS` in `build.py`; add one when you add a docs page.
+- schema.org data (`SoftwareApplication`, `Organization`, `WebSite`) on the home and
+  download pages, with the current version. Google shows the software rich result only
+  for apps with real ratings or reviews, so none is added; never add made-up ones.
+- `noindex` on the 404 page.
+
+Once: add curvis.org to Google Search Console (Domain property) and Bing Webmaster
+Tools, and submit `https://curvis.org/sitemap.xml`. Check the structured data with
+Google's Rich Results Test or validator.schema.org.
+
 ## Set up (once)
 
 1. Put this folder in the Curvis repo as `website/`, and copy `workflow/website.yml`

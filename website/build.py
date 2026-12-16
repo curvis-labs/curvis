@@ -57,6 +57,25 @@ DOC_PAGES = {
     "docs/validation-report.md": "validation-report.md",
     "CHANGELOG.md": "changelog.md",
 }
+SITE = "https://curvis.org"
+
+# Search-result titles for the docs (the page's own heading stays as written in the
+# guide). " · Curvis" is added; keep each under about 60 characters in total.
+SEO_TITLES = {
+    "index.md": "User guide",
+    "getting-started.md": "Getting started: from a CSV to a dose-response graph",
+    "tables.md": "Data tables, replicate groups and categories",
+    "import.md": "Import CSV, Excel and GraphPad Prism files",
+    "calculations.md": "Calculated columns, formulas and constants",
+    "analyses.md": "t tests, ANOVA, curve fits and survival analysis",
+    "graphs.md": "Graphs, comparison brackets and export",
+    "projects.md": "Projects, autosave, settings and updates",
+    "keyboard.md": "Keyboard shortcuts and accessibility",
+    "models.md": "Curve-fit equations: 4PL, Michaelis-Menten and more",
+    "validation-report.md": "Validation report: statistics compared with R",
+    "changelog.md": "Changelog",
+}
+
 # Links in the docs that point at the site rather than another page.
 SITE_LINKS = {"README.md#check-your-download": "../download/index.html#verify"}
 # The AUR package isn't available yet, so the site leaves out the changelog's bullet
@@ -158,6 +177,55 @@ def pretty_date(iso: str) -> str:
     return f"{months[m - 1]} {d}, {y}"
 
 
+def json_ld(rel: dict) -> str:
+    """schema.org data for the home and download pages. Google shows its software
+    rich result only with real ratings or reviews; never add made-up ones."""
+    org = {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Curvis", "url": f"{SITE}/",
+           "logo": f"{SITE}/assets/logo.svg", "sameAs": [GITHUB]}
+    app = {
+        "@type": "SoftwareApplication",
+        "@id": f"{SITE}/#app",
+        "name": "Curvis",
+        "description": "Free, open-source desktop app for analyzing and plotting scientific data: "
+                       "t tests, ANOVA, dose-response and other curve fits, survival analysis and "
+                       "publication-ready graphs, with every analysis validated against R.",
+        "url": f"{SITE}/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Windows 10, Windows 11, macOS 12 or later (Apple silicon), Linux",
+        "softwareVersion": rel["version"],
+        "dateModified": rel["date"],
+        "downloadUrl": f"{SITE}/download/",
+        "releaseNotes": rel["url"],
+        "screenshot": f"{SITE}/assets/shots/graph-panel.webp",
+        "image": f"{SITE}/assets/og.png",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+        "publisher": {"@id": f"{SITE}/#org"},
+        "sameAs": [GITHUB],
+    }
+    site = {"@type": "WebSite", "@id": f"{SITE}/#site", "name": "Curvis", "url": f"{SITE}/",
+            "publisher": {"@id": f"{SITE}/#org"}}
+    return json.dumps({"@context": "https://schema.org", "@graph": [site, org, app]},
+                      ensure_ascii=False).replace("</", "<\\/")
+
+
+def write_sitemap(dist: Path, rel: dict) -> None:
+    """One sitemap for the whole site, plus robots.txt pointing to it."""
+    urls = [f"{SITE}/", f"{SITE}/download/", f"{SITE}/docs/"]
+    for page in sorted((dist / "docs").glob("*.html")):
+        if page.name != "index.html":
+            urls.append(f"{SITE}/docs/{page.name}")
+    if (dist / "docs/validation-report.pdf").exists():
+        urls.append(f"{SITE}/docs/validation-report.pdf")
+    # Everything on the site changes with a release, so the release date is honest.
+    items = "".join(f"<url><loc>{u}</loc><lastmod>{rel['date']}</lastmod></url>\n" for u in urls)
+    (dist / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items + "</urlset>\n")
+    (dist / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n")
+
+
 def build_static(repo: Path, dist: Path, rel: dict) -> None:
     values = {
         "VERSION": rel["version"],
@@ -166,6 +234,7 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
         "SUMS_URL": next((a["url"] for a in rel["assets"] if a["name"] == "SHA256SUMS.txt"), rel["url"]),
         "RELEASE_JSON": json.dumps(rel).replace("</", "<\\/"),
         "ASSET_CARDS": asset_cards(rel),
+        "JSON_LD": json_ld(rel),
         **validation_numbers(repo),
     }
     for src in (HERE / "static").rglob("*"):
@@ -249,6 +318,52 @@ def rewrite_links(text: str, src: str, staged: set[str]) -> str:
     return LINK.sub(fix, text)
 
 
+def first_paragraph(text: str, limit: int = 160) -> str:
+    """The page's first paragraph of prose as plain text, cut at a sentence, for
+    its meta description."""
+    for block in re.split(r"\n\s*\n", text):
+        block = block.strip()
+        if not block or block[0] in "#!|<>-*`[" or re.match(r"\d+\.", block):
+            continue
+        plain = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", block)  # links, images
+        plain = re.sub(r"[*_`]", "", plain)
+        plain = " ".join(plain.split())
+        if len(plain) <= limit:
+            return plain
+        cut = plain[:limit]
+        end = max(cut.rfind(". "), cut.rfind("; "))
+        return cut[: end + 1] if end > 60 else cut[: cut.rfind(" ")].rstrip(",;:") + "…"
+    return ""
+
+
+def front_matter(dst: str, text: str) -> str:
+    desc = DESCRIPTIONS.get(dst) or first_paragraph(text)
+    meta = {"seo_title": SEO_TITLES.get(dst, ""), "description": desc}
+    lines = [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in meta.items() if v]
+    return "---\n" + "\n".join(lines) + "\n---\n\n" + text
+
+
+# Pages whose first paragraph doesn't describe them well.
+DESCRIPTIONS = {
+    "getting-started.md": "Install Curvis, import a CSV file, fit a dose-response curve and read "
+                          "its EC50, then export a graph for your paper, in a few minutes.",
+    "analyses.md": "Run t tests, ANOVA, non-parametric and normality tests, correlation, "
+                   "dose-response and other curve fits, and Kaplan-Meier survival in Curvis.",
+    "calculations.md": "Calculated columns in Curvis: baseline subtraction, normalize to 0–100%, "
+                       "fold change and custom formulas, with built-in physical constants.",
+    "import.md": "Import CSV, TSV and Excel files into Curvis with a live preview, and open "
+                 "GraphPad Prism .pzfx and .prism data tables.",
+    "index.md": "The Curvis user guide: data tables, importing, formulas, statistical analyses, "
+                "curve fits, graphs, projects and keyboard shortcuts.",
+    "validation-report.md": "How Curvis results compare with R and the NIST reference datasets, "
+                            "analysis by analysis, for the current release.",
+    "changelog.md": "What changed in each Curvis release: new analyses, graph options, "
+                    "fixes and file-format changes.",
+    "keyboard.md": "Keyboard shortcuts in Curvis, the command palette (Ctrl+K), and "
+                   "accessibility for screen readers and keyboard-only use.",
+}
+
+
 def build_docs(repo: Path, dist: Path) -> None:
     stage = HERE / "build/docs_src"
     shutil.rmtree(stage, ignore_errors=True)
@@ -276,7 +391,7 @@ def build_docs(repo: Path, dist: Path) -> None:
             text = text.replace("; do not edit it by hand", "")
             text = text.replace("# Curvis validation report\n",
                                 "# Curvis validation report\n\n[Download as PDF](validation-report.pdf)\n", 1)
-        (stage / dst).write_text(text)
+        (stage / dst).write_text(front_matter(dst, text))
 
     subprocess.run(
         [sys.executable, "-m", "mkdocs", "build", "--clean", "-f", str(HERE / "mkdocs.yml"),
@@ -284,6 +399,10 @@ def build_docs(repo: Path, dist: Path) -> None:
         check=True,
     )
     (dist / "docs/404.html").unlink(missing_ok=True)  # the site-wide 404.html covers /docs/
+    for f in ("sitemap.xml", "sitemap.xml.gz"):  # the site-wide sitemap covers /docs/
+        (dist / "docs" / f).unlink(missing_ok=True)
+    home = dist / "docs/index.html"  # links say /docs/, so that is its address
+    home.write_text(home.read_text().replace(f"{SITE}/docs/index.html", f"{SITE}/docs/"))
 
 
 def main() -> None:
@@ -303,6 +422,7 @@ def main() -> None:
 
     build_static(repo, dist, rel)
     build_docs(repo, dist)
+    write_sitemap(dist, rel)
     print(f"built {dist}")
 
 
