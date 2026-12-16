@@ -1,3 +1,3 @@
 """Curvis: scientific data analysis and plotting."""
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"

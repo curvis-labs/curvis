@@ -190,6 +190,8 @@ R references: `afex::aov_car` (or `stats::aov` with an `Error()` term) and `emme
 
 **Gate for phase 8:** all validation tests pass, and excluded values behave the same in every analysis and graph.
 
+**Patch 1.5.1 (Dec 16, 2026):** the median, quartiles, range, IQR and CV in descriptive statistics, with the category of each series (#105), and icon buttons in the Results panel (#104). Released as a patch so that 1.6.0 stays the curve-fitting release; the file format is still 22.
+
 ---
 
 ## Phase 9 — Curve-fitting depth (1.6.0)
