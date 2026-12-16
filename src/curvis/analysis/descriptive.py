@@ -73,7 +73,7 @@ class DescriptiveStatistics(AnalysisType):
     family = Family.COMPARE
     section = "Describe"
     about = About(
-        "mean, SD, SEM, CI, median, quartiles, IQR, range, CV",
+        "mean, SD, CI, median, quartiles",
         "Use when you want to summarise each column, or each row of replicates, before testing.",
     )
     params_type = DescriptiveParams

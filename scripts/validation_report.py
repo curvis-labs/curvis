@@ -62,13 +62,13 @@ class Reference:
 # this lists exactly the analyses of tests/validation/fixtures.
 REFERENCES: dict[str, Reference] = {
     "descriptive_stats": Reference(
-        "Descriptive statistics (mean, SD, SEM, 95% CI of the mean)",
-        "stats::sd, stats::qt, stats::t.test",
+        "Descriptive statistics (mean, SD, SEM, 95% CI, quartiles, range, IQR, CV)",
+        "stats::sd, stats::qt, stats::t.test, stats::quantile (type = 6)",
         "Describe",
     ),
     "column_stats": Reference(
         "Descriptive statistics of a single Y column (all its values)",
-        "stats::sd, stats::qt, stats::t.test",
+        "stats::sd, stats::qt, stats::t.test, stats::quantile (type = 6)",
         "Describe",
     ),
     "box_stats": Reference(

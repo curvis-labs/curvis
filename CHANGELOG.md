@@ -3,6 +3,23 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## 1.5.1 — 2026-12-16
+
+### New
+
+- **Descriptive statistics** also give the minimum, Q1, median, Q3, maximum, range and
+  interquartile range (quartiles as in box plots, R's type 6), each set an option that is
+  on by default, and, under Advanced, the coefficient of variation (100 · SD / mean).
+- Descriptive statistics name a series in a category group with its category
+  ("Male: Control"), and the table of single columns gets a Category column.
+
+### Changed
+
+- The Results panel's **Edit analysis** and **Delete analysis** are icon buttons, like
+  the Graph panel's toolbar; their tooltips name them.
+
+Projects still use file format 22, so 1.5.0 opens projects saved with this version.
+
 ## 1.5.0 — 2026-12-15
 
 ### New
