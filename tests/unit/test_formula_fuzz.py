@@ -59,14 +59,16 @@ def extend(children: st.SearchStrategy[Node]) -> st.SearchStrategy[Node]:
         st.builds(
             lambda f, args: Call(f, tuple(args[: f.arity]), S),
             st.sampled_from(Function),
-            st.lists(children, min_size=2, max_size=2),
+            st.lists(children, min_size=3, max_size=3),
         ),
     )
 
 
 trees = st.recursive(leaves, extend, max_leaves=12)
 
-FORMULA_ALPHABET = "0123456789.eE+-−*×/÷%^()[], \tABabkpiπ_MEANSUMROWCOUNTFIRSTLAX$=\"'\\"
+FORMULA_ALPHABET = (
+    "0123456789.eE+-−*×/÷%^()[], \tABabkpiπ_MEANSUMROWCOUNTFIRSTLAX$=\"'\\<>≤≥≠!IFLNXPSQRTGB"
+)
 
 
 @st.composite
@@ -175,6 +177,10 @@ def binary(op: BinaryOp, a: float, b: float) -> float:
         return math.nan if math.isnan(a) or math.isnan(b) or b == 0 else clean(a / b)
     if op is BinaryOp.MOD:
         return math.nan if math.isnan(a) or math.isnan(b) or b == 0 else a % b
+    if op.is_comparison:
+        if math.isnan(a) or math.isnan(b):
+            return math.nan
+        return float(COMPARE[op](a, b))
     # Squares, reciprocals and square roots are exact (correctly rounded) ...
     if b == 2:
         return clean(a * a)
@@ -188,6 +194,27 @@ def binary(op: BinaryOp, a: float, b: float) -> float:
     with np.errstate(all="ignore"):
         power = np.power(np.array([a]), np.array([b]))[0]
     return clean(float(power))  # (-8)^(1/3) is NaN; 0^-1 and 10^400 are inf
+
+
+COMPARE: dict[BinaryOp, Callable[[float, float], bool]] = {
+    BinaryOp.LT: lambda a, b: a < b,
+    BinaryOp.LE: lambda a, b: a <= b,
+    BinaryOp.GT: lambda a, b: a > b,
+    BinaryOp.GE: lambda a, b: a >= b,
+    BinaryOp.EQ: lambda a, b: a == b,
+    BinaryOp.NE: lambda a, b: a != b,
+}
+
+
+def math_function(function: Function, x: float) -> float:
+    """The math functions themselves are NumPy's (on a one-element array, as the compiler
+    calls them); test_formula_eval checks they are within one ulp of libm."""
+    if function is Function.ABS:
+        return abs(x)
+    ufunc = {Function.EXP: np.exp, Function.LN: np.log, Function.LOG10: np.log10,
+             Function.SQRT: np.sqrt}[function]  # fmt: skip
+    with np.errstate(all="ignore"):
+        return clean(float(ufunc(np.array([x]))[0]))
 
 
 class Reference:
@@ -217,6 +244,13 @@ class Reference:
                 if math.isnan(index) or index != math.floor(index) or not 1 <= index <= self.n:
                     return math.nan
                 return self.row(a, int(index) - 1)
+            case Call(Function.IF, (c, a, b)):
+                condition = self.row(c, i)
+                if math.isnan(condition):
+                    return math.nan
+                return self.row(a, i) if condition != 0 else self.row(b, i)
+            case Call(function, (a,)) if not function.is_column_function:
+                return math_function(function, self.row(a, i))
             case Call(function, (a,)):
                 present = [x for x in self.column(a) if not math.isnan(x)]
                 return aggregate(function, present)

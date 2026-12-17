@@ -146,6 +146,17 @@ def test_equations_render_as_a_textbook_writes_them() -> None:
     assert render_equation("Y = Plateau_1 + K_on") == "Y = Plateau<sub>1</sub> + K<sub>on</sub>"
 
 
+def test_equations_with_math_functions_and_comparisons_render() -> None:
+    assert render_equation("Y = IF(X < X0, Y0, Y0*EXP(-K*(X - X0)))") == (
+        "Y = IF(X &lt; X0, Y0, Y0&nbsp;·&nbsp;exp(−K&nbsp;·&nbsp;(X&nbsp;−&nbsp;X0)))"
+    )
+    assert render_equation("Y = ABS(X - 1) + LOG10(X)^2 + SQRT(X) - LN(X)") == (
+        "Y = |X − 1| + log<sub>10</sub>(X)<sup>2</sup> + √(X) − ln(X)"
+    )
+    assert render_equation("Y = (a <= b) >= c") == "Y = (a ≤ b) ≥ c"
+    assert render_equation("Y = a <> b + c") == "Y = a ≠ b + c"
+
+
 def test_an_equation_is_escaped_and_never_run() -> None:
     with pytest.raises(ValueError, match="written 'Y = …'"):
         render_equation("__import__('os')")

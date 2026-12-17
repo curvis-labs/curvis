@@ -91,8 +91,8 @@ def test_parentheses() -> None:
 
 @pytest.mark.parametrize("function", list(Function))
 def test_functions_ignore_case(function: Function) -> None:
-    args = "[A], 2" if function is Function.ROW else "[A]"
-    expected_args = (col("A"), n(2)) if function is Function.ROW else (col("A"),)
+    args = ", ".join(["[A]", "2", "3"][: function.arity])
+    expected_args = (col("A"), n(2), n(3))[: function.arity]
     for name in (function.value, function.value.lower(), function.value.title()):
         assert parse(f"{name}({args})").root == Call(function, expected_args, S)
 
@@ -140,11 +140,58 @@ def test_spans() -> None:
         "-(1 - -pi)",
         "k_B * 1e-5",
         "#DELETED[a]] b] - [c]",
+        "IF([A] <= 2, LN([A]), -SQRT(ABS([A]))) + (1 <> 2)",
+        "((1 < 2) >= 3) = 4",
+        "EXP(-[k] * [t]) ≠ LOG10(10)",
     ],
 )
 def test_to_text_round_trip(text: str) -> None:
     root = parse(text).root
     assert parse(to_text(root)).root == root
+
+
+@pytest.mark.parametrize(
+    ("text", "op"),
+    [("1 < 2", BinaryOp.LT), ("1 <= 2", BinaryOp.LE), ("1 ≤ 2", BinaryOp.LE),
+     ("1 > 2", BinaryOp.GT), ("1 >= 2", BinaryOp.GE), ("1 ≥ 2", BinaryOp.GE),
+     ("1 = 2", BinaryOp.EQ), ("1 == 2", BinaryOp.EQ), ("1 <> 2", BinaryOp.NE),
+     ("1 ≠ 2", BinaryOp.NE), ("1 != 2", BinaryOp.NE), ("1<2", BinaryOp.LT)],
+)  # fmt: skip
+def test_comparison_spellings(text: str, op: BinaryOp) -> None:
+    assert parse(text).root == b(op, n(1), n(2))
+    assert op.is_comparison
+
+
+def test_comparisons_bind_more_loosely_than_arithmetic() -> None:
+    assert parse("[A] + 1 < 2 * [B]").root == b(
+        BinaryOp.LT, b(BinaryOp.ADD, col("A"), n(1)), b(BinaryOp.MUL, n(2), col("B"))
+    )
+    assert parse("-1 < 2^2").root == b(
+        BinaryOp.LT, Unary(UnaryOp.NEG, n(1), S), b(BinaryOp.POW, n(2), n(2))
+    )
+
+
+def test_comparisons_in_parentheses_and_arguments() -> None:
+    assert parse("(1 < 2) * 3").root == b(BinaryOp.MUL, b(BinaryOp.LT, n(1), n(2)), n(3))
+    assert parse("(1 < 2) < 3").root == b(BinaryOp.LT, b(BinaryOp.LT, n(1), n(2)), n(3))
+    assert parse("IF([A] >= 0, [A], 0)").root == Call(
+        Function.IF, (b(BinaryOp.GE, col("A"), n(0)), col("A"), n(0)), S
+    )
+    assert parse("SUM([A] > 0)").root == Call(Function.SUM, (b(BinaryOp.GT, col("A"), n(0)),), S)
+
+
+def test_only_comparisons_are_comparisons() -> None:
+    assert not any(op.is_comparison for op in BinaryOp if op.value in "+-*/%^")
+
+
+def test_function_kinds_and_signatures() -> None:
+    column = [f for f in Function if f.is_column_function]
+    assert column == [Function.FIRST, Function.LAST, Function.ROW, Function.MIN,
+                      Function.MAX, Function.MEAN, Function.SUM, Function.COUNT]  # fmt: skip
+    assert Function.LOG10.signature == "LOG10(x)"
+    assert Function.MEAN.signature == "MEAN(column)"
+    assert Function.IF.signature == "IF(condition, a, b)"
+    assert [f.arity for f in Function if not f.is_column_function] == [1, 1, 1, 1, 1, 3]
 
 
 # --- errors ----------------------------------------------------------------------
@@ -166,12 +213,23 @@ def test_to_text_round_trip(text: str) -> None:
         ("[Dose + 1", "The column name has no closing ']'", 0, 9),
         ("1 + ]", "']' has no matching '['", 4, 5),
         ("1 + $", "'$' cannot be used in a formula", 4, 5),
-        ("1 = 1", "'=' cannot be used in a formula", 2, 3),
+        ("1 < 2 < 3", "'<' cannot follow another comparison: put one of them in parentheses",
+         6, 7),
+        ("[A] = [B] <> 1", "'<>' cannot follow another comparison: put one of them in "
+                           "parentheses", 10, 12),
+        ("=[A] * 2", "Write the formula without '=' at the start", 0, 1),
+        (" == 1", "Write the formula without '=' at the start", 1, 3),
+        ("1 + = 2", "A value is missing before '='", 4, 5),
+        ("< 2", "A value is missing before '<'", 0, 1),
+        ("1 => 2", "A value is missing before '>'", 3, 4),
+        ("1 ! 2", "'!' cannot be used in a formula", 2, 3),
         ("[]", "The column name is empty", 0, 2),
         ("[ ]", "The column name is empty", 0, 3),
         ("1e999", "The number is too large", 0, 5),
         ("2 * AVG([A])", "Unknown function 'AVG'. Functions: FIRST, LAST, ROW, MIN, MAX, MEAN, "
-                         "SUM, COUNT", 4, 7),
+                         "SUM, COUNT, EXP, LN, LOG10, SQRT, ABS, IF", 4, 7),
+        ("LN([A], 2)", "LN takes 1 argument: LN(x)", 0, 10),
+        ("IF([A] > 0, 1)", "IF takes 3 arguments: IF(condition, a, b)", 0, 14),
         ("MEAN([A], [B])", "MEAN takes 1 argument: MEAN(column)", 0, 14),
         ("SUM()", "SUM takes 1 argument: SUM(column)", 0, 5),
         ("ROW(3)", "ROW takes 2 arguments: ROW(column, n)", 0, 6),

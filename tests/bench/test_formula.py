@@ -34,6 +34,18 @@ def test_recalculate_formula_100k_rows(benchmark: Any, columns: dict[str, np.nda
     assert benchmark.stats.stats.mean < RECALC_TARGET_S
 
 
+MATH_FORMULA = "IF([A] > MEAN([A]), LN([A]) + SQRT(ABS([B])), LOG10([A]) * EXP(-[B]^2)) >= 1"
+
+
+def test_recalculate_math_formula_100k_rows(benchmark: Any, columns: dict[str, np.ndarray]) -> None:
+    """Math functions, IF and comparisons, on the same columns (same target)."""
+    compiled = compile_formula(MATH_FORMULA)
+    result = benchmark(compiled, columns, {}, N_ROWS)
+    assert result.shape == (N_ROWS,)
+    assert np.isnan(result).sum() == np.isnan(columns["A"]).sum()
+    assert benchmark.stats.stats.mean < RECALC_TARGET_S
+
+
 def test_parse_and_compile_formula(benchmark: Any) -> None:
     parse("1")  # the Lark parser is built once per session, on first use
 

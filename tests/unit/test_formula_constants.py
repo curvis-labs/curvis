@@ -97,8 +97,19 @@ def test_valid_names(name: str) -> None:
         ("π", "'π' is a built-in constant."),
         ("mean", "'mean' is the name of a function."),
         ("ROW", "'ROW' is the name of a function."),
+        ("If", "'If' is the name of a function."),
+        ("log10", "'log10' is the name of a function."),
     ],
 )
 def test_invalid_names(name: str, problem: str) -> None:
     assert constant_name_problem(name) == problem
     assert not is_valid_constant_name(name)
+
+
+def test_a_constant_named_like_a_new_function_still_reads_as_a_constant() -> None:
+    """Projects from before 1.6 may have a constant called, say, "ln" or "IF". Without
+    parentheses it is still the constant; with them it is the function."""
+    from curvis.formula import evaluate
+
+    assert evaluate("ln * 2", {}, {"ln": 1.5}, 1)[0] == 3.0
+    assert evaluate("IF + LN(1)", {}, {"IF": 4.0}, 1)[0] == 4.0

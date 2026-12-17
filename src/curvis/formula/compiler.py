@@ -13,6 +13,14 @@ Rules for values:
   correctly rounded, whether the exponent is typed or comes from a column. Other powers
   use NumPy's ``power``, which can be one unit in the last place off.
 - ``%`` is modulo; the result takes the sign of the divisor (as in Excel): ``-7 % 3 = 2``.
+- Comparisons give 1 where true and 0 where false; NaN on either side gives NaN.
+  ``=`` and ``<>`` compare exactly (``0.1 + 0.2 = 0.3`` is 0), and ``-0 = 0`` is 1.
+- EXP, LN, LOG10, SQRT and ABS work row by row with NumPy's functions. LN and LOG10 of 0
+  or a negative number, SQRT of a negative number and EXP of a large number give NaN.
+  They are always computed on an array, even for a single number, so a row gives the
+  same result whether the argument is typed or comes from a column.
+- ``IF(condition, a, b)`` is ``a`` where the condition is not 0 and ``b`` where it is 0;
+  a NaN condition gives NaN. Both ``a`` and ``b`` are computed for every row.
 - Column functions skip missing values. With no values left, FIRST, LAST, MIN, MAX and
   MEAN give NaN, SUM and COUNT give 0. FIRST and LAST give the first and last value
   that is not missing. The argument may be any expression; a plain number counts once
@@ -283,6 +291,15 @@ def _power(a: Value, b: Value) -> Any:
     return result
 
 
+def _comparison(test: Callable[[Value, Value], Any]) -> Callable[[Value, Value], Any]:
+    """1 where ``test`` holds, 0 where it does not, NaN where either side is NaN."""
+
+    def compare(a: Value, b: Value) -> Any:
+        return np.where(np.isnan(a) | np.isnan(b), np.nan, test(a, b).astype(np.float64))
+
+    return compare
+
+
 _BINARY: dict[BinaryOp, Callable[[Value, Value], Any]] = {
     BinaryOp.ADD: np.add,
     BinaryOp.SUB: np.subtract,
@@ -290,6 +307,12 @@ _BINARY: dict[BinaryOp, Callable[[Value, Value], Any]] = {
     BinaryOp.DIV: _divide,
     BinaryOp.MOD: np.mod,
     BinaryOp.POW: _power,
+    BinaryOp.LT: _comparison(np.less),
+    BinaryOp.LE: _comparison(np.less_equal),
+    BinaryOp.GT: _comparison(np.greater),
+    BinaryOp.GE: _comparison(np.greater_equal),
+    BinaryOp.EQ: _comparison(np.equal),
+    BinaryOp.NE: _comparison(np.not_equal),
 }
 
 
@@ -356,7 +379,38 @@ def _row(env: _Env, value: Value, n: Value) -> Value:
     return result
 
 
+# --- row-by-row functions ----------------------------------------------------------
+
+
+def _row_by_row(ufunc: np.ufunc) -> Callable[[_Env, Value], Value]:
+    """A math function of one value per row. A single number is passed as a one-element
+    array, so that NumPy takes the same (vectorised) path as for a column: its scalar
+    path may round differently in the last place."""
+
+    def apply(env: _Env, value: Value) -> Value:
+        if isinstance(value, np.ndarray):
+            return _scalar(ufunc(value))
+        return _scalar(ufunc(np.array([value], dtype=np.float64))[0])
+
+    return apply
+
+
+def _if(env: _Env, condition: Value, a: Value, b: Value) -> Value:
+    if not isinstance(condition, np.ndarray):
+        if np.isnan(condition):
+            return np.nan
+        return a if condition != 0 else b
+    chosen = np.where(condition != 0, a, b)
+    return np.where(np.isnan(condition), np.nan, chosen)
+
+
 _FUNCTIONS: dict[Function, Callable[..., Value]] = {
+    Function.EXP: _row_by_row(np.exp),
+    Function.LN: _row_by_row(np.log),
+    Function.LOG10: _row_by_row(np.log10),
+    Function.SQRT: _row_by_row(np.sqrt),
+    Function.ABS: _row_by_row(np.abs),
+    Function.IF: _if,
     Function.FIRST: _first,
     Function.LAST: _last,
     Function.ROW: _row,

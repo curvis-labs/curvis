@@ -13,6 +13,17 @@ class BinaryOp(StrEnum):
     DIV = "/"
     MOD = "%"
     POW = "^"
+    LT = "<"
+    LE = "<="
+    GT = ">"
+    GE = ">="
+    EQ = "="
+    NE = "<>"
+
+    @property
+    def is_comparison(self) -> bool:
+        """``<``, ``<=``, ``>``, ``>=``, ``=`` or ``<>``: 1 where true, 0 where false."""
+        return self in _COMPARISONS
 
 
 class UnaryOp(StrEnum):
@@ -21,7 +32,9 @@ class UnaryOp(StrEnum):
 
 
 class Function(StrEnum):
-    """Column functions. All take one argument except ROW, which takes two."""
+    """Functions. Column functions (FIRST … COUNT) read a whole column and give one number;
+    math functions (EXP … ABS) and IF work row by row. All take one argument except ROW,
+    which takes two, and IF, which takes three."""
 
     FIRST = "FIRST"
     LAST = "LAST"
@@ -31,15 +44,47 @@ class Function(StrEnum):
     MEAN = "MEAN"
     SUM = "SUM"
     COUNT = "COUNT"
+    EXP = "EXP"
+    LN = "LN"
+    LOG10 = "LOG10"
+    SQRT = "SQRT"
+    ABS = "ABS"
+    IF = "IF"
 
     @property
     def arity(self) -> int:
-        return 2 if self is Function.ROW else 1
+        return {Function.ROW: 2, Function.IF: 3}.get(self, 1)
+
+    @property
+    def is_column_function(self) -> bool:
+        """True for the functions that read a whole column (FIRST … COUNT)."""
+        return self in _COLUMN_FUNCTIONS
 
     @property
     def signature(self) -> str:
         """How the function is written, for error messages."""
-        return "ROW(column, n)" if self is Function.ROW else f"{self.value}(column)"
+        if self is Function.ROW:
+            return "ROW(column, n)"
+        if self is Function.IF:
+            return "IF(condition, a, b)"
+        return f"{self.value}(column)" if self.is_column_function else f"{self.value}(x)"
+
+
+_COLUMN_FUNCTIONS = frozenset(
+    {
+        Function.FIRST,
+        Function.LAST,
+        Function.ROW,
+        Function.MIN,
+        Function.MAX,
+        Function.MEAN,
+        Function.SUM,
+        Function.COUNT,
+    }
+)
+_COMPARISONS = frozenset(
+    {BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE, BinaryOp.EQ, BinaryOp.NE}
+)
 
 
 class RoleStat(StrEnum):

@@ -93,7 +93,15 @@ FUNCTION_DESCRIPTIONS = {
     Function.MEAN: "average of the column",
     Function.SUM: "total of the column",
     Function.COUNT: "number of values in the column",
+    Function.EXP: "e to the power x",
+    Function.LN: "natural logarithm of x",
+    Function.LOG10: "base-10 logarithm of x",
+    Function.SQRT: "square root of x",
+    Function.ABS: "x without its sign",
+    Function.IF: "a where the condition is true, otherwise b",
 }
+
+_FUNCTION_INSERTS = {Function.ROW: "ROW(, )", Function.IF: "IF(, , )"}
 
 ROLE_A, ROLE_B = "A", "B"
 _ROLE_COLUMN = 1
@@ -985,7 +993,7 @@ class CalculateDialog(QDialog):
     def _function_entries(self) -> list[_PaletteEntry]:
         return [
             _PaletteEntry(
-                "ROW(, )" if f is Function.ROW else f"{f.value}()",
+                _FUNCTION_INSERTS.get(f, f"{f.value}()"),
                 f.signature,
                 FUNCTION_DESCRIPTIONS[f],
             )

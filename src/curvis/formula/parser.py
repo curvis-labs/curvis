@@ -2,6 +2,8 @@
 
 The grammar, from loosest to tightest binding::
 
+    a < b, a ≤ b, a > b,  one at a time (a < b < c is an error): 1 where true, 0 where
+    a ≥ b, a = b, a ≠ b   false; <=, >=, ==, <> and != are accepted as well
     a + b, a − b          left to right
     a × b, a ÷ b, a % b   left to right (% is modulo)
     −a, +a                so −2^2 = −(2^2) = −4
@@ -50,7 +52,15 @@ if TYPE_CHECKING:
     from lark import Lark, Token
 
 GRAMMAR = r"""
-?start: sum
+?start: comparison
+
+?comparison: sum
+    | sum LT sum             -> binary
+    | sum LE sum             -> binary
+    | sum GT sum             -> binary
+    | sum GE sum             -> binary
+    | sum EQ sum             -> binary
+    | sum NE sum             -> binary
 
 ?sum: product
     | sum ADD product        -> binary
@@ -74,9 +84,9 @@ GRAMMAR = r"""
     | ROLE                   -> role
     | NAME LPAR [arguments] RPAR -> call
     | NAME                   -> constant
-    | LPAR sum RPAR          -> group
+    | LPAR comparison RPAR   -> group
 
-arguments: sum (COMMA sum)*
+arguments: comparison (COMMA comparison)*
 
 ADD: "+"
 SUB: "-" | "−"
@@ -84,6 +94,12 @@ MUL: "*" | "×"
 DIV: "/" | "÷"
 MOD: "%"
 POW: "^"
+LT: "<"
+LE: "<=" | "≤"
+GT: ">"
+GE: ">=" | "≥"
+EQ: "==" | "="
+NE: "<>" | "≠" | "!="
 LPAR: "("
 RPAR: ")"
 COMMA: ","
@@ -103,7 +119,15 @@ _OPS = {
     "DIV": BinaryOp.DIV,
     "MOD": BinaryOp.MOD,
     "POW": BinaryOp.POW,
+    "LT": BinaryOp.LT,
+    "LE": BinaryOp.LE,
+    "GT": BinaryOp.GT,
+    "GE": BinaryOp.GE,
+    "EQ": BinaryOp.EQ,
+    "NE": BinaryOp.NE,
 }
+
+_COMPARISON_TOKENS = frozenset(t for t, op in _OPS.items() if op.is_comparison)
 
 FUNCTION_NAMES = ", ".join(f.value for f in Function)
 
@@ -203,6 +227,8 @@ def _token_error(text: str, token: Token, expected: set[str]) -> FormulaError:
             return FormulaError("The formula ends where a value is expected", end)
         return FormulaError("')' is missing at the end", end)
     start, end, value = token.start_pos or 0, token.end_pos or 0, str(token)
+    if token.type == "EQ" and not text[:start].strip():
+        return FormulaError("Write the formula without '=' at the start", start, end)
     if wants_value:
         return FormulaError(f"A value is missing before '{value}'", start, end)
     if token.type == "RPAR":
@@ -211,6 +237,12 @@ def _token_error(text: str, token: Token, expected: set[str]) -> FormulaError:
         return FormulaError("',' can only separate function arguments", start, end)
     if token.type == "LPAR":
         return FormulaError("An operator is missing before '('", start, end)
+    if token.type in _COMPARISON_TOKENS:
+        return FormulaError(
+            f"'{value}' cannot follow another comparison: put one of them in parentheses",
+            start,
+            end,
+        )
     return FormulaError(f"An operator is missing before '{value}'", start, end)
 
 
