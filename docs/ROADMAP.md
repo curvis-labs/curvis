@@ -210,7 +210,7 @@ User-defined fits need them, and calculated columns benefit too. Today the langu
 **Decisions to confirm**
 - Which functions, and is IF needed (piecewise models such as "plateau then exponential" need it)?
 
-**Decision (Dec 17, 2026):** EXP, LN, LOG10, SQRT and ABS, plus IF(condition, a, b) with the comparisons < ≤ > ≥ = ≠ (1 where true, 0 where false, one at a time without parentheses). Trigonometric functions wait until a model needs them. The math functions are NumPy's, always called on an array so a typed number and a column value give the same result, and are tested to be within one unit in the last place of the C library; a new benchmark times a 100,000-row formula that uses all of them.
+**Decision (Dec 17, 2026):** EXP, LN, LOG10, SQRT and ABS, the trigonometric functions SIN, COS, TAN, ASIN, ACOS and ATAN (radians, for periodic models), and IF(condition, a, b) with the comparisons < ≤ > ≥ = ≠ (1 where true, 0 where false, one at a time without parentheses). The math functions are NumPy's, always called on an array so a typed number and a column value give the same result, and are tested to be within one unit in the last place of the C library; a new benchmark times a 100,000-row formula that uses all of them.
 
 ### Step 9.2 — User-defined curve fits *(format change)*
 

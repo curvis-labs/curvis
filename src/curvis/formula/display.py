@@ -61,6 +61,12 @@ _FUNCTION_NAMES = {
     Function.LN: "ln",
     Function.LOG10: "log<sub>10</sub>",
     Function.SQRT: "√",
+    Function.SIN: "sin",
+    Function.COS: "cos",
+    Function.TAN: "tan",
+    Function.ASIN: "arcsin",
+    Function.ACOS: "arccos",
+    Function.ATAN: "arctan",
 }
 NO_BREAK = 100
 """A depth at which nothing wraps (inside a power)."""

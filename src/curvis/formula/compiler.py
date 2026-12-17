@@ -15,8 +15,9 @@ Rules for values:
 - ``%`` is modulo; the result takes the sign of the divisor (as in Excel): ``-7 % 3 = 2``.
 - Comparisons give 1 where true and 0 where false; NaN on either side gives NaN.
   ``=`` and ``<>`` compare exactly (``0.1 + 0.2 = 0.3`` is 0), and ``-0 = 0`` is 1.
-- EXP, LN, LOG10, SQRT and ABS work row by row with NumPy's functions. LN and LOG10 of 0
-  or a negative number, SQRT of a negative number and EXP of a large number give NaN.
+- EXP, LN, LOG10, SQRT, ABS, SIN, COS, TAN, ASIN, ACOS and ATAN work row by row with
+  NumPy's functions; angles are in radians. LN and LOG10 of 0 or a negative number, SQRT
+  of a negative number, ASIN and ACOS outside −1 … 1 and EXP of a large number give NaN.
   They are always computed on an array, even for a single number, so a row gives the
   same result whether the argument is typed or comes from a column.
 - ``IF(condition, a, b)`` is ``a`` where the condition is not 0 and ``b`` where it is 0;
@@ -410,6 +411,12 @@ _FUNCTIONS: dict[Function, Callable[..., Value]] = {
     Function.LOG10: _row_by_row(np.log10),
     Function.SQRT: _row_by_row(np.sqrt),
     Function.ABS: _row_by_row(np.abs),
+    Function.SIN: _row_by_row(np.sin),
+    Function.COS: _row_by_row(np.cos),
+    Function.TAN: _row_by_row(np.tan),
+    Function.ASIN: _row_by_row(np.arcsin),
+    Function.ACOS: _row_by_row(np.arccos),
+    Function.ATAN: _row_by_row(np.arctan),
     Function.IF: _if,
     Function.FIRST: _first,
     Function.LAST: _last,

@@ -33,8 +33,8 @@ class UnaryOp(StrEnum):
 
 class Function(StrEnum):
     """Functions. Column functions (FIRST … COUNT) read a whole column and give one number;
-    math functions (EXP … ABS) and IF work row by row. All take one argument except ROW,
-    which takes two, and IF, which takes three."""
+    math functions (EXP … ATAN; angles in radians) and IF work row by row. All take one
+    argument except ROW, which takes two, and IF, which takes three."""
 
     FIRST = "FIRST"
     LAST = "LAST"
@@ -49,6 +49,12 @@ class Function(StrEnum):
     LOG10 = "LOG10"
     SQRT = "SQRT"
     ABS = "ABS"
+    SIN = "SIN"
+    COS = "COS"
+    TAN = "TAN"
+    ASIN = "ASIN"
+    ACOS = "ACOS"
+    ATAN = "ATAN"
     IF = "IF"
 
     @property

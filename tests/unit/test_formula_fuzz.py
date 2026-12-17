@@ -67,7 +67,7 @@ def extend(children: st.SearchStrategy[Node]) -> st.SearchStrategy[Node]:
 trees = st.recursive(leaves, extend, max_leaves=12)
 
 FORMULA_ALPHABET = (
-    "0123456789.eE+-−*×/÷%^()[], \tABabkpiπ_MEANSUMROWCOUNTFIRSTLAX$=\"'\\<>≤≥≠!IFLNXPSQRTGB"
+    "0123456789.eE+-−*×/÷%^()[], \tABabkpiπ_MEANSUMROWCOUNTFIRSTLAX$=\"'\\<>≤≥≠!IFLNXPSQRTGBCO"
 )
 
 
@@ -212,7 +212,9 @@ def math_function(function: Function, x: float) -> float:
     if function is Function.ABS:
         return abs(x)
     ufunc = {Function.EXP: np.exp, Function.LN: np.log, Function.LOG10: np.log10,
-             Function.SQRT: np.sqrt}[function]  # fmt: skip
+             Function.SQRT: np.sqrt, Function.SIN: np.sin, Function.COS: np.cos,
+             Function.TAN: np.tan, Function.ASIN: np.arcsin, Function.ACOS: np.arccos,
+             Function.ATAN: np.arctan}[function]  # fmt: skip
     with np.errstate(all="ignore"):
         return clean(float(ufunc(np.array([x]))[0]))
 

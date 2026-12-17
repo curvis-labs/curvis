@@ -7,11 +7,12 @@ version opens in every later version.
 
 ### New
 
-- **Math functions in formulas**: EXP, LN, LOG10, SQRT and ABS, which work row by row,
-  and IF(condition, a, b) with the comparisons < <= > >= = and <> (also ≤ ≥ ≠, == and !=).
+- **Math functions in formulas**: EXP, LN, LOG10, SQRT, ABS and the trigonometric
+  functions SIN, COS, TAN, ASIN, ACOS and ATAN (in radians), which work row by row, and
+  IF(condition, a, b) with the comparisons < <= > >= = and <> (also ≤ ≥ ≠, == and !=).
   A comparison gives 1 where it is true and 0 where it is false. The logarithm of 0 or a
-  negative number and the square root of a negative number give an empty cell, as
-  division by zero does.
+  negative number, the square root of a negative number and ASIN or ACOS outside −1 to 1
+  give an empty cell, as division by zero does.
 
 ## 1.5.1 — 2026-12-16
 

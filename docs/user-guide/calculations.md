@@ -45,14 +45,17 @@ Math functions work row by row:
 | `LN(x)`, `LOG10(x)` | The natural or the base-10 logarithm of *x* |
 | `SQRT(x)` | The square root of *x* |
 | `ABS(x)` | *x* without its sign |
+| `SIN(x)`, `COS(x)`, `TAN(x)` | The sine, cosine or tangent of the angle *x*, in radians |
+| `ASIN(x)`, `ACOS(x)`, `ATAN(x)` | The angle, in radians, whose sine, cosine or tangent is *x* |
 | `IF(condition, a, b)` | *a* where the condition is true, otherwise *b* |
 
 A condition compares two values with `<`, `<=`, `>`, `>=`, `=` or `<>` (`≤`, `≥`, `≠`,
 `==` and `!=` work as well), for example `IF([Signal] < 0, 0, [Signal])`. A comparison
 gives 1 where it is true and 0 where it is false, so `([Dose] > 10) * [Response]` keeps
 only the responses above a dose of 10. A value a function cannot take, such as the
-logarithm of 0 or of a negative number, or the square root of a negative number, gives
-an empty cell, as division by zero does. So does a missing value in a comparison.
+logarithm of 0 or of a negative number, the square root of a negative number, or `ASIN`
+or `ACOS` of a number outside −1 to 1, gives an empty cell, as division by zero does.
+So does a missing value in a comparison.
 
 Formulas are parsed and checked as you type; a mistake is underlined and explained under
 the field. They are never run as program code.

@@ -34,7 +34,10 @@ def test_recalculate_formula_100k_rows(benchmark: Any, columns: dict[str, np.nda
     assert benchmark.stats.stats.mean < RECALC_TARGET_S
 
 
-MATH_FORMULA = "IF([A] > MEAN([A]), LN([A]) + SQRT(ABS([B])), LOG10([A]) * EXP(-[B]^2)) >= 1"
+MATH_FORMULA = (
+    "IF([A] > MEAN([A]), LN([A]) + SQRT(ABS([B])), LOG10([A]) * EXP(-[B]^2)) >= 1"
+    " + SIN([A]) * COS([B]) + TAN([B]) - ASIN([B] / 10) + ACOS([B] / 10) * ATAN([A])"
+)
 
 
 def test_recalculate_math_formula_100k_rows(benchmark: Any, columns: dict[str, np.ndarray]) -> None:

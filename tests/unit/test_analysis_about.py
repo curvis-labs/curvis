@@ -154,6 +154,9 @@ def test_equations_with_math_functions_and_comparisons_render() -> None:
         "Y = |X − 1| + log<sub>10</sub>(X)<sup>2</sup> + √(X) − ln(X)"
     )
     assert render_equation("Y = (a <= b) >= c") == "Y = (a ≤ b) ≥ c"
+    assert render_equation("Y = A*SIN(2*pi*X/P) + ATAN(X)") == (
+        "Y = A&nbsp;·&nbsp;sin(2&nbsp;·&nbsp;pi&nbsp;·&nbsp;X&nbsp;/&nbsp;P) + arctan(X)"
+    )
     assert render_equation("Y = a <> b + c") == "Y = a ≠ b + c"
 
 

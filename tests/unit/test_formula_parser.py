@@ -189,9 +189,10 @@ def test_function_kinds_and_signatures() -> None:
     assert column == [Function.FIRST, Function.LAST, Function.ROW, Function.MIN,
                       Function.MAX, Function.MEAN, Function.SUM, Function.COUNT]  # fmt: skip
     assert Function.LOG10.signature == "LOG10(x)"
+    assert Function.ATAN.signature == "ATAN(x)"
     assert Function.MEAN.signature == "MEAN(column)"
     assert Function.IF.signature == "IF(condition, a, b)"
-    assert [f.arity for f in Function if not f.is_column_function] == [1, 1, 1, 1, 1, 3]
+    assert [f.arity for f in Function if not f.is_column_function] == [1] * 11 + [3]
 
 
 # --- errors ----------------------------------------------------------------------
@@ -227,7 +228,8 @@ def test_function_kinds_and_signatures() -> None:
         ("[ ]", "The column name is empty", 0, 3),
         ("1e999", "The number is too large", 0, 5),
         ("2 * AVG([A])", "Unknown function 'AVG'. Functions: FIRST, LAST, ROW, MIN, MAX, MEAN, "
-                         "SUM, COUNT, EXP, LN, LOG10, SQRT, ABS, IF", 4, 7),
+                         "SUM, COUNT, EXP, LN, LOG10, SQRT, ABS, SIN, COS, TAN, ASIN, ACOS, "
+                         "ATAN, IF", 4, 7),
         ("LN([A], 2)", "LN takes 1 argument: LN(x)", 0, 10),
         ("IF([A] > 0, 1)", "IF takes 3 arguments: IF(condition, a, b)", 0, 14),
         ("MEAN([A], [B])", "MEAN takes 1 argument: MEAN(column)", 0, 14),

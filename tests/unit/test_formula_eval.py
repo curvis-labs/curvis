@@ -303,13 +303,43 @@ def test_abs() -> None:
     same(run("ABS(-0)"), [0.0] * 5)
 
 
+TRIG = ("SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN")
+
+
+def test_trigonometric_functions_use_radians() -> None:
+    same(run("SIN(0) + COS(0) + TAN(0)"), [1.0] * 5)
+    np.testing.assert_allclose(run("SIN(pi / 2)"), [1.0] * 5, rtol=0, atol=0)
+    np.testing.assert_allclose(run("COS(pi)"), [-1.0] * 5, rtol=0, atol=0)
+    np.testing.assert_allclose(run("TAN(pi / 4)"), [1.0] * 5, rtol=1e-15)
+    same(run("ASIN(1) * 2"), [math.pi] * 5)
+    same(run("ACOS(-1)"), [math.pi] * 5)
+    same(run("ATAN(1) * 4"), [math.pi] * 5)
+    same(run("ASIN(0) + ACOS(1) + ATAN(0)"), [0.0] * 5)
+
+
+def test_inverse_sine_and_cosine_outside_minus_one_to_one_give_nan() -> None:
+    x = np.array([-1.5, -1.0, 0.5, 1.0, 1.0000001])
+    # Within one ulp of the C library (see test_math_functions_are_within_one_ulp_of_libm).
+    expected_asin = [NAN, -math.pi / 2, math.asin(0.5), math.pi / 2, NAN]
+    np.testing.assert_allclose(run("ASIN([X])", {"X": x}), expected_asin, rtol=3e-16, atol=0)
+    expected_acos = [NAN, math.pi, math.acos(0.5), 0.0, NAN]
+    np.testing.assert_allclose(run("ACOS([X])", {"X": x}), expected_acos, rtol=3e-16, atol=0)
+    np.testing.assert_allclose(run("ATAN([X])", {"X": x}), np.arctan(x), rtol=3e-16, atol=0)
+
+
+def test_trigonometric_functions_of_huge_or_missing_values() -> None:
+    same(run("SIN(1e308) * 0 + COS(1e308) * 0"), [0.0] * 5)  # finite, if meaningless
+    for function in TRIG:
+        same(run(f"{function}([Empty])"), [NAN] * 5)
+
+
 def test_math_functions_of_missing_values_give_nan() -> None:
     for function in ("EXP", "LN", "LOG10", "SQRT", "ABS"):
         same(run(f"{function}([Empty])"), [NAN] * 5)
 
 
-@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT", "ABS"])
-@pytest.mark.parametrize("x", [0.1, 0.3, 2.5, 7.0, 1e-5, 123.456, 1e10])
+@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT", "ABS", *TRIG])
+@pytest.mark.parametrize("x", [0.1, 0.3, 0.99, 2.5, 7.0, 1e-5, 123.456, 1e10])
 def test_math_functions_do_not_depend_on_where_the_value_comes_from(
     function: str, x: float
 ) -> None:
@@ -318,13 +348,19 @@ def test_math_functions_do_not_depend_on_where_the_value_comes_from(
     np.testing.assert_array_equal(typed, from_column)
 
 
-@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT"])
+@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT", *TRIG])
 def test_math_functions_are_within_one_ulp_of_libm(function: str) -> None:
-    reference = {"EXP": math.exp, "LN": math.log, "LOG10": math.log10, "SQRT": math.sqrt}
+    reference = {"EXP": math.exp, "LN": math.log, "LOG10": math.log10, "SQRT": math.sqrt,
+                 "SIN": math.sin, "COS": math.cos, "TAN": math.tan, "ASIN": math.asin,
+                 "ACOS": math.acos, "ATAN": math.atan}  # fmt: skip
     rng = np.random.default_rng(3)
     x = np.concatenate([rng.uniform(1e-6, 50, 2000), 10.0 ** np.arange(-300, 301)])
     if function == "EXP":
         x = np.concatenate([rng.uniform(-700, 700, 2000), -x[:2000]])
+    if function in ("SIN", "COS", "TAN"):
+        x = np.concatenate([rng.uniform(-100, 100, 2000), 10.0 ** np.arange(-300, 6)])
+    if function in ("ASIN", "ACOS"):
+        x = np.concatenate([rng.uniform(-1, 1, 2000), [-1.0, -0.5, 0.0, 0.5, 1.0]])
     actual = run(f"{function}([X])", {"X": x}, len(x))
     for value, result in zip(x, actual, strict=True):
         expected = reference[function](float(value))

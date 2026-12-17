@@ -98,6 +98,12 @@ FUNCTION_DESCRIPTIONS = {
     Function.LOG10: "base-10 logarithm of x",
     Function.SQRT: "square root of x",
     Function.ABS: "x without its sign",
+    Function.SIN: "sine of x (radians)",
+    Function.COS: "cosine of x (radians)",
+    Function.TAN: "tangent of x (radians)",
+    Function.ASIN: "angle (radians) whose sine is x",
+    Function.ACOS: "angle (radians) whose cosine is x",
+    Function.ATAN: "angle (radians) whose tangent is x",
     Function.IF: "a where the condition is true, otherwise b",
 }
 
