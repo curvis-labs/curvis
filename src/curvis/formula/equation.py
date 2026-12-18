@@ -26,6 +26,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -45,7 +46,7 @@ from curvis.formula.ast import (
     Unary,
     UnaryOp,
 )
-from curvis.formula.compiler import CompiledFormula
+from curvis.formula.compiler import _BINARY, _FUNCTIONS, _Env, _scalar
 from curvis.formula.constants import BUILTIN_VALUES
 from curvis.formula.errors import FormulaError
 from curvis.formula.parser import Formula, parse
@@ -54,8 +55,6 @@ type FloatArray = npt.NDArray[np.float64]
 
 X_NAMES = frozenset({"X", "x"})
 """The names of the X value."""
-X_COLUMN = "X"
-"""The column the compiled equation reads X from."""
 EXAMPLE = "Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - X)*Hill))"
 
 _Y_PREFIX = re.compile(r"\s*[Yy]\s*=(?![=])")
@@ -323,18 +322,77 @@ def _call_derivative(node: Node, function: Function, args: tuple[Node, ...], nam
 # --- evaluation ----------------------------------------------------------------------
 
 
-def _with_x_column(node: Node) -> Node:
-    """``node`` with every reference to X read from the column :data:`X_COLUMN`."""
-    match node:
-        case ConstantRef(n, span) if n in X_NAMES:
-            return ColumnRef(X_COLUMN, span)
-        case Unary(op, operand, span):
-            return Unary(op, _with_x_column(operand), span)
-        case Binary(op, left, right, span):
-            return Binary(op, _with_x_column(left), _with_x_column(right), span)
-        case Call(function, args, span):
-            return Call(function, tuple(_with_x_column(a) for a in args), span)
-    return node
+class _Tape:
+    """Several formulas evaluated together, each distinct subexpression once.
+
+    The steps are those of :class:`~curvis.formula.compiler.CompiledFormula` (the same
+    NumPy operations in the same order, so the same results to the last bit); a fit
+    evaluates the equation and its derivatives hundreds of times, and the derivatives
+    share most of their terms."""
+
+    def __init__(self, roots: Sequence[Node], names: Sequence[str]) -> None:
+        self._names = {n: i for i, n in enumerate(names)}
+        self._index: dict[tuple[object, ...], int] = {}
+        self._steps: list[tuple[str, object, tuple[int, ...]]] = []
+        self.outputs = tuple(self._add(root) for root in roots)
+
+    def _add(self, node: Node) -> int:
+        match node:
+            case Number(value):
+                key: tuple[object, ...] = ("number", value)
+                step: tuple[str, object, tuple[int, ...]] = ("number", value, ())
+            case ConstantRef(name) if name in X_NAMES:
+                key, step = ("x",), ("x", None, ())
+            case ConstantRef(name):
+                key, step = ("name", name), ("name", self._names[name], ())
+            case Unary(op, operand):
+                inner = self._add(operand)
+                if op is UnaryOp.POS:
+                    return inner
+                key, step = ("neg", inner), ("neg", None, (inner,))
+            case Binary(op, left, right):
+                args = (self._add(left), self._add(right))
+                key, step = ("binary", op, *args), ("binary", _BINARY[op], args)
+            case Call(function, args):
+                indices = tuple(self._add(a) for a in args)
+                key = ("call", function, *indices)
+                step = ("call", _FUNCTIONS[function], indices)
+            case _:  # pragma: no cover - refused when the equation is parsed
+                raise AssertionError(node)
+        found = self._index.get(key)
+        if found is None:
+            found = self._index[key] = len(self._steps)
+            self._steps.append(step)
+        return found
+
+    def run(self, x: FloatArray, values: Sequence[float]) -> list[FloatArray]:
+        """Each formula at ``x`` (float64) with ``values`` of the names; ±inf is NaN."""
+        env = _Env((x,), (), tuple(values), len(x), [])
+        results: list[Any] = []
+        with np.errstate(all="ignore"):
+            for kind, payload, args in self._steps:
+                if kind == "binary":
+                    op: Any = payload
+                    results.append(_scalar(op(results[args[0]], results[args[1]])))
+                elif kind == "call":
+                    impl: Any = payload
+                    results.append(impl(env, *(results[i] for i in args)))
+                elif kind == "neg":
+                    results.append(_scalar(np.negative(results[args[0]])))
+                elif kind == "x":
+                    results.append(x)
+                elif kind == "name":
+                    assert isinstance(payload, int)
+                    results.append(values[payload])
+                else:
+                    results.append(payload)
+            out: list[FloatArray] = []
+            for i in self.outputs:
+                column = np.empty(len(x), dtype=np.float64)
+                column[...] = results[i]
+                np.copyto(column, np.nan, where=np.isinf(column))
+                out.append(column)
+        return out
 
 
 class CompiledEquation:
@@ -347,44 +405,34 @@ class CompiledEquation:
         missing = [n for n in equation.constants if n not in constants and n not in BUILTIN_VALUES]
         if missing:
             raise FormulaError(f"Unknown constant '{missing[0]}'", 0)
-        self._constants = {
-            n: float(constants[n]) if n in constants else BUILTIN_VALUES[n]
-            for n in equation.constants
-        }
+        self._constant_values = tuple(
+            float(constants[n]) if n in constants else BUILTIN_VALUES[n] for n in equation.constants
+        )
         self._names = (*equation.parameters, *equation.constants)
-        self._value = self._compile(equation.formula.root)
-
-    def _compile(self, root: Node) -> CompiledFormula | float:
-        if isinstance(root, Number):
-            return root.value
-        formula = Formula("", _with_x_column(root), (X_COLUMN,), self._names)
-        return CompiledFormula(formula)
+        self._value = _Tape([equation.formula.root], self._names)
 
     @cached_property
-    def _derivatives(self) -> tuple[CompiledFormula | float, ...]:
+    def _derivatives(self) -> _Tape:
         root = self.equation.formula.root
-        return tuple(self._compile(derivative(root, p)) for p in self.parameters)
+        return _Tape([derivative(root, p) for p in self.parameters], self._names)
 
-    def _run(
-        self, compiled: CompiledFormula | float, x: FloatArray, p: Sequence[float] | FloatArray
-    ) -> FloatArray:
-        if not isinstance(compiled, CompiledFormula):
-            return np.full(x.shape, compiled, dtype=np.float64)
-        values = dict(zip(self.parameters, (float(v) for v in p), strict=True))
-        values.update(self._constants)
-        return compiled({X_COLUMN: x}, values, len(x))
+    def _values(self, p: Sequence[float] | FloatArray) -> list[float]:
+        if len(p) != len(self.parameters):
+            raise ValueError(f"expected {len(self.parameters)} parameter values, got {len(p)}")
+        return [float(v) for v in p] + list(self._constant_values)
 
     def __call__(self, x: npt.ArrayLike, p: Sequence[float] | FloatArray) -> FloatArray:
         """Y at ``x``; NaN where the equation is not defined."""
         xs = np.asarray(x, dtype=np.float64)
-        return self._run(self._value, xs.reshape(-1), p).reshape(xs.shape)
+        flat = np.ascontiguousarray(xs.reshape(-1))
+        return self._value.run(flat, self._values(p))[0].reshape(xs.shape)
 
     def jacobian(self, x: npt.ArrayLike, p: Sequence[float] | FloatArray) -> FloatArray:
         """dY/dp, shape (len(x), number of parameters)."""
-        xs = np.asarray(x, dtype=np.float64).reshape(-1)
+        xs = np.ascontiguousarray(np.asarray(x, dtype=np.float64).reshape(-1))
         out = np.empty((len(xs), len(self.parameters)))
-        for j, compiled in enumerate(self._derivatives):
-            out[:, j] = self._run(compiled, xs, p)
+        for j, column in enumerate(self._derivatives.run(xs, self._values(p))):
+            out[:, j] = column
         return out
 
 

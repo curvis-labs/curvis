@@ -105,6 +105,43 @@ fitted in one run, each on its own.
 A fit that cannot converge says so in the results instead of showing numbers that do not
 hold.
 
+### Your own equation
+
+When no built-in model fits, type your own equation (section *User-defined*). Choose
+**New equation…** under Options, give the equation a name and type it in X, for example
+`Y = Plateau + (Y0 - Plateau)*e^(-K*X)`. The math functions and IF of formulas may be
+used, but not columns. Every name other than X is a parameter, except the constants: the
+built-in ones (pi, e, N_A, R, k_B, h, c, q_e, F) and your project and global constants
+keep their values. Under the equation the dialog says which names are which, so you can
+see that `c` is the speed of light; call a parameter something else, or fix it.
+
+For each parameter you can set:
+
+- **Shown as**: the name in the results (by default the name in the equation).
+- **Initial value**: a number, or a rule computed from the points that are fitted, times
+  a factor: *Y at smallest X*, *Y at largest X*, *Smallest Y*, *Largest Y*, *Middle Y*,
+  *Smallest X*, *Largest X*, *Middle X*, *X at smallest Y*, *X at largest Y* or *X at
+  middle Y*. A rule makes the equation work on new data without new numbers.
+- **Fixed**: keep the parameter at its value instead of fitting it.
+- **Lower limit** and **Upper limit**: the range the parameter must stay in. A parameter
+  that ends on a limit makes the fit ambiguous, and the results say so.
+
+An equation that cannot be read, that does not use X or that has no parameter is
+underlined, with one sentence that says what is wrong and at which character.
+
+The fit starts once, from the initial values (built-in fits try several starts), so give
+values near the answer if the fit does not converge. The results are those of built-in
+fits: each parameter with its standard error and confidence interval, R², Sy.x, the X
+range, several series in one run and the curves on graphs. *About this analysis* shows the
+equation and its curve at the initial values over the X range of the first ticked series.
+
+Equations are kept in **this project** (in the project file, so they travel with it; Undo
+works) or in **all projects** (in the Settings). **Edit…** changes the chosen equation and
+**More** renames, deletes, exports or imports equations (`.cvfit` files, to share with
+colleagues; imported equations are kept in this project). An analysis keeps its own copy
+of its equation, so editing or deleting a saved equation does not change fits you made
+with it.
+
 ### Area under the curve
 
 **Area under the curve** (section *Area*) adds up the area between a series and a

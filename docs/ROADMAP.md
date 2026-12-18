@@ -224,9 +224,9 @@ This was already planned after 1.0.
 R references: `minpack.lm::nlsLM` with the same equation, plus the NIST StRD nonlinear datasets typed as user-defined equations.
 
 **Done when**
-- [ ] The NIST StRD nonlinear datasets pass when entered as user-defined equations.
-- [ ] Re-entering every built-in model as a user equation reproduces the built-in results.
-- [ ] Equations that cannot be parsed, or that never use X, give a clear message with the position of the problem.
+- [x] The NIST StRD nonlinear datasets pass when entered as user-defined equations.
+- [ ] Re-entering every built-in model as a user equation reproduces the built-in results. (136 of 140 fixtures; the 4 dose-response fixtures with a 0 control are open: log10(0) = −∞ cannot be evaluated in an equation.)
+- [x] Equations that cannot be parsed, or that never use X, give a clear message with the position of the problem.
 
 **Decisions to confirm**
 - Which initial-value rules to offer?
