@@ -43,6 +43,10 @@ EQUATION_VERSION = 1
 FIT_FILE_SUFFIX = ".cvfit"
 FIT_FILE_FORMAT = "curvis-fit"
 METHOD = "User-defined equation fit (least squares)"
+MAX_EQUATION_NAME = 60
+"""Longest saved-equation name, in characters."""
+MAX_EQUATIONS = 100
+"""Saved equations kept in one place (a project, or the Settings) at most."""
 
 
 class Rule(StrEnum):
@@ -187,6 +191,28 @@ class UserEquation:
 
     def fixed(self) -> dict[str, float]:
         return {s.name: s.fixed for s in self.parameters if s.fixed is not None}
+
+
+def clean_name(name: str) -> str:
+    """``name`` with runs of white space made one space, trimmed."""
+    return " ".join(name.split())
+
+
+def equation_name_problem(name: str) -> str | None:
+    """Why ``name`` cannot name a saved equation, or None. A clash is not a problem
+    here: saving asks to replace it."""
+    clean = clean_name(name)
+    if not clean:
+        return "Enter a name for the equation."
+    if len(clean) > MAX_EQUATION_NAME:
+        return f"An equation name can have at most {MAX_EQUATION_NAME} characters."
+    return None
+
+
+def find_equation(equations: Sequence[UserEquation], name: str) -> UserEquation | None:
+    """The equation called ``name`` (ignoring case and extra spaces), or None."""
+    key = clean_name(name).casefold()
+    return next((e for e in equations if clean_name(e.name).casefold() == key), None)
 
 
 # --- JSON ------------------------------------------------------------------------------

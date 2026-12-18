@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 22
+    assert data["schema_version"] == SCHEMA_VERSION == 23
     assert set(data["document"]) == {
         "id",
         "name",
@@ -235,6 +235,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "analyses",
         "graphs",
         "styles",
+        "equations",
         "settings",
     }
     assert data["change_log"] == []
@@ -396,7 +397,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 22
+    assert SCHEMA_VERSION == 23
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1198,4 +1199,55 @@ def test_a_damaged_style_is_refused(tmp_path: Path) -> None:
 
     _rewrite(path, damage)
     with pytest.raises(CorruptProjectError, match="style 1"):
+        load(path)
+
+
+def test_saved_equations_round_trip_and_version_22_has_none(tmp_path: Path) -> None:
+    """Format 23 stores the project's saved equations (user-defined fits); older
+    projects have none and open unchanged."""
+    import math
+
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation
+
+    path = tmp_path / "v22.cvp"
+    document = _graph_document()
+    document.equations = [
+        UserEquation(
+            "Decay",
+            "Y = Plateau + (Y0 - Plateau)*e^(-K*X)",
+            (
+                ParameterSetting("Y0", rule=Rule.Y_MAX, factor=1.1),
+                ParameterSetting("Plateau", "Baseline", value=10.0, lower=0.0),
+                ParameterSetting("K", fixed=0.3, upper=math.inf),
+            ),
+        )
+    ]
+    save(document, path)
+    loaded = load(path)
+    assert loaded.equations == document.equations
+    assert loaded.graphs == document.graphs
+
+    def to_v22(data: dict[str, Any]) -> None:
+        data["schema_version"] = 22
+        del data["document"]["equations"]
+
+    _rewrite(path, to_v22)
+    old = load(path)
+    assert old.equations == []
+    assert old.graphs == document.graphs
+
+
+def test_a_damaged_equation_is_refused(tmp_path: Path) -> None:
+    from curvis.analysis.fit.user import UserEquation
+
+    path = tmp_path / "bad.cvp"
+    document = _graph_document()
+    document.equations = [UserEquation("Line", "Y = a + b*X")]
+    save(document, path)
+
+    def damage(data: dict[str, Any]) -> None:
+        data["document"]["equations"][0]["parameters"] = [{"name": "a", "rule": "middle"}]
+
+    _rewrite(path, damage)
+    with pytest.raises(CorruptProjectError, match="equation 1"):
         load(path)

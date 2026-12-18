@@ -164,3 +164,26 @@ def test_autosave_interval(settings: Settings, ini: QSettings) -> None:
     settings.autosave_minutes = 12
     settings.reset_to_defaults()
     assert settings.autosave_minutes == 3
+
+
+def test_equations_are_kept_for_all_projects_and_survive_a_reset(
+    settings: Settings, ini: QSettings
+) -> None:
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation
+
+    assert settings.equations == []
+    decay = UserEquation(
+        "Decay", "Y = a*e^(-k*X)", (ParameterSetting("a", rule=Rule.Y_MAX, factor=2.0),)
+    )
+    settings.equations = [decay, UserEquation("Line", "Y = a + b*X")]
+    again = Settings(QSettings(ini.fileName(), QSettings.Format.IniFormat))
+    assert again.equations == settings.equations
+    settings.reset_to_defaults()
+    assert [e.name for e in settings.equations] == ["Decay", "Line"]
+
+
+def test_a_damaged_saved_equation_is_left_out(settings: Settings, ini: QSettings) -> None:
+    ini.setValue(Settings.EQUATIONS, '[{"name": "Bad"}, {"name": "Ok", "equation": "Y = a*X"}]')
+    assert [e.name for e in settings.equations] == ["Ok"]
+    ini.setValue(Settings.EQUATIONS, "not json")
+    assert settings.equations == []

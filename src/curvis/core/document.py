@@ -1,7 +1,10 @@
 """The document: tables, calculations, analyses, graphs, constants and settings of a
 project, its change log and undo stack."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from curvis.analysis.base import Analysis
 from curvis.charts.spec import ChartSpec
@@ -13,6 +16,9 @@ from curvis.core.constants import JsonValue, ProjectConstant
 from curvis.core.undo_stack import UndoStack
 from curvis.data import Table, new_id
 from curvis.data.names import name_key
+
+if TYPE_CHECKING:
+    from curvis.analysis.fit.user import UserEquation
 
 
 @dataclass
@@ -28,6 +34,8 @@ class Document:
     settings: dict[str, JsonValue] = field(default_factory=dict)
     styles: list[SavedStyle] = field(default_factory=list)
     """The styles saved in this project (Match style), in the order they were saved."""
+    equations: list[UserEquation] = field(default_factory=list)
+    """The equations saved in this project (user-defined fits), in the order saved."""
     change_log: ChangeLog = field(default_factory=ChangeLog)
     id: str = field(default_factory=new_id)
     undo_stack: UndoStack = field(init=False, repr=False, compare=False)
@@ -110,6 +118,13 @@ class Document:
             if style.id == style_id:
                 return style
         raise KeyError(style_id)
+
+    def equation(self, equation_id: str) -> UserEquation:
+        """The project's saved equation ``equation_id``; raises ``KeyError`` if none."""
+        for equation in self.equations:
+            if equation.id == equation_id:
+                return equation
+        raise KeyError(equation_id)
 
     def graphs_of(self, table_id: str) -> list[ChartSpec]:
         """The graphs of the table ``table_id``, in the order they were made."""
