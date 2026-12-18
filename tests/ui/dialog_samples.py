@@ -629,7 +629,77 @@ def _pick_style(_ctx: Context) -> QDialog:
     return PickStyleDialog([(doc.style(style_id), StyleLocation.PROJECT)])
 
 
+DECAY = "Y = Plateau + (Y0 - Plateau)*e^(-K*X)"
+
+
+def _decay():  # type: ignore[no-untyped-def]
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation
+
+    return UserEquation(
+        "One-phase decay (mine)",
+        DECAY,
+        (
+            ParameterSetting("Y0", rule=Rule.Y_AT_X_MIN),
+            ParameterSetting("Plateau", "Baseline", rule=Rule.Y_MIN, lower=0.0),
+            ParameterSetting("K", value=0.3, lower=0.0),
+        ),
+    )
+
+
+def _analyze_user_fit(ctx: Context) -> QDialog:
+    from curvis.core.equation_commands import save_equation
+    from curvis.ui.equation_library import EquationLibrary
+
+    doc = grouped_document()
+    doc.execute(save_equation(doc, _decay()))
+    ctx.settings.equations = [_decay().__class__("Line through origin", "Y = Slope*X")]
+    library = EquationLibrary(
+        doc, lambda: ctx.settings.equations, lambda e: setattr(ctx.settings, "equations", e)
+    )
+    dialog = AnalyzeDialog(doc, "t", equations=library)
+    dialog.set_analysis_type("user_fit")
+    return dialog
+
+
+def _analyze_user_fit_new(ctx: Context) -> QDialog:
+    dialog = AnalyzeDialog(grouped_document(), "t")
+    dialog.set_analysis_type("user_fit")
+    return dialog
+
+
+def _equation(equation: str | None, place_settings: bool = False) -> Callable[[Context], QDialog]:
+    def make(ctx: Context) -> QDialog:
+        from dataclasses import replace
+
+        from curvis.ui.equation_dialogs import EquationDialog
+        from curvis.ui.equation_library import Place
+
+        saved = replace(_decay(), equation=equation) if equation is not None else None
+        taken = {Place.PROJECT: ["One-phase decay (mine)"], Place.SETTINGS: []}
+        return EquationDialog(
+            saved,
+            {"k_on": 1.2e6},
+            taken,
+            place=Place.SETTINGS if place_settings else Place.PROJECT,
+        )
+
+    return make
+
+
+def _rename_equation(_ctx: Context) -> QDialog:
+    from curvis.ui.equation_dialogs import EquationNameDialog
+
+    return EquationNameDialog("One-phase decay (mine)", ["Line through origin"])
+
+
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
+    "analyze_user_fit": _analyze_user_fit,
+    "analyze_user_fit_new": _analyze_user_fit_new,
+    "equation_new": _equation(None),
+    "equation_edit": _equation(DECAY),
+    "equation_bad": _equation("Y = Plateau + (Y0 - Plateau)*e^(-K*)"),
+    "equation_constants": _equation("Y = A*e^(-k_on*X/F) + c", place_settings=True),
+    "rename_equation": _rename_equation,
     "match_style": _match_style(False),
     "match_style_saved": _match_style(True),
     "match_nothing_ticked": _match_nothing_ticked,

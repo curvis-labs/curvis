@@ -51,8 +51,8 @@ BUILTIN_MODULES = (
     "curvis.analysis.compare.kruskal_analysis",
     "curvis.analysis.compare.friedman_analysis",
     "curvis.analysis.fit.analyses",
-    "curvis.analysis.fit.user_analysis",
     "curvis.analysis.area_analysis",
+    "curvis.analysis.fit.user_analysis",
     "curvis.analysis.survival.kaplan_meier",
     "curvis.analysis.survival.compare_analysis",
 )

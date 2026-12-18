@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
 from PySide6.QtCore import Qt, Signal
@@ -50,6 +50,7 @@ from curvis.ui.table_tabs import TableTabs
 
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
+    from curvis.analysis.fit.user import UserEquation
     from curvis.charts.render_mpl.export import ExportFormat
     from curvis.compute import Scheduler
     from curvis.compute.analysis_engine import AnalysisEngine
@@ -108,6 +109,8 @@ class DocumentTab(QWidget, StyleActions):
         palettes: Callable[[], Sequence[ColorScheme]] = list,
         styles: Callable[[], list[SavedStyle]] = list,
         set_styles: Callable[[list[SavedStyle]], None] | None = None,
+        equations: Callable[[], list[UserEquation]] = list,
+        set_equations: Callable[[list[UserEquation]], None] | None = None,
         export_defaults: Callable[[], tuple[str, int]] = lambda: ("png", 300),
         p_display: PDisplay = DEFAULT_P_DISPLAY,
     ) -> None:
@@ -119,6 +122,10 @@ class DocumentTab(QWidget, StyleActions):
         self._styles = styles
         """The styles kept in all projects (the Settings)."""
         self._set_styles = set_styles
+        self._equations = equations
+        """The equations kept in all projects (the Settings)."""
+        self._set_equations = set_equations
+        self._equation_folder: Path | None = path.parent if path is not None else None
         self._last_match_source: str | None = None
         """The source of this tab's last Match style (picked first next time)."""
         self._style_folder: Path | None = path.parent if path is not None else None
@@ -318,9 +325,22 @@ class DocumentTab(QWidget, StyleActions):
             self.document,
             self.table_view.model().table_id,
             recent=self._recent_analyses(),
+            **self._analyze_context(),
             parent=self,
         )
         return self._run_analyze_dialog(dialog, editing=False)
+
+    def _analyze_context(self) -> dict[str, Any]:
+        """What the Analyze dialog reads besides the document: the saved equations and
+        the constants."""
+        from curvis.formula.constants import resolve_constants
+        from curvis.ui.equation_library import EquationLibrary
+
+        library = EquationLibrary(
+            self.document, self._equations, self._set_equations, self._equation_folder
+        )
+        constants = resolve_constants(self._global_constants(), self.document.constants)
+        return {"equations": library, "constants": constants}
 
     def edit_analysis(self, analysis_id: str | None = None) -> bool:
         """Reopen the Analyze dialog with the stored parameters of ``analysis_id`` (default:
@@ -337,6 +357,7 @@ class DocumentTab(QWidget, StyleActions):
             analysis.table_id,
             analysis=analysis,
             recent=self._recent_analyses(),
+            **self._analyze_context(),
             parent=self,
         )
         return self._run_analyze_dialog(dialog, editing=True)

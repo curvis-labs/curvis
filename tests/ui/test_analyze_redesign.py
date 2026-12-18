@@ -60,6 +60,7 @@ def test_fits_are_grouped_in_the_sections_of_their_types(fit_dialog: AnalyzeDial
         "Kinetics",
         "Shape-based",
         "Area",
+        "User-defined",
     ]
     assert fit_dialog.recent_types() == ["gaussian", "hill_4pl"]
     assert fit_dialog.listed_types()[:3] == [

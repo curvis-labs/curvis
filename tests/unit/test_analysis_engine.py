@@ -223,3 +223,31 @@ def test_excluded_values_are_left_out_and_counted(lab: Lab) -> None:
     lab.settle()
     assert lab.means(analysis) == [2, 3, 3]
     assert "excluded" not in " ".join(lab.result(analysis).notes)
+
+
+def test_a_user_fit_uses_project_constants_and_reruns_when_one_changes(lab: Lab) -> None:
+    from curvis.analysis.fit.user import ParameterSetting, UserEquation, equation_to_text
+    from curvis.analysis.fit.user_analysis import UserFitParams
+    from curvis.core import AddConstant, EditConstant
+    from curvis.core.constants import ProjectConstant
+
+    def a_value() -> float:
+        table = lab.result(analysis).tables[0]
+        row = next(r for r in table.rows if r[0] == "a")
+        value = row[1]
+        assert isinstance(value, float)
+        return value
+
+    constant = ProjectConstant("Offset", 5.0)
+    lab.doc.execute(AddConstant(constant))
+    equation = UserEquation("Line", "Y = a*X + Offset", (ParameterSetting("a", value=1.0),))
+    params = UserFitParams(equation=equation_to_text(equation))
+    analysis = Analysis("user_fit", "T", ("b",), params)
+    lab.doc.execute(add_analysis(lab.doc, analysis))
+    lab.settle()
+    # b = 10, 20, 30 at x = 1, 2, 3: a*x + 5 is fitted by least squares: a = 165/14.
+    assert a_value() == pytest.approx((10 * 1 + 20 * 2 + 30 * 3 - 5 * 6) / 14)
+    lab.doc.execute(EditConstant(constant.id, "Offset", 0.0))
+    assert lab.engine.is_stale(analysis.id)
+    lab.settle()
+    assert a_value() == pytest.approx(10.0)

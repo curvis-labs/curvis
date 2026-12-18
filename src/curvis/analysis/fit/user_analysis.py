@@ -143,13 +143,18 @@ class UserFit(CurveFit):
         return self.sketch_with(params, None, None)
 
     def sketch_with(
-        self, params: Params, x: FloatArray | None, y: FloatArray | None
+        self,
+        params: Params,
+        x: FloatArray | None,
+        y: FloatArray | None,
+        constants: Mapping[str, float] | None = None,
     ) -> Sketch | None:
         """The sketch at the initial values: rules computed on the points (x, y) when
         given, over their X range (without points, a rule gives 1 times its factor, over
-        0 to 10)."""
+        0 to 10). ``constants`` are the project's and global constants by name."""
+        names = list(constants) if constants is not None else _known_constants(params)
         try:
-            equation, parsed = _parsed(params, _known_constants(params))
+            equation, parsed = _parsed(params, names)
         except AnalysisError:
             return None
         has_points = x is not None and y is not None and len(x) > 0
@@ -173,16 +178,57 @@ class UserFit(CurveFit):
         return Sketch(values, span)
 
     def sketch_data_with(
-        self, params: Params, x: FloatArray | None, y: FloatArray | None
+        self,
+        params: Params,
+        x: FloatArray | None,
+        y: FloatArray | None,
+        constants: Mapping[str, float] | None = None,
     ) -> SketchData | None:
-        sketch = self.sketch_with(params, x, y)
-        if sketch is None:
+        """The sketch's curve and labels; see :meth:`sketch_with`."""
+        from curvis.formula import FormulaError
+        from curvis.formula.equation import compile_equation
+
+        sketch = self.sketch_with(params, x, y, constants)
+        equation = user_equation(params)
+        if sketch is None or equation is None:
             return None
-        labels = dict(self.parameters(params))
+        values = dict(constants) if constants is not None else _stored_constants(params)
         try:
-            return compute(sketch, lambda xs, v: self.curve(xs, v, params), {}, labels)
+            compiled = compile_equation(equation.equation, values)
+        except FormulaError:
+            return None
+        labels = {s.name: s.shown for s in equation.settings(compiled.equation)}
+
+        def curve(xs: FloatArray, v: Mapping[str, float]) -> FloatArray:
+            return compiled(xs, [v[p] for p in compiled.parameters])
+
+        try:
+            return compute(sketch, curve, {}, labels)
         except (ValueError, KeyError):
             return None
+
+    def sketch_points(
+        self, table: Table, inputs: Sequence[str], params: Params
+    ) -> tuple[FloatArray, FloatArray] | None:
+        """The points of the first ticked series (within the X range) that the sketch's
+        rules are computed on, or None."""
+        from curvis.analysis.base import x_column_id
+
+        x_id = x_column_id(table)
+        chosen = self.selected(table, inputs)
+        if x_id is None or not chosen:
+            return None
+        assert isinstance(params, FitParams)
+        try:
+            xr = x_range(params)
+        except AnalysisError:
+            return None
+        x = np.asarray(table.column(x_id).values, dtype=np.float64)
+        columns = [
+            np.asarray(table.column(c).values, dtype=np.float64) for c in chosen[0].column_ids
+        ]
+        points = fit_points(x, columns, xr)
+        return (points.x, points.y) if points.n else None
 
     def sketch_data(self, params: Params) -> SketchData | None:
         return self.sketch_data_with(params, None, None)
