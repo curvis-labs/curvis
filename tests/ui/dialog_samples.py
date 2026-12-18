@@ -661,10 +661,20 @@ def _analyze_user_fit(ctx: Context) -> QDialog:
     return dialog
 
 
-def _analyze_user_fit_new(ctx: Context) -> QDialog:
+def _analyze_no_equations(ctx: Context) -> QDialog:
+    """Fit a curve without saved equations: only the New equation button."""
     dialog = AnalyzeDialog(grouped_document(), "t")
-    dialog.set_analysis_type("user_fit")
+    dialog.set_analysis_type("hill_4pl")
     return dialog
+
+
+def _pick_equation(_ctx: Context) -> QDialog:
+    from curvis.analysis.fit.user import UserEquation
+    from curvis.ui.equation_dialogs import PickEquationDialog
+
+    return PickEquationDialog(
+        [_decay(), UserEquation("Line through origin", "Y = Slope*X")], "lab equations.cvfit"
+    )
 
 
 def _equation(equation: str | None, place_settings: bool = False) -> Callable[[Context], QDialog]:
@@ -686,20 +696,14 @@ def _equation(equation: str | None, place_settings: bool = False) -> Callable[[C
     return make
 
 
-def _rename_equation(_ctx: Context) -> QDialog:
-    from curvis.ui.equation_dialogs import EquationNameDialog
-
-    return EquationNameDialog("One-phase decay (mine)", ["Line through origin"])
-
-
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_user_fit": _analyze_user_fit,
-    "analyze_user_fit_new": _analyze_user_fit_new,
+    "analyze_no_equations": _analyze_no_equations,
+    "pick_equation": _pick_equation,
     "equation_new": _equation(None),
     "equation_edit": _equation(DECAY),
     "equation_bad": _equation("Y = Plateau + (Y0 - Plateau)*e^(-K*)"),
     "equation_constants": _equation("Y = A*e^(-k_on*X/F) + c", place_settings=True),
-    "rename_equation": _rename_equation,
     "match_style": _match_style(False),
     "match_style_saved": _match_style(True),
     "match_nothing_ticked": _match_nothing_ticked,

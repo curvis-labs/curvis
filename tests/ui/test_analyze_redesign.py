@@ -60,8 +60,7 @@ def test_fits_are_grouped_in_the_sections_of_their_types(fit_dialog: AnalyzeDial
         "Kinetics",
         "Shape-based",
         "Area",
-        "User-defined",
-    ]
+    ]  # User-defined appears once an equation is saved (tests/ui/test_user_fit_dialog.py)
     assert fit_dialog.recent_types() == ["gaussian", "hill_4pl"]
     assert fit_dialog.listed_types()[:3] == [
         "linear_regression",

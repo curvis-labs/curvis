@@ -24,8 +24,8 @@ from curvis.core import Document
 from curvis.core.equation_commands import save_equation
 from curvis.settings import Settings
 from curvis.ui import equation_dialogs
-from curvis.ui.analyze_dialog import NEW_EQUATION, AnalyzeDialog
-from curvis.ui.equation_dialogs import EquationDialog, EquationNameDialog
+from curvis.ui.analyze_dialog import AnalyzeDialog
+from curvis.ui.equation_dialogs import EquationDialog
 from curvis.ui.equation_library import EquationLibrary, Place
 from tests.ui.dialog_samples import grouped_document
 
@@ -99,7 +99,6 @@ def test_saved_equations_are_listed_in_their_own_section(
     assert dialog.equation_rows() == [
         ("Decay", "this project"),
         ("Line", "all projects"),
-        ("New equation…", ""),
     ]
     sections = [s.text(0) for s in dialog._sections()]
     assert sections[-1] == "User-defined"
@@ -133,14 +132,29 @@ def test_the_filter_finds_equations_by_name(
     assert shown == ["Exponential decay", "Decay"]
 
 
-def test_new_equation_without_one_says_what_to_do(qtbot: QtBot, settings: Settings) -> None:
-    dialog = open_dialog(qtbot, grouped_document(), settings)
-    assert dialog.equation_key == NEW_EQUATION
-    assert not dialog.ok_button.isEnabled()
-    assert dialog.skeleton.feedback.text() == "Choose an equation, or make a new one."
-    panel = dialog.equation_panel
-    assert panel is not None
-    assert not panel.edit_button.isEnabled()
+def test_without_saved_equations_there_is_only_the_new_button(
+    qtbot: QtBot, settings: Settings
+) -> None:
+    doc = grouped_document()
+    dialog = AnalyzeDialog(doc, "t", equations=library(doc, settings), recent=["user_fit"])
+    qtbot.addWidget(dialog)
+    assert "User-defined" not in [s.text(0) for s in dialog._sections()]
+    assert dialog.analysis_type is not None and dialog.analysis_type.id != "user_fit"
+    assert not dialog.new_equation_button.isHidden()
+    assert dialog.edit_equation_button.isHidden()
+    assert dialog.delete_equation_button.isHidden()
+
+
+def test_edit_and_delete_show_only_for_a_user_defined_fit(
+    qtbot: QtBot, doc: Document, settings: Settings
+) -> None:
+    dialog = open_dialog(qtbot, doc, settings)
+    assert not dialog.edit_equation_button.isHidden()
+    assert not dialog.delete_equation_button.isHidden()
+    dialog.set_analysis_type("hill_4pl")
+    assert dialog.edit_equation_button.isHidden()
+    assert dialog.delete_equation_button.isHidden()
+    assert not dialog.new_equation_button.isHidden()
 
 
 def test_the_sketch_uses_the_rules_on_the_data(
@@ -177,7 +191,7 @@ def test_new_equation_is_saved_in_the_project_and_chosen(
         return True
 
     answer(dialog, fill)
-    assert dialog.new_equation()
+    dialog.new_equation_button.click()
     saved = doc.equations[-1]
     assert saved.name == "Hyperbola"
     assert saved.parameters == (
@@ -209,30 +223,33 @@ def test_edit_can_move_an_equation_to_all_projects(
     assert dialog.equation_rows()[0] == ("Decay", "all projects")
 
 
-def test_rename_and_delete(qtbot: QtBot, doc: Document, settings: Settings) -> None:
+def test_edit_renames_and_delete_removes(qtbot: QtBot, doc: Document, settings: Settings) -> None:
     dialog = open_dialog(qtbot, doc, settings)
 
     def rename(sub: QDialog) -> bool:
-        assert isinstance(sub, EquationNameDialog)
+        assert isinstance(sub, EquationDialog)
         sub.name_edit.setText("My decay")
         return True
 
     answer(dialog, rename)
-    assert dialog.rename_equation()
+    dialog.edit_equation_button.click()
     assert doc.equations[0].name == "My decay"
-    assert dialog.equation_rows()[0] == ("My decay", "this project")
+    assert doc.equations[0].id == DECAY.id
+    assert dialog.equation_rows() == [("My decay", "this project")]
 
     opened = answer(dialog, lambda _sub: True)
-    assert dialog.delete_equation()
+    dialog.delete_equation_button.click()
     assert opened[0].windowTitle() == "Delete equation"
     assert doc.equations == []
-    assert dialog.equation_key == NEW_EQUATION
+    # The last equation is gone: the list moves on to a built-in fit.
+    assert "User-defined" not in [s.text(0) for s in dialog._sections()]
+    assert dialog.analysis_type is not None and dialog.analysis_type.id != "user_fit"
     doc.undo()
     assert doc.equations[0].name == "My decay"
 
 
-def test_a_renamed_equation_cannot_take_a_name_in_use(qtbot: QtBot) -> None:
-    dialog = EquationNameDialog("Decay", ["Line"])
+def test_a_name_in_use_cannot_be_given_by_editing(qtbot: QtBot) -> None:
+    dialog = EquationDialog(DECAY, {}, {Place.PROJECT: ["Decay", "Line"]})
     qtbot.addWidget(dialog)
     dialog.name_edit.setText(" line ")
     assert dialog.skeleton.feedback.text() == "There is already an equation called “Line”."
@@ -242,43 +259,56 @@ def test_a_renamed_equation_cannot_take_a_name_in_use(qtbot: QtBot) -> None:
 
 
 def test_export_and_import_a_cvfit_file(
-    qtbot: QtBot,
-    doc: Document,
-    settings: Settings,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "decay.cvfit"
-    dialog = open_dialog(qtbot, doc, settings)
+    dialog = make_equation_dialog(qtbot, DECAY)
     monkeypatch.setattr(equation_dialogs, "ask_export_path", lambda *_a: path)
     assert dialog.export_equation()
-    assert read_fit_file(path.read_text("utf-8"))[0].equation == DECAY.equation
-    assert dialog.skeleton.feedback.text() == "Exported “Decay” to decay.cvfit."
+    assert dialog.skeleton.feedback.text() == "Exported to decay.cvfit."
+    assert read_fit_file(path.read_text("utf-8"))[0].parameters == DECAY.parameters
 
-    other = grouped_document()
-    dialog = open_dialog(qtbot, other, settings)
+    new = make_equation_dialog(qtbot)
     monkeypatch.setattr(equation_dialogs, "ask_import_path", lambda *_a: path)
-    assert dialog.import_equations()
-    assert [e.name for e in other.equations] == ["Decay"]
-    assert other.equations[0].id != DECAY.id
-    assert dialog.equation_rows()[0] == ("Decay", "this project")
-    assert dialog.skeleton.feedback.text() == "Imported “Decay” into this project."
-    other.undo()
-    assert other.equations == []
+    assert new.import_equation()
+    assert new.name == "Decay"
+    assert new.parameter_names() == ("Plateau", "Y0", "K")
+    imported = new.equation()
+    assert imported.parameters == DECAY.parameters
+    assert imported.id != DECAY.id
+    assert new.skeleton.feedback.text().startswith("An equation called “Decay”")
+
+
+def test_import_picks_one_of_several(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from curvis.analysis.fit.user import fit_file_content
+    from curvis.ui.equation_dialogs import PickEquationDialog
+
+    path = tmp_path / "lab.cvfit"
+    path.write_text(fit_file_content([DECAY, LINE]), "utf-8")
+    dialog = make_equation_dialog(qtbot)
+    monkeypatch.setattr(equation_dialogs, "ask_import_path", lambda *_a: path)
+
+    def pick(sub: QDialog) -> int:
+        assert isinstance(sub, PickEquationDialog)
+        sub.list.setCurrentRow(1)
+        return 1
+
+    dialog.exec_dialog = pick
+    assert dialog.import_equation()
+    assert dialog.name == "Line"
+    assert dialog.equation_edit.text() == "Y = Slope*X"
 
 
 def test_a_bad_file_is_refused_with_a_reason(
-    qtbot: QtBot,
-    doc: Document,
-    settings: Settings,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "styles.cvfit"
     path.write_text('{"format": "curvis-style"}', "utf-8")
-    dialog = open_dialog(qtbot, doc, settings)
+    dialog = make_equation_dialog(qtbot)
     monkeypatch.setattr(equation_dialogs, "ask_import_path", lambda *_a: path)
-    assert not dialog.import_equations()
+    assert not dialog.import_equation()
     assert dialog.skeleton.feedback.text() == (
         "'styles.cvfit' could not be imported. The file is not a Curvis equation file."
     )
@@ -297,13 +327,14 @@ def test_an_analysis_keeps_its_own_copy(qtbot: QtBot, doc: Document, settings: S
     assert edit.equation_rows() == [
         ("Decay", "this project"),
         ("Decay", "this analysis"),
-        ("New equation…", ""),
     ]
     assert edit.analysis().params == analysis.params
     panel = edit.equation_panel
     assert panel is not None
     assert panel.place.text() == "This analysis' own copy: it is not saved as an equation."
-    assert not panel.rename_action.isEnabled()
+    edit.set_analysis_type("user_fit")
+    assert not edit.edit_equation_button.isHidden()
+    assert edit.delete_equation_button.isHidden()
 
 
 def test_an_analysis_made_from_a_saved_equation_opens_on_it(
@@ -313,7 +344,7 @@ def test_an_analysis_made_from_a_saved_equation_opens_on_it(
     edit = AnalyzeDialog(doc, "t", analysis=analysis, equations=library(doc, settings))
     qtbot.addWidget(edit)
     assert edit.equation_key == f"project:{DECAY.id}"
-    assert len(edit.equation_rows()) == 2
+    assert len(edit.equation_rows()) == 1
 
 
 # --- the equation dialog -----------------------------------------------------------------

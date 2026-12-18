@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -541,12 +542,40 @@ class AnalyzeDialog(QDialog):
         self.no_match.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.no_match.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.no_match.hide()
-        layout.addWidget(self.filter_edit)
+        row = QHBoxLayout()
+        row.setSpacing(2)
+        row.addWidget(self.filter_edit, 1)
+        self.new_equation_button = self._icon_button("new_equation", "New equation…")
+        self.edit_equation_button = self._icon_button("edit_analysis", "Edit equation…")
+        self.delete_equation_button = self._icon_button("delete_graph", "Delete equation…")
+        for button in (
+            self.new_equation_button,
+            self.edit_equation_button,
+            self.delete_equation_button,
+        ):
+            row.addWidget(button)
+        self.new_equation_button.clicked.connect(self.new_equation)
+        self.edit_equation_button.clicked.connect(self.edit_equation)
+        self.delete_equation_button.clicked.connect(self.delete_equation)
+        layout.addLayout(row)
         layout.addWidget(self.analysis_list)
         self.filter_edit.textChanged.connect(self._apply_filter)
         self.analysis_list.currentItemChanged.connect(self._on_current_item_changed)
         self.analysis_list.itemDoubleClicked.connect(lambda item, _col: self._on_double_click(item))
         return self.analyses_box
+
+    def _icon_button(self, icon: str, name: str) -> QToolButton:
+        """An icon-only button with ``name`` as its tooltip and accessible name."""
+        from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
+
+        button = QToolButton(self)
+        button.setIcon(toolbar_icon(icon))
+        button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        button.setToolTip(name.removesuffix("…"))
+        button.setAccessibleName(name)
+        button.setAutoRaise(True)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        return button
 
     def _build_options(self) -> QGroupBox:
         self.options_box = QGroupBox("Options")
@@ -737,6 +766,8 @@ class AnalyzeDialog(QDialog):
             if recent:
                 sections[RECENT] = recent
             for kind in kinds:
+                if kind.id == USER_FIT and not self._equation_rows():
+                    continue  # no saved equation yet: the New equation button makes one
                 sections.setdefault(kind.section or family.label, []).append(kind)
             for title, members in sections.items():
                 header = QTreeWidgetItem([title])
@@ -847,11 +878,8 @@ class AnalyzeDialog(QDialog):
         if self.ok_button.isEnabled():
             self.accept()
 
-    def _on_double_click(self, item: QTreeWidgetItem) -> None:
-        if item.data(0, _ID) == USER_FIT and item.data(0, _KEY) == NEW_EQUATION:
-            self.new_equation()
-        else:
-            self._run_if_ready()
+    def _on_double_click(self, _item: QTreeWidgetItem) -> None:
+        self._run_if_ready()
 
     # --- starting ----------------------------------------------------------------------
 
@@ -902,7 +930,7 @@ class AnalyzeDialog(QDialog):
         self.tree.setFocus()
 
     def _default_type(self, family: Family) -> AnalysisType | None:
-        kinds = self.types.get(family, [])
+        kinds = [k for k in self.types.get(family, []) if k.id != USER_FIT or self._equation_rows()]
         for type_id in self.recent:
             for kind in kinds:
                 if kind.id == type_id and kind.can_run(self.table):
@@ -934,6 +962,7 @@ class AnalyzeDialog(QDialog):
         """Make ``type_id`` the chosen analysis: its options, its data, its About."""
         self._type_id = type_id
         kind = self._kind(type_id)
+        self._show_equation_state()
         self.options.setCurrentWidget(self.forms[kind.id])
         self._fill_tree(kind)
         if kind.id not in self._started and self.editing is None:
@@ -1095,19 +1124,13 @@ class AnalyzeDialog(QDialog):
             except ValueError:
                 name = "Equation"
             rows.append((name or "Equation", "this analysis", ANALYSIS_COPY))
-        rows.append(("New equation…", "", NEW_EQUATION))
         return rows
 
     def _connect_equation_panel(self) -> None:
-        panel = self.equation_panel
-        if panel is None:
-            return
-        panel.new_requested.connect(self.new_equation)
-        panel.edit_requested.connect(self.edit_equation)
-        panel.rename_requested.connect(self.rename_equation)
-        panel.delete_requested.connect(self.delete_equation)
-        panel.export_requested.connect(self.export_equation)
-        panel.import_requested.connect(self.import_equations)
+        """The equation buttons apply only where user-defined fits can be made."""
+        shown = USER_FIT in self.forms
+        self.new_equation_button.setVisible(shown)
+        self._show_equation_state()
 
     def _load_equation(self, text: str) -> None:
         """Choose the saved equation an edited analysis was made with, if it is saved
@@ -1158,8 +1181,11 @@ class AnalyzeDialog(QDialog):
         self._show_equation_state()
 
     def _show_equation_state(self) -> None:
+        """Where the chosen equation is kept; Edit and Delete for a chosen equation."""
         panel = self.equation_panel
         if panel is None:
+            self.edit_equation_button.hide()
+            self.delete_equation_button.hide()
             return
         saved = self._saved()
         if saved is not None:
@@ -1168,7 +1194,10 @@ class AnalyzeDialog(QDialog):
             where = "This analysis' own copy: it is not saved as an equation."
         else:
             where = ""
-        panel.set_state(has_equation=bool(panel.text()), saved=saved is not None, place_text=where)
+        panel.set_place(where)
+        chosen = self._type_id == USER_FIT
+        self.edit_equation_button.setVisible(chosen and bool(panel.text()))
+        self.delete_equation_button.setVisible(chosen and saved is not None)
 
     def _refresh_list(self, key: str) -> None:
         """Show the User-defined section again and choose the row ``key``."""
@@ -1179,9 +1208,14 @@ class AnalyzeDialog(QDialog):
         self._shown_family = None
         self._fill_list(family)
         items = self._items_of(USER_FIT)
-        if items:
-            with QSignalBlocker(self.analysis_list):
-                self.analysis_list.setCurrentItem(items[0])
+        if not items:  # the last saved equation was deleted
+            kind = self._default_type(family)
+            if kind is not None:
+                self._type_id = None
+                self.analysis_list.setCurrentItem(self._items_of(kind.id)[0])
+            return
+        with QSignalBlocker(self.analysis_list):
+            self.analysis_list.setCurrentItem(items[0])
         if self._type_id != USER_FIT:
             self._choose(USER_FIT)
         self._update()
@@ -1219,10 +1253,14 @@ class AnalyzeDialog(QDialog):
             self._taken(),
             place=saved.place if saved is not None and equation is not None else Place.PROJECT,
             settings_allowed=self.library.has_settings,
+            folder=self.library.folder,
             parent=self,
         )
+        dialog.exec_dialog = self.exec_dialog
         try:
-            if not self.exec_dialog(dialog):
+            accepted = self.exec_dialog(dialog)
+            self.library.folder = dialog.folder
+            if not accepted:
                 return False
             edited, place = dialog.equation(), dialog.place
         finally:
@@ -1237,33 +1275,6 @@ class AnalyzeDialog(QDialog):
         if self._equation_key == ANALYSIS_COPY and equation is not None:
             self._copy = ""
         self._refresh_list(stored.key)
-        return True
-
-    def rename_equation(self) -> bool:
-        from curvis.core.commands import CommandError
-        from curvis.ui.equation_dialogs import EquationNameDialog
-
-        saved = self._saved()
-        if saved is None:
-            return False
-        others = [
-            s.equation.name
-            for s in self.library.entries()
-            if s.place is saved.place and s.equation.id != saved.equation.id
-        ]
-        dialog = EquationNameDialog(saved.equation.name, others, parent=self)
-        try:
-            if not self.exec_dialog(dialog):
-                return False
-            name = dialog.name
-        finally:
-            dialog.deleteLater()
-        try:
-            renamed = self.library.rename(saved, name)
-        except CommandError as exc:
-            self._fail(str(exc))
-            return False
-        self._refresh_list(renamed.key)
         return True
 
     def delete_equation(self) -> bool:
@@ -1295,47 +1306,4 @@ class AnalyzeDialog(QDialog):
             return False
         entries = self.library.entries()
         self._refresh_list(entries[0].key if entries else NEW_EQUATION)
-        return True
-
-    def export_equation(self) -> bool:
-        from curvis.ui import equation_dialogs
-
-        equation = self.current_equation()
-        if equation is None:
-            return False
-        path = equation_dialogs.ask_export_path(self, equation.name, self.library.folder)
-        if path is None:
-            return False
-        self.library.folder = path.parent
-        try:
-            self.library.export_file([equation], path)
-        except OSError as exc:
-            self._fail(f"The equation could not be exported: {exc.strerror or exc}.")
-            return False
-        self._notice = f"Exported “{equation.name}” to {path.name}."
-        self._update()
-        return True
-
-    def import_equations(self) -> bool:
-        """*Import…*: keep the equations of a ``.cvfit`` file in this project."""
-        from curvis.core.commands import CommandError
-        from curvis.ui import equation_dialogs
-        from curvis.ui.equation_library import Place
-
-        path = equation_dialogs.ask_import_path(self, self.library.folder)
-        if path is None:
-            return False
-        self.library.folder = path.parent
-        try:
-            found = self.library.import_file(path, Place.PROJECT)
-        except CommandError as exc:
-            self._fail(str(exc))
-            return False
-        if not found:
-            return False
-        self._refresh_list(found[0].key)
-        count = len(found)
-        what = f"“{found[0].equation.name}”" if count == 1 else f"{count} equations"
-        self._notice = f"Imported {what} into this project."
-        self._update()
         return True

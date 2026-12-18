@@ -5,13 +5,15 @@
   field, as *About this analysis* shows it), which names are parameters and which are constants,
   each parameter's settings (display name, initial value as a number or a rule times a
   factor, fixed, limits) and *Keep in* this project or all projects. *Save* is OK.
-- :class:`EquationNameDialog`: renames a saved equation.
+  *Import…* fills it in from a ``.cvfit`` file and *Export…* writes it to one.
+- :class:`PickEquationDialog`: picks one equation of a ``.cvfit`` file that holds
+  several.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,7 +30,10 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
+    QPushButton,
     QRadioButton,
     QTableWidget,
     QTableWidgetItem,
@@ -275,10 +280,15 @@ class EquationDialog(QDialog):
         *,
         place: Place = Place.PROJECT,
         settings_allowed: bool = True,
+        folder: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Edit equation" if equation is not None else "New equation")
+        self.folder = folder
+        """The folder *Import…* and *Export…* open in (the last one used)."""
+        self.exec_dialog: Callable[[QDialog], int] = lambda dialog: dialog.exec()
+        """Runs the dialogs this one opens (tests replace it)."""
         self._original = equation
         self._constants = {**constants, **BUILTIN_VALUES}
         self._taken = taken
@@ -350,6 +360,14 @@ class EquationDialog(QDialog):
         keep = form_layout()
         keep.addRow(QLabel("Keep in"), places)
         body.addLayout(keep)
+        self.import_button = QPushButton("Imp&ort…")
+        self.import_button.setToolTip("Fill in an equation from a .cvfit file")
+        self.export_button = QPushButton("Expo&rt…")
+        self.export_button.setToolTip("Save this equation to a .cvfit file to share it")
+        self.skeleton.add_secondary(self.import_button)
+        self.skeleton.add_secondary(self.export_button)
+        self.import_button.clicked.connect(self.import_equation)
+        self.export_button.clicked.connect(self.export_equation)
 
         self.name_edit.textChanged.connect(lambda _t: self._check())
         self.equation_edit.textChanged.connect(self._on_equation_changed)
@@ -407,6 +425,69 @@ class EquationDialog(QDialog):
         """Whether saving replaces another equation kept there under that name."""
         return not self._in_place and self._clash() is not None
 
+    # --- import and export ---------------------------------------------------------------
+
+    def set_equation(self, equation: UserEquation) -> None:
+        """Fill in the name, the equation and its parameters' settings."""
+        self._settings = {s.name: s for s in equation.parameters}
+        self.name_edit.setText(equation.name)
+        self.equation_edit.setPlainText(equation.equation)
+
+    def import_equation(self) -> bool:
+        """*Import…*: fill in an equation from a ``.cvfit`` file (one picked from the
+        file's list when it holds several). Saving keeps it as usual."""
+        from curvis.analysis.fit.user import read_fit_file
+
+        path = ask_import_path(self, self.folder)
+        if path is None:
+            return False
+        self.folder = path.parent
+        try:
+            found = read_fit_file(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            self.skeleton.set_status(
+                f"'{path.name}' could not be read: {exc.strerror or exc}.", Severity.ERROR
+            )
+            return False
+        except ValueError as exc:
+            self.skeleton.set_status(f"'{path.name}' could not be imported. {exc}", Severity.ERROR)
+            return False
+        chosen = found[0]
+        if len(found) > 1:
+            picker = PickEquationDialog(found, path.name, parent=self)
+            try:
+                if not self.exec_dialog(picker):
+                    return False
+                chosen = picker.picked()
+            finally:
+                picker.deleteLater()
+        self.set_equation(chosen)
+        if not self.skeleton.feedback.text():
+            self.skeleton.set_status(f"Filled in from {path.name}.")
+        return True
+
+    def export_equation(self) -> bool:
+        """*Export…*: write the equation as it is now to a ``.cvfit`` file."""
+        from curvis.ui.equation_library import EquationLibrary
+
+        if self._parsed is None:
+            self.skeleton.set_status("Type an equation that can be read first.", Severity.ERROR)
+            return False
+        equation = self.equation()
+        path = ask_export_path(self, equation.name or "Equation", self.folder)
+        if path is None:
+            return False
+        self.folder = path.parent
+        try:
+            EquationLibrary.export_file([equation], path)
+        except OSError as exc:
+            self.skeleton.set_status(
+                f"The equation could not be exported: {exc.strerror or exc}.", Severity.ERROR
+            )
+            return False
+        self.skeleton.set_status(f"Exported to {path.name}.")
+        return True
+
     # --- reacting ------------------------------------------------------------------------
 
     def _on_equation_changed(self) -> None:
@@ -427,6 +508,7 @@ class EquationDialog(QDialog):
             self.names.setText(self._names_text(parsed))
         self.preview.setVisible(bool(self.preview.text()))
         self.equation_error.setVisible(bool(self.equation_error.text()))
+        self.export_button.setEnabled(self._parsed is not None)
         self.names.setVisible(bool(self.names.text()))
         self._fill_table()
         self._check()
@@ -517,31 +599,29 @@ class EquationDialog(QDialog):
             ok.setText("Replace")
 
 
-class EquationNameDialog(QDialog):
-    """Rename a saved equation; ``taken`` are the other names in its place."""
+class PickEquationDialog(QDialog):
+    """Pick one of the equations of a ``.cvfit`` file."""
 
-    def __init__(self, name: str, taken: Sequence[str], parent: QWidget | None = None) -> None:
+    def __init__(
+        self, equations: Sequence[UserEquation], file_name: str, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Rename equation")
-        self._taken = {clean_name(n).casefold(): n for n in taken}
-        self.skeleton = DialogSkeleton(self, "Rename")
-        form = form_layout()
-        self.name_edit = QLineEdit(name)
-        self.name_edit.setMaxLength(MAX_EQUATION_NAME)
-        form.addRow(buddy_label("&Name", self.name_edit), self.name_edit)
-        self.skeleton.body.addLayout(form)
-        self.name_edit.textChanged.connect(lambda _t: self._check())
-        self._check()
+        self.setWindowTitle("Import equation")
+        self._equations = list(equations)
+        self.skeleton = DialogSkeleton(self, "Import")
+        self.list = QListWidget()
+        self.list.setAccessibleName("Equations in the file")
+        for equation in self._equations:
+            item = QListWidgetItem(equation.name)
+            item.setToolTip(equation.equation)
+            self.list.addItem(item)
+        self.list.setCurrentRow(0)
+        label = buddy_label(f"&Equations in {file_name}", self.list)
+        self.skeleton.body.addWidget(label)
+        self.skeleton.body.addWidget(self.list, 1)
+        self.list.itemDoubleClicked.connect(lambda _item: self.accept())
         size_simple(self)
-        self.name_edit.selectAll()
-        self.name_edit.setFocus()
+        self.list.setFocus()
 
-    @property
-    def name(self) -> str:
-        return clean_name(self.name_edit.text())
-
-    def _check(self) -> None:
-        problem = equation_name_problem(self.name)
-        if problem is None and self.name.casefold() in self._taken:
-            problem = f"There is already an equation called “{self._taken[self.name.casefold()]}”."
-        self.skeleton.set_problem(problem)
+    def picked(self) -> UserEquation:
+        return self._equations[max(0, self.list.currentRow())]

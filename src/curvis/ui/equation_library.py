@@ -2,7 +2,7 @@
 
 Equations are kept in **this project** (changed with undoable commands) or in **all
 projects** (the Settings, saved at once), as saved styles are. :class:`EquationLibrary`
-lists them, saves, renames, deletes, imports and exports them; the Analyze dialog asks
+lists them, saves, deletes and exports them; the Analyze dialog asks
 the user and then calls it.
 """
 
@@ -15,13 +15,11 @@ from pathlib import Path
 
 from curvis.analysis.fit.user import (
     FIT_FILE_SUFFIX,
-    MAX_EQUATION_NAME,
     MAX_EQUATIONS,
     UserEquation,
     clean_name,
     find_equation,
     fit_file_content,
-    read_fit_file,
 )
 from curvis.core import Document
 from curvis.core.commands import CommandError
@@ -117,14 +115,6 @@ class EquationLibrary:
         self._store(equations)
         return Saved(equation, place)
 
-    def rename(self, saved: Saved, name: str) -> Saved:
-        if saved.place is Place.PROJECT:
-            from curvis.core.equation_commands import rename_equation
-
-            self.document.execute(rename_equation(self.document, saved.equation.id, name))
-            return Saved(self.document.equation(saved.equation.id), saved.place)
-        return self.save(replace(saved.equation, name=name), saved.place)
-
     def delete(self, saved: Saved) -> None:
         if saved.place is Place.PROJECT:
             from curvis.core.equation_commands import remove_equation
@@ -132,31 +122,6 @@ class EquationLibrary:
             self.document.execute(remove_equation(self.document, saved.equation.id))
             return
         self._store([e for e in self._checked_settings() if e.id != saved.equation.id])
-
-    def import_file(self, path: Path, place: Place) -> list[Saved]:
-        """Read the ``.cvfit`` file ``path`` and keep its equations in ``place`` (one
-        undo step in a project); each replaces an equation of the same name. Raises
-        :class:`CommandError`."""
-        try:
-            found = read_fit_file(path.read_text(encoding="utf-8"))
-        except OSError as exc:
-            raise CommandError(f"'{path.name}' could not be read: {exc.strerror or exc}.") from None
-        except ValueError as exc:
-            raise CommandError(f"'{path.name}' could not be imported. {exc}") from None
-        found = [
-            replace(e, name=clean_name(e.name)[:MAX_EQUATION_NAME] or "Imported equation")
-            for e in found
-        ]
-        if place is Place.PROJECT:
-            from curvis.core.equation_commands import add_equations
-
-            self.document.execute(add_equations(self.document, found))
-            return [
-                Saved(e, place)
-                for name in (f.name for f in found)
-                if (e := find_equation(self.document.equations, name)) is not None
-            ]
-        return [self.save(e, place) for e in found]
 
     @staticmethod
     def export_file(equations: Sequence[UserEquation], path: Path) -> None:

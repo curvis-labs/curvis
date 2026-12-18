@@ -107,8 +107,8 @@ hold.
 
 ### Your own equation
 
-When no built-in model fits, type your own equation (section *User-defined*). Choose
-**New equation…** under Options, give the equation a name and type it in X, for example
+When no built-in model fits, type your own equation (section *User-defined*). Click
+**New equation** (the button next to the filter field), give the equation a name and type it in X, for example
 `Y = Plateau + (Y0 - Plateau)*e^(-K*X)`. The math functions and IF of formulas may be
 used, but not columns. Every name other than X is a parameter, except the constants: the
 built-in ones (pi, e, N_A, R, k_B, h, c, q_e, F) and your project and global constants
@@ -136,9 +136,10 @@ range, several series in one run and the curves on graphs. *About this analysis*
 equation and its curve at the initial values over the X range of the first ticked series.
 
 Equations are kept in **this project** (in the project file, so they travel with it; Undo
-works) or in **all projects** (in the Settings). **Edit…** changes the chosen equation and
-**More** renames, deletes, exports or imports equations (`.cvfit` files, to share with
-colleagues; imported equations are kept in this project). An analysis keeps its own copy
+works) or in **all projects** (in the Settings). While a user-defined fit is chosen, the
+**Edit** and **Delete** buttons next to the filter field change (or rename) and delete it.
+In the equation dialog, **Export…** saves the equation to a `.cvfit` file to share with
+colleagues, and **Import…** fills the dialog in from one. An analysis keeps its own copy
 of its equation, so editing or deleting a saved equation does not change fits you made
 with it.
 

@@ -24,12 +24,9 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
-    QMenu,
-    QPushButton,
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -323,56 +320,21 @@ class FixedTable(QTableWidget):
 
 
 class EquationPanel(QWidget):
-    """The equation of a user-defined fit: which one is chosen, and *New equation…*,
-    *Edit…* and *More* (rename, delete, export, import). It holds the equation as JSON
-    (the analysis' own copy); the Analyze dialog acts on the buttons' signals."""
+    """The equation of a user-defined fit: where the chosen equation is kept. It holds
+    the equation as JSON (the analysis' own copy); the equations are added, edited and
+    deleted with the buttons next to the Analyze dialog's filter field."""
 
     changed = Signal()
-    new_requested = Signal()
-    edit_requested = Signal()
-    rename_requested = Signal()
-    delete_requested = Signal()
-    export_requested = Signal()
-    import_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._text = ""
         self.place = secondary_label()
         self.place.setWordWrap(True)
-        self.new_button = QPushButton("Ne&w equation…")
-        self.edit_button = QPushButton("&Edit…")
-        self.more_button = QToolButton()
-        self.more_button.setText("&More")
-        self.more_button.setAccessibleName("More equation actions")
-        self.more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.more_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        menu = QMenu(self.more_button)
-        self.rename_action = menu.addAction("&Rename…")
-        self.delete_action = menu.addAction("&Delete")
-        menu.addSeparator()
-        self.export_action = menu.addAction("E&xport…")
-        self.import_action = menu.addAction("&Import…")
-        self.more_button.setMenu(menu)
-        self.new_button.clicked.connect(self.new_requested)
-        self.edit_button.clicked.connect(self.edit_requested)
-        self.rename_action.triggered.connect(self.rename_requested)
-        self.delete_action.triggered.connect(self.delete_requested)
-        self.export_action.triggered.connect(self.export_requested)
-        self.import_action.triggered.connect(self.import_requested)
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.setSpacing(SPACING)
-        buttons.addWidget(self.new_button)
-        buttons.addWidget(self.edit_button)
-        buttons.addWidget(self.more_button)
-        buttons.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(SPACING)
-        layout.addLayout(buttons)
         layout.addWidget(self.place)
-        self.set_state(has_equation=False, saved=False, place_text="")
+        self.set_place("")
 
     def text(self) -> str:
         return self._text
@@ -381,15 +343,9 @@ class EquationPanel(QWidget):
         """Show the equation ``text`` (JSON); :meth:`text` returns it."""
         self._text = text
 
-    def set_state(self, *, has_equation: bool, saved: bool, place_text: str) -> None:
-        """Enable the actions that apply: *Edit…* and *Export…* need an equation,
-        *Rename…* and *Delete* a saved one."""
-        self.edit_button.setEnabled(has_equation)
-        self.export_action.setEnabled(has_equation)
-        self.rename_action.setEnabled(saved)
-        self.delete_action.setEnabled(saved)
-        self.place.setText(place_text)
-        self.place.setVisible(bool(place_text))
+    def set_place(self, text: str) -> None:
+        self.place.setText(text)
+        self.place.setVisible(bool(text))
 
     def focus_order(self) -> list[QWidget]:
-        return [self.new_button, self.edit_button, self.more_button]
+        return []
