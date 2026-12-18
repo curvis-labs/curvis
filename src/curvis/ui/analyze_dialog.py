@@ -163,7 +163,8 @@ class ParamsForm(QWidget):
             if info.editor == "fixed":
                 self.fixed = self._fixed_table(defaults)
                 self.fields[f.name] = self.fixed
-                (advanced_form if info.advanced else main).addRow(self.fixed)
+                if info.advanced:
+                    advanced_form.addRow(self.fixed)
                 continue
             widget = self._field_widget(f, info.label, info.choices, info.minimum, info.maximum)
             if info.from_inputs:
@@ -179,6 +180,8 @@ class ParamsForm(QWidget):
                 form.addRow(label, widget)
         if self.x_range is not None:
             main.addRow(self.x_range)  # directly under the log check box (DESIGN.md)
+        if self.fixed is not None and not self.infos["fixed"].advanced:
+            main.addRow(self.fixed)  # the parameters last, under everything about X
         self._main = main
         self.parameter_table: ParameterTable | None = None
         if _curve_fit(analysis_type) is not None and self.fixed is None:
@@ -387,6 +390,8 @@ class ParamsForm(QWidget):
             if info.advanced and self.advanced is not None and self.advanced.toggle not in widgets:
                 widgets.append(self.advanced.toggle)
             if f.name == "x_range" and self.x_range is not None:
+                continue  # after the other options of the main form
+            if f.name == "fixed" and self.fixed is not None and not info.advanced:
                 continue  # last in the main form
             if f.name == "equation" and self.equation is not None:
                 widgets += self.equation.focus_order()
@@ -395,6 +400,9 @@ class ParamsForm(QWidget):
         if self.x_range is not None:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
             widgets[position:position] = self.x_range.focus_order()
+        if self.fixed is not None and not self.infos["fixed"].advanced:
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            widgets.insert(position, self.fixed)
         return widgets
 
 

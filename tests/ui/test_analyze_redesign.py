@@ -342,3 +342,25 @@ def test_the_polynomial_lists_one_coefficient_per_degree(fit_dialog: AnalyzeDial
     fit_dialog.set_analysis_type("linear_regression")
     linear = fit_dialog.forms["linear_regression"].parameter_table
     assert linear is not None and linear.rows() == [["Slope"], ["Intercept"]]
+
+
+@pytest.mark.parametrize("type_id", ["hill_4pl", "exp_decay", "gaussian", "polynomial_regression"])
+def test_the_x_options_come_together_above_the_parameters(
+    fit_dialog: AnalyzeDialog, type_id: str
+) -> None:
+    fit_dialog.set_analysis_type(type_id)
+    form = fit_dialog.forms[type_id]
+    fit_dialog.show()
+    table = form.fixed or form.parameter_table
+    assert table is not None and form.x_range is not None
+    x_widgets = [form.x_range]
+    if "x_is_log" in form.fields:
+        x_widgets.append(form.fields["x_is_log"])
+    for widget in x_widgets:
+        assert (
+            widget.mapTo(form, widget.rect().topLeft()).y()
+            < table.mapTo(form, table.rect().topLeft()).y()
+        )
+    order = form.focus_order()
+    if form.fixed is not None:
+        assert order[-1] is form.fixed
