@@ -85,7 +85,7 @@ def test_a_4pl_fit_reports_the_ec50(
     assert len(result.curves) == 1 and result.curves[0].log_x
 
 
-def test_fixing_a_parameter_from_the_advanced_section(
+def test_fixing_a_parameter_in_the_options(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, window: MainWindow
 ) -> None:
     doc_tab = dose_tab(window)

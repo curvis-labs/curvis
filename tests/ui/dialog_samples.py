@@ -197,33 +197,27 @@ def _analyze_fit(ctx: Context) -> QDialog:
     return dialog
 
 
-def _analyze_fit_advanced(ctx: Context) -> QDialog:
+def _analyze_linear(ctx: Context) -> QDialog:
+    """A fit without a Fix table: its parameters, read only."""
     dialog = AnalyzeDialog(grouped_document(), "t")
-    dialog.set_analysis_type("hill_4pl")
-    form = dialog.forms["hill_4pl"]
-    assert form.advanced is not None
-    form.advanced.set_expanded(True)
+    dialog.set_analysis_type("polynomial_regression")
     return dialog
 
 
-def _analyze_biphasic_advanced(ctx: Context) -> QDialog:
+def _analyze_biphasic_fixed(ctx: Context) -> QDialog:
     """The longest equation and Fix table (seven parameters), two of them fixed."""
     dialog = AnalyzeDialog(grouped_document(), "t", recent=["hill_4pl", "linear_regression"])
     dialog.set_analysis_type("biphasic")
     form = dialog.forms["biphasic"]
-    assert form.advanced is not None and form.fixed is not None
-    form.advanced.set_expanded(True)
+    assert form.advanced is None and form.fixed is not None
     form.fixed.set_fixed("hill_slope_1", True)
     form.fixed.set_fixed("top", True)
     return dialog
 
 
-def _analyze_bell_advanced(ctx: Context) -> QDialog:
+def _analyze_bell(ctx: Context) -> QDialog:
     dialog = AnalyzeDialog(grouped_document(), "t")
     dialog.set_analysis_type("bell_shaped")
-    form = dialog.forms["bell_shaped"]
-    assert form.advanced is not None
-    form.advanced.set_expanded(True)
     return dialog
 
 
@@ -730,9 +724,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_two_way": _analyze_two_way,
     "format_interaction_series": _format_interaction_series,
     "analyze_fit": _analyze_fit,
-    "analyze_fit_advanced": _analyze_fit_advanced,
-    "analyze_biphasic_advanced": _analyze_biphasic_advanced,
-    "analyze_bell_advanced": _analyze_bell_advanced,
+    "analyze_linear": _analyze_linear,
+    "analyze_biphasic_fixed": _analyze_biphasic_fixed,
+    "analyze_bell": _analyze_bell,
     "analyze_filtered_out": _analyze_filtered_out,
     "analyze_repeated_spherical": _analyze_repeated_spherical,
     "constants": _constants,

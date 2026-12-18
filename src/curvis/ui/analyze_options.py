@@ -319,6 +319,55 @@ class FixedTable(QTableWidget):
         return hint
 
 
+class ParameterTable(QTableWidget):
+    """The parameters of a fit that has no *Fix* table, read only: a row per parameter,
+    under ``columns`` (the parameter first)."""
+
+    def __init__(self, columns: Sequence[str], parent: QWidget | None = None) -> None:
+        super().__init__(0, len(columns), parent)
+        self.setAccessibleName("Parameters")
+        self.setHorizontalHeaderLabels(list(columns))
+        self.verticalHeader().setVisible(False)
+        self.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + 8)
+        header = self.horizontalHeader()
+        for column in range(len(columns)):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+
+    def set_rows(self, rows: Sequence[Sequence[str]]) -> None:
+        self.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, text in enumerate(row):
+                item = QTableWidgetItem(text)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.setItem(r, c, item)
+        self.updateGeometry()
+
+    def rows(self) -> list[list[str]]:
+        return [
+            [self.item(r, c).text() for c in range(self.columnCount())]  # type: ignore[union-attr]
+            for r in range(self.rowCount())
+        ]
+
+    def _height_for(self, rows: int) -> int:
+        frame = 2 * self.frameWidth()
+        header = self.horizontalHeader().sizeHint().height()
+        return frame + header + rows * self.verticalHeader().defaultSectionSize()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        hint = super().sizeHint()
+        hint.setHeight(self._height_for(max(self.rowCount(), 1)))
+        return hint
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        hint = super().minimumSizeHint()
+        hint.setHeight(self._height_for(min(self.rowCount(), 2)))
+        return hint
+
+
 class EquationPanel(QWidget):
     """The equation of a user-defined fit: where the chosen equation is kept. It holds
     the equation as JSON (the analysis' own copy); the equations are added, edited and

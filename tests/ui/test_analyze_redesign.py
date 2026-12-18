@@ -315,28 +315,30 @@ def test_editing_a_saved_fit_rewrites_only_what_changed(qtbot: QtBot) -> None:
     assert edited.id == analysis.id
 
 
-def test_options_list_the_parameters_of_every_fit(fit_dialog: AnalyzeDialog) -> None:
+def test_every_fit_shows_its_parameters_in_a_table_without_advanced(
+    fit_dialog: AnalyzeDialog,
+) -> None:
     from curvis.analysis.base import Family
 
     for kind in fit_dialog.types[Family.FIT]:
-        form = fit_dialog.forms[kind.id]
         if kind.id in ("area_under_curve", "user_fit"):
             continue
-        assert form.parameter_list is not None, kind.id
-        assert form.parameter_list.text(), kind.id
-    form = fit_dialog.forms["hill_4pl"]
-    assert form.parameter_list is not None
-    assert form.parameter_list.text() == "Bottom, Top, LogEC50, Hill slope"
-    fixed(fit_dialog).set_fixed("bottom", True)
-    fixed(fit_dialog).set_value("bottom", "0")
-    assert form.parameter_list.text().startswith("Bottom (fixed at 0), Top")
-    assert fit_dialog.forms["area_under_curve"].parameter_list is None
+        form = fit_dialog.forms[kind.id]
+        assert form.advanced is None, kind.id
+        table = form.fixed or form.parameter_table
+        assert table is not None and table.rowCount() > 0, kind.id
+        assert not (form.fixed is not None and form.parameter_table is not None)
+    assert fit_dialog.forms["area_under_curve"].parameter_table is None
+    assert fit_dialog.forms["area_under_curve"].advanced is not None
 
 
 def test_the_polynomial_lists_one_coefficient_per_degree(fit_dialog: AnalyzeDialog) -> None:
     fit_dialog.set_analysis_type("polynomial_regression")
-    form = fit_dialog.forms["polynomial_regression"]
-    assert form.parameter_list is not None
-    assert form.parameter_list.text() == "B0, B1, B2"
-    form.fields["degree"].setValue(3)  # type: ignore[attr-defined]
-    assert form.parameter_list.text() == "B0, B1, B2, B3"
+    table = fit_dialog.forms["polynomial_regression"].parameter_table
+    assert table is not None
+    assert table.rows() == [["B0"], ["B1"], ["B2"]]
+    fit_dialog.forms["polynomial_regression"].fields["degree"].setValue(3)  # type: ignore[attr-defined]
+    assert table.rows() == [["B0"], ["B1"], ["B2"], ["B3"]]
+    fit_dialog.set_analysis_type("linear_regression")
+    linear = fit_dialog.forms["linear_regression"].parameter_table
+    assert linear is not None and linear.rows() == [["Slope"], ["Intercept"]]

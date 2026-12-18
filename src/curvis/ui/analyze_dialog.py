@@ -65,7 +65,7 @@ from curvis.analysis.base import (
 )
 from curvis.core import Document
 from curvis.data import ColumnRole, Table
-from curvis.ui.analyze_options import EquationPanel, FixedTable, XRangeEditor, value_text
+from curvis.ui.analyze_options import EquationPanel, FixedTable, ParameterTable, XRangeEditor
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
     FIELD_WIDTH,
@@ -179,16 +179,15 @@ class ParamsForm(QWidget):
         if self.x_range is not None:
             main.addRow(self.x_range)  # directly under the log check box (DESIGN.md)
         self._main = main
-        self.parameter_list: QLabel | None = None
-        if _curve_fit(analysis_type) is not None:
-            self.parameter_list = QLabel()
-            self.parameter_list.setObjectName("parameter_list")
-            self.parameter_list.setWordWrap(True)
-            self.parameter_list.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
-            self.parameter_list.setAccessibleName("Parameters")
-            main.addRow(QLabel("Parameters"), self.parameter_list)
+        self.parameter_table: ParameterTable | None = None
+        if _curve_fit(analysis_type) is not None and self.fixed is None:
+            # A fit without a Fix table lists its parameters, read only.
+            columns: tuple[str, ...] = ("Parameter",)
+            if analysis_type.id == USER_FIT:
+                columns = ("Parameter", "Initial value", "Limits")
+            self.parameter_table = ParameterTable(columns)
+            self.parameter_table.setObjectName("parameter_table")
+            main.addRow(self.parameter_table)
             self.changed.connect(self.show_parameters)
         for f, _info in param_fields(analysis_type.params_type):
             self._set(f.name, getattr(defaults, f.name))
@@ -199,7 +198,6 @@ class ParamsForm(QWidget):
             self.advanced = CollapsibleSection(parent=self)
             self.advanced.content_layout.addLayout(advanced_form)
             layout.addWidget(self.advanced)
-            self.advanced.toggled.connect(lambda _shown: self.show_parameters())
         if not main.rowCount() and self.advanced is None:
             main.addRow(secondary_label("This analysis has no options."))
 
@@ -352,9 +350,9 @@ class ParamsForm(QWidget):
         self._update_enabled()
         self.show_parameters()
 
-    def parameter_lines(self) -> list[str]:
-        """What *Parameters* lists: each parameter the fit reports, with how a fixed one is
-        fixed; for a user-defined fit also its initial value and limits."""
+    def parameter_rows(self) -> list[list[str]]:
+        """The rows of *Parameters*: each parameter the fit reports; for a user-defined
+        fit with its initial value and limits."""
         fit = _curve_fit(self.analysis_type)
         if fit is None:
             return []
@@ -365,35 +363,15 @@ class ParamsForm(QWidget):
         if self.analysis_type.id == USER_FIT:
             from curvis.ui.equation_dialogs import initial_text, limits_text
 
-            lines = []
-            for s in fit.settings(params):
-                notes = [initial_text(s, in_sentence=True)]
-                limits = limits_text(s)
-                if limits and limits != "None":
-                    notes.append(limits)
-                start = "" if s.fixed is not None else "start "
-                lines.append(f"{s.shown}: {start}{', '.join(notes)}")
-            return lines
-        try:
-            fixed = fit.fixed_values(params)
-        except AnalysisError:
-            fixed = {}
-        return [
-            label if name not in fixed else f"{label} (fixed at {value_text(fixed[name])})"
-            for name, label in fit.fitted_parameters(params)
-        ]
+            return [[s.shown, initial_text(s), limits_text(s)] for s in fit.settings(params)]
+        return [[label] for _name, label in fit.fitted_parameters(params)]
 
     def show_parameters(self) -> None:
-        if self.parameter_list is None:
+        if self.parameter_table is None:
             return
-        lines = self.parameter_lines()
-        text = ("\n" if self.analysis_type.id == USER_FIT else ", ").join(lines)
-        self.parameter_list.setText(text)
-        # An open Advanced section lists them already, in its Fix table.
-        in_fix_table = (
-            self.fixed is not None and self.advanced is not None and self.advanced.expanded
-        )
-        self._main.setRowVisible(self.parameter_list, bool(text) and not in_fix_table)
+        rows = self.parameter_rows()
+        self.parameter_table.set_rows(rows)
+        self._main.setRowVisible(self.parameter_table, bool(rows))
 
     def params(self) -> Params:
         values = {

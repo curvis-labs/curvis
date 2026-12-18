@@ -126,13 +126,13 @@ class LinearParams(FitParams):
 
 @dataclass(frozen=True)
 class PolynomialParams(FitParams):
-    degree: int = param(2, "&Degree", minimum=2, maximum=6)
+    degree: int = param(2, "De&gree", minimum=2, maximum=6)
 
 
 @dataclass(frozen=True)
 class Hill3Params(FitParams):
     x_is_log: bool = param(False, "X values are lo&g10(concentration)")
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
     """Written "name = value, …"; the dialog edits it as a table of the parameters."""
 
 
@@ -762,27 +762,27 @@ class Hill3(CurveFit):
 @dataclass(frozen=True)
 class TwoPhaseParams(FitParams):
     x_is_log: bool = param(False, "X values are lo&g10(concentration)")
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
 class AssociationParams(FitParams):
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
 class DecayParams(FitParams):
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
 class MichaelisMentenParams(FitParams):
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
 class GaussianParams(FitParams):
-    fixed: str = param("", "&Fix parameters", advanced=True, editor="fixed")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 def curve_fixed(spec: CurveSpec, text: str, example: str) -> dict[str, float]:

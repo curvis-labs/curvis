@@ -43,6 +43,8 @@ Format, Import).
   they extend (in Import, the options on the left). It is closed by default and stays closed
   every time the dialog opens. The common case never needs it. Use
   `CollapsibleSection`. The Format dialog is the exception: it shows every option (section 12).
+  So are curve fits in the Analyze dialog: their parameter table (*Fix* and a value, or read
+  only for fits that cannot fix parameters) is always shown in the options.
 
 ### The simple dialog
 

@@ -95,8 +95,8 @@ Each parameter comes with its standard error and confidence interval. Several se
 fitted in one run, each on its own.
 
 - **Fit only X from … to …**: limit the fit to a range of X, with two number fields.
-- **Fix parameters**: tick *Fix* next to a parameter in the table and type its value, for
-  example to fix the top of a dose-response curve at 100.
+- **Fix parameters**: the options show a table of the parameters. Tick *Fix* next to one
+  and type its value, for example to fix the top of a dose-response curve at 100.
 - **X values are log10(concentration)**: for dose-response fits whose X column already
   holds log concentrations.
 
@@ -141,8 +141,7 @@ works) or in **all projects** (in the Settings). While a user-defined fit is cho
 In the equation dialog, **Export…** saves the equation to a `.cvfit` file to share with
 colleagues, and **Import…** fills the dialog in from one. **Constants…** opens the
 Constants dialog, to add a constant the equation should use instead of fitting it. Under
-Options, *Parameters* lists each parameter with its initial value and limits; every
-other fit lists its parameters there too. An analysis keeps its own copy
+Options, a table lists each parameter with its initial value and limits. An analysis keeps its own copy
 of its equation, so editing or deleting a saved equation does not change fits you made
 with it.
 

@@ -163,15 +163,15 @@ def test_options_list_the_equation_parameters_with_their_starts(
 ) -> None:
     settings.equations = [LINE]
     dialog = open_dialog(qtbot, doc, settings)
-    label = dialog.forms["user_fit"].parameter_list
-    assert label is not None and not label.isHidden()
-    assert label.text().splitlines() == [
-        "Plateau: start smallest Y",
-        "Y0: start Y at smallest X",
-        "K: start 0.3, ≥ 0",
+    table = dialog.forms["user_fit"].parameter_table
+    assert table is not None and not table.isHidden()
+    assert table.rows() == [
+        ["Plateau", "Smallest Y", "None"],
+        ["Y0", "Y at smallest X", "None"],
+        ["K", "0.3", "≥ 0"],
     ]
     choose(dialog, "Line")
-    assert label.text() == "Slope: start 1"
+    assert table.rows() == [["Slope", "1", "None"]]
 
 
 def test_new_equation_shows_only_beside_curve_fits(

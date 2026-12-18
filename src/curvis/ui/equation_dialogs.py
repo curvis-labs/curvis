@@ -261,16 +261,13 @@ def _in_sentence(label: str) -> str:
     return label if first in ("X", "Y") else label[0].lower() + label[1:]
 
 
-def initial_text(s: ParameterSetting, *, in_sentence: bool = False) -> str:
-    """The initial value of ``s`` as the parameter table shows it, or lower case inside a
-    sentence."""
+def initial_text(s: ParameterSetting) -> str:
+    """The initial value of ``s`` as the parameter tables show it."""
     if s.fixed is not None:
-        return f"{'fixed' if in_sentence else 'Fixed'} at {format_number(s.fixed)}"
+        return f"Fixed at {format_number(s.fixed)}"
     if s.rule is not None:
         label = s.rule.label
-        if s.factor != 1:
-            return f"{format_number(s.factor)} × {_in_sentence(label)}"
-        return _in_sentence(label) if in_sentence else label
+        return label if s.factor == 1 else f"{format_number(s.factor)} × {_in_sentence(label)}"
     return format_number(s.value)
 
 
