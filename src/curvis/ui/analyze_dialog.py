@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -69,6 +70,7 @@ from curvis.ui.analyze_options import EquationPanel, FixedTable, ParameterTable,
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
     FIELD_WIDTH,
+    SECTION_SPACING,
     CollapsibleSection,
     DialogSkeleton,
     EmptyState,
@@ -76,7 +78,6 @@ from curvis.ui.dialogs import (
     Severity,
     buddy_label,
     choice_tabs,
-    columns,
     form_layout,
     secondary_label,
     set_tab_order,
@@ -536,11 +537,22 @@ class AnalyzeDialog(QDialog):
         body.addWidget(self.family_tabs)
         body.addWidget(self.family_description)
 
-        left, right = columns(body)
-        left.addWidget(self._build_data(), 1)
-        left.addWidget(self._build_options())
-        right.addWidget(self._build_analyses())
-        right.addWidget(self._build_about(), 1)
+        # A grid, so that Options starts level with About this analysis and is never
+        # taller: the top row is as high as the Analysis box, and the bottom row takes
+        # the rest. Options that need more room scroll inside their parameter table.
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(SECTION_SPACING)
+        grid.setVerticalSpacing(SECTION_SPACING)
+        body.addLayout(grid, 1)
+        data = self._build_data()
+        data.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        grid.addWidget(data, 0, 0)
+        grid.addWidget(self._build_analyses(), 0, 1)
+        grid.addWidget(self._build_options(), 1, 0)
+        grid.addWidget(self._build_about(), 1, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.setRowStretch(1, 1)
 
         self.family_tabs.currentChanged.connect(lambda _i: self._on_family_changed())
 
@@ -570,7 +582,7 @@ class AnalyzeDialog(QDialog):
 
     def _build_analyses(self) -> QGroupBox:
         self.analyses_box = QGroupBox("A&nalysis")
-        self.analyses_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.analyses_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self.analyses_box)
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText("Type to filter…")
@@ -618,7 +630,6 @@ class AnalyzeDialog(QDialog):
 
     def _build_options(self) -> QGroupBox:
         self.options_box = QGroupBox("Options")
-        self.options_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(self.options_box)
         self.options = FittedStack()
         self.forms: dict[str, ParamsForm] = {}
@@ -630,7 +641,21 @@ class AnalyzeDialog(QDialog):
                     form.advanced.toggled.connect(lambda _shown: self.options.updateGeometry())
                 self.forms[kind.id] = form
                 self.options.addWidget(form)
-        layout.addWidget(self.options)
+        # A parameter table that doesn't fit scrolls first (it shrinks to two rows); other
+        # options that don't fit scroll here, since the box is never taller than About.
+        self.options_scroll = QScrollArea()
+        self.options_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.options_scroll.setWidgetResizable(True)
+        self.options_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.options_scroll.viewport().setAutoFillBackground(False)
+        content = QWidget()
+        content.setAutoFillBackground(False)
+        inner = QVBoxLayout(content)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(self.options)
+        inner.addStretch(1)
+        self.options_scroll.setWidget(content)
+        layout.addWidget(self.options_scroll)
         return self.options_box
 
     def _build_about(self) -> QGroupBox:
