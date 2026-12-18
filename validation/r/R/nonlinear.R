@@ -31,6 +31,11 @@
 # - Band at `at` (units of the X column): fitted value -/+ qt(0.975, df) * sqrt(g V gᵀ),
 #   g the gradient in the free parameters (delta method).
 #
+# Bounds (user-defined fits, scripts/user_defined_fit.R): `lower` and `upper`, named
+# vectors over some free parameters, go to nlsLM, and the polish keeps every step inside
+# them. A free parameter that ends on a bound (within 1e-9 relative, as Curvis'
+# engine) makes the fit "no fit": Curvis reports it as ambiguous.
+#
 # No fit (fit_ok = false; every output except n is NaN):
 # - Fewer points than free parameters.
 # - No start converges (nlsLM fails or reports no convergence), or the optimum does not
@@ -56,8 +61,14 @@ finite_or_zero <- function(m) {
 # Nonlinear fit: list(ok = FALSE, reason) when there is no fit, else
 # list(ok = TRUE, p, free, rss, df, inv, n, starts_ok).
 # `starts` is a list of named vectors of every parameter; `fixed` a named vector.
-nl_fit <- function(model, x, y, starts, fixed = numeric()) {
+nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
+                   upper = numeric()) {
   free <- setdiff(model$params, names(fixed))
+  lo <- setNames(rep(-Inf, length(free)), free)
+  hi <- setNames(rep(Inf, length(free)), free)
+  lo[intersect(names(lower), free)] <- lower[intersect(names(lower), free)]
+  hi[intersect(names(upper), free)] <- upper[intersect(names(upper), free)]
+  bounded <- any(is.finite(c(lo, hi)))
   n <- length(y)
   if (n < length(free)) return(no_fit("fewer points than free parameters"))
   env <- new.env(parent = globalenv())
@@ -70,18 +81,19 @@ nl_fit <- function(model, x, y, starts, fixed = numeric()) {
   best <- NULL
   n_ok <- 0L
   for (s in starts) {
-    fit <- tryCatch(
-      suppressWarnings(minpack.lm::nlsLM(
-        formula, data = d, start = as.list(s[free]),
-        control = minpack.lm::nls.lm.control(ftol = 1e-15, ptol = 1e-15, maxiter = 1000))),
-      error = function(e) NULL)
+    args <- list(formula, data = d, start = as.list(pmin(pmax(s[free], lo), hi)),
+                 control = minpack.lm::nls.lm.control(ftol = 1e-15, ptol = 1e-15, maxiter = 1000))
+    if (bounded) args <- c(args, list(lower = unname(lo), upper = unname(hi)))
+    fit <- tryCatch(suppressWarnings(do.call(minpack.lm::nlsLM, args)), error = function(e) NULL)
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit
   }
   if (is.null(best)) return(no_fit(sprintf("none of the %d starts converged", length(starts))))
   p <- full_params(model, free, coef(best)[free], fixed)
-  p <- polish(model, p, free, x, y)
+  p <- polish(model, p, free, x, y, lo, hi)
+  on_bound <- free[on_limit(p[free], lo) | on_limit(p[free], hi)]
+  if (length(on_bound)) return(no_fit(paste("ended on its limit:", paste(on_bound, collapse = ", ")), p))
   r <- y - model$f(p, x)
   rss <- sum(r^2)
   jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
@@ -138,9 +150,13 @@ full_params <- function(model, free, values, fixed) {
   p
 }
 
-# Gauss-Newton steps with the analytic Jacobian, each halved until it lowers the RSS;
-# they stop when a step no longer lowers it.
-polish <- function(model, p, free, x, y) {
+# A value on a finite limit, within 1e-9 relative (as Curvis' engine).
+on_limit <- function(v, limit) is.finite(limit) & abs(v - limit) <= 1e-9 * pmax(1, abs(limit))
+
+# Gauss-Newton steps with the analytic Jacobian, each halved until it lowers the RSS
+# (and stays within the bounds `lo`, `hi` of the free parameters); they stop when a step
+# no longer lowers it.
+polish <- function(model, p, free, x, y, lo = -Inf, hi = Inf) {
   rss <- sum((y - model$f(p, x))^2)
   for (i in 1:100) {
     jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
@@ -150,6 +166,7 @@ polish <- function(model, p, free, x, y) {
     for (k in 0:30) {
       q <- p
       q[free] <- p[free] + step / 2^k
+      if (any(q[free] < lo | q[free] > hi)) next
       rss_q <- sum((y - model$f(q, x))^2)
       if (is.finite(rss_q) && rss_q < rss) {
         improved <- TRUE
@@ -274,9 +291,15 @@ tight_nls <- function(formula, data, start) {
 
 # Writes one fixture. `truth` (named vector of every parameter) seeds the starts; it
 # need not be the data's true curve (for cases without one, it is a sensible start).
+# `first_start` (named vector of every parameter) is tried before the starts from
+# `truth`; `lower` and `upper` are bounds (see nl_fit()). `extra_inputs`,
+# `extra_expected` and `extra_kinds` are added to the fixture as they are.
 nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeric(),
                        x_is_log = FALSE, x_min = -Inf, x_max = Inf, expect_fit = TRUE,
-                       scale = numeric(), relative = character(), crosscheck = NULL) {
+                       scale = numeric(), relative = character(), crosscheck = NULL,
+                       first_start = NULL, lower = numeric(), upper = numeric(),
+                       extra_inputs = list(), extra_expected = list(),
+                       extra_kinds = character()) {
   stopifnot(is.list(y), all(lengths(y) == length(x)), setequal(names(truth), model$params),
             all(names(fixed) %in% model$params))
   truth <- truth[model$params]
@@ -309,8 +332,9 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
              band_lower = "ci", band_upper = "ci")
 
   starts <- perturbed_starts(truth, scale, relative)
+  if (!is.null(first_start)) starts <- c(list(first_start[model$params]), starts)
   for (i in seq_along(starts)) starts[[i]][names(fixed)] <- fixed
-  f <- nl_fit(model, xf, ys, starts, fixed)
+  f <- nl_fit(model, xf, ys, starts, fixed, lower, upper)
   if (!f$ok) message(sprintf("  %s/%s: no fit (%s)", model$name, case, f$reason))
   if (f$ok) {
     out$fit_ok <- TRUE
@@ -369,14 +393,14 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
   inputs$fixed <- if (length(fixed)) lapply(as.list(fixed), function(v) scalar(as.double(v)))
                   else structure(list(), names = character())
   inputs <- c(inputs, list(x_min = scalar(as.double(x_min)), x_max = scalar(as.double(x_max)),
-                           at = as.double(at)))
+                           at = as.double(at)), extra_inputs)
   write_fixture(
     analysis = model$name,
     case = case,
     description = description,
     inputs = inputs,
-    expected = out,
-    kinds = kinds[names(out)],
+    expected = c(out, extra_expected),
+    kinds = c(kinds[names(out)], extra_kinds),
     packages = c("stats", "minpack.lm")
   )
   invisible(f)

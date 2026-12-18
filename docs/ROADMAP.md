@@ -232,6 +232,8 @@ R references: `minpack.lm::nlsLM` with the same equation, plus the NIST StRD non
 - Which initial-value rules to offer?
 - File format for exported equations: its own extension, or part of `.cvstyle`-style files?
 
+**Decision (Dec 18, 2026):** initial values are a number or a rule times a factor (default 1): Y at smallest X, Y at largest X, smallest, largest and middle Y, smallest, largest and middle X, and X at smallest, largest and middle Y. In an equation, X is the X value, built-in, project and global constants keep their values, and every other name is a parameter. Exported equations use their own `.cvfit` file (versioned JSON, one or more equations).
+
 ### Step 9.3 — Shared parameters and comparing fits *(format change)*
 
 This answers "is the EC50 different between these curves?"
