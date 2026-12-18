@@ -726,12 +726,20 @@
       "name": "test_user_defined_4pl_12_points_by_20_series",
       "fullname": "tests/bench/test_fit.py::test_user_defined_4pl_12_points_by_20_series",
       "stats": {
-        "min": 0.104
+        "min": 0.051909418
       },
       "runs": [
         {
-          "min": 0.104,
-          "median": 0.104
+          "min": 0.051909418,
+          "median": 0.0538160965
+        },
+        {
+          "min": 0.055673369,
+          "median": 0.058476603
+        },
+        {
+          "min": 0.054201971,
+          "median": 0.0549421655
         }
       ]
     },
