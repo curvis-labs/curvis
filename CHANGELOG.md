@@ -3,6 +3,17 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+### New
+
+- **Math functions in formulas**: EXP, LN, LOG10, SQRT, ABS and the trigonometric
+  functions SIN, COS, TAN, ASIN, ACOS and ATAN (in radians), which work row by row, and
+  IF(condition, a, b) with the comparisons < <= > >= = and <> (also ≤ ≥ ≠, == and !=).
+  A comparison gives 1 where it is true and 0 where it is false. The logarithm of 0 or a
+  negative number, the square root of a negative number and ASIN or ACOS outside −1 to 1
+  give an empty cell, as division by zero does.
+
 ## 1.5.1 — 2026-12-16
 
 ### New

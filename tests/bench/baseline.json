@@ -177,6 +177,27 @@
       ]
     },
     {
+      "name": "test_recalculate_math_formula_100k_rows",
+      "fullname": "tests/bench/test_formula.py::test_recalculate_math_formula_100k_rows",
+      "stats": {
+        "min": 0.00587083700003177
+      },
+      "runs": [
+        {
+          "min": 0.005969656999980089,
+          "median": 0.006215268000005381
+        },
+        {
+          "min": 0.00587083700003177,
+          "median": 0.006117418000030739
+        },
+        {
+          "min": 0.006027340999992248,
+          "median": 0.006248410499978263
+        }
+      ]
+    },
+    {
       "name": "test_recalculate_paired_calculation_100k_rows",
       "fullname": "tests/bench/test_formula.py::test_recalculate_paired_calculation_100k_rows",
       "stats": {

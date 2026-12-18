@@ -166,6 +166,48 @@ def test_custom_formula_with_columns_functions_and_constants(
     )
 
 
+def test_custom_formula_with_math_functions_and_if(
+    qtbot: QtBot, tab: DocumentTab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def setup(dialog: CalculateDialog) -> None:
+        dialog.set_kind(CalculationKind.CUSTOM)
+        dialog.set_formula("IF([X] > 1, LOG10({A}), -SQRT(ABS({A})))")
+        assert dialog.ok_button.isEnabled()
+
+    run_dialog(monkeypatch, setup)
+    assert tab.calculate()
+    settle(qtbot, tab)
+    expected = [-math.sqrt(2), -math.sqrt(4), math.log10(6), math.log10(10)]  # X = 0 … 3
+    np.testing.assert_allclose(column_values(tab, "A_calc"), expected, rtol=0, atol=0)
+
+
+def test_every_function_is_in_the_palette_with_a_description(
+    tab: DocumentTab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from curvis.formula import Function
+    from curvis.ui.calculate_dialog import FUNCTION_DESCRIPTIONS
+
+    assert set(FUNCTION_DESCRIPTIONS) == set(Function)
+
+    def setup(dialog: CalculateDialog) -> None:
+        dialog.set_kind(CalculationKind.CUSTOM)
+        dialog.set_formula("")
+        dialog.palette_buttons["functions"].setChecked(True)
+        texts = [dialog.palette_list.item(i).text() for i in range(dialog.palette_list.count())]
+        for function in Function:
+            assert any(t.startswith(function.signature) for t in texts), function
+        if_item = next(
+            dialog.palette_list.item(i)
+            for i in range(dialog.palette_list.count())
+            if dialog.palette_list.item(i).text().startswith("IF(")
+        )
+        dialog.palette_list.itemActivated.emit(if_item)
+        assert dialog.formula == "IF(, , )"
+
+    run_dialog(monkeypatch, setup, accept=False)
+    tab.calculate()
+
+
 def test_editing_a_generated_formula_makes_it_custom(
     tab: DocumentTab, monkeypatch: pytest.MonkeyPatch
 ) -> None:

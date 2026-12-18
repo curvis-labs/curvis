@@ -275,6 +275,164 @@ def test_repeated_column_functions_are_computed_once() -> None:
 # --- constants -------------------------------------------------------------------
 
 
+# --- math functions, comparisons and IF ---------------------------------------------
+
+
+def test_exp_and_logarithms() -> None:
+    same(run("EXP([B])"), [math.exp(2), 1.0, math.exp(5), math.exp(-2), math.exp(3)])
+    same(run("LN(EXP(1))"), [1.0] * 5)
+    same(run("LOG10([Dose (µM)])"), [-1.0, 0.0, 1.0, 2.0, 3.0])
+    same(run("LN([Dose (µM)])"), [math.log(x) for x in (0.1, 1.0, 10.0, 100.0, 1000.0)])
+
+
+def test_logarithm_and_square_root_outside_their_domain_give_nan() -> None:
+    same(run("LN([B])"), [math.log(2), NAN, math.log(5), NAN, math.log(3)])
+    same(run("LOG10([B])"), [math.log10(2), NAN, math.log10(5), NAN, math.log10(3)])
+    same(run("SQRT([A])"), [1.0, math.sqrt(2), NAN, 2.0, NAN])
+    same(run("LN(-0) + LOG10(0) + SQRT(-1e-300)"), [NAN] * 5)
+    same(run("SQRT(-0)"), [-0.0] * 5)  # IEEE: the square root of −0 is −0
+
+
+def test_exp_overflow_gives_nan_and_underflow_gives_zero() -> None:
+    same(run("EXP(710)"), [NAN] * 5)
+    same(run("EXP(-1000)"), [0.0] * 5)
+
+
+def test_abs() -> None:
+    same(run("ABS([A])"), [1.0, 2.0, NAN, 4.0, 3.0])
+    same(run("ABS(-0)"), [0.0] * 5)
+
+
+TRIG = ("SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN")
+
+
+def test_trigonometric_functions_use_radians() -> None:
+    same(run("SIN(0) + COS(0) + TAN(0)"), [1.0] * 5)
+    np.testing.assert_allclose(run("SIN(pi / 2)"), [1.0] * 5, rtol=0, atol=0)
+    np.testing.assert_allclose(run("COS(pi)"), [-1.0] * 5, rtol=0, atol=0)
+    np.testing.assert_allclose(run("TAN(pi / 4)"), [1.0] * 5, rtol=1e-15)
+    same(run("ASIN(1) * 2"), [math.pi] * 5)
+    same(run("ACOS(-1)"), [math.pi] * 5)
+    same(run("ATAN(1) * 4"), [math.pi] * 5)
+    same(run("ASIN(0) + ACOS(1) + ATAN(0)"), [0.0] * 5)
+
+
+def test_inverse_sine_and_cosine_outside_minus_one_to_one_give_nan() -> None:
+    x = np.array([-1.5, -1.0, 0.5, 1.0, 1.0000001])
+    # Within one ulp of the C library (see test_math_functions_are_within_one_ulp_of_libm).
+    expected_asin = [NAN, -math.pi / 2, math.asin(0.5), math.pi / 2, NAN]
+    np.testing.assert_allclose(run("ASIN([X])", {"X": x}), expected_asin, rtol=3e-16, atol=0)
+    expected_acos = [NAN, math.pi, math.acos(0.5), 0.0, NAN]
+    np.testing.assert_allclose(run("ACOS([X])", {"X": x}), expected_acos, rtol=3e-16, atol=0)
+    np.testing.assert_allclose(run("ATAN([X])", {"X": x}), np.arctan(x), rtol=3e-16, atol=0)
+
+
+def test_trigonometric_functions_of_huge_or_missing_values() -> None:
+    same(run("SIN(1e308) * 0 + COS(1e308) * 0"), [0.0] * 5)  # finite, if meaningless
+    for function in TRIG:
+        same(run(f"{function}([Empty])"), [NAN] * 5)
+
+
+def test_math_functions_of_missing_values_give_nan() -> None:
+    for function in ("EXP", "LN", "LOG10", "SQRT", "ABS"):
+        same(run(f"{function}([Empty])"), [NAN] * 5)
+
+
+@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT", "ABS", *TRIG])
+@pytest.mark.parametrize("x", [0.1, 0.3, 0.99, 2.5, 7.0, 1e-5, 123.456, 1e10])
+def test_math_functions_do_not_depend_on_where_the_value_comes_from(
+    function: str, x: float
+) -> None:
+    typed = run(f"{function}({x!r})")
+    from_column = run(f"{function}([X])", {"X": np.full(5, x)})
+    np.testing.assert_array_equal(typed, from_column)
+
+
+@pytest.mark.parametrize("function", ["EXP", "LN", "LOG10", "SQRT", *TRIG])
+def test_math_functions_are_within_one_ulp_of_libm(function: str) -> None:
+    reference = {"EXP": math.exp, "LN": math.log, "LOG10": math.log10, "SQRT": math.sqrt,
+                 "SIN": math.sin, "COS": math.cos, "TAN": math.tan, "ASIN": math.asin,
+                 "ACOS": math.acos, "ATAN": math.atan}  # fmt: skip
+    rng = np.random.default_rng(3)
+    x = np.concatenate([rng.uniform(1e-6, 50, 2000), 10.0 ** np.arange(-300, 301)])
+    if function == "EXP":
+        x = np.concatenate([rng.uniform(-700, 700, 2000), -x[:2000]])
+    if function in ("SIN", "COS", "TAN"):
+        x = np.concatenate([rng.uniform(-100, 100, 2000), 10.0 ** np.arange(-300, 6)])
+    if function in ("ASIN", "ACOS"):
+        x = np.concatenate([rng.uniform(-1, 1, 2000), [-1.0, -0.5, 0.0, 0.5, 1.0]])
+    actual = run(f"{function}([X])", {"X": x}, len(x))
+    for value, result in zip(x, actual, strict=True):
+        expected = reference[function](float(value))
+        assert abs(result - expected) <= math.ulp(expected), (function, value)
+
+
+def test_logarithms_of_powers_of_ten_are_exact() -> None:
+    x = 10.0 ** np.arange(-20, 21)
+    same(run("LOG10([X])", {"X": x}, len(x)), list(np.arange(-20.0, 21.0)))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("[A] < [B]", [1, 0, NAN, 0, 1]), ("[A] <= 2", [1, 1, NAN, 0, 1]),
+     ("[A] > [B]", [0, 1, NAN, 1, 0]), ("[A] >= 4", [0, 0, NAN, 1, 0]),
+     ("[A] = 2", [0, 1, NAN, 0, 0]), ("[A] <> 2", [1, 0, NAN, 1, 1]),
+     ("[A] ≠ [Empty]", [NAN] * 5), ("1 < 2", [1] * 5), ("2 = 1", [0] * 5)],
+)  # fmt: skip
+def test_comparisons_give_one_zero_or_nan(text: str, expected: list[float]) -> None:
+    same(run(text), expected)
+
+
+def test_equality_is_exact() -> None:
+    same(run("0.1 + 0.2 = 0.3"), [0.0] * 5)
+    same(run("-0 = 0"), [1.0] * 5)
+    same(run("1 / 0 = 1 / 0"), [NAN] * 5)  # division by zero is missing, not equal
+
+
+def test_comparisons_can_be_used_as_numbers() -> None:
+    same(run("([A] > 0) * [B]"), [2.0, 0.0, NAN, -2.0, 0.0])
+    same(run("SUM([A] > 0)"), [3.0] * 5)  # how many values are above 0
+    same(run("(1 < 2) < 3"), [1.0] * 5)
+
+
+def test_if() -> None:
+    same(run("IF([A] > 0, [A], 0)"), [1.0, 2.0, NAN, 4.0, 0.0])
+    same(run("IF([B], 1, 2)"), [1.0, 2.0, 1.0, 1.0, 1.0])  # any number but 0 is true
+    same(run("IF(1, [B], [A])"), [2.0, 0.0, 5.0, -2.0, 3.0])
+    same(run("IF(0, [B], [A])"), [1.0, 2.0, NAN, 4.0, -3.0])
+    same(run("IF([A] > 1, 10, 20)"), [20.0, 10.0, NAN, 10.0, 20.0])
+
+
+def test_if_with_a_missing_condition_gives_nan() -> None:
+    same(run("IF([Empty], 1, 2)"), [NAN] * 5)
+    same(run("IF([Empty] > 0, 1, 2)"), [NAN] * 5)
+    same(run("IF(1 / 0, 1, 2)"), [NAN] * 5)
+
+
+def test_if_takes_only_the_chosen_value() -> None:
+    """The branch not taken may be NaN or undefined in a row without affecting it."""
+    same(run("IF([B] > 0, LN([B]), 0)"), [math.log(2), 0.0, math.log(5), 0.0, math.log(3)])
+    same(run("IF([A] > 0, 1, [Empty])"), [1.0, 1.0, NAN, 1.0, NAN])
+
+
+def test_nested_if_for_a_piecewise_model() -> None:
+    """Plateau, then exponential decay from X0: a model that needs IF."""
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    result = run("IF([X] < 2, 10, 10 * EXP(-0.5 * ([X] - 2)))", {"X": x})
+    same(result, [10.0, 10.0, 10.0, 10 * math.exp(-0.5), 10 * math.exp(-1.0)])
+    same(run("IF([X] < 1, -1, IF([X] < 3, 0, 1))", {"X": x}), [-1, 0, 0, 1, 1])
+
+
+def test_if_with_column_functions() -> None:
+    same(run("IF([A] > MEAN([A]), 1, 0)"), [0.0, 1.0, NAN, 1.0, 0.0])
+
+
+def test_math_functions_have_no_warnings_and_no_infinities() -> None:
+    x = np.array([0.0, -1.0, 1e308, -1e308, NAN])
+    result = run("EXP([X]) + LN([X]) + LOG10([X]) + SQRT([X]) + ABS([X])", {"X": x})
+    assert not np.isinf(result).any()
+
+
 def test_builtin_constants() -> None:
     same(run("pi"), [math.pi] * 5)
     same(run("π", n_rows=1), [math.pi])

@@ -15,11 +15,27 @@ import html
 import re
 from functools import cache
 
-from curvis.formula.ast import Binary, BinaryOp, ConstantRef, Node, Number, Unary, UnaryOp
+from curvis.formula.ast import (
+    Binary,
+    BinaryOp,
+    Call,
+    ConstantRef,
+    Function,
+    Node,
+    Number,
+    Unary,
+    UnaryOp,
+)
 from curvis.formula.parser import Formula, parse
 
-_ADD, _MUL, _UNARY, _POW, _ATOM = 1, 2, 3, 4, 5
+_CMP, _ADD, _MUL, _UNARY, _POW, _ATOM = 0, 1, 2, 3, 4, 5
 _PRECEDENCE = {
+    BinaryOp.LT: _CMP,
+    BinaryOp.LE: _CMP,
+    BinaryOp.GT: _CMP,
+    BinaryOp.GE: _CMP,
+    BinaryOp.EQ: _CMP,
+    BinaryOp.NE: _CMP,
     BinaryOp.ADD: _ADD,
     BinaryOp.SUB: _ADD,
     BinaryOp.MUL: _MUL,
@@ -33,6 +49,24 @@ _SYMBOLS = {
     BinaryOp.MUL: " · ",
     BinaryOp.DIV: " / ",
     BinaryOp.MOD: " % ",
+    BinaryOp.LT: " &lt; ",
+    BinaryOp.LE: " ≤ ",
+    BinaryOp.GT: " &gt; ",
+    BinaryOp.GE: " ≥ ",
+    BinaryOp.EQ: " = ",
+    BinaryOp.NE: " ≠ ",
+}
+_FUNCTION_NAMES = {
+    Function.EXP: "exp",
+    Function.LN: "ln",
+    Function.LOG10: "log<sub>10</sub>",
+    Function.SQRT: "√",
+    Function.SIN: "sin",
+    Function.COS: "cos",
+    Function.TAN: "tan",
+    Function.ASIN: "arcsin",
+    Function.ACOS: "arccos",
+    Function.ATAN: "arctan",
 }
 NO_BREAK = 100
 """A depth at which nothing wraps (inside a power)."""
@@ -86,11 +120,19 @@ def _render(node: Node, source: str, depth: int) -> str:
             right_parens = _precedence(right) < mine or (
                 _precedence(right) == mine and not keeps_order
             )
-            left_text = _wrap(left, source, depth, _precedence(left) < mine)
+            # Comparisons do not chain: (a < b) < c keeps its parentheses.
+            left_parens = _precedence(left) < mine or (mine == _CMP == _precedence(left))
+            left_text = _wrap(left, source, depth, left_parens)
             symbol = _SYMBOLS[op]
-            if not (mine == _ADD and depth <= 1):
+            if not (mine <= _ADD and depth <= 1):
                 symbol = symbol.replace(" ", "&nbsp;")
             return left_text + symbol + _wrap(right, source, depth, right_parens)
+        case Call(Function.ABS, (arg,)):
+            return f"|{_render(arg, source, depth + 1)}|"
+        case Call(function, args):
+            name = _FUNCTION_NAMES.get(function, function.value)
+            inner = ", ".join(_render(a, source, depth + 1) for a in args)
+            return f"{name}({inner})"
     raise ValueError(f"an equation cannot show {type(node).__name__}")
 
 

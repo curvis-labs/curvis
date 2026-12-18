@@ -35,10 +35,10 @@ GITHUB = f"https://github.com/{REPO_SLUG}"
 # Screenshot -> crop box (left, top, right, bottom) in the PNG's own pixels, or None.
 # Crops keep the app's text readable at web size. Check them when the screenshots change.
 SHOTS = {
-    "graph-panel": (0, 0, 2200, 1100),         # hero: table and fitted curve, no empty rows
-    "categories": (0, 0, 1480, 560),           # the two-level header of a category table
+    "graph-panel": (0, 0, 2200, 1100),  # hero: table and fitted curve, no empty rows
+    "categories": (0, 0, 1480, 560),  # the two-level header of a category table
     "analyze-fit": None,
-    "results-panel": (1160, 170, 2200, 900),   # the Results panel alone
+    "results-panel": (1160, 170, 2200, 900),  # the Results panel alone
     "graph-comparisons": (1160, 400, 2200, 1100),  # the bar graph with its brackets
 }
 
@@ -86,6 +86,7 @@ HIDE_ARCH_LINUX = True
 
 # ---------------------------------------------------------------- release data
 
+
 def release_from_github() -> dict | None:
     req = urllib.request.Request(
         f"https://api.github.com/repos/{REPO_SLUG}/releases/latest",
@@ -113,16 +114,28 @@ def release_from_github() -> dict | None:
 
 def release_from_changelog(repo: Path) -> dict:
     """Latest released version in CHANGELOG.md, with the file names release.yml makes."""
-    m = re.search(r"^## (\d+\.\d+\.\d+) — (\d{4}-\d{2}-\d{2})", (repo / "CHANGELOG.md").read_text(), re.M)
+    m = re.search(
+        r"^## (\d+\.\d+\.\d+) — (\d{4}-\d{2}-\d{2})", (repo / "CHANGELOG.md").read_text(), re.M
+    )
     if not m:
         sys.exit("CHANGELOG.md has no released version")
     v, date = m.groups()
     tag = f"v{v}"
-    names = [f"Curvis-{v}-setup.exe", f"Curvis-{v}-macos-arm64.dmg", f"curvis_{v}_amd64.deb",
-             f"Curvis-{v}-x86_64.AppImage", "SHA256SUMS.txt"]
+    names = [
+        f"Curvis-{v}-setup.exe",
+        f"Curvis-{v}-macos-arm64.dmg",
+        f"curvis_{v}_amd64.deb",
+        f"Curvis-{v}-x86_64.AppImage",
+        "SHA256SUMS.txt",
+    ]
     return {
-        "version": v, "tag": tag, "date": date, "url": f"{GITHUB}/releases/tag/{tag}",
-        "assets": [{"name": n, "url": f"{GITHUB}/releases/download/{tag}/{n}", "size": 0} for n in names],
+        "version": v,
+        "tag": tag,
+        "date": date,
+        "url": f"{GITHUB}/releases/tag/{tag}",
+        "assets": [
+            {"name": n, "url": f"{GITHUB}/releases/download/{tag}/{n}", "size": 0} for n in names
+        ],
     }
 
 
@@ -152,16 +165,23 @@ def asset_cards(rel: dict) -> str:
 
 # ---------------------------------------------------------------- validation numbers
 
+
 def validation_numbers(repo: Path) -> dict:
     text = (repo / "docs/validation-report.md").read_text()
     m = re.search(r"(\d[\d,]*) analyses, (\d[\d,]*) fixtures, (\d[\d,]*) values compared", text)
     t = re.search(r"`pytest tests/validation`: (\d[\d,]*) passed", text)
     if not m:
         sys.exit("could not read the summary line of docs/validation-report.md")
-    return {"N_ANALYSES": m[1], "N_FIXTURES": m[2], "N_VALUES": m[3], "N_TESTS": f"{int(t[1].replace(',', '')):,}" if t else "All"}
+    return {
+        "N_ANALYSES": m[1],
+        "N_FIXTURES": m[2],
+        "N_VALUES": m[3],
+        "N_TESTS": f"{int(t[1].replace(',', '')):,}" if t else "All",
+    }
 
 
 # ---------------------------------------------------------------- pages and assets
+
 
 def fill(text: str, values: dict) -> str:
     for k, v in values.items():
@@ -173,22 +193,41 @@ def fill(text: str, values: dict) -> str:
 
 def pretty_date(iso: str) -> str:
     y, m, d = map(int, iso.split("-"))
-    months = "January February March April May June July August September October November December".split()
+    months = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ]
     return f"{months[m - 1]} {d}, {y}"
 
 
 def json_ld(rel: dict) -> str:
     """schema.org data for the home and download pages. Google shows its software
     rich result only with real ratings or reviews; never add made-up ones."""
-    org = {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Curvis", "url": f"{SITE}/",
-           "logo": f"{SITE}/assets/logo.svg", "sameAs": [GITHUB]}
+    org = {
+        "@type": "Organization",
+        "@id": f"{SITE}/#org",
+        "name": "Curvis",
+        "url": f"{SITE}/",
+        "logo": f"{SITE}/assets/logo.svg",
+        "sameAs": [GITHUB],
+    }
     app = {
         "@type": "SoftwareApplication",
         "@id": f"{SITE}/#app",
         "name": "Curvis",
         "description": "Free, open-source desktop app for analyzing and plotting scientific data: "
-                       "t tests, ANOVA, dose-response and other curve fits, survival analysis and "
-                       "publication-ready graphs, with every analysis validated against R.",
+        "t tests, ANOVA, dose-response and other curve fits, survival analysis and "
+        "publication-ready graphs, with every analysis validated against R.",
         "url": f"{SITE}/",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Windows 10, Windows 11, macOS 12 or later (Apple silicon), Linux",
@@ -204,10 +243,16 @@ def json_ld(rel: dict) -> str:
         "publisher": {"@id": f"{SITE}/#org"},
         "sameAs": [GITHUB],
     }
-    site = {"@type": "WebSite", "@id": f"{SITE}/#site", "name": "Curvis", "url": f"{SITE}/",
-            "publisher": {"@id": f"{SITE}/#org"}}
-    return json.dumps({"@context": "https://schema.org", "@graph": [site, org, app]},
-                      ensure_ascii=False).replace("</", "<\\/")
+    site = {
+        "@type": "WebSite",
+        "@id": f"{SITE}/#site",
+        "name": "Curvis",
+        "url": f"{SITE}/",
+        "publisher": {"@id": f"{SITE}/#org"},
+    }
+    return json.dumps(
+        {"@context": "https://schema.org", "@graph": [site, org, app]}, ensure_ascii=False
+    ).replace("</", "<\\/")
 
 
 def write_sitemap(dist: Path, rel: dict) -> None:
@@ -222,7 +267,8 @@ def write_sitemap(dist: Path, rel: dict) -> None:
     items = "".join(f"<url><loc>{u}</loc><lastmod>{rel['date']}</lastmod></url>\n" for u in urls)
     (dist / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items + "</urlset>\n")
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items + "</urlset>\n"
+    )
     (dist / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n")
 
 
@@ -231,7 +277,9 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
         "VERSION": rel["version"],
         "DATE": pretty_date(rel["date"]),
         "RELEASE_URL": rel["url"],
-        "SUMS_URL": next((a["url"] for a in rel["assets"] if a["name"] == "SHA256SUMS.txt"), rel["url"]),
+        "SUMS_URL": next(
+            (a["url"] for a in rel["assets"] if a["name"] == "SHA256SUMS.txt"), rel["url"]
+        ),
         "RELEASE_JSON": json.dumps(rel).replace("</", "<\\/"),
         "ASSET_CARDS": asset_cards(rel),
         "JSON_LD": json_ld(rel),
@@ -249,7 +297,9 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
 
     assets = dist / "assets"
     icons = repo / "src/curvis/ui/icons"
-    shutil.copy2(icons / "curvis_dark.svg", assets / "logo.svg")  # navy tile: shows on the navy header
+    shutil.copy2(
+        icons / "curvis_dark.svg", assets / "logo.svg"
+    )  # navy tile: shows on the navy header
     shutil.copy2(icons / "curvis_dark.svg", assets / "favicon.svg")
 
     (assets / "shots").mkdir(exist_ok=True)
@@ -268,11 +318,11 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
 
 def og_image(repo: Path, out: Path, version: str) -> None:
     """1200 x 630 link preview: the main window on the brand navy, with the name."""
-    W, H = 1200, 630
-    img = Image.new("RGB", (W, H), "#1d3557")
+    width, height = 1200, 630
+    img = Image.new("RGB", (width, height), "#1d3557")
     shot = Image.open(repo / "docs/user-guide/images/graph-panel.png").convert("RGB")
     shot = shot.resize((760, round(shot.height * 760 / shot.width)), Image.LANCZOS)
-    img.paste(shot, (W - 760 + 40, H - shot.height + 60))
+    img.paste(shot, (width - 760 + 40, height - shot.height + 60))
     d = ImageDraw.Draw(img)
     try:
         big = ImageFont.truetype("DejaVuSans-Bold.ttf", 76)
@@ -346,21 +396,21 @@ def front_matter(dst: str, text: str) -> str:
 # Pages whose first paragraph doesn't describe them well.
 DESCRIPTIONS = {
     "getting-started.md": "Install Curvis, import a CSV file, fit a dose-response curve and read "
-                          "its EC50, then export a graph for your paper, in a few minutes.",
+    "its EC50, then export a graph for your paper, in a few minutes.",
     "analyses.md": "Run t tests, ANOVA, non-parametric and normality tests, correlation, "
-                   "dose-response and other curve fits, and Kaplan-Meier survival in Curvis.",
+    "dose-response and other curve fits, and Kaplan-Meier survival in Curvis.",
     "calculations.md": "Calculated columns in Curvis: baseline subtraction, normalize to 0–100%, "
-                       "fold change and custom formulas, with built-in physical constants.",
+    "fold change and custom formulas, with built-in physical constants.",
     "import.md": "Import CSV, TSV and Excel files into Curvis with a live preview, and open "
-                 "GraphPad Prism .pzfx and .prism data tables.",
+    "GraphPad Prism .pzfx and .prism data tables.",
     "index.md": "The Curvis user guide: data tables, importing, formulas, statistical analyses, "
-                "curve fits, graphs, projects and keyboard shortcuts.",
+    "curve fits, graphs, projects and keyboard shortcuts.",
     "validation-report.md": "How Curvis results compare with R and the NIST reference datasets, "
-                            "analysis by analysis, for the current release.",
+    "analysis by analysis, for the current release.",
     "changelog.md": "What changed in each Curvis release: new analyses, graph options, "
-                    "fixes and file-format changes.",
+    "fixes and file-format changes.",
     "keyboard.md": "Keyboard shortcuts in Curvis, the command palette (Ctrl+K), and "
-                   "accessibility for screen readers and keyboard-only use.",
+    "accessibility for screen readers and keyboard-only use.",
 }
 
 
@@ -370,7 +420,9 @@ def build_docs(repo: Path, dist: Path) -> None:
     stage.mkdir(parents=True)
     shutil.copytree(repo / "docs/user-guide/images", stage / "images")
     shutil.copy2(repo / "docs/validation-report.pdf", stage / "validation-report.pdf")
-    shutil.copytree(HERE / "docs-theme/stylesheets", stage / "stylesheets")  # overrides/ is custom_dir
+    shutil.copytree(
+        HERE / "docs-theme/stylesheets", stage / "stylesheets"
+    )  # overrides/ is custom_dir
     (stage / "assets").mkdir()
     icons = repo / "src/curvis/ui/icons"
     shutil.copy2(icons / "curvis_dark.svg", stage / "assets/logo.svg")
@@ -382,20 +434,36 @@ def build_docs(repo: Path, dist: Path) -> None:
         text = rewrite_links(text, src, staged)
         if dst == "index.md":
             # A note for developers, not readers of the site.
-            text = re.sub(r"\n+The screenshots come from the app itself.*\Z", "\n", text, flags=re.S)
+            text = re.sub(
+                r"\n+The screenshots come from the app itself.*\Z", "\n", text, flags=re.S
+            )
         if dst == "changelog.md" and HIDE_ARCH_LINUX:
-            text, n = re.subn(r"^- \*\*Arch Linux\*\*:.*?\n(?=- |\n|#)", "", text, flags=re.M | re.S)
+            text, n = re.subn(
+                r"^- \*\*Arch Linux\*\*:.*?\n(?=- |\n|#)", "", text, flags=re.M | re.S
+            )
             if not n:
                 print("note: no Arch Linux bullet found in CHANGELOG.md")
         if dst == "validation-report.md":
             text = text.replace("; do not edit it by hand", "")
-            text = text.replace("# Curvis validation report\n",
-                                "# Curvis validation report\n\n[Download as PDF](validation-report.pdf)\n", 1)
+            text = text.replace(
+                "# Curvis validation report\n",
+                "# Curvis validation report\n\n[Download as PDF](validation-report.pdf)\n",
+                1,
+            )
         (stage / dst).write_text(front_matter(dst, text))
 
     subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build", "--clean", "-f", str(HERE / "mkdocs.yml"),
-         "-d", str(dist / "docs")],
+        [
+            sys.executable,
+            "-m",
+            "mkdocs",
+            "build",
+            "--clean",
+            "-f",
+            str(HERE / "mkdocs.yml"),
+            "-d",
+            str(dist / "docs"),
+        ],
         check=True,
     )
     (dist / "docs/404.html").unlink(missing_ok=True)  # the site-wide 404.html covers /docs/
@@ -406,7 +474,9 @@ def build_docs(repo: Path, dist: Path) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--repo", type=Path, required=True, help="checkout of curvis-labs/curvis")
     ap.add_argument("--out", type=Path, default=HERE / "dist")
     ap.add_argument("--offline", action="store_true", help="take the release from CHANGELOG.md")
