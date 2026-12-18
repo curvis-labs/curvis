@@ -139,7 +139,10 @@ Equations are kept in **this project** (in the project file, so they travel with
 works) or in **all projects** (in the Settings). While a user-defined fit is chosen, the
 **Edit** and **Delete** buttons next to the filter field change (or rename) and delete it.
 In the equation dialog, **Export…** saves the equation to a `.cvfit` file to share with
-colleagues, and **Import…** fills the dialog in from one. An analysis keeps its own copy
+colleagues, and **Import…** fills the dialog in from one. **Constants…** opens the
+Constants dialog, to add a constant the equation should use instead of fitting it. Under
+Options, *Parameters* lists each parameter with its initial value and limits; every
+other fit lists its parameters there too. An analysis keeps its own copy
 of its equation, so editing or deleting a saved equation does not change fits you made
 with it.
 

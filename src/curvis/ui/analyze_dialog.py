@@ -65,7 +65,7 @@ from curvis.analysis.base import (
 )
 from curvis.core import Document
 from curvis.data import ColumnRole, Table
-from curvis.ui.analyze_options import EquationPanel, FixedTable, XRangeEditor
+from curvis.ui.analyze_options import EquationPanel, FixedTable, XRangeEditor, value_text
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
     FIELD_WIDTH,
@@ -178,14 +178,28 @@ class ParamsForm(QWidget):
                 form.addRow(label, widget)
         if self.x_range is not None:
             main.addRow(self.x_range)  # directly under the log check box (DESIGN.md)
+        self._main = main
+        self.parameter_list: QLabel | None = None
+        if _curve_fit(analysis_type) is not None:
+            self.parameter_list = QLabel()
+            self.parameter_list.setObjectName("parameter_list")
+            self.parameter_list.setWordWrap(True)
+            self.parameter_list.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            self.parameter_list.setAccessibleName("Parameters")
+            main.addRow(QLabel("Parameters"), self.parameter_list)
+            self.changed.connect(self.show_parameters)
         for f, _info in param_fields(analysis_type.params_type):
             self._set(f.name, getattr(defaults, f.name))
         self.changed.connect(self._update_enabled)
         self._update_enabled()
+        self.show_parameters()
         if advanced_form.rowCount():
             self.advanced = CollapsibleSection(parent=self)
             self.advanced.content_layout.addLayout(advanced_form)
             layout.addWidget(self.advanced)
+            self.advanced.toggled.connect(lambda _shown: self.show_parameters())
         if not main.rowCount() and self.advanced is None:
             main.addRow(secondary_label("This analysis has no options."))
 
@@ -336,6 +350,50 @@ class ParamsForm(QWidget):
         for f, _info in param_fields(self.analysis_type.params_type):
             self._set(f.name, getattr(params, f.name))
         self._update_enabled()
+        self.show_parameters()
+
+    def parameter_lines(self) -> list[str]:
+        """What *Parameters* lists: each parameter the fit reports, with how a fixed one is
+        fixed; for a user-defined fit also its initial value and limits."""
+        fit = _curve_fit(self.analysis_type)
+        if fit is None:
+            return []
+        try:
+            params = self.params()
+        except (ValueError, AnalysisError):
+            return []
+        if self.analysis_type.id == USER_FIT:
+            from curvis.ui.equation_dialogs import initial_text, limits_text
+
+            lines = []
+            for s in fit.settings(params):
+                notes = [initial_text(s, in_sentence=True)]
+                limits = limits_text(s)
+                if limits and limits != "None":
+                    notes.append(limits)
+                start = "" if s.fixed is not None else "start "
+                lines.append(f"{s.shown}: {start}{', '.join(notes)}")
+            return lines
+        try:
+            fixed = fit.fixed_values(params)
+        except AnalysisError:
+            fixed = {}
+        return [
+            label if name not in fixed else f"{label} (fixed at {value_text(fixed[name])})"
+            for name, label in fit.fitted_parameters(params)
+        ]
+
+    def show_parameters(self) -> None:
+        if self.parameter_list is None:
+            return
+        lines = self.parameter_lines()
+        text = ("\n" if self.analysis_type.id == USER_FIT else ", ").join(lines)
+        self.parameter_list.setText(text)
+        # An open Advanced section lists them already, in its Fix table.
+        in_fix_table = (
+            self.fixed is not None and self.advanced is not None and self.advanced.expanded
+        )
+        self._main.setRowVisible(self.parameter_list, bool(text) and not in_fix_table)
 
     def params(self) -> Params:
         values = {
@@ -426,6 +484,7 @@ class AnalyzeDialog(QDialog):
     ``recent`` are the ids of recently used analysis types, newest first. ``equations``
     are the saved equations of user-defined fits (default: the project's only), and
     ``constants`` the project's and global constants by name (default: the project's).
+    ``manage_constants`` opens the Constants dialog and returns the constants afterwards.
     """
 
     def __init__(
@@ -437,6 +496,7 @@ class AnalyzeDialog(QDialog):
         recent: Sequence[str] = (),
         equations: EquationLibrary | None = None,
         constants: Mapping[str, float] | None = None,
+        manage_constants: Callable[[], Mapping[str, float]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -448,6 +508,7 @@ class AnalyzeDialog(QDialog):
         self.constants = dict(
             constants if constants is not None else resolve_constants((), document.constants)
         )
+        self.manage_constants = manage_constants
         self.exec_dialog: Callable[[QDialog], int] = lambda dialog: dialog.exec()
         """Runs the dialogs this one opens (tests replace it)."""
         self._equation_key = ""
@@ -756,6 +817,7 @@ class AnalyzeDialog(QDialog):
             return
         self._shown_family = family
         kinds = self.types.get(family, [])
+        self._show_new_equation()
         quiet = self.palette().color(QPalette.ColorRole.PlaceholderText)
         with QSignalBlocker(self.analysis_list), QSignalBlocker(self.filter_edit):
             self.filter_edit.clear()
@@ -1128,9 +1190,15 @@ class AnalyzeDialog(QDialog):
 
     def _connect_equation_panel(self) -> None:
         """The equation buttons apply only where user-defined fits can be made."""
-        shown = USER_FIT in self.forms
-        self.new_equation_button.setVisible(shown)
+        self._show_new_equation()
         self._show_equation_state()
+
+    def _show_new_equation(self) -> None:
+        """*New equation* only beside the list that holds user-defined fits."""
+        family = self._shown_family
+        kinds = self.types.get(family, []) if family is not None else []
+        shown = USER_FIT in self.forms and any(k.id == USER_FIT for k in kinds)
+        self.new_equation_button.setVisible(shown)
 
     def _load_equation(self, text: str) -> None:
         """Choose the saved equation an edited analysis was made with, if it is saved
@@ -1178,6 +1246,7 @@ class AnalyzeDialog(QDialog):
         else:
             text = ""
         panel.set_text(text)
+        self.forms[USER_FIT].show_parameters()
         self._show_equation_state()
 
     def _show_equation_state(self) -> None:
@@ -1254,12 +1323,15 @@ class AnalyzeDialog(QDialog):
             place=saved.place if saved is not None and equation is not None else Place.PROJECT,
             settings_allowed=self.library.has_settings,
             folder=self.library.folder,
+            manage_constants=self.manage_constants,
             parent=self,
         )
         dialog.exec_dialog = self.exec_dialog
         try:
             accepted = self.exec_dialog(dialog)
             self.library.folder = dialog.folder
+            if dialog.managed_constants is not None:
+                self.constants = dict(dialog.managed_constants)
             if not accepted:
                 return False
             edited, place = dialog.equation(), dialog.place

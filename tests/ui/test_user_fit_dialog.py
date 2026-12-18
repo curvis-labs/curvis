@@ -158,6 +158,69 @@ def test_edit_and_delete_show_only_for_a_user_defined_fit(
     assert not dialog.new_equation_button.isHidden()
 
 
+def test_options_list_the_equation_parameters_with_their_starts(
+    qtbot: QtBot, doc: Document, settings: Settings
+) -> None:
+    settings.equations = [LINE]
+    dialog = open_dialog(qtbot, doc, settings)
+    label = dialog.forms["user_fit"].parameter_list
+    assert label is not None and not label.isHidden()
+    assert label.text().splitlines() == [
+        "Plateau: start smallest Y",
+        "Y0: start Y at smallest X",
+        "K: start 0.3, ≥ 0",
+    ]
+    choose(dialog, "Line")
+    assert label.text() == "Slope: start 1"
+
+
+def test_new_equation_shows_only_beside_curve_fits(
+    qtbot: QtBot, doc: Document, settings: Settings
+) -> None:
+    from curvis.analysis.base import Family
+
+    dialog = open_dialog(qtbot, doc, settings)
+    others = [f for f in dialog.types if f is not Family.FIT]
+    assert others
+    for family in others:
+        dialog.set_family(family)
+        assert dialog.new_equation_button.isHidden(), family
+        assert dialog.edit_equation_button.isHidden()
+    dialog.set_family(Family.FIT)
+    assert not dialog.new_equation_button.isHidden()
+
+
+def test_constants_opens_the_constants_dialog_and_reads_the_equation_again(
+    qtbot: QtBot, doc: Document, settings: Settings
+) -> None:
+    constants = {"Offset": 2.0}
+
+    def manage() -> dict[str, float]:
+        constants["Kd"] = 5.0
+        return dict(constants)
+
+    dialog = open_dialog(qtbot, doc, settings, constants=constants, manage_constants=manage)
+
+    def act(sub: QDialog) -> bool:
+        assert isinstance(sub, EquationDialog)
+        assert not sub.constants_button.isHidden()
+        sub.equation_edit.setPlainText("Y = Top*X/(Kd + X)")
+        assert sub.parameter_names() == ("Top", "Kd")
+        sub.constants_button.click()
+        assert sub.parameter_names() == ("Top",)
+        assert "Kd = 5" in sub.names.text()
+        sub.name_edit.setText("Binding")
+        return True
+
+    answer(dialog, act)
+    assert dialog.new_equation()
+    assert dialog.constants["Kd"] == 5.0
+
+
+def test_without_a_way_to_manage_constants_there_is_no_button(qtbot: QtBot) -> None:
+    assert make_equation_dialog(qtbot).constants_button.isHidden()
+
+
 def test_the_sketch_uses_the_rules_on_the_data(
     qtbot: QtBot, doc: Document, settings: Settings
 ) -> None:
@@ -424,7 +487,7 @@ def test_a_rule_reads_its_factor(qtbot: QtBot) -> None:
     setting = dialog.equation().parameters[2]
     assert setting.rule is Rule.X_MID
     assert setting.factor == 0.5
-    assert dialog.table.item(2, 1).text() == "0.5 × middle x"  # type: ignore[union-attr]
+    assert dialog.table.item(2, 1).text() == "0.5 × middle X"  # type: ignore[union-attr]
     assert math.isinf(setting.upper)
 
 

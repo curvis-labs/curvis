@@ -15,6 +15,7 @@ version opens in every later version.
   keep their values. Equations are saved in the project or for all projects, and can be
   exported to and imported from `.cvfit` files. Projects are saved in format 23; older
   projects open unchanged.
+- The options of every curve fit list its parameters.
 
 - **Math functions in formulas**: EXP, LN, LOG10, SQRT, ABS and the trigonometric
   functions SIN, COS, TAN, ASIN, ACOS and ATAN (in radians), which work row by row, and

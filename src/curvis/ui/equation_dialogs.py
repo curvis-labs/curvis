@@ -242,7 +242,7 @@ class ParameterEditor(QWidget):
         self.changed.emit()
 
 
-def _limits_text(s: ParameterSetting) -> str:
+def limits_text(s: ParameterSetting) -> str:
     if s.fixed is not None:
         return ""
     low, high = s.lower, s.upper
@@ -255,12 +255,22 @@ def _limits_text(s: ParameterSetting) -> str:
     return f"{format_number(low)} to {format_number(high)}"
 
 
-def _initial_text(s: ParameterSetting) -> str:
+def _in_sentence(label: str) -> str:
+    """A rule's label inside a sentence: "Smallest Y" reads "smallest Y"; X and Y stay."""
+    first = label.split(" ", 1)[0]
+    return label if first in ("X", "Y") else label[0].lower() + label[1:]
+
+
+def initial_text(s: ParameterSetting, *, in_sentence: bool = False) -> str:
+    """The initial value of ``s`` as the parameter table shows it, or lower case inside a
+    sentence."""
     if s.fixed is not None:
-        return f"Fixed at {format_number(s.fixed)}"
+        return f"{'fixed' if in_sentence else 'Fixed'} at {format_number(s.fixed)}"
     if s.rule is not None:
         label = s.rule.label
-        return label if s.factor == 1 else f"{format_number(s.factor)} × {label.lower()}"
+        if s.factor != 1:
+            return f"{format_number(s.factor)} × {_in_sentence(label)}"
+        return _in_sentence(label) if in_sentence else label
     return format_number(s.value)
 
 
@@ -268,8 +278,10 @@ class EquationDialog(QDialog):
     """Type or change an equation and its parameters, and choose where it is kept.
 
     ``constants`` are the project's and global constants by name (built-in ones are
-    added). ``taken`` gives the names already used in each place; a name used there
-    asks to replace it (OK reads *Replace*), unless it is the equation being edited.
+    added). ``manage_constants`` opens the Constants dialog and returns the constants as
+    they are afterwards; without it there is no *Constants…* button. ``taken`` gives the
+    names already used in each place; a name used there asks to replace it (OK reads
+    *Replace*), unless it is the equation being edited.
     """
 
     def __init__(
@@ -281,9 +293,13 @@ class EquationDialog(QDialog):
         place: Place = Place.PROJECT,
         settings_allowed: bool = True,
         folder: Path | None = None,
+        manage_constants: Callable[[], Mapping[str, float]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self._manage_constants = manage_constants
+        self.managed_constants: dict[str, float] | None = None
+        """The constants as the Constants dialog left them, once it was opened."""
         self.setWindowTitle("Edit equation" if equation is not None else "New equation")
         self.folder = folder
         """The folder *Import…* and *Export…* open in (the last one used)."""
@@ -366,6 +382,11 @@ class EquationDialog(QDialog):
         self.export_button.setToolTip("Save this equation to a .cvfit file to share it")
         self.skeleton.add_secondary(self.import_button)
         self.skeleton.add_secondary(self.export_button)
+        self.constants_button = QPushButton("&Constants…")
+        self.constants_button.setToolTip("Add or change the constants an equation can use")
+        self.constants_button.setVisible(manage_constants is not None)
+        self.skeleton.add_secondary(self.constants_button)
+        self.constants_button.clicked.connect(self.manage_constants)
         self.import_button.clicked.connect(self.import_equation)
         self.export_button.clicked.connect(self.export_equation)
 
@@ -425,6 +446,15 @@ class EquationDialog(QDialog):
     def replaces(self) -> bool:
         """Whether saving replaces another equation kept there under that name."""
         return not self._in_place and self._clash() is not None
+
+    def manage_constants(self) -> None:
+        """*Constants…*: open the Constants dialog, then read the equation again, since a
+        name may have become a constant or a parameter."""
+        if self._manage_constants is None:
+            return
+        self.managed_constants = dict(self._manage_constants())
+        self._constants = {**self.managed_constants, **BUILTIN_VALUES}
+        self._on_equation_changed()
 
     # --- import and export ---------------------------------------------------------------
 
@@ -566,7 +596,7 @@ class EquationDialog(QDialog):
 
     def _set_row(self, row: int, s: ParameterSetting) -> None:
         name = s.name if not s.label.strip() else f"{s.name} ({s.label.strip()})"
-        for column, text in enumerate((name, _initial_text(s), _limits_text(s))):
+        for column, text in enumerate((name, initial_text(s), limits_text(s))):
             item = QTableWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, s.name)
             self.table.setItem(row, column, item)

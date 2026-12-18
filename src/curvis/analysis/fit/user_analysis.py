@@ -32,7 +32,7 @@ from curvis.analysis.fit.analyses import (
     x_range,
 )
 from curvis.analysis.fit.sketch import FloatArray, Sketch, SketchData, compute
-from curvis.analysis.fit.user import METHOD, UserEquation, equation_from_text
+from curvis.analysis.fit.user import METHOD, ParameterSetting, UserEquation, equation_from_text
 from curvis.analysis.result import Cell, FittedCurve, Result
 from curvis.data import Table
 
@@ -125,11 +125,16 @@ class UserFit(CurveFit):
             return ""
 
     def parameters(self, params: Params) -> list[tuple[str, str]]:
+        return [(s.name, s.shown) for s in self.settings(params)]
+
+    def settings(self, params: Params) -> tuple[ParameterSetting, ...]:
+        """The setting of each parameter of the equation, in its order (none while the
+        equation cannot be read)."""
         try:
             equation, parsed = _parsed(params, _known_constants(params))
         except AnalysisError:
-            return []
-        return [(s.name, s.shown) for s in equation.settings(parsed)]
+            return ()
+        return equation.settings(parsed)
 
     def curve(self, x: FloatArray, values: Mapping[str, float], params: Params) -> FloatArray:
         from curvis.formula.equation import compile_equation

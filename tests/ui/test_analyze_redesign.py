@@ -313,3 +313,30 @@ def test_editing_a_saved_fit_rewrites_only_what_changed(qtbot: QtBot) -> None:
     edited = dialog.analysis()
     assert edited.params == Hill4Params(x_range="1e-9 … 1e-5", fixed="Top = 100")
     assert edited.id == analysis.id
+
+
+def test_options_list_the_parameters_of_every_fit(fit_dialog: AnalyzeDialog) -> None:
+    from curvis.analysis.base import Family
+
+    for kind in fit_dialog.types[Family.FIT]:
+        form = fit_dialog.forms[kind.id]
+        if kind.id in ("area_under_curve", "user_fit"):
+            continue
+        assert form.parameter_list is not None, kind.id
+        assert form.parameter_list.text(), kind.id
+    form = fit_dialog.forms["hill_4pl"]
+    assert form.parameter_list is not None
+    assert form.parameter_list.text() == "Bottom, Top, LogEC50, Hill slope"
+    fixed(fit_dialog).set_fixed("bottom", True)
+    fixed(fit_dialog).set_value("bottom", "0")
+    assert form.parameter_list.text().startswith("Bottom (fixed at 0), Top")
+    assert fit_dialog.forms["area_under_curve"].parameter_list is None
+
+
+def test_the_polynomial_lists_one_coefficient_per_degree(fit_dialog: AnalyzeDialog) -> None:
+    fit_dialog.set_analysis_type("polynomial_regression")
+    form = fit_dialog.forms["polynomial_regression"]
+    assert form.parameter_list is not None
+    assert form.parameter_list.text() == "B0, B1, B2"
+    form.fields["degree"].setValue(3)  # type: ignore[attr-defined]
+    assert form.parameter_list.text() == "B0, B1, B2, B3"

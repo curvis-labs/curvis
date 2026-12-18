@@ -216,6 +216,10 @@ class CurveFit(AnalysisType):
         """The parameters that can be fixed, as (name, display name), in model order."""
         return []
 
+    def fitted_parameters(self, params: Params) -> list[tuple[str, str]]:
+        """Every parameter the fit reports, as (name, display name), in model order."""
+        return self.parameters(params)
+
     def curve(self, x: FloatArray, values: Mapping[str, float], params: Params) -> FloatArray:
         """The model's own function at ``x`` for parameter ``values`` (by name)."""
         raise NotImplementedError
@@ -422,6 +426,9 @@ class LinearRegression(CurveFit):
         {"slope": 1.0, "intercept": 1.0}, (0.0, 10.0), (Marker("point", "Intercept", "", _zero),)
     )
 
+    def fitted_parameters(self, params: Params) -> list[tuple[str, str]]:
+        return [("slope", "Slope"), ("intercept", "Intercept")]
+
     def curve(self, x: FloatArray, values: Mapping[str, float], params: Params) -> FloatArray:
         return values["slope"] * x + values["intercept"]
 
@@ -451,6 +458,10 @@ class PolynomialRegression(CurveFit):
     def sketch_for(self, params: Params) -> Sketch:
         assert isinstance(params, PolynomialParams)
         return polynomial_sketch(params.degree)
+
+    def fitted_parameters(self, params: Params) -> list[tuple[str, str]]:
+        assert isinstance(params, PolynomialParams)
+        return [(f"b{i}", f"B{i}") for i in range(params.degree + 1)]
 
     def curve(self, x: FloatArray, values: Mapping[str, float], params: Params) -> FloatArray:
         assert isinstance(params, PolynomialParams)

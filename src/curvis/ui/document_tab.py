@@ -339,8 +339,19 @@ class DocumentTab(QWidget, StyleActions):
         library = EquationLibrary(
             self.document, self._equations, self._set_equations, self._equation_folder
         )
-        constants = resolve_constants(self._global_constants(), self.document.constants)
-        return {"equations": library, "constants": constants}
+
+        def constants() -> dict[str, float]:
+            return resolve_constants(self._global_constants(), self.document.constants)
+
+        def manage_constants() -> dict[str, float]:
+            self.manage_constants_requested.emit()
+            return constants()
+
+        return {
+            "equations": library,
+            "constants": constants(),
+            "manage_constants": manage_constants,
+        }
 
     def edit_analysis(self, analysis_id: str | None = None) -> bool:
         """Reopen the Analyze dialog with the stored parameters of ``analysis_id`` (default:
