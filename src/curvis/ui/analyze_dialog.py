@@ -566,10 +566,10 @@ class AnalyzeDialog(QDialog):
 
     def _icon_button(self, icon: str, name: str) -> QToolButton:
         """An icon-only button with ``name`` as its tooltip and accessible name."""
-        from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
+        from curvis.ui.toolbar_icons import ICON_SIZE, button_icon
 
         button = QToolButton(self)
-        button.setIcon(toolbar_icon(icon))
+        button.setIcon(button_icon(icon))
         button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         button.setToolTip(name.removesuffix("…"))
         button.setAccessibleName(name)

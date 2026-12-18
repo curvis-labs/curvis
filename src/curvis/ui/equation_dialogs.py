@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -68,7 +68,7 @@ NUMBER = "A number"
 """The first choice of *Initial value*: the value typed."""
 DIALOG_WIDTH = 520
 """The equation dialog opens this wide, for long equations and parameter names."""
-TABLE_ROWS = 5
+TABLE_ROWS = 4
 """The parameter table is about this many rows high, then scrolls."""
 
 
@@ -377,6 +377,7 @@ class EquationDialog(QDialog):
         self._on_equation_changed()
         size_simple(self)
         self.resize(max(self.width(), DIALOG_WIDTH), self.height())
+        self._fit_height()
         (self.equation_edit if equation is not None else self.name_edit).setFocus()
 
     # --- state ---------------------------------------------------------------------------
@@ -512,6 +513,29 @@ class EquationDialog(QDialog):
         self.names.setVisible(bool(self.names.text()))
         self._fill_table()
         self._check()
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        """Keep room for every line: the preview, the error and the names come and go
+        as the equation is typed, and wrap at the dialog's width."""
+        layout = self.layout()
+        if layout is None:
+            return
+        layout.activate()
+        if layout.hasHeightForWidth():
+            needed = layout.totalHeightForWidth(self.width())
+        else:
+            needed = layout.totalMinimumSize().height()
+        needed = max(needed, layout.totalMinimumSize().height())
+        if self.minimumHeight() != needed:
+            self.setMinimumHeight(needed)
+        if self.height() < needed:
+            self.resize(self.width(), needed)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        if event.oldSize().width() != event.size().width():
+            self._fit_height()
 
     def _names_text(self, parsed: Equation) -> str:
         parts = [f"Parameters: {', '.join(parsed.parameters)}"]

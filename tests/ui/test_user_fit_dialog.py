@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -444,3 +445,40 @@ def test_the_equation_is_previewed_as_typeset(qtbot: QtBot) -> None:
     dialog.equation_edit.setPlainText("Y = A*X^")
     assert dialog.preview.text() == ""
     assert not dialog.preview.isVisible()
+
+
+def test_lines_that_appear_while_typing_do_not_squeeze_the_parameters(
+    qtbot: QtBot, qapp: object
+) -> None:
+    """A new dialog opens without the preview, error and names lines; when they appear
+    the dialog grows, so the parameter table and its fields never overlap. A larger
+    font (as on Windows) makes the lines taller."""
+    from PySide6.QtWidgets import QApplication
+
+    font = QApplication.font()
+    bigger = QFont(font)
+    bigger.setPointSizeF(font.pointSizeF() * 1.4)
+    QApplication.setFont(bigger)
+    try:
+        check_no_overlap(qtbot, qapp)
+    finally:
+        QApplication.setFont(font)
+
+
+def check_no_overlap(qtbot: QtBot, qapp: object) -> None:
+    dialog = make_equation_dialog(qtbot)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    for text in ("Y = K + X/(X - Fd) + ", "Y = K + X/(X - Fd) + A*e^(-X/c) + Offset*B_long_name"):
+        dialog.equation_edit.setPlainText(text)
+        for _ in range(3):
+            qapp.processEvents()  # type: ignore[attr-defined]
+        layout = dialog.layout()
+        assert layout is not None
+        assert dialog.height() >= layout.totalMinimumSize().height()
+        table = dialog.table.geometry()
+        editor = dialog.parameter.geometry()
+        assert table.bottom() < editor.top()
+        assert dialog.preview.geometry().bottom() < dialog.names.geometry().top() or not (
+            dialog.names.isVisible()
+        )
