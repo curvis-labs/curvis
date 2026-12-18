@@ -1,7 +1,8 @@
 """Dialogs for saved equations (user-defined curve fits).
 
 - :class:`EquationDialog`: *Name*, the *Equation* (a problem is underlined and said in
-  one sentence under the field), which names are parameters and which are constants,
+  one sentence under the field; while it can be read, it is shown typeset under the
+  field, as *About this analysis* shows it), which names are parameters and which are constants,
   each parameter's settings (display name, initial value as a number or a rule times a
   factor, fixed, limits) and *Keep in* this project or all projects. *Save* is OK.
 - :class:`EquationNameDialog`: renames a saved equation.
@@ -44,6 +45,7 @@ from curvis.analysis.fit.user import (
     equation_name_problem,
 )
 from curvis.formula import BUILTIN_VALUES, FormulaError
+from curvis.formula.display import render_equation
 from curvis.formula.equation import EXAMPLE, Equation, parse_equation
 from curvis.ui.dialogs import (
     FIELD_WIDTH,
@@ -299,6 +301,14 @@ class EquationDialog(QDialog):
             self.equation_edit.setPlainText(equation.equation)
         self.equation_label = buddy_label("&Equation", self.equation_edit)
         form.addRow(self.equation_label, self.equation_edit)
+        self.preview = QLabel()
+        self.preview.setTextFormat(Qt.TextFormat.RichText)
+        self.preview.setWordWrap(True)
+        self.preview.setAccessibleName("Preview of the equation")
+        font = self.preview.font()
+        font.setPointSizeF(font.pointSizeF() + 1)
+        self.preview.setFont(font)
+        form.addRow("", self.preview)
         self.equation_error = error_label()
         self.equation_error.setTextFormat(Qt.TextFormat.PlainText)
         form.addRow("", self.equation_error)
@@ -405,14 +415,17 @@ class EquationDialog(QDialog):
             parsed = parse_equation(text, list(self._constants))
         except FormulaError as exc:
             self._parsed = None
+            self.preview.setText("")
             self.equation_edit.set_error((exc.start, exc.end) if text.strip() else None)
             self.equation_error.setText(f"{exc}." if text.strip() else "")
             self.names.setText("")
         else:
             self._parsed = parsed
+            self.preview.setText(render_equation(parsed.display))
             self.equation_edit.set_error(None)
             self.equation_error.setText("")
             self.names.setText(self._names_text(parsed))
+        self.preview.setVisible(bool(self.preview.text()))
         self.equation_error.setVisible(bool(self.equation_error.text()))
         self.names.setVisible(bool(self.names.text()))
         self._fill_table()

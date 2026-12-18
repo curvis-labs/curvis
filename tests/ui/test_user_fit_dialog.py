@@ -402,3 +402,14 @@ def test_editing_keeps_the_id_and_its_own_name_is_not_a_clash(qtbot: QtBot) -> N
     assert dialog.skeleton.ok_button.text() == "Save"
     assert dialog.equation().id == DECAY.id
     assert dialog.equation() == DECAY
+
+
+def test_the_equation_is_previewed_as_typeset(qtbot: QtBot) -> None:
+    dialog = make_equation_dialog(qtbot)
+    dialog.show()
+    dialog.equation_edit.setPlainText("Y = A*X^2 - B_1")
+    assert dialog.preview.text() == "Y = A&nbsp;·&nbsp;X<sup>2</sup> − B<sub>1</sub>"
+    assert dialog.preview.isVisible()
+    dialog.equation_edit.setPlainText("Y = A*X^")
+    assert dialog.preview.text() == ""
+    assert not dialog.preview.isVisible()
