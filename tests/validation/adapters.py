@@ -1181,3 +1181,84 @@ def survival_comparison(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike
         out[f"pair_{prefix}_lower"] = pair_ratio(name, "lower")
         out[f"pair_{prefix}_upper"] = pair_ratio(name, "upper")
     return out
+
+
+# --- user-defined fits -----------------------------------------------------------------
+
+
+def _user_equation(inputs: Mapping[str, Any]) -> Any:
+    """The fixture's equation as a Curvis UserEquation."""
+    import math
+    from dataclasses import replace
+
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation
+
+    fixed = {k: float(v) for k, v in inputs["fixed"].items()}
+    settings = []
+    for name in inputs["parameters"]:
+        low, high = (float(v) for v in inputs["bounds"].get(name, [-math.inf, math.inf]))
+        if name in fixed:
+            settings.append(ParameterSetting(name, fixed=fixed[name], lower=low, upper=high))
+            continue
+        spec = inputs["initial"][name]
+        if "rule" in spec:
+            setting = ParameterSetting(name, rule=Rule(spec["rule"]), factor=float(spec["factor"]))
+        else:
+            setting = ParameterSetting(name, value=float(spec["value"]))
+        settings.append(replace(setting, lower=low, upper=high))
+    return UserEquation("fixture", inputs["equation"], tuple(settings))
+
+
+@adapter("user_fit")
+def user_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/user_defined_fit.R: an equation typed as in Curvis, fitted from
+    its initial values. NIST cases (with a "dataset") are compared with the certified
+    values, as nist_nls (from NIST's far start a fit may fail, but must say so)."""
+    import math
+
+    import numpy as np
+
+    from curvis.analysis.fit.points import fit_points
+    from curvis.analysis.fit.user import fit_user_equation, initial_values
+
+    equation = _user_equation(inputs)
+    constants = {k: float(v) for k, v in inputs.get("constants", {}).items()}
+    parsed = equation.parse(constants)
+    assert parsed.parameters == tuple(inputs["parameters"]), parsed.parameters
+    points = fit_points(inputs["x"], [np.asarray(c, dtype=np.float64) for c in inputs["y"]],
+                        _x_range(inputs))  # fmt: skip
+    f = fit_user_equation(equation, points, constants)
+    if "dataset" in inputs:
+        import pytest
+
+        out: dict[str, Any] = {"parameters": f.values, "df": f.df}
+        if inputs["dataset"] not in NIST_ROUNDING_LEVEL:
+            out.update(se=f.se, rss=f.rss, sy_x=f.sy_x)
+        # NIST's far start (start 1) may fail, but the fit must then say so.
+        from tests.validation.harness import FIXTURE_DIR, compare, load_fixture
+
+        far = load_fixture(
+            FIXTURE_DIR / "user_fit" / f"nist_{inputs['dataset'].lower()}_start1.json"
+        )
+        from_far = far.inputs["initial"] == inputs["initial"]
+        if from_far and not f.ok and compare(far, out):
+            pytest.xfail(f"{inputs['dataset']} from start 1: {f.status.value}: {f.message}")
+        return out
+    nan = math.nan
+    ok = f.ok
+    out = {"fit_ok": [ok], "n": [f.n], "df": [f.df if ok else nan]}
+    for i, name in enumerate(f.names):
+        if not f.free[i]:
+            continue
+        out[name] = [float(f.values[i]) if ok else nan]
+        out[f"{name}_se"] = [float(f.se[i]) if ok else nan]
+        out[f"{name}_ci_lower"] = [float(f.ci_lower[i]) if ok else nan]
+        out[f"{name}_ci_upper"] = [float(f.ci_upper[i]) if ok else nan]
+    out["r_squared"] = [f.r_squared if ok else nan]
+    out["sy_x"] = [f.sy_x if ok else nan]
+    fit, lower, upper = f.band(np.asarray(inputs["at"], dtype=np.float64))
+    if not ok:
+        fit = lower = upper = np.full(len(inputs["at"]), nan)
+    out["band_fit"], out["band_lower"], out["band_upper"] = fit, lower, upper
+    out["initial_values"] = initial_values(equation.settings(parsed), points)
+    return out

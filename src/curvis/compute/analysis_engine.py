@@ -14,6 +14,9 @@ instead of a result.
 
 from __future__ import annotations
 
+import dataclasses
+from collections.abc import Mapping
+
 from PySide6.QtCore import QObject, Signal
 
 from curvis.analysis.base import Analysis, AnalysisError, run_with_exclusions
@@ -27,11 +30,15 @@ from curvis.data import Table
 type _Signature = tuple[Analysis, tuple[str, ...]]
 
 
-def analysis_job(table: Table, analysis: Analysis) -> Job:
+def analysis_job(
+    table: Table, analysis: Analysis, constants: Mapping[str, float] | None = None
+) -> Job:
     """The job that runs ``analysis`` on ``table`` (main thread: copies the inputs out).
 
-    Excluded values are left out, exactly as if they were deleted, and the result says
-    how many there were. Raises :class:`AnalysisError` when the analysis cannot run.
+    ``constants`` (the project's and global constants by name) are passed to analyses
+    that use them (a user-defined fit). Excluded values are left out, exactly as if they
+    were deleted, and the result says how many there were. Raises
+    :class:`AnalysisError` when the analysis cannot run.
     """
     kind = analysis.analysis_type
     n_excluded = 0
@@ -44,6 +51,8 @@ def analysis_job(table: Table, analysis: Analysis) -> Job:
     if problem is not None:
         raise AnalysisError(f"{problem} Click Edit… to change the analysis.")
     inputs = kind.gather(table, analysis)
+    if kind.uses_constants and constants:
+        inputs = dataclasses.replace(inputs, constants=dict(constants))
     if n_excluded:
         args = (kind.run, n_excluded, inputs, analysis.params)
         return Job(run_with_exclusions, args, imports=kind.imports)
@@ -147,7 +156,14 @@ class AnalysisEngine(QObject):
             kind = analysis.analysis_type
         except KeyError:
             raise AnalysisError(f"Curvis has no analysis of type '{analysis.type}'.") from None
-        job = analysis_job(table, analysis)
+        constants: dict[str, float] = {}
+        if kind.uses_constants:
+            from curvis.formula import resolve_constants
+
+            constants = resolve_constants(
+                self.calc_engine.global_constants(), self.document.constants
+            )
+        job = analysis_job(table, analysis, constants)
         return NodeJob(job, kind.weight)
 
     # --- following the recalculator ----------------------------------------------------

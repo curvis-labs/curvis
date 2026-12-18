@@ -386,7 +386,7 @@ class DocumentTab(QWidget, StyleActions):
         except KeyError:
             return False
         try:
-            name = analysis.analysis_type.name
+            name = analysis.title
         except KeyError:
             name = analysis.type
         graphs = len(overlaid_on(self.document, analysis_id))

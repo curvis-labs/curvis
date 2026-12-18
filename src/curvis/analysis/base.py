@@ -51,6 +51,7 @@ BUILTIN_MODULES = (
     "curvis.analysis.compare.kruskal_analysis",
     "curvis.analysis.compare.friedman_analysis",
     "curvis.analysis.fit.analyses",
+    "curvis.analysis.fit.user_analysis",
     "curvis.analysis.area_analysis",
     "curvis.analysis.survival.kaplan_meier",
     "curvis.analysis.survival.compare_analysis",
@@ -150,10 +151,11 @@ class ParamInfo:
     enabled_when: tuple[str, str] | None = None
     """(other parameter, value): the field is enabled only while the other parameter has
     that value."""
-    editor: Literal["", "x_range", "fixed"] = ""
+    editor: Literal["", "x_range", "fixed", "equation"] = ""
     """A text parameter edited with its own widget instead of a text field: "x_range"
-    (two number fields, written "low to high") or "fixed" (a table of the model's
-    parameters, written "name = value, …")."""
+    (two number fields, written "low to high"), "fixed" (a table of the model's
+    parameters, written "name = value, …") or "equation" (a user-defined equation with
+    its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`)."""
 
 
 PARAM_INFO = "curvis.param"
@@ -169,7 +171,7 @@ def param(
     maximum: float | None = None,
     from_inputs: bool = False,
     enabled_when: tuple[str, str] | None = None,
-    editor: Literal["", "x_range", "fixed"] = "",
+    editor: Literal["", "x_range", "fixed", "equation"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
     if from_inputs and (not isinstance(default, str) or choices):
@@ -272,6 +274,12 @@ class Analysis:
     def analysis_type(self) -> AnalysisType:
         return get(self.type)
 
+    @property
+    def title(self) -> str:
+        """The analysis' name as the results show it (its type's name, or for a
+        user-defined fit the equation's name)."""
+        return self.analysis_type.title(self.params)
+
 
 @dataclass(frozen=True)
 class InputChoice:
@@ -319,6 +327,9 @@ class AnalysisInputs:
     """The name of the factor whose levels are the category groups (two-way ANOVA)."""
     time_unit: str = ""
     """The unit of the Time columns (survival)."""
+    constants: Mapping[str, float] = field(default_factory=dict)
+    """The project's and global constants by name, for analyses that use them
+    (:attr:`AnalysisType.uses_constants`)."""
 
 
 def series_choices(table: Table) -> list[InputChoice]:
@@ -355,7 +366,7 @@ def analysis_labels(analyses: Sequence[Analysis]) -> dict[str, str]:
     names: dict[str, str] = {}
     for analysis in analyses:
         try:
-            names[analysis.id] = analysis.analysis_type.name
+            names[analysis.id] = analysis.title
         except KeyError:
             names[analysis.id] = analysis.type
     counts: dict[str, int] = {}
@@ -398,11 +409,17 @@ class AnalysisType(ABC):
     imports: ClassVar[tuple[str, ...]] = ()
     """Heavy modules :meth:`run` imports lazily; the scheduler loads them on the main
     thread first (see :mod:`curvis.compute.jobs`)."""
+    uses_constants: ClassVar[bool] = False
+    """Reads the project's and global constants (:attr:`AnalysisInputs.constants`)."""
 
     @property
     def name(self) -> str:
         """:attr:`label` without the mnemonic marker."""
         return self.label.replace("&&", "\0").replace("&", "").replace("\0", "&")
+
+    def title(self, params: Params) -> str:
+        """The name of an analysis of this type with ``params`` (default: :attr:`name`)."""
+        return self.name
 
     def candidates(self, table: Table) -> list[InputChoice]:
         """What this analysis can read from ``table`` (default: its series)."""
