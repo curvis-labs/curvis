@@ -4,7 +4,8 @@
 and the eyes of the Format dialog's series list (`series_shown`, `series_hidden`) and the
 buttons that format its titles (`format_superscript`, `format_subscript`, `format_bold`,
 `format_italic`, `insert_symbol`), and the Results panel's toolbar
-(`edit_analysis`; Delete analysis reuses `delete_graph`).
+(`edit_analysis`; Delete analysis reuses `delete_graph`), and the equation buttons of the
+Analyze dialog (`new_equation`; Edit and Delete reuse `edit_analysis` and `delete_graph`).
 Each file uses two colours, which the app replaces with palette colours for the theme:
 
 | Colour in the file | Part | Palette role |

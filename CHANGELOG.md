@@ -7,6 +7,17 @@ version opens in every later version.
 
 ### New
 
+- **Your own curve-fit equations**: type an equation in X in the formula language under
+  *Fit a curve*, section *User-defined*, and fit it like a built-in model (standard
+  errors, confidence intervals, X range, several series, curves on graphs). Each
+  parameter has an initial value (a number, or a rule such as *Y at smallest X* times a
+  factor), optional limits, or a fixed value. Built-in, project and global constants
+  keep their values. Equations are saved in the project or for all projects, and can be
+  exported to and imported from `.cvfit` files. Projects are saved in format 23; older
+  projects open unchanged.
+- The options of every curve fit show its parameters in a table, always open: the *Fix*
+  table is no longer in a collapsed Advanced section.
+
 - **Math functions in formulas**: EXP, LN, LOG10, SQRT, ABS and the trigonometric
   functions SIN, COS, TAN, ASIN, ACOS and ATAN (in radians), which work row by row, and
   IF(condition, a, b) with the comparisons < <= > >= = and <> (also ≤ ≥ ≠, == and !=).

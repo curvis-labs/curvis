@@ -32,6 +32,7 @@ import pyarrow as pa
 from curvis import __version__
 from curvis.analysis import base as analysis_base
 from curvis.analysis.base import Analysis, params_from_json, params_to_json
+from curvis.analysis.fit.user import UserEquation, equation_from_json, equation_to_json
 from curvis.charts.colors import scheme
 from curvis.charts.fonts import DEFAULT_FONT
 from curvis.charts.spec import (
@@ -59,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -424,6 +425,16 @@ def _excluded_values(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(22)
+def _saved_equations(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 23 stores the equations saved in the project (user-defined fits): none
+    before."""
+    document = data.get("document")
+    if isinstance(document, dict):
+        document.setdefault("equations", [])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -531,6 +542,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             "analyses": [_analysis_dict(a) for a in document.analyses],
             "graphs": [spec_to_json(g) for g in document.graphs],
             "styles": [saved_style_to_json(s) for s in document.styles],
+            "equations": [equation_to_json(e) for e in document.equations],
             "settings": document.settings,
         },
         "change_log": [
@@ -702,6 +714,11 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         for i, s in enumerate(_list(doc_data.get("styles", []), "styles"))
     ]
     _check_unique([s.id for s in styles], "style ids")
+    equations = [
+        _read_equation(e, f"equation {i + 1}")
+        for i, e in enumerate(_list(doc_data.get("equations", []), "equations"))
+    ]
+    _check_unique([e.id for e in equations], "equation ids")
     settings: dict[str, JsonValue] = _obj(doc_data.get("settings"), "settings")
     change_log = ChangeLog()
     for i, e in enumerate(_list(data.get("change_log"), "change_log")):
@@ -715,6 +732,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         graphs=graphs,
         settings=settings,
         styles=styles,
+        equations=equations,
         change_log=change_log,
         id=_str(doc_data.get("id"), "document id"),
     )
@@ -922,6 +940,13 @@ def _read_graph(value: Any, where: str, tables: list[Table]) -> ChartSpec:
 def _read_style(value: Any, where: str) -> SavedStyle:
     try:
         return saved_style_from_json(value)
+    except ValueError as e:
+        raise _ContentError(f"{where}: {e}") from None
+
+
+def _read_equation(value: Any, where: str) -> UserEquation:
+    try:
+        return equation_from_json(value)
     except ValueError as e:
         raise _ContentError(f"{where}: {e}") from None
 

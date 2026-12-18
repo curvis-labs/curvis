@@ -60,7 +60,7 @@ def test_fits_are_grouped_in_the_sections_of_their_types(fit_dialog: AnalyzeDial
         "Kinetics",
         "Shape-based",
         "Area",
-    ]
+    ]  # User-defined appears once an equation is saved (tests/ui/test_user_fit_dialog.py)
     assert fit_dialog.recent_types() == ["gaussian", "hill_4pl"]
     assert fit_dialog.listed_types()[:3] == [
         "linear_regression",
@@ -313,3 +313,54 @@ def test_editing_a_saved_fit_rewrites_only_what_changed(qtbot: QtBot) -> None:
     edited = dialog.analysis()
     assert edited.params == Hill4Params(x_range="1e-9 … 1e-5", fixed="Top = 100")
     assert edited.id == analysis.id
+
+
+def test_every_fit_shows_its_parameters_in_a_table_without_advanced(
+    fit_dialog: AnalyzeDialog,
+) -> None:
+    from curvis.analysis.base import Family
+
+    for kind in fit_dialog.types[Family.FIT]:
+        if kind.id in ("area_under_curve", "user_fit"):
+            continue
+        form = fit_dialog.forms[kind.id]
+        assert form.advanced is None, kind.id
+        table = form.fixed or form.parameter_table
+        assert table is not None and table.rowCount() > 0, kind.id
+        assert not (form.fixed is not None and form.parameter_table is not None)
+    assert fit_dialog.forms["area_under_curve"].parameter_table is None
+    assert fit_dialog.forms["area_under_curve"].advanced is not None
+
+
+def test_the_polynomial_lists_one_coefficient_per_degree(fit_dialog: AnalyzeDialog) -> None:
+    fit_dialog.set_analysis_type("polynomial_regression")
+    table = fit_dialog.forms["polynomial_regression"].parameter_table
+    assert table is not None
+    assert table.rows() == [["B0"], ["B1"], ["B2"]]
+    fit_dialog.forms["polynomial_regression"].fields["degree"].setValue(3)  # type: ignore[attr-defined]
+    assert table.rows() == [["B0"], ["B1"], ["B2"], ["B3"]]
+    fit_dialog.set_analysis_type("linear_regression")
+    linear = fit_dialog.forms["linear_regression"].parameter_table
+    assert linear is not None and linear.rows() == [["Slope"], ["Intercept"]]
+
+
+@pytest.mark.parametrize("type_id", ["hill_4pl", "exp_decay", "gaussian", "polynomial_regression"])
+def test_the_x_options_come_together_above_the_parameters(
+    fit_dialog: AnalyzeDialog, type_id: str
+) -> None:
+    fit_dialog.set_analysis_type(type_id)
+    form = fit_dialog.forms[type_id]
+    fit_dialog.show()
+    table = form.fixed or form.parameter_table
+    assert table is not None and form.x_range is not None
+    x_widgets = [form.x_range]
+    if "x_is_log" in form.fields:
+        x_widgets.append(form.fields["x_is_log"])
+    for widget in x_widgets:
+        assert (
+            widget.mapTo(form, widget.rect().topLeft()).y()
+            < table.mapTo(form, table.rect().topLeft()).y()
+        )
+    order = form.focus_order()
+    if form.fixed is not None:
+        assert order[-1] is form.fixed

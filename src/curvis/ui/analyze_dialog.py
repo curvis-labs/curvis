@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import dataclasses
 import html
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QKeyEvent, QPalette
@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -43,6 +44,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -64,17 +66,18 @@ from curvis.analysis.base import (
 )
 from curvis.core import Document
 from curvis.data import ColumnRole, Table
-from curvis.ui.analyze_options import FixedTable, XRangeEditor
+from curvis.ui.analyze_options import EquationPanel, FixedTable, ParameterTable, XRangeEditor
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
     FIELD_WIDTH,
+    SECTION_SPACING,
     CollapsibleSection,
     DialogSkeleton,
     EmptyState,
     FittedStack,
+    Severity,
     buddy_label,
     choice_tabs,
-    columns,
     form_layout,
     secondary_label,
     set_tab_order,
@@ -82,7 +85,18 @@ from curvis.ui.dialogs import (
 )
 from curvis.ui.sketch_view import SketchView
 
+if TYPE_CHECKING:
+    from curvis.analysis.fit.user import UserEquation
+    from curvis.ui.equation_library import EquationLibrary, Saved
+
 _ID = Qt.ItemDataRole.UserRole
+_KEY = Qt.ItemDataRole.UserRole + 1
+"""The saved equation a row of the User-defined section stands for."""
+USER_FIT = "user_fit"
+NEW_EQUATION = "new"
+"""The key of the row *New equation…*."""
+ANALYSIS_COPY = "analysis"
+"""The key of the row of an edited analysis' own equation that is saved nowhere."""
 _N_COLUMN = 1
 RECENT = "Recent"
 RECENT_MAX = 3
@@ -126,6 +140,7 @@ class ParamsForm(QWidget):
         self._wanted: dict[str, str] = {}  # value of each from_inputs field, kept while unticked
         self.x_range: XRangeEditor | None = None
         self.fixed: FixedTable | None = None
+        self.equation: EquationPanel | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         main = form_layout()
@@ -139,10 +154,17 @@ class ParamsForm(QWidget):
                 self.x_range.changed.connect(self.changed)
                 self.fields[f.name] = self.x_range
                 continue
+            if info.editor == "equation":
+                self.equation = EquationPanel()
+                self.equation.changed.connect(self.changed)
+                self.fields[f.name] = self.equation
+                main.addRow(self.equation)
+                continue
             if info.editor == "fixed":
                 self.fixed = self._fixed_table(defaults)
                 self.fields[f.name] = self.fixed
-                (advanced_form if info.advanced else main).addRow(self.fixed)
+                if info.advanced:
+                    advanced_form.addRow(self.fixed)
                 continue
             widget = self._field_widget(f, info.label, info.choices, info.minimum, info.maximum)
             if info.from_inputs:
@@ -158,10 +180,24 @@ class ParamsForm(QWidget):
                 form.addRow(label, widget)
         if self.x_range is not None:
             main.addRow(self.x_range)  # directly under the log check box (DESIGN.md)
+        if self.fixed is not None and not self.infos["fixed"].advanced:
+            main.addRow(self.fixed)  # the parameters last, under everything about X
+        self._main = main
+        self.parameter_table: ParameterTable | None = None
+        if _curve_fit(analysis_type) is not None and self.fixed is None:
+            # A fit without a Fix table lists its parameters, read only.
+            columns: tuple[str, ...] = ("Parameter",)
+            if analysis_type.id == USER_FIT:
+                columns = ("Parameter", "Initial value", "Limits")
+            self.parameter_table = ParameterTable(columns)
+            self.parameter_table.setObjectName("parameter_table")
+            main.addRow(self.parameter_table)
+            self.changed.connect(self.show_parameters)
         for f, _info in param_fields(analysis_type.params_type):
             self._set(f.name, getattr(defaults, f.name))
         self.changed.connect(self._update_enabled)
         self._update_enabled()
+        self.show_parameters()
         if advanced_form.rowCount():
             self.advanced = CollapsibleSection(parent=self)
             self.advanced.content_layout.addLayout(advanced_form)
@@ -273,7 +309,7 @@ class ParamsForm(QWidget):
         if self.infos[name].from_inputs:
             self._wanted[name] = str(value)
         with QSignalBlocker(widget):
-            if isinstance(widget, XRangeEditor):
+            if isinstance(widget, XRangeEditor | EquationPanel):
                 widget.set_text(str(value))
             elif isinstance(widget, FixedTable):
                 widget.set_text(str(value), self._fixed_values(str(value)))
@@ -300,7 +336,7 @@ class ParamsForm(QWidget):
 
     def _get(self, name: str) -> Any:
         widget = self.fields[name]
-        if isinstance(widget, XRangeEditor | FixedTable):
+        if isinstance(widget, XRangeEditor | FixedTable | EquationPanel):
             return widget.text()
         if isinstance(widget, QCheckBox):
             return widget.isChecked()
@@ -316,6 +352,30 @@ class ParamsForm(QWidget):
         for f, _info in param_fields(self.analysis_type.params_type):
             self._set(f.name, getattr(params, f.name))
         self._update_enabled()
+        self.show_parameters()
+
+    def parameter_rows(self) -> list[list[str]]:
+        """The rows of *Parameters*: each parameter the fit reports; for a user-defined
+        fit with its initial value and limits."""
+        fit = _curve_fit(self.analysis_type)
+        if fit is None:
+            return []
+        try:
+            params = self.params()
+        except (ValueError, AnalysisError):
+            return []
+        if self.analysis_type.id == USER_FIT:
+            from curvis.ui.equation_dialogs import initial_text, limits_text
+
+            return [[s.shown, initial_text(s), limits_text(s)] for s in fit.settings(params)]
+        return [[label] for _name, label in fit.fitted_parameters(params)]
+
+    def show_parameters(self) -> None:
+        if self.parameter_table is None:
+            return
+        rows = self.parameter_rows()
+        self.parameter_table.set_rows(rows)
+        self._main.setRowVisible(self.parameter_table, bool(rows))
 
     def params(self) -> Params:
         values = {
@@ -330,11 +390,19 @@ class ParamsForm(QWidget):
             if info.advanced and self.advanced is not None and self.advanced.toggle not in widgets:
                 widgets.append(self.advanced.toggle)
             if f.name == "x_range" and self.x_range is not None:
+                continue  # after the other options of the main form
+            if f.name == "fixed" and self.fixed is not None and not info.advanced:
                 continue  # last in the main form
+            if f.name == "equation" and self.equation is not None:
+                widgets += self.equation.focus_order()
+                continue
             widgets.append(self.fields[f.name])
         if self.x_range is not None:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
             widgets[position:position] = self.x_range.focus_order()
+        if self.fixed is not None and not self.infos["fixed"].advanced:
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            widgets.insert(position, self.fixed)
         return widgets
 
 
@@ -400,7 +468,10 @@ class AnalyzeDialog(QDialog):
     """Choose and set up an analysis of the table ``table_id``.
 
     With ``analysis`` the dialog edits that analysis and opens as it was stored.
-    ``recent`` are the ids of recently used analysis types, newest first.
+    ``recent`` are the ids of recently used analysis types, newest first. ``equations``
+    are the saved equations of user-defined fits (default: the project's only), and
+    ``constants`` the project's and global constants by name (default: the project's).
+    ``manage_constants`` opens the Constants dialog and returns the constants afterwards.
     """
 
     def __init__(
@@ -410,10 +481,28 @@ class AnalyzeDialog(QDialog):
         *,
         analysis: Analysis | None = None,
         recent: Sequence[str] = (),
+        equations: EquationLibrary | None = None,
+        constants: Mapping[str, float] | None = None,
+        manage_constants: Callable[[], Mapping[str, float]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        from curvis.formula.constants import resolve_constants
+        from curvis.ui.equation_library import EquationLibrary
+
         self.document = document
+        self.library = equations if equations is not None else EquationLibrary(document)
+        self.constants = dict(
+            constants if constants is not None else resolve_constants((), document.constants)
+        )
+        self.manage_constants = manage_constants
+        self.exec_dialog: Callable[[QDialog], int] = lambda dialog: dialog.exec()
+        """Runs the dialogs this one opens (tests replace it)."""
+        self._equation_key = ""
+        """The row of the User-defined section that is chosen."""
+        self._copy = ""
+        """An edited analysis' own equation (JSON) when it is saved nowhere."""
+        self._notice = ""
         self.table: Table = document.table(table_id)
         self.editing = analysis
         self.recent = list(recent)
@@ -432,6 +521,7 @@ class AnalyzeDialog(QDialog):
         self.setWindowTitle("Edit analysis" if analysis else "Analyze")
         self._build()
         size_workbench(self, ANALYZE_MINIMUM)
+        self._connect_equation_panel()
         if analysis is not None:
             self._load(analysis)
         else:
@@ -455,11 +545,22 @@ class AnalyzeDialog(QDialog):
         body.addWidget(self.family_tabs)
         body.addWidget(self.family_description)
 
-        left, right = columns(body)
-        left.addWidget(self._build_data(), 1)
-        left.addWidget(self._build_options())
-        right.addWidget(self._build_analyses())
-        right.addWidget(self._build_about(), 1)
+        # A grid, so that Options starts level with About this analysis and is never
+        # taller: the top row is as high as the Analysis box, and the bottom row takes
+        # the rest. Options that need more room scroll inside their parameter table.
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(SECTION_SPACING)
+        grid.setVerticalSpacing(SECTION_SPACING)
+        body.addLayout(grid, 1)
+        data = self._build_data()
+        data.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        grid.addWidget(data, 0, 0)
+        grid.addWidget(self._build_analyses(), 0, 1)
+        grid.addWidget(self._build_options(), 1, 0)
+        grid.addWidget(self._build_about(), 1, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.setRowStretch(1, 1)
 
         self.family_tabs.currentChanged.connect(lambda _i: self._on_family_changed())
 
@@ -489,7 +590,7 @@ class AnalyzeDialog(QDialog):
 
     def _build_analyses(self) -> QGroupBox:
         self.analyses_box = QGroupBox("A&nalysis")
-        self.analyses_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.analyses_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self.analyses_box)
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText("Type to filter…")
@@ -500,16 +601,43 @@ class AnalyzeDialog(QDialog):
         self.no_match.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.no_match.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.no_match.hide()
-        layout.addWidget(self.filter_edit)
+        row = QHBoxLayout()
+        row.setSpacing(2)
+        row.addWidget(self.filter_edit, 1)
+        self.new_equation_button = self._icon_button("new_equation", "New equation…")
+        self.edit_equation_button = self._icon_button("edit_analysis", "Edit equation…")
+        self.delete_equation_button = self._icon_button("delete_graph", "Delete equation…")
+        for button in (
+            self.new_equation_button,
+            self.edit_equation_button,
+            self.delete_equation_button,
+        ):
+            row.addWidget(button)
+        self.new_equation_button.clicked.connect(self.new_equation)
+        self.edit_equation_button.clicked.connect(self.edit_equation)
+        self.delete_equation_button.clicked.connect(self.delete_equation)
+        layout.addLayout(row)
         layout.addWidget(self.analysis_list)
         self.filter_edit.textChanged.connect(self._apply_filter)
         self.analysis_list.currentItemChanged.connect(self._on_current_item_changed)
-        self.analysis_list.itemDoubleClicked.connect(lambda _item, _col: self._run_if_ready())
+        self.analysis_list.itemDoubleClicked.connect(lambda item, _col: self._on_double_click(item))
         return self.analyses_box
+
+    def _icon_button(self, icon: str, name: str) -> QToolButton:
+        """An icon-only button with ``name`` as its tooltip and accessible name."""
+        from curvis.ui.toolbar_icons import ICON_SIZE, button_icon
+
+        button = QToolButton(self)
+        button.setIcon(button_icon(icon))
+        button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        button.setToolTip(name.removesuffix("…"))
+        button.setAccessibleName(name)
+        button.setAutoRaise(True)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        return button
 
     def _build_options(self) -> QGroupBox:
         self.options_box = QGroupBox("Options")
-        self.options_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(self.options_box)
         self.options = FittedStack()
         self.forms: dict[str, ParamsForm] = {}
@@ -521,7 +649,21 @@ class AnalyzeDialog(QDialog):
                     form.advanced.toggled.connect(lambda _shown: self.options.updateGeometry())
                 self.forms[kind.id] = form
                 self.options.addWidget(form)
-        layout.addWidget(self.options)
+        # A parameter table that doesn't fit scrolls first (it shrinks to two rows); other
+        # options that don't fit scroll here, since the box is never taller than About.
+        self.options_scroll = QScrollArea()
+        self.options_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.options_scroll.setWidgetResizable(True)
+        self.options_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.options_scroll.viewport().setAutoFillBackground(False)
+        content = QWidget()
+        content.setAutoFillBackground(False)
+        inner = QVBoxLayout(content)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(self.options)
+        inner.addStretch(1)
+        self.options_scroll.setWidget(content)
+        layout.addWidget(self.options_scroll)
         return self.options_box
 
     def _build_about(self) -> QGroupBox:
@@ -670,7 +812,11 @@ class AnalyzeDialog(QDialog):
         return found
 
     def _items_of(self, type_id: str) -> list[QTreeWidgetItem]:
-        return [i for i in self._analysis_items() if i.data(0, _ID) == type_id]
+        """The rows of ``type_id``; for a user-defined fit the chosen equation's first."""
+        items = [i for i in self._analysis_items() if i.data(0, _ID) == type_id]
+        if type_id == USER_FIT:
+            items.sort(key=lambda i: i.data(0, _KEY) != self._equation_key)
+        return items
 
     @staticmethod
     def _in_recent(item: QTreeWidgetItem) -> bool:
@@ -682,15 +828,19 @@ class AnalyzeDialog(QDialog):
             return
         self._shown_family = family
         kinds = self.types.get(family, [])
+        self._show_new_equation()
         quiet = self.palette().color(QPalette.ColorRole.PlaceholderText)
         with QSignalBlocker(self.analysis_list), QSignalBlocker(self.filter_edit):
             self.filter_edit.clear()
             self.analysis_list.clear()
-            recent = [k for t in self.recent for k in kinds if k.id == t][:RECENT_MAX]
+            recent = [k for t in self.recent for k in kinds if k.id == t and t != USER_FIT]
+            recent = recent[:RECENT_MAX]
             sections: dict[str, list[AnalysisType]] = {}
             if recent:
                 sections[RECENT] = recent
             for kind in kinds:
+                if kind.id == USER_FIT and not self._equation_rows():
+                    continue  # no saved equation yet: the New equation button makes one
                 sections.setdefault(kind.section or family.label, []).append(kind)
             for title, members in sections.items():
                 header = QTreeWidgetItem([title])
@@ -704,14 +854,21 @@ class AnalyzeDialog(QDialog):
                 header.setFirstColumnSpanned(True)
                 self.analysis_list.addTopLevelItem(header)
                 for kind in members:
-                    item = QTreeWidgetItem([kind.name, kind.about.reports])
-                    item.setData(0, _ID, kind.id)
-                    item.setTextAlignment(
-                        1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    rows = (
+                        self._equation_rows()
+                        if kind.id == USER_FIT
+                        else [(kind.name, kind.about.reports, "")]
                     )
-                    item.setForeground(1, quiet)
-                    item.setToolTip(0, kind.about.use_when)
-                    header.addChild(item)
+                    for name, note, key in rows:
+                        item = QTreeWidgetItem([name, note])
+                        item.setData(0, _ID, kind.id)
+                        item.setData(0, _KEY, key)
+                        item.setTextAlignment(
+                            1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
+                        item.setForeground(1, quiet)
+                        item.setToolTip(0, kind.about.use_when)
+                        header.addChild(item)
             self.analysis_list.expandAll()
         self.no_match.hide()
 
@@ -722,7 +879,7 @@ class AnalyzeDialog(QDialog):
             shown = 0
             for item in _children(section):
                 kind = self._kind(item.data(0, _ID))
-                haystack = f"{kind.name} {kind.about.reports}".lower()
+                haystack = f"{item.text(0)} {kind.name} {kind.about.reports}".lower()
                 hide = bool(needle) and (recent or needle not in haystack)
                 item.setHidden(hide)
                 shown += not hide
@@ -768,6 +925,10 @@ class AnalyzeDialog(QDialog):
             )
             self.analysis_list.setCurrentItem(target)
             return
+        if type_id == USER_FIT and current.data(0, _KEY) != self._equation_key:
+            self._select_equation(current.data(0, _KEY))
+            if type_id == self._type_id:
+                self._update()
         if type_id != self._type_id:
             self._choose(type_id)
 
@@ -790,9 +951,15 @@ class AnalyzeDialog(QDialog):
         if self.ok_button.isEnabled():
             self.accept()
 
+    def _on_double_click(self, _item: QTreeWidgetItem) -> None:
+        self._run_if_ready()
+
     # --- starting ----------------------------------------------------------------------
 
     def _start(self) -> None:
+        if USER_FIT in self.forms:
+            entries = self.library.entries()
+            self._select_equation(entries[0].key if entries else NEW_EQUATION)
         family = opening_family(self.table)
         if family is None:
             self._on_family_changed()
@@ -805,11 +972,15 @@ class AnalyzeDialog(QDialog):
 
     def _load(self, analysis: Analysis) -> None:
         kind = analysis.analysis_type
+        if kind.id == USER_FIT:
+            self._load_equation(str(getattr(analysis.params, "equation", "")))
         with QSignalBlocker(self.family_tabs):
             self.set_family(kind.family)
         self._fill_list(kind.family)
         self._started.add(kind.id)
         self.forms[kind.id].set_params(analysis.params)
+        if kind.id == USER_FIT:
+            self._show_equation_state()
         self._checked = set(analysis.inputs)
         with QSignalBlocker(self.analysis_list):
             self.analysis_list.setCurrentItem(self._items_of(kind.id)[0])
@@ -832,7 +1003,7 @@ class AnalyzeDialog(QDialog):
         self.tree.setFocus()
 
     def _default_type(self, family: Family) -> AnalysisType | None:
-        kinds = self.types.get(family, [])
+        kinds = [k for k in self.types.get(family, []) if k.id != USER_FIT or self._equation_rows()]
         for type_id in self.recent:
             for kind in kinds:
                 if kind.id == type_id and kind.can_run(self.table):
@@ -864,6 +1035,7 @@ class AnalyzeDialog(QDialog):
         """Make ``type_id`` the chosen analysis: its options, its data, its About."""
         self._type_id = type_id
         kind = self._kind(type_id)
+        self._show_equation_state()
         self.options.setCurrentWidget(self.forms[kind.id])
         self._fill_tree(kind)
         if kind.id not in self._started and self.editing is None:
@@ -941,6 +1113,8 @@ class AnalyzeDialog(QDialog):
         self.summary.setText(kind.describe(self.table, inputs, params) if not problem else "")
         self.summary.setVisible(bool(self.summary.text()))
         self.skeleton.set_problem(problem)
+        if problem is None and self._notice:
+            self.skeleton.set_status(self._notice)
 
     # --- About this analysis -----------------------------------------------------------
 
@@ -949,9 +1123,15 @@ class AnalyzeDialog(QDialog):
         if fit is not None and params is not None:
             from curvis.formula.display import render_equation
 
-            self.equation.setText(render_equation(fit.equation_for(params)))
+            text = fit.equation_for(params)
+            self.equation.setText(render_equation(text) if text else "")
             self.equation_note.setText(fit.equation_note)
-            self.sketch.set_sketch(fit.sketch_data(params))
+            if kind is not None and kind.id == USER_FIT:
+                points = fit.sketch_points(self.table, self.checked_inputs(), params)
+                x, y = points if points is not None else (None, None)
+                self.sketch.set_sketch(fit.sketch_data_with(params, x, y, self.constants))
+            else:
+                self.sketch.set_sketch(fit.sketch_data(params))
         else:
             self.equation.setText("")
             self.equation_note.setText("")
@@ -991,3 +1171,222 @@ class AnalyzeDialog(QDialog):
                     with QSignalBlocker(self.analysis_list):
                         self.analysis_list.setCurrentItem(items[0])
             self._update()
+
+    # --- saved equations (user-defined fits) -------------------------------------------
+
+    @property
+    def equation_panel(self) -> EquationPanel | None:
+        form = self.forms.get(USER_FIT)
+        return form.equation if form is not None else None
+
+    @property
+    def equation_key(self) -> str:
+        return self._equation_key
+
+    def equation_rows(self) -> list[tuple[str, str]]:
+        """(name, place) of the rows of the User-defined section, in order."""
+        return [(name, note) for name, note, _key in self._equation_rows()]
+
+    def _equation_rows(self) -> list[tuple[str, str, str]]:
+        rows = [(s.equation.name, s.place.label, s.key) for s in self.library.entries()]
+        if self._copy:
+            from curvis.analysis.fit.user import equation_from_text
+
+            try:
+                name = equation_from_text(self._copy).name
+            except ValueError:
+                name = "Equation"
+            rows.append((name or "Equation", "this analysis", ANALYSIS_COPY))
+        return rows
+
+    def _connect_equation_panel(self) -> None:
+        """The equation buttons apply only where user-defined fits can be made."""
+        self._show_new_equation()
+        self._show_equation_state()
+
+    def _show_new_equation(self) -> None:
+        """*New equation* only beside the list that holds user-defined fits."""
+        family = self._shown_family
+        kinds = self.types.get(family, []) if family is not None else []
+        shown = USER_FIT in self.forms and any(k.id == USER_FIT for k in kinds)
+        self.new_equation_button.setVisible(shown)
+
+    def _load_equation(self, text: str) -> None:
+        """Choose the saved equation an edited analysis was made with, if it is saved
+        unchanged; else its own copy."""
+        from curvis.analysis.fit.user import equation_from_text
+
+        try:
+            copy = equation_from_text(text)
+        except ValueError:
+            self._equation_key = NEW_EQUATION
+            return
+        for saved in self.library.entries():
+            if saved.equation == copy:
+                self._equation_key = saved.key
+                return
+        self._copy = text
+        self._equation_key = ANALYSIS_COPY
+
+    def _saved(self) -> Saved | None:
+        return self.library.find(self._equation_key)
+
+    def current_equation(self) -> UserEquation | None:
+        from curvis.analysis.fit.user_analysis import user_equation
+
+        panel = self.equation_panel
+        if panel is None:
+            return None
+        form = self.forms[USER_FIT]
+        return user_equation(form.params())
+
+    def _select_equation(self, key: str) -> None:
+        """Make the row ``key`` the chosen equation: the form takes a copy of it."""
+        from curvis.analysis.fit.user import equation_to_text
+
+        panel = self.equation_panel
+        if panel is None:
+            return
+        self._equation_key = key
+        self._notice = ""
+        saved = self._saved()
+        if saved is not None:
+            text = equation_to_text(saved.equation)
+        elif key == ANALYSIS_COPY:
+            text = self._copy
+        else:
+            text = ""
+        panel.set_text(text)
+        self.forms[USER_FIT].show_parameters()
+        self._show_equation_state()
+
+    def _show_equation_state(self) -> None:
+        """Where the chosen equation is kept; Edit and Delete for a chosen equation."""
+        panel = self.equation_panel
+        if panel is None:
+            self.edit_equation_button.hide()
+            self.delete_equation_button.hide()
+            return
+        saved = self._saved()
+        if saved is not None:
+            where = f"Kept in {saved.place.label}."
+        elif self._equation_key == ANALYSIS_COPY:
+            where = "This analysis' own copy: it is not saved as an equation."
+        else:
+            where = ""
+        panel.set_place(where)
+        chosen = self._type_id == USER_FIT
+        self.edit_equation_button.setVisible(chosen and bool(panel.text()))
+        self.delete_equation_button.setVisible(chosen and saved is not None)
+
+    def _refresh_list(self, key: str) -> None:
+        """Show the User-defined section again and choose the row ``key``."""
+        family = self.family
+        self._select_equation(key)
+        if family is None:
+            return
+        self._shown_family = None
+        self._fill_list(family)
+        items = self._items_of(USER_FIT)
+        if not items:  # the last saved equation was deleted
+            kind = self._default_type(family)
+            if kind is not None:
+                self._type_id = None
+                self.analysis_list.setCurrentItem(self._items_of(kind.id)[0])
+            return
+        with QSignalBlocker(self.analysis_list):
+            self.analysis_list.setCurrentItem(items[0])
+        if self._type_id != USER_FIT:
+            self._choose(USER_FIT)
+        self._update()
+
+    def _taken(self) -> dict[Any, list[str]]:
+        from curvis.ui.equation_library import Place
+
+        return {place: self.library.names(place) for place in Place}
+
+    def _fail(self, text: str) -> None:
+        self._notice = ""
+        self._update()
+        self.skeleton.set_status(text, Severity.ERROR)
+
+    def new_equation(self) -> bool:
+        """*New equation…*: type an equation and save it."""
+        return self._open_equation(None)
+
+    def edit_equation(self) -> bool:
+        """*Edit…*: change the chosen equation (its copy, for an analysis' own)."""
+        equation = self.current_equation()
+        if equation is None:
+            return self.new_equation()
+        return self._open_equation(equation)
+
+    def _open_equation(self, equation: UserEquation | None) -> bool:
+        from curvis.core.commands import CommandError
+        from curvis.ui.equation_dialogs import EquationDialog
+        from curvis.ui.equation_library import Place
+
+        saved = self._saved()
+        dialog = EquationDialog(
+            equation,
+            self.constants,
+            self._taken(),
+            place=saved.place if saved is not None and equation is not None else Place.PROJECT,
+            settings_allowed=self.library.has_settings,
+            folder=self.library.folder,
+            manage_constants=self.manage_constants,
+            parent=self,
+        )
+        dialog.exec_dialog = self.exec_dialog
+        try:
+            accepted = self.exec_dialog(dialog)
+            self.library.folder = dialog.folder
+            if dialog.managed_constants is not None:
+                self.constants = dict(dialog.managed_constants)
+            if not accepted:
+                return False
+            edited, place = dialog.equation(), dialog.place
+        finally:
+            dialog.deleteLater()
+        try:
+            stored = self.library.save(edited, place)
+            if saved is not None and equation is not None and place is not saved.place:
+                self.library.delete(saved)  # moved to the other place
+        except CommandError as exc:
+            self._fail(str(exc))
+            return False
+        if self._equation_key == ANALYSIS_COPY and equation is not None:
+            self._copy = ""
+        self._refresh_list(stored.key)
+        return True
+
+    def delete_equation(self) -> bool:
+        from curvis.core.commands import CommandError
+        from curvis.ui.close_table_dialog import DeleteDialog
+        from curvis.ui.equation_library import Place
+
+        saved = self._saved()
+        if saved is None:
+            return False
+        dialog = DeleteDialog(
+            "Delete equation",
+            f"Deleting “{saved.equation.name}” removes the saved equation. Fits made with "
+            "it keep their own copy.",
+            "Delete equation",
+            parent=self,
+        )
+        if saved.place is Place.SETTINGS:
+            dialog.undo_hint.setText("It is kept in the Settings, so Undo cannot bring it back.")
+        try:
+            if not self.exec_dialog(dialog):
+                return False
+        finally:
+            dialog.deleteLater()
+        try:
+            self.library.delete(saved)
+        except CommandError as exc:
+            self._fail(str(exc))
+            return False
+        entries = self.library.entries()
+        self._refresh_list(entries[0].key if entries else NEW_EQUATION)
+        return True

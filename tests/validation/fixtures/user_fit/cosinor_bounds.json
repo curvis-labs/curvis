@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "cosinor_bounds",
+  "description": "Cosinor with pi and COS; Amplitude >= 0 and 0 <= Acrophase <= 24 (not reached).",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22],
+    "y": [
+      [41.17744331584899, 35.02505263276678, 31.44795502796665, 49.253789436462242, 51.301500394946451, 56.832529151413354, 61.909512455858462, 63.602502583142552, 59.916904631144618, 56.605700689552954, 48.547008707229899, 46.631641823663145],
+      [40.664458722165655, 40.236851967239886, 41.717900033124224, 47.712109513285604, 53.350513592840734, 59.150118626171462, 61.713643160389331, 65.596598923752452, 60.101502891236223, 54.487200442253936, 51.919835008003503, 41.746572091103189]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 5.5, 11, 16.5, 22],
+    "equation": "Mesor + Amplitude*COS(2*pi*(X - Acrophase)/24)",
+    "parameters": [
+      "Mesor",
+      "Amplitude",
+      "Acrophase"
+    ],
+    "initial": {
+      "Mesor": {
+        "rule": "y_mid",
+        "factor": 1
+      },
+      "Amplitude": {
+        "value": 10
+      },
+      "Acrophase": {
+        "rule": "x_at_y_max",
+        "factor": 1
+      }
+    },
+    "bounds": {
+      "Amplitude": [0, "Inf"],
+      "Acrophase": [0, 24]
+    },
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [24],
+    "df": [21],
+    "Mesor": [50.860368575898448],
+    "Mesor_se": [0.5570364518075297],
+    "Mesor_ci_lower": [49.70194785870153],
+    "Mesor_ci_upper": [52.018789293095367],
+    "Amplitude": [12.678862053457598],
+    "Amplitude_se": [0.78776850488239525],
+    "Amplitude_ci_lower": [11.040607764263743],
+    "Amplitude_ci_upper": [14.317116342651452],
+    "Acrophase": [13.665132090201507],
+    "Acrophase_se": [0.23732839941411751],
+    "Acrophase_ci_lower": [13.171580665032847],
+    "Acrophase_ci_upper": [14.158683515370166],
+    "r_squared": [0.9250101532143592],
+    "sy_x": [2.7289101501177595],
+    "band_fit": [39.367265382654629, 44.052317533251383, 60.576213811069323, 60.204764184037884, 43.58390009538401],
+    "band_lower": [37.36082184392918, 42.045873994525934, 58.569770272343874, 58.198320645312435, 41.577456556658561],
+    "band_upper": [41.373708921380079, 46.058761071976832, 62.582657349794772, 62.211207722763334, 45.590343634109459],
+    "initial_values": [48.522276975859555, 10, 14]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Mesor": "parameter",
+    "Mesor_se": "parameter",
+    "Mesor_ci_lower": "ci",
+    "Mesor_ci_upper": "ci",
+    "Amplitude": "parameter",
+    "Amplitude_se": "parameter",
+    "Amplitude_ci_lower": "ci",
+    "Amplitude_ci_upper": "ci",
+    "Acrophase": "parameter",
+    "Acrophase_se": "parameter",
+    "Acrophase_ci_lower": "ci",
+    "Acrophase_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "large_offset",
+  "description": "Boltzmann sigmoid with a baseline of 1e6 and a span of 500 (cancellation).",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [-80, -70, -60, -50, -40, -30, -20, -10, 0, 10, 20],
+    "y": [
+      [999999.64724627393, 999968.37039202731, 1000000.4062326308, 1000035.0943520407, 1000137.9194380923, 1000261.2432098051, 1000400.624864797, 1000472.6080139624, 1000490.3987842019, 1000506.8701883013, 1000497.36841725],
+      [999999.33341769769, 1000026.402864976, 1000017.7015611281, 1000033.2692094403, 1000122.2226679234, 1000276.2284574545, 1000405.3345742528, 1000502.9262867309, 1000502.296749034, 1000502.6281730589, 1000505.1811918817]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [-80, -55, -30, -5, 20],
+    "equation": "Bottom + Span/(1 + EXP((V50 - X)/Slope))",
+    "parameters": [
+      "Bottom",
+      "Span",
+      "V50",
+      "Slope"
+    ],
+    "initial": {
+      "Bottom": {
+        "rule": "y_min",
+        "factor": 1
+      },
+      "Span": {
+        "value": 400
+      },
+      "V50": {
+        "rule": "x_at_y_mid",
+        "factor": 1
+      },
+      "Slope": {
+        "value": 5
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [22],
+    "df": [18],
+    "Bottom": [999995.63466688211],
+    "Bottom_se": [6.1475562635462611],
+    "Bottom_ci_lower": [999982.71913043445],
+    "Bottom_ci_upper": [1000008.5502033298],
+    "Span": [511.91220682009839],
+    "Span_se": [9.2708873497342434],
+    "Span_ci_lower": [492.43479525444991],
+    "Span_ci_upper": [531.38961838574687],
+    "V50": [-31.262989189368579],
+    "V50_se": [0.5390336407520776],
+    "V50_ci_lower": [-32.395456845655985],
+    "V50_ci_upper": [-30.130521533081168],
+    "Slope": [7.8983889505407916],
+    "Slope_se": [0.48615130237849807],
+    "Slope_ci_lower": [6.8770229644819194],
+    "Slope_ci_upper": [8.9197549365996629],
+    "r_squared": [0.99679904582141809],
+    "sy_x": [13.537925704729631],
+    "band_fit": [999996.70242891891, 1000019.7903245043, 1000272.0115630474, 1000489.7733638298, 1000506.7709284656],
+    "band_lower": [999984.31361177331, 1000010.1149074862, 1000257.5446062634, 1000480.3706465426, 1000494.8302209909],
+    "band_upper": [1000009.0912460645, 1000029.4657415223, 1000286.4785198314, 1000499.176081117, 1000518.7116359404],
+    "initial_values": [999968.37039202731, 400, -30, 5]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Bottom": "parameter",
+    "Bottom_se": "parameter",
+    "Bottom_ci_lower": "ci",
+    "Bottom_ci_upper": "ci",
+    "Span": "parameter",
+    "Span_se": "parameter",
+    "Span_ci_lower": "ci",
+    "Span_ci_upper": "ci",
+    "V50": "parameter",
+    "V50_se": "parameter",
+    "V50_ci_lower": "ci",
+    "V50_ci_upper": "ci",
+    "Slope": "parameter",
+    "Slope_se": "parameter",
+    "Slope_ci_lower": "ci",
+    "Slope_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}

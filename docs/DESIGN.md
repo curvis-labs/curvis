@@ -43,6 +43,8 @@ Format, Import).
   they extend (in Import, the options on the left). It is closed by default and stays closed
   every time the dialog opens. The common case never needs it. Use
   `CollapsibleSection`. The Format dialog is the exception: it shows every option (section 12).
+  So are curve fits in the Analyze dialog: their parameter table (*Fix* and a value, or read
+  only for fits that cannot fix parameters) is always shown in the options.
 
 ### The simple dialog
 
@@ -395,8 +397,10 @@ A workbench dialog (section 1) with one change of layout:
   and `Highlight` for a fixed parameter; it is an illustration, never a fit of the data. All
   of this text is data on the analysis types (`AnalysisType.about`, `CurveFit.equation`),
   never written in the dialog; the equation is rendered from the formula language.
-- **Height.** Extra height goes to the series list on the left and to *About this analysis*
-  on the right. At 900 × 640 with Advanced open nothing is cut off.
+- **Height.** The dialog is a grid: *Data* is as high as *Analysis*, and *Options* starts
+  level with *About this analysis* and is exactly as high, taking the extra height with it.
+  A parameter table that does not fit scrolls (down to two rows); other options that do not
+  fit scroll inside *Options*. At 900 × 640 with Advanced open nothing is cut off.
 
 ## 12. Format dialog
 

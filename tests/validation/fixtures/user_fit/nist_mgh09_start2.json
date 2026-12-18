@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "nist_mgh09_start2",
+  "description": "NIST StRD dataset MGH09 typed as a user-defined equation, from NIST's starting values 2; certified values.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0"
+    }
+  },
+  "inputs": {
+    "dataset": "MGH09",
+    "equation": "b1*(X^2 + X*b2)/(X^2 + X*b3 + b4)",
+    "parameters": [
+      "b1",
+      "b2",
+      "b3",
+      "b4"
+    ],
+    "x": [4, 2, 1, 0.5, 0.25, 0.16700000000000001, 0.125, 0.10000000000000001, 0.083299999999999999, 0.071400000000000005, 0.0625],
+    "y": [
+      [0.19570000000000001, 0.19470000000000001, 0.17349999999999999, 0.16, 0.084400000000000003, 0.062700000000000006, 0.045600000000000002, 0.034200000000000001, 0.032300000000000002, 0.0235, 0.0246]
+    ],
+    "initial": {
+      "b1": {
+        "value": 0.25
+      },
+      "b2": {
+        "value": 0.39000000000000001
+      },
+      "b3": {
+        "value": 0.41499999999999998
+      },
+      "b4": {
+        "value": 0.39000000000000001
+      }
+    },
+    "fixed": {},
+    "bounds": {},
+    "constants": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "parameters": [0.19280693458000001, 0.19128232873000001, 0.12305650693, 0.13606233068000001],
+    "se": [0.011435312227, 0.19633220910999999, 0.080842031231999997, 0.090025542308000001],
+    "rss": 0.00030750560385000002,
+    "sy_x": 0.0066279236551000003,
+    "df": 7
+  },
+  "kinds": {
+    "parameters": "parameter",
+    "se": "parameter",
+    "rss": "statistic",
+    "sy_x": "statistic",
+    "df": "exact"
+  }
+}

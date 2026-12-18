@@ -197,33 +197,27 @@ def _analyze_fit(ctx: Context) -> QDialog:
     return dialog
 
 
-def _analyze_fit_advanced(ctx: Context) -> QDialog:
+def _analyze_linear(ctx: Context) -> QDialog:
+    """A fit without a Fix table: its parameters, read only."""
     dialog = AnalyzeDialog(grouped_document(), "t")
-    dialog.set_analysis_type("hill_4pl")
-    form = dialog.forms["hill_4pl"]
-    assert form.advanced is not None
-    form.advanced.set_expanded(True)
+    dialog.set_analysis_type("polynomial_regression")
     return dialog
 
 
-def _analyze_biphasic_advanced(ctx: Context) -> QDialog:
+def _analyze_biphasic_fixed(ctx: Context) -> QDialog:
     """The longest equation and Fix table (seven parameters), two of them fixed."""
     dialog = AnalyzeDialog(grouped_document(), "t", recent=["hill_4pl", "linear_regression"])
     dialog.set_analysis_type("biphasic")
     form = dialog.forms["biphasic"]
-    assert form.advanced is not None and form.fixed is not None
-    form.advanced.set_expanded(True)
+    assert form.advanced is None and form.fixed is not None
     form.fixed.set_fixed("hill_slope_1", True)
     form.fixed.set_fixed("top", True)
     return dialog
 
 
-def _analyze_bell_advanced(ctx: Context) -> QDialog:
+def _analyze_bell(ctx: Context) -> QDialog:
     dialog = AnalyzeDialog(grouped_document(), "t")
     dialog.set_analysis_type("bell_shaped")
-    form = dialog.forms["bell_shaped"]
-    assert form.advanced is not None
-    form.advanced.set_expanded(True)
     return dialog
 
 
@@ -629,7 +623,81 @@ def _pick_style(_ctx: Context) -> QDialog:
     return PickStyleDialog([(doc.style(style_id), StyleLocation.PROJECT)])
 
 
+DECAY = "Y = Plateau + (Y0 - Plateau)*e^(-K*X)"
+
+
+def _decay():  # type: ignore[no-untyped-def]
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation
+
+    return UserEquation(
+        "One-phase decay (mine)",
+        DECAY,
+        (
+            ParameterSetting("Y0", rule=Rule.Y_AT_X_MIN),
+            ParameterSetting("Plateau", "Baseline", rule=Rule.Y_MIN, lower=0.0),
+            ParameterSetting("K", value=0.3, lower=0.0),
+        ),
+    )
+
+
+def _analyze_user_fit(ctx: Context) -> QDialog:
+    from curvis.core.equation_commands import save_equation
+    from curvis.ui.equation_library import EquationLibrary
+
+    doc = grouped_document()
+    doc.execute(save_equation(doc, _decay()))
+    ctx.settings.equations = [_decay().__class__("Line through origin", "Y = Slope*X")]
+    library = EquationLibrary(
+        doc, lambda: ctx.settings.equations, lambda e: setattr(ctx.settings, "equations", e)
+    )
+    dialog = AnalyzeDialog(doc, "t", equations=library)
+    dialog.set_analysis_type("user_fit")
+    return dialog
+
+
+def _analyze_no_equations(ctx: Context) -> QDialog:
+    """Fit a curve without saved equations: only the New equation button."""
+    dialog = AnalyzeDialog(grouped_document(), "t")
+    dialog.set_analysis_type("hill_4pl")
+    return dialog
+
+
+def _pick_equation(_ctx: Context) -> QDialog:
+    from curvis.analysis.fit.user import UserEquation
+    from curvis.ui.equation_dialogs import PickEquationDialog
+
+    return PickEquationDialog(
+        [_decay(), UserEquation("Line through origin", "Y = Slope*X")], "lab equations.cvfit"
+    )
+
+
+def _equation(equation: str | None, place_settings: bool = False) -> Callable[[Context], QDialog]:
+    def make(ctx: Context) -> QDialog:
+        from dataclasses import replace
+
+        from curvis.ui.equation_dialogs import EquationDialog
+        from curvis.ui.equation_library import Place
+
+        saved = replace(_decay(), equation=equation) if equation is not None else None
+        taken = {Place.PROJECT: ["One-phase decay (mine)"], Place.SETTINGS: []}
+        return EquationDialog(
+            saved,
+            {"k_on": 1.2e6},
+            taken,
+            place=Place.SETTINGS if place_settings else Place.PROJECT,
+        )
+
+    return make
+
+
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
+    "analyze_user_fit": _analyze_user_fit,
+    "analyze_no_equations": _analyze_no_equations,
+    "pick_equation": _pick_equation,
+    "equation_new": _equation(None),
+    "equation_edit": _equation(DECAY),
+    "equation_bad": _equation("Y = Plateau + (Y0 - Plateau)*e^(-K*)"),
+    "equation_constants": _equation("Y = A*e^(-k_on*X/F) + c", place_settings=True),
     "match_style": _match_style(False),
     "match_style_saved": _match_style(True),
     "match_nothing_ticked": _match_nothing_ticked,
@@ -656,9 +724,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_two_way": _analyze_two_way,
     "format_interaction_series": _format_interaction_series,
     "analyze_fit": _analyze_fit,
-    "analyze_fit_advanced": _analyze_fit_advanced,
-    "analyze_biphasic_advanced": _analyze_biphasic_advanced,
-    "analyze_bell_advanced": _analyze_bell_advanced,
+    "analyze_linear": _analyze_linear,
+    "analyze_biphasic_fixed": _analyze_biphasic_fixed,
+    "analyze_bell": _analyze_bell,
     "analyze_filtered_out": _analyze_filtered_out,
     "analyze_repeated_spherical": _analyze_repeated_spherical,
     "constants": _constants,

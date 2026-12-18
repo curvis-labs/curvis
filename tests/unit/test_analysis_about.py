@@ -20,7 +20,7 @@ from curvis.formula.constants import BUILTIN_VALUES
 from curvis.formula.display import render_equation, split_equation
 
 SECTIONS = {
-    Family.FIT: ["Linear", "Dose-response", "Kinetics", "Shape-based", "Area"],
+    Family.FIT: ["Linear", "Dose-response", "Kinetics", "Shape-based", "Area", "User-defined"],
     Family.COMPARE: ["Describe", "Two groups", "Three or more groups"],
     Family.SURVIVAL: ["Survival"],
 }
@@ -35,7 +35,26 @@ def fit_params(kind: CurveFit) -> list[base.Params]:
     """The default parameters, and for the polynomial every degree."""
     if kind.id == "polynomial_regression":
         return [PolynomialParams(degree=d) for d in range(2, 7)]
+    if kind.id == "user_fit":
+        return [user_fit_params()]
     return [kind.default_params()]
+
+
+def user_fit_params() -> base.Params:
+    """A user-defined fit with an equation that uses a rule, a factor and a constant."""
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation, equation_to_text
+    from curvis.analysis.fit.user_analysis import UserFitParams
+
+    equation = UserEquation(
+        "Decay",
+        "Plateau + (Y0 - Plateau)*e^(-K*X)",
+        (
+            ParameterSetting("Plateau", value=10.0),
+            ParameterSetting("Y0", rule=Rule.Y_MAX, factor=100.0),
+            ParameterSetting("K", value=0.3),
+        ),
+    )
+    return UserFitParams(equation=equation_to_text(equation))
 
 
 def test_every_analysis_has_a_section_of_its_family_and_text() -> None:

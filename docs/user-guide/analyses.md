@@ -95,8 +95,8 @@ Each parameter comes with its standard error and confidence interval. Several se
 fitted in one run, each on its own.
 
 - **Fit only X from … to …**: limit the fit to a range of X, with two number fields.
-- **Fix parameters**: tick *Fix* next to a parameter in the table and type its value, for
-  example to fix the top of a dose-response curve at 100.
+- **Fix parameters**: the options show a table of the parameters. Tick *Fix* next to one
+  and type its value, for example to fix the top of a dose-response curve at 100.
 - **X values are log10(concentration)**: for dose-response fits whose X column already
   holds log concentrations.
 
@@ -104,6 +104,46 @@ fitted in one run, each on its own.
 
 A fit that cannot converge says so in the results instead of showing numbers that do not
 hold.
+
+### Your own equation
+
+When no built-in model fits, type your own equation (section *User-defined*). Click
+**New equation** (the button next to the filter field), give the equation a name and type it in X, for example
+`Y = Plateau + (Y0 - Plateau)*e^(-K*X)`. The math functions and IF of formulas may be
+used, but not columns. Every name other than X is a parameter, except the constants: the
+built-in ones (pi, e, N_A, R, k_B, h, c, q_e, F) and your project and global constants
+keep their values. Under the equation the dialog says which names are which, so you can
+see that `c` is the speed of light; call a parameter something else, or fix it.
+
+For each parameter you can set:
+
+- **Shown as**: the name in the results (by default the name in the equation).
+- **Initial value**: a number, or a rule computed from the points that are fitted, times
+  a factor: *Y at smallest X*, *Y at largest X*, *Smallest Y*, *Largest Y*, *Middle Y*,
+  *Smallest X*, *Largest X*, *Middle X*, *X at smallest Y*, *X at largest Y* or *X at
+  middle Y*. A rule makes the equation work on new data without new numbers.
+- **Fixed**: keep the parameter at its value instead of fitting it.
+- **Lower limit** and **Upper limit**: the range the parameter must stay in. A parameter
+  that ends on a limit makes the fit ambiguous, and the results say so.
+
+An equation that cannot be read, that does not use X or that has no parameter is
+underlined, with one sentence that says what is wrong and at which character.
+
+The fit starts once, from the initial values (built-in fits try several starts), so give
+values near the answer if the fit does not converge. The results are those of built-in
+fits: each parameter with its standard error and confidence interval, R², Sy.x, the X
+range, several series in one run and the curves on graphs. *About this analysis* shows the
+equation and its curve at the initial values over the X range of the first ticked series.
+
+Equations are kept in **this project** (in the project file, so they travel with it; Undo
+works) or in **all projects** (in the Settings). While a user-defined fit is chosen, the
+**Edit** and **Delete** buttons next to the filter field change (or rename) and delete it.
+In the equation dialog, **Export…** saves the equation to a `.cvfit` file to share with
+colleagues, and **Import…** fills the dialog in from one. **Constants…** opens the
+Constants dialog, to add a constant the equation should use instead of fitting it. Under
+Options, a table lists each parameter with its initial value and limits. An analysis keeps its own copy
+of its equation, so editing or deleting a saved equation does not change fits you made
+with it.
 
 ### Area under the curve
 

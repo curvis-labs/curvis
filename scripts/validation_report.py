@@ -230,6 +230,12 @@ REFERENCES: dict[str, Reference] = {
     "exp_decay": Reference("One-phase exponential decay fit", "minpack.lm::nlsLM", "Fit a curve"),
     "michaelis_menten": Reference("Michaelis-Menten fit", "minpack.lm::nlsLM", "Fit a curve"),
     "gaussian": Reference("Gaussian fit", "minpack.lm::nlsLM", "Fit a curve"),
+    "user_fit": Reference(
+        "User-defined equation fit (typed equations from the user's initial values; "
+        "the NIST StRD nonlinear datasets typed as equations)",
+        "minpack.lm::nlsLM; NIST certified values",
+        "Fit a curve",
+    ),
     "area_under_curve": Reference(
         "Area under the curve (trapezoid rule; peaks; Bailer SE and 95% CI)",
         "trapezoid rule in base R, checked against DescTools::AUC and "

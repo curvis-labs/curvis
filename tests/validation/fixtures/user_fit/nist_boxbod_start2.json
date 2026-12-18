@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "nist_boxbod_start2",
+  "description": "NIST StRD dataset BoxBOD typed as a user-defined equation, from NIST's starting values 2; certified values.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0"
+    }
+  },
+  "inputs": {
+    "dataset": "BoxBOD",
+    "equation": "b1*(1 - EXP(-b2*X))",
+    "parameters": [
+      "b1",
+      "b2"
+    ],
+    "x": [1, 2, 3, 5, 7, 10],
+    "y": [
+      [109, 149, 149, 191, 213, 224]
+    ],
+    "initial": {
+      "b1": {
+        "value": 100
+      },
+      "b2": {
+        "value": 0.75
+      }
+    },
+    "fixed": {},
+    "bounds": {},
+    "constants": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "parameters": [213.80940888999999, 0.54723748541999995],
+    "se": [12.354515176, 0.10455993237],
+    "rss": 1168.0088765999999,
+    "sy_x": 17.088072423,
+    "df": 4
+  },
+  "kinds": {
+    "parameters": "parameter",
+    "se": "parameter",
+    "rss": "statistic",
+    "sy_x": "statistic",
+    "df": "exact"
+  }
+}

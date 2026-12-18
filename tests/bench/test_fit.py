@@ -129,3 +129,28 @@ def test_michaelis_menten_12_points_by_20_series(benchmark: Any) -> None:
 
 def test_gaussian_12_points_by_20_series(benchmark: Any) -> None:
     fit_curves(benchmark, "gaussian")
+
+
+def test_user_defined_4pl_12_points_by_20_series(benchmark: Any) -> None:
+    """The 4PL typed as a user-defined equation, started from rules on the data."""
+    from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation, equation_to_text
+    from curvis.analysis.fit.user_analysis import UserFitParams
+
+    log_x = np.log10(CONC)
+    data = dose_series()
+    data = AnalysisInputs("T", len(CONC), data.series, log_x, "log Concentration")
+    equation = UserEquation(
+        "4PL",
+        "Y = Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - X)*Hill))",
+        (
+            ParameterSetting("Bottom", rule=Rule.Y_MIN),
+            ParameterSetting("Top", rule=Rule.Y_MAX),
+            ParameterSetting("LogEC50", rule=Rule.X_AT_Y_MID),
+            ParameterSetting("Hill", value=1.0),
+        ),
+    )
+    kind = base.get("user_fit")
+    params = UserFitParams(equation=equation_to_text(equation))
+    result = benchmark(kind.run, data, params)
+    assert len(result.curves) >= N_SERIES - 2  # one start: a few slopes of −1 may not converge
+    assert benchmark.stats.stats.mean < TARGET_S

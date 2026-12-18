@@ -53,6 +53,7 @@ from curvis.ui.toolbars import (
 )
 
 if TYPE_CHECKING:
+    from curvis.analysis.fit.user import UserEquation
     from curvis.compute import JobError, Scheduler
     from curvis.core import Command
     from curvis.io.importers import CsvOptions
@@ -957,6 +958,8 @@ class MainWindow(QMainWindow):
             palettes=lambda: self.settings.palettes,
             styles=lambda: self.settings.styles,
             set_styles=self._set_settings_styles,
+            equations=lambda: self.settings.equations,
+            set_equations=self._set_settings_equations,
             export_defaults=lambda: (self.settings.export_format, self.settings.png_dpi),
             p_display=self.settings.p_display,
         )
@@ -1335,6 +1338,9 @@ class MainWindow(QMainWindow):
         if shown is not None:
             menu.addSeparator()
             menu.addAction(HIDE_COMPARISONS, functools.partial(tab.set_comparisons, None, graph_id))
+
+    def _set_settings_equations(self, equations: list[UserEquation]) -> None:
+        self.settings.equations = equations
 
     def _set_settings_styles(self, styles: list[SavedStyle]) -> None:
         self.settings.styles = styles

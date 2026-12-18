@@ -231,3 +231,24 @@ a low-noise case, ten cases with realistic noise, a case without a minimum (its
 parameters run off to infinity, or are not determined), and cases with two points,
 ties, missing values with unbalanced replicates, constant data, an X range and, where
 it applies, fixed parameters, log10 X and a 0 control.
+
+## User-defined equations
+
+A user-defined fit (`curvis.analysis.fit.user`) fits an equation typed in the formula
+language. The equation is parsed (`curvis.formula.equation`), never run as Python; X is
+read as a column and the parameters as constants of the compiled formula. The Jacobian is
+the equation's own derivative, built from the parsed formula (`derivative`), with
+`d|u| = sign(u)·du` and `d IF(c, a, b) = IF(c, da, db)`. The fit starts once, from the
+initial values, with the same engine as the built-in fits (Levenberg-Marquardt, then
+Gauss-Newton steps, bounds, fixed parameters, SEs, CIs and the fit status).
+
+| Fixtures | R script | Checks |
+| --- | --- | --- |
+| `tests/validation/fixtures/user_fit/` | `user_defined_fit.R` | 20 equations with `minpack.lm::nlsLM` (functions, IF, constants, limits, fixed parameters, every initial-value rule, n = 2, ties, missing values, constant data, a fit that cannot converge, a limit reached); all 26 NIST StRD nonlinear datasets typed as equations, from both certified starts |
+
+The R script reads the equation as it is typed in Curvis, translates it to R, and checks
+that a fit from the user's initial values alone reaches the best minimum found from many
+starts, so a fixture shows what one correct fit gives. `tests/validation/
+test_user_fit_builtin.py` types every built-in model as an equation and fits each
+built-in fixture with it: the results equal the built-in ones, except for dose-response
+fits with a 0 control (X = log10(0) = −∞, which an equation cannot evaluate).

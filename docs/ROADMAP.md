@@ -224,13 +224,15 @@ This was already planned after 1.0.
 R references: `minpack.lm::nlsLM` with the same equation, plus the NIST StRD nonlinear datasets typed as user-defined equations.
 
 **Done when**
-- [ ] The NIST StRD nonlinear datasets pass when entered as user-defined equations.
-- [ ] Re-entering every built-in model as a user equation reproduces the built-in results.
-- [ ] Equations that cannot be parsed, or that never use X, give a clear message with the position of the problem.
+- [x] The NIST StRD nonlinear datasets pass when entered as user-defined equations.
+- [ ] Re-entering every built-in model as a user equation reproduces the built-in results. (136 of 140 fixtures; the 4 dose-response fixtures with a 0 control are open: log10(0) = −∞ cannot be evaluated in an equation.)
+- [x] Equations that cannot be parsed, or that never use X, give a clear message with the position of the problem.
 
 **Decisions to confirm**
 - Which initial-value rules to offer?
 - File format for exported equations: its own extension, or part of `.cvstyle`-style files?
+
+**Decision (Dec 18, 2026):** initial values are a number or a rule times a factor (default 1): Y at smallest X, Y at largest X, smallest, largest and middle Y, smallest, largest and middle X, and X at smallest, largest and middle Y. In an equation, X is the X value, built-in, project and global constants keep their values, and every other name is a parameter. Exported equations use their own `.cvfit` file (versioned JSON, one or more equations).
 
 ### Step 9.3 — Shared parameters and comparing fits *(format change)*
 

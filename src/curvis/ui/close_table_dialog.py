@@ -33,7 +33,7 @@ def _listed(n: int, one: str, many: str, names: Sequence[str]) -> str:
 
 def _analysis_name(analysis: Analysis) -> str:
     try:
-        return analysis.analysis_type.name
+        return analysis.title
     except KeyError:
         return analysis.type
 

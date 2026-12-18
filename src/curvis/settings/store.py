@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QSettings, Signal
 
@@ -45,6 +46,9 @@ from curvis.charts.style import (
     saved_style_to_json,
 )
 from curvis.core.constants import ProjectConstant
+
+if TYPE_CHECKING:
+    from curvis.analysis.fit.user import UserEquation
 
 ORGANIZATION = "Curvis"
 ORGANIZATION_DOMAIN = "curvis.org"
@@ -130,6 +134,7 @@ class Settings(QObject):
     GRAPH_TEXT_SIZE = "graphs/text_size"
     PALETTES = "graphs/palettes"
     STYLES = "graphs/styles"
+    EQUATIONS = "analyses/equations"
     NEW_GRAPH_STYLE = "graphs/new_graph_style"
     P_DISPLAY = "results/p_display"
     EXPORT_FORMAT = "export/format"
@@ -156,7 +161,7 @@ class Settings(QObject):
         AUTOSAVE_MINUTES,
     )
     """What Reset to defaults restores: every setting of the Settings dialog. Recent
-    projects, recently used analyses and global constants are kept."""
+    projects, recently used analyses, global constants and saved equations are kept."""
 
     def __init__(self, store: QSettings | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -305,6 +310,34 @@ class Settings(QObject):
     def styles(self, styles: list[SavedStyle]) -> None:
         data = [saved_style_to_json(s) for s in styles[:MAX_STYLES]]
         self._set(self.STYLES, json.dumps(data))
+
+    @property
+    def equations(self) -> list[UserEquation]:
+        """The equations kept in all projects (user-defined fits), in the order they
+        were saved. A damaged entry is left out."""
+        from curvis.analysis.fit.user import MAX_EQUATIONS, equation_from_json
+
+        raw = self._store.value(self.EQUATIONS, "[]")
+        try:
+            items = json.loads(str(raw))
+        except ValueError:
+            return []
+        if not isinstance(items, list):
+            return []
+        found: list[UserEquation] = []
+        for item in items[:MAX_EQUATIONS]:
+            try:
+                found.append(equation_from_json(item))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return found
+
+    @equations.setter
+    def equations(self, equations: list[UserEquation]) -> None:
+        from curvis.analysis.fit.user import MAX_EQUATIONS, equation_to_json
+
+        data = [equation_to_json(e) for e in equations[:MAX_EQUATIONS]]
+        self._set(self.EQUATIONS, json.dumps(data))
 
     @property
     def new_graph_style_id(self) -> str | None:

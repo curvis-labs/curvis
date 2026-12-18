@@ -165,7 +165,7 @@ def test_runnable_filters_by_family_and_table() -> None:
     assert [k.id for k in runnable(t, Family.FIT)] == [
         "linear_regression", "polynomial_regression", "hill_4pl", "hill_3pl", "biphasic",
         "exp_association", "exp_decay", "michaelis_menten", "bell_shaped", "gaussian",
-        "area_under_curve", "test_fit"
+        "area_under_curve", "user_fit", "test_fit"
     ]  # fmt: skip
     assert runnable(t, Family.SURVIVAL) == []
 

@@ -88,7 +88,7 @@ def _check_analysis(doc: Document, analysis: Analysis) -> None:
 def add_analysis(doc: Document, analysis: Analysis) -> Command:
     """A command that adds ``analysis`` to the document."""
     try:
-        name = analysis.analysis_type.name
+        name = analysis.title
         table = doc.table(analysis.table_id).name
     except KeyError:
         name, table = "analysis", "?"
@@ -102,7 +102,7 @@ def edit_analysis(doc: Document, analysis: Analysis) -> Command:
     except KeyError:
         raise CommandError("There is no such analysis.") from None
     try:
-        name = analysis.analysis_type.name
+        name = analysis.title
     except KeyError:
         name = "analysis"
     return SetAnalysis(analysis, f"Edit analysis ({name.lower()})")
@@ -121,7 +121,7 @@ def remove_analysis(doc: Document, analysis_id: str) -> Command:
     except KeyError:
         raise CommandError("There is no such analysis.") from None
     try:
-        name = analysis.analysis_type.name
+        name = analysis.title
     except KeyError:
         name = "analysis"
     summary = f"Delete analysis ({name.lower()})"

@@ -60,15 +60,20 @@ def recolored(svg: str, object_color: str, action_color: str) -> str:
 class PaletteIconEngine(QIconEngine):
     """Draws one two-tone SVG with the colours of the application palette."""
 
-    def __init__(self, svg: str) -> None:
+    def __init__(self, svg: str, hover_highlighted: bool = True) -> None:
         super().__init__()
         self._svg = svg
+        self._hover_highlighted = hover_highlighted
+        """Whether the Active mode (hover) uses the highlighted text colour; a button
+        without a highlighted background keeps its normal colours."""
         self._cache: dict[tuple[int, int, int, int, int], QPixmap] = {}
 
     def clone(self) -> QIconEngine:
-        return PaletteIconEngine(self._svg)
+        return PaletteIconEngine(self._svg, self._hover_highlighted)
 
     def _renderer(self, mode: QIcon.Mode) -> QSvgRenderer:
+        if mode == QIcon.Mode.Active and not self._hover_highlighted:
+            mode = QIcon.Mode.Normal
         palette = QApplication.palette()
         text = recolored(self._svg, *icon_colors(palette, mode))
         return QSvgRenderer(QByteArray(text.encode()))
@@ -113,3 +118,10 @@ def _svg(name: str) -> str:
 def toolbar_icon(name: str) -> QIcon:
     """The toolbar icon ``icons/toolbar/<name>.svg``."""
     return QIcon(PaletteIconEngine(_svg(name)))
+
+
+def button_icon(name: str) -> QIcon:
+    """The icon ``icons/toolbar/<name>.svg`` for a tool button outside a toolbar: some
+    styles (Windows) draw such a button's hover without a highlighted background, so
+    the icon keeps its normal colours there."""
+    return QIcon(PaletteIconEngine(_svg(name), hover_highlighted=False))

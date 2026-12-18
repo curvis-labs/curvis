@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "no_converge",
+  "description": "An exact straight line fitted with the decay: no minimum (K -> 0).",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, 2, 3, 4, 6, 8, 10, 15, 20, 30],
+    "y": [
+      [100, 98, 96, 94, 92, 88, 84, 80, 70, 60, 40]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 7.5, 15, 22.5, 30],
+    "equation": "Plateau + (Y0 - Plateau)*EXP(-K*X)",
+    "parameters": [
+      "Plateau",
+      "Y0",
+      "K"
+    ],
+    "initial": {
+      "Plateau": {
+        "rule": "y_at_x_max",
+        "factor": 1
+      },
+      "Y0": {
+        "rule": "y_at_x_min",
+        "factor": 1
+      },
+      "K": {
+        "value": 0.10000000000000001
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [11],
+    "df": ["NaN"],
+    "Plateau": ["NaN"],
+    "Plateau_se": ["NaN"],
+    "Plateau_ci_lower": ["NaN"],
+    "Plateau_ci_upper": ["NaN"],
+    "Y0": ["NaN"],
+    "Y0_se": ["NaN"],
+    "Y0_ci_lower": ["NaN"],
+    "Y0_ci_upper": ["NaN"],
+    "K": ["NaN"],
+    "K_se": ["NaN"],
+    "K_ci_lower": ["NaN"],
+    "K_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "initial_values": [40, 100, 0.10000000000000001]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Plateau": "parameter",
+    "Plateau_se": "parameter",
+    "Plateau_ci_lower": "ci",
+    "Plateau_ci_upper": "ci",
+    "Y0": "parameter",
+    "Y0_se": "parameter",
+    "Y0_ci_lower": "ci",
+    "Y0_ci_upper": "ci",
+    "K": "parameter",
+    "K_se": "parameter",
+    "K_ci_lower": "ci",
+    "K_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}
