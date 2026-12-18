@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "bound_reached",
+  "description": "Decay with K <= 0.1 where the data say 0.15: K ends on its limit.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, 2, 3, 4, 6, 8, 10, 15, 20, 30],
+    "y": [
+      [96.953084314362769, 87.738368016023543, 65.000003818787818, 70.499480596892084, 59.814750952416311, 47.037185483517064, 33.132563154066077, 27.027982555362836, 16.99942449683909, 13.759036417770098, 9.1322272071339974],
+      [101.03080501405974, 91.251725966272332, 82.192298440948662, 68.926392240520613, 60.113346323273404, 45.651596157302684, 37.997319549546681, 32.894556633479084, 20.718740315109464, 14.566358221333061, 10.5677837746706]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 7.5, 15, 22.5, 30],
+    "equation": "Plateau + (Y0 - Plateau)*EXP(-K*X)",
+    "parameters": [
+      "Plateau",
+      "Y0",
+      "K"
+    ],
+    "initial": {
+      "Plateau": {
+        "rule": "y_at_x_max",
+        "factor": 1
+      },
+      "Y0": {
+        "rule": "y_at_x_min",
+        "factor": 1
+      },
+      "K": {
+        "value": 0.10000000000000001
+      }
+    },
+    "bounds": {
+      "K": ["-Inf", 0.10000000000000001]
+    },
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [22],
+    "df": ["NaN"],
+    "Plateau": ["NaN"],
+    "Plateau_se": ["NaN"],
+    "Plateau_ci_lower": ["NaN"],
+    "Plateau_ci_upper": ["NaN"],
+    "Y0": ["NaN"],
+    "Y0_se": ["NaN"],
+    "Y0_ci_lower": ["NaN"],
+    "Y0_ci_upper": ["NaN"],
+    "K": ["NaN"],
+    "K_se": ["NaN"],
+    "K_ci_lower": ["NaN"],
+    "K_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "initial_values": [9.8500054909022978, 98.991944664211246, 0.10000000000000001]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Plateau": "parameter",
+    "Plateau_se": "parameter",
+    "Plateau_ci_lower": "ci",
+    "Plateau_ci_upper": "ci",
+    "Y0": "parameter",
+    "Y0_se": "parameter",
+    "Y0_ci_lower": "ci",
+    "Y0_ci_upper": "ci",
+    "K": "parameter",
+    "K_se": "parameter",
+    "K_ci_lower": "ci",
+    "K_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}

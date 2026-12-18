@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "four_pl_log10",
+  "description": "The 4PL on concentrations, with LOG10(X) in the equation.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [1.0000000000000001e-09, 3.1622776601683795e-09, 1e-08, 3.1622776601683792e-08, 9.9999999999999995e-08, 3.1622776601683792e-07, 9.9999999999999995e-07, 3.1622776601683792e-06, 1.0000000000000001e-05, 3.1622776601683795e-05, 0.0001],
+    "y": [
+      [4.2775276927569088, 2.63514580684134, 3.5147768107776938, 15.943440713051038, 19.079593887622284, 51.734559928158426, 77.479913798356492, 88.011938122460691, 92.955711028133891, 100.30969346893707, 107.46938425714568],
+      [13.766465304266212, 8.3922933295086573, 6.3127573138569639, 7.6781639639731045, 22.547016640292583, 50.308214073089026, 82.755319488203995, 93.104849742631231, 100.52674115775142, 94.280000050008951, 102.44807058762566]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [1.0000000000000001e-09, 2.5000749999999999e-05, 5.0000500000000003e-05, 7.5000249999999997e-05, 0.0001],
+    "equation": "Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - LOG10(X))*Hill))",
+    "parameters": [
+      "Bottom",
+      "Top",
+      "LogEC50",
+      "Hill"
+    ],
+    "initial": {
+      "Bottom": {
+        "rule": "y_min",
+        "factor": 1
+      },
+      "Top": {
+        "rule": "y_max",
+        "factor": 1
+      },
+      "LogEC50": {
+        "value": -6
+      },
+      "Hill": {
+        "value": 1
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [22],
+    "df": [18],
+    "Bottom": [5.9527898147540599],
+    "Bottom_se": [1.7636487330538728],
+    "Bottom_ci_lower": [2.247501320237995],
+    "Bottom_ci_upper": [9.6580783092701239],
+    "Top": [99.785132216332116],
+    "Top_se": [1.8218891172373739],
+    "Top_ci_lower": [95.957485215052827],
+    "Top_ci_upper": [103.6127792176114],
+    "LogEC50": [-6.4531068516030352],
+    "LogEC50_se": [0.04255770194972331],
+    "LogEC50_ci_lower": [-6.5425172656112176],
+    "LogEC50_ci_upper": [-6.3636964375948528],
+    "Hill": [1.2086747513504887],
+    "Hill_se": [0.12788032240840871],
+    "Hill_ci_lower": [0.94000816348953298],
+    "Hill_ci_upper": [1.4773413392114445],
+    "r_squared": [0.991012077844453],
+    "sy_x": [4.2451800559334432],
+    "band_fit": [6.031065102706294, 99.244980277511814, 99.550655492357066, 99.641356074394693, 99.683536881819293],
+    "band_lower": [2.3946806673015071, 95.760278154366233, 95.901471192849201, 95.932691005709316, 95.944521529369325],
+    "band_upper": [9.6674495381110805, 102.7296824006574, 103.19983979186493, 103.35002114308007, 103.42255223426926],
+    "initial_values": [2.63514580684134, 107.46938425714568, -6, 1]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Bottom": "parameter",
+    "Bottom_se": "parameter",
+    "Bottom_ci_lower": "ci",
+    "Bottom_ci_upper": "ci",
+    "Top": "parameter",
+    "Top_se": "parameter",
+    "Top_ci_lower": "ci",
+    "Top_ci_upper": "ci",
+    "LogEC50": "parameter",
+    "LogEC50_se": "parameter",
+    "LogEC50_ci_lower": "ci",
+    "LogEC50_ci_upper": "ci",
+    "Hill": "parameter",
+    "Hill_se": "parameter",
+    "Hill_ci_lower": "ci",
+    "Hill_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}

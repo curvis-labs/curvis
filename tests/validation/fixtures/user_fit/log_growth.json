@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "log_growth",
+  "description": "Logarithmic growth with LN; both initial values typed.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 8, 16, 32],
+    "y": [
+      [5.8867700291155494, 12.003356638783792, 18.725619141650782, 29.562373117932268, 40.42172296721504, 51.681570738545531, 65.567608340221653],
+      [6.8626634646861948, 11.806627400291461, 19.142043454157367, 28.18533029474813, 39.839396352369661, 52.864033847206102, 65.111719143933115]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0.5, 8.375, 16.25, 24.125, 32],
+    "equation": "A*LN(1 + B*X)",
+    "parameters": [
+      "A",
+      "B"
+    ],
+    "initial": {
+      "A": {
+        "value": 10
+      },
+      "B": {
+        "value": 1
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [14],
+    "df": [12],
+    "A": [19.862875617753289],
+    "A_se": [0.25931107801558723],
+    "A_ci_lower": [19.297885314098089],
+    "A_ci_upper": [20.42786592140849],
+    "B": [0.80949882239888915],
+    "B_se": [0.027317430569726093],
+    "B_ci_lower": [0.7499792542000262],
+    "B_ci_upper": [0.8690183905977521],
+    "r_squared": [0.99946323814407334],
+    "sy_x": [0.50323690698766854],
+    "band_fit": [6.7505756911250678, 40.748666188418611, 52.637065546429284, 60.022556599994608, 65.394020495637804],
+    "band_lower": [6.5087745617546116, 40.395422297206999, 52.220297576786386, 59.492459434358594, 64.758087768887734],
+    "band_upper": [6.9923768204955241, 41.101910079630223, 53.053833516072181, 60.552653765630623, 66.029953222387874],
+    "initial_values": [10, 1]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "A": "parameter",
+    "A_se": "parameter",
+    "A_ci_lower": "ci",
+    "A_ci_upper": "ci",
+    "B": "parameter",
+    "B_se": "parameter",
+    "B_ci_lower": "ci",
+    "B_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}

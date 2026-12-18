@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "analysis": "user_fit",
+  "case": "n_small",
+  "description": "One-phase decay at four times, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/user_defined_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 3, 10, 30],
+    "y": [
+      [102, 64.386533645959602, 31.081714413358682, 9.9998096884418075]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 7.5, 15, 22.5, 30],
+    "equation": "Plateau + (Y0 - Plateau)*EXP(-K*X)",
+    "parameters": [
+      "Plateau",
+      "Y0",
+      "K"
+    ],
+    "initial": {
+      "Plateau": {
+        "rule": "y_at_x_max",
+        "factor": 1
+      },
+      "Y0": {
+        "rule": "y_at_x_min",
+        "factor": 1
+      },
+      "K": {
+        "value": 0.10000000000000001
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [4],
+    "df": [1],
+    "Plateau": [10.095117969423903],
+    "Plateau_se": [3.7343138958697897],
+    "Plateau_ci_lower": [-37.35383894063979],
+    "Plateau_ci_upper": [57.544074879487596],
+    "Y0": [100.99928798225856],
+    "Y0_se": [3.3444012763605118],
+    "Y0_ci_lower": [58.50464064489794],
+    "Y0_ci_upper": [143.4939353196192],
+    "K": [0.1577991960994404],
+    "K_se": [0.021380130729703743],
+    "K_ci_lower": [-0.1138611222383554],
+    "K_ci_upper": [0.42945951443723618],
+    "r_squared": [0.99748989090959739],
+    "sy_x": [3.4909088247038573],
+    "band_fit": [100.99928798225858, 37.930610165567352, 18.618540224884434, 12.705049435085041, 10.894297225277871],
+    "band_lower": [58.504640644897954, 0.63737993537921511, -12.272885979350512, -24.344718373695802, -31.981070170362702],
+    "band_upper": [143.4939353196192, 75.223840395755488, 49.50996642911938, 49.754817243865887, 53.769664620918448],
+    "initial_values": [9.9998096884418075, 102, 0.10000000000000001]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "Plateau": "parameter",
+    "Plateau_se": "parameter",
+    "Plateau_ci_lower": "ci",
+    "Plateau_ci_upper": "ci",
+    "Y0": "parameter",
+    "Y0_se": "parameter",
+    "Y0_ci_lower": "ci",
+    "Y0_ci_upper": "ci",
+    "K": "parameter",
+    "K_se": "parameter",
+    "K_ci_lower": "ci",
+    "K_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "initial_values": "statistic"
+  }
+}
