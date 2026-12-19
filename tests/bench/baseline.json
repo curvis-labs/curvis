@@ -744,6 +744,32 @@
       ]
     },
     {
+      "name": "test_4pl_shared_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_4pl_shared_12_points_by_20_series",
+      "stats": {
+        "min": 0.0957
+      },
+      "runs": [
+        {
+          "min": 0.0957,
+          "median": 0.0957
+        }
+      ]
+    },
+    {
+      "name": "test_4pl_shared_compare_logec50_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_4pl_shared_compare_logec50_12_points_by_20_series",
+      "stats": {
+        "min": 0.184
+      },
+      "runs": [
+        {
+          "min": 0.184,
+          "median": 0.184
+        }
+      ]
+    },
+    {
       "name": "test_3pl_12_points_by_20_series",
       "fullname": "tests/bench/test_fit.py::test_3pl_12_points_by_20_series",
       "stats": {

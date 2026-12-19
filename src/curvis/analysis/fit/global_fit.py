@@ -57,6 +57,11 @@ ROUNDING_RSS = 1e-24
 through every point, and the RSS is 0."""
 SAME_RSS = 1e-12
 """Two RSS that agree to this (relative) give F = 0 and P = 1."""
+MAX_NFEV = 1000
+"""Model evaluations allowed to each start of a global fit, whatever its number of
+values: with the analytic Jacobian a fit that converges takes far fewer, and one that
+wanders (a start far from any minimum) stops in about a second and leaves the result to
+the other starts, instead of the engine's default of 1000 per value."""
 
 
 class CompareMethod(StrEnum):
@@ -233,7 +238,13 @@ def fit_global(
     for start in starts or [np.full((gm.count, len(model.parameters)), 1.0)]:
         theta0 = gm.theta_from(np.asarray(start, dtype=np.float64))
         f = fit_model(
-            gm, stacked, Constraints({}, bounds), theta0, confidence, max_nfev, theta_labels
+            gm,
+            stacked,
+            Constraints({}, bounds),
+            theta0,
+            confidence,
+            max_nfev or MAX_NFEV,
+            theta_labels,
         )
         if best is None or _better(f, best):
             best = f

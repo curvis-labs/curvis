@@ -125,8 +125,8 @@ class ParamsForm(QWidget):
     parameter picked ``from_inputs`` is a list of the ticked series
     (:meth:`set_inputs`), and one with ``enabled_when`` is enabled only while the other
     parameter has the given value. A parameter with an ``editor`` gets its own widget: the
-    X range of a fit two number fields (last in the main form), its fixed parameters a
-    table.
+    X range of a fit two number fields (last in the main form), its fixed and shared
+    parameters a table, and its comparison a collapsed *Compare* section under it.
     """
 
     changed = Signal()
@@ -141,14 +141,32 @@ class ParamsForm(QWidget):
         self.x_range: XRangeEditor | None = None
         self.fixed: FixedTable | None = None
         self.equation: EquationPanel | None = None
+        self.compare: CollapsibleSection | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         main = form_layout()
         layout.addLayout(main)
         self.advanced: CollapsibleSection | None = None
         advanced_form = form_layout()
+        compare_form = form_layout()
         defaults = analysis_type.default_params()
         for f, info in param_fields(analysis_type.params_type):
+            if info.editor == "shared":
+                continue  # a column of the parameter table, made below
+            if info.editor == "compare":
+                combo = QComboBox()
+                combo.setObjectName(f"param_{f.name}")
+                combo.setSizeAdjustPolicy(
+                    QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+                )
+                combo.setMinimumContentsLength(COMBO_CHARACTERS)
+                combo.currentIndexChanged.connect(self._on_compare_chosen)
+                combo.currentIndexChanged.connect(self.changed)
+                self.fields[f.name] = combo
+                label = buddy_label(info.label, combo)
+                self.labels[f.name] = label
+                compare_form.addRow(label, combo)
+                continue
             if info.editor == "x_range":
                 self.x_range = XRangeEditor(info.label)
                 self.x_range.changed.connect(self.changed)
@@ -172,6 +190,8 @@ class ParamsForm(QWidget):
                 widget.currentIndexChanged.connect(lambda _i, n=f.name: self._remember(n))
             self.fields[f.name] = widget
             form = advanced_form if info.advanced else main
+            if f.name == "compare_method":
+                form = compare_form
             if isinstance(widget, QCheckBox):
                 form.addRow(widget)
             else:
@@ -189,13 +209,26 @@ class ParamsForm(QWidget):
             columns: tuple[str, ...] = ("Parameter",)
             if analysis_type.id == USER_FIT:
                 columns = ("Parameter", "Initial value", "Limits")
-            self.parameter_table = ParameterTable(columns)
+            self.parameter_table = ParameterTable(columns, share="shared" in self.infos)
             self.parameter_table.setObjectName("parameter_table")
+            self.parameter_table.changed.connect(self.changed)
             main.addRow(self.parameter_table)
             self.changed.connect(self.show_parameters)
+        if "shared" in self.infos:
+            table = self.fixed or self.parameter_table
+            assert table is not None
+            self.fields["shared"] = table
+        if "compare" in self.infos:
+            self.compare = CollapsibleSection("Co&mpare fits", parent=self)
+            self.compare.setObjectName("compare_section")
+            self.compare.content_layout.addLayout(compare_form)
+            main.addRow(self.compare)  # under the parameters it compares
+            self.changed.connect(self._fill_compare)
+        self._compare_wanted = ""  # the stored comparison, kept while not listed
         for f, _info in param_fields(analysis_type.params_type):
             self._set(f.name, getattr(defaults, f.name))
         self.changed.connect(self._update_enabled)
+        self._fill_compare()
         self._update_enabled()
         self.show_parameters()
         if advanced_form.rowCount():
@@ -295,6 +328,10 @@ class ParamsForm(QWidget):
             self._wanted[name] = combo.currentData()
 
     def _update_enabled(self) -> None:
+        if "compare_method" in self.fields:
+            on = bool(self._get("compare"))
+            self.fields["compare_method"].setEnabled(on)
+            self.labels["compare_method"].setEnabled(on)
         for name, info in self.infos.items():
             if info.enabled_when is None:
                 continue
@@ -309,7 +346,15 @@ class ParamsForm(QWidget):
         if self.infos[name].from_inputs:
             self._wanted[name] = str(value)
         with QSignalBlocker(widget):
-            if isinstance(widget, XRangeEditor | EquationPanel):
+            if name == "shared":
+                assert isinstance(widget, FixedTable | ParameterTable)
+                widget.set_shared_text(str(value))
+            elif name == "compare":
+                self._compare_wanted = str(value)
+                self._fill_compare()
+                if value and self.compare is not None:
+                    self.compare.set_expanded(True)
+            elif isinstance(widget, XRangeEditor | EquationPanel):
                 widget.set_text(str(value))
             elif isinstance(widget, FixedTable):
                 widget.set_text(str(value), self._fixed_values(str(value)))
@@ -336,6 +381,9 @@ class ParamsForm(QWidget):
 
     def _get(self, name: str) -> Any:
         widget = self.fields[name]
+        if name == "shared":
+            assert isinstance(widget, FixedTable | ParameterTable)
+            return widget.shared_text()
         if isinstance(widget, XRangeEditor | FixedTable | EquationPanel):
             return widget.text()
         if isinstance(widget, QCheckBox):
@@ -348,9 +396,60 @@ class ParamsForm(QWidget):
         assert isinstance(widget, QLineEdit)
         return widget.text()
 
+    def compare_choices(self) -> list[tuple[str, str]]:
+        """The questions of *Compare fits*, as (stored value, text): none, whether each
+        parameter that can be shared differs between the series, and whether one curve
+        fits them all."""
+        from curvis.analysis.fit.global_fit import ALL_PARAMETERS
+
+        choices = [("", "None")]
+        fit = _curve_fit(self.analysis_type)
+        if fit is not None:
+            try:
+                pairs = fit.shareable(self._current_params())
+            except (ValueError, AnalysisError):
+                pairs = []
+            choices += [(n, f"Is {label} different between the series?") for n, label in pairs]
+        choices.append((ALL_PARAMETERS, "Does one curve fit all the series?"))
+        return choices
+
+    def _current_params(self) -> Params:
+        """The parameters as set, for listing the model's parameters (the comparison
+        and sharing as stored, so a half-set form can still be read)."""
+        values = {}
+        for f, info in param_fields(self.analysis_type.params_type):
+            if f.name == "compare":
+                values[f.name] = self._compare_wanted
+            else:
+                values[f.name] = check_param(f, info, self._get(f.name))
+        return self.analysis_type.params_type(**values)
+
+    def _fill_compare(self) -> None:
+        combo = self.fields.get("compare")
+        if not isinstance(combo, QComboBox):
+            return
+        choices = self.compare_choices()
+        wanted = self._compare_wanted
+        if wanted and wanted not in [v for v, _t in choices]:
+            choices.insert(1, (wanted, f"Is {wanted} different between the series?"))
+        shown = [(combo.itemData(i), combo.itemText(i)) for i in range(combo.count())]
+        with QSignalBlocker(combo):
+            if shown != choices:
+                combo.clear()
+                for value, text in choices:
+                    combo.addItem(text, value)
+            combo.setCurrentIndex(max(0, combo.findData(wanted)))
+
+    def _on_compare_chosen(self) -> None:
+        combo = self.fields["compare"]
+        assert isinstance(combo, QComboBox)
+        data = combo.currentData()
+        self._compare_wanted = "" if data is None else str(data)
+
     def set_params(self, params: Params) -> None:
         for f, _info in param_fields(self.analysis_type.params_type):
             self._set(f.name, getattr(params, f.name))
+        self._fill_compare()
         self._update_enabled()
         self.show_parameters()
 
@@ -364,18 +463,30 @@ class ParamsForm(QWidget):
             params = self.params()
         except (ValueError, AnalysisError):
             return []
+        return [row for _name, row in self._parameter_rows(params)]
+
+    def _parameter_rows(self, params: Params) -> list[tuple[str, list[str]]]:
+        """The rows of *Parameters*, each with the parameter's name."""
+        fit = _curve_fit(self.analysis_type)
+        assert fit is not None
         if self.analysis_type.id == USER_FIT:
             from curvis.ui.equation_dialogs import initial_text, limits_text
 
-            return [[s.shown, initial_text(s), limits_text(s)] for s in fit.settings(params)]
-        return [[label] for _name, label in fit.fitted_parameters(params)]
+            return [
+                (s.name, [s.shown, initial_text(s), limits_text(s)]) for s in fit.settings(params)
+            ]
+        return [(name, [label]) for name, label in fit.shareable(params)]
 
     def show_parameters(self) -> None:
         if self.parameter_table is None:
             return
-        rows = self.parameter_rows()
-        self.parameter_table.set_rows(rows)
-        self._main.setRowVisible(self.parameter_table, bool(rows))
+        try:
+            named = self._parameter_rows(self.params())
+        except (ValueError, AnalysisError):
+            named = []
+        with QSignalBlocker(self.parameter_table):
+            self.parameter_table.set_rows([r for _n, r in named], [n for n, _r in named])
+        self._main.setRowVisible(self.parameter_table, bool(named))
 
     def params(self) -> Params:
         values = {
@@ -396,6 +507,8 @@ class ParamsForm(QWidget):
             if f.name == "equation" and self.equation is not None:
                 widgets += self.equation.focus_order()
                 continue
+            if f.name in ("shared", "compare", "compare_method"):
+                continue  # the parameter table, and the Compare section after it
             widgets.append(self.fields[f.name])
         if self.x_range is not None:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
@@ -403,6 +516,16 @@ class ParamsForm(QWidget):
         if self.fixed is not None and not self.infos["fixed"].advanced:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
             widgets.insert(position, self.fixed)
+        if self.parameter_table is not None and self.parameter_table.share:
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            widgets.insert(position, self.parameter_table)
+        if self.compare is not None:
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            widgets[position:position] = [
+                self.compare.toggle,
+                self.fields["compare"],
+                self.fields["compare_method"],
+            ]
         return widgets
 
 

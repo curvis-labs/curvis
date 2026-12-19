@@ -19,6 +19,8 @@ from curvis.ui.analyze_dialog import AnalyzeDialog
 from curvis.ui.analyze_options import FixedTable, XRangeEditor
 from tests.ui.dialog_samples import grouped_document
 
+NOTHING_SHARED = {"shared": "", "compare": "", "compare_method": "f_test"}
+"""What format 24 adds to the parameters of a curve fit saved before it."""
 BEFORE = Path(__file__).parents[1] / "data" / "projects" / "before_analyze_redesign.cvp"
 
 
@@ -299,7 +301,15 @@ def test_a_project_saved_before_the_redesign_edits_unchanged(qtbot: QtBot, tmp_p
         before = json.loads(a.read(PROJECT_JSON))
         after = json.loads(b.read(PROJECT_JSON))
     assert after["schema_version"] == SCHEMA_VERSION  # saved in the current format
-    assert after["document"]["analyses"] == before["document"]["analyses"]
+    expected = before["document"]["analyses"]
+    for stored in expected:
+        if "x_range" in stored["params"]:  # a curve fit: format 24 adds sharing, all off
+            stored["params"] = {
+                "x_range": stored["params"].pop("x_range"),
+                **NOTHING_SHARED,
+                **stored["params"],
+            }
+    assert after["document"]["analyses"] == expected
 
 
 def test_editing_a_saved_fit_rewrites_only_what_changed(qtbot: QtBot) -> None:
@@ -341,7 +351,7 @@ def test_the_polynomial_lists_one_coefficient_per_degree(fit_dialog: AnalyzeDial
     assert table.rows() == [["B0"], ["B1"], ["B2"], ["B3"]]
     fit_dialog.set_analysis_type("linear_regression")
     linear = fit_dialog.forms["linear_regression"].parameter_table
-    assert linear is not None and linear.rows() == [["Slope"], ["Intercept"]]
+    assert linear is not None and linear.rows() == [["Y-intercept"], ["Slope"]]
 
 
 @pytest.mark.parametrize("type_id", ["hill_4pl", "exp_decay", "gaussian", "polynomial_regression"])
@@ -362,5 +372,6 @@ def test_the_x_options_come_together_above_the_parameters(
             < table.mapTo(form, table.rect().topLeft()).y()
         )
     order = form.focus_order()
-    if form.fixed is not None:
-        assert order[-1] is form.fixed
+    if form.fixed is not None:  # the last option, then the Compare section (step 9.3)
+        assert form.compare is not None
+        assert order[-4:-2] == [form.fixed, form.compare.toggle]

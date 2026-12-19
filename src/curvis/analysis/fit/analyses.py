@@ -98,7 +98,7 @@ class FitParams(Params):
     """Written "low to high"; the dialog edits it as two number fields."""
     shared: str = param("", "&Share", editor="shared")
     """Parameters shared between the series, "name, name" (since format 24)."""
-    compare: str = param("", "Co&mpare", editor="compare")
+    compare: str = param("", "&Question", editor="compare")
     """"" (no comparison), a parameter name ("is it different between the series?") or
     "all" ("does one curve fit all the series?") (since format 24)."""
     compare_method: str = param("f_test", "Met&hod", choices=COMPARE_METHODS)

@@ -3,11 +3,14 @@
 - :class:`XRangeEditor`: "Fit only X from [ ] to [ ]" with the count of points used. It
   reads and writes the ``x_range`` text of a fit ("low to high", either end may be left
   out), so the stored parameters do not change.
-- :class:`FixedTable`: one row per model parameter with a *Fix* check box and a value. It
-  reads and writes the ``fixed`` text ("Top = 100, Hill slope = 1"). The columns are a
-  list (:data:`FIXED_COLUMNS`), so more (an initial value, bounds) can be added later.
+- :class:`FixedTable`: one row per model parameter with a *Fix* and a *Share* check box
+  and a value. It reads and writes the ``fixed`` text ("Top = 100, Hill slope = 1") and
+  the ``shared`` text ("top, ec50"). The columns are a list (:data:`FIXED_COLUMNS`), so
+  more (an initial value, bounds) can be added later.
+- :class:`ParameterTable`: the parameters of a fit without *Fix*, read only, with a
+  *Share* check box when the fit can share them.
 
-Both keep the stored text exactly as it was until the user changes a field, so opening
+All keep the stored text exactly as it was until the user changes a field, so opening
 and saving an analysis made before these editors changes nothing.
 """
 
@@ -117,16 +120,35 @@ class XRangeEditor(QWidget):
         return [self.low, self.high]
 
 
-FIX, PARAMETER, VALUE = 0, 1, 2
-FIXED_COLUMNS = ("Fix", "Parameter", "Value")
+FIX, SHARE, PARAMETER, VALUE = 0, 1, 2, 3
+FIXED_COLUMNS = ("Fix", "Share", "Parameter", "Value")
 """The columns of :class:`FixedTable`, in order; later steps may add more."""
 
 
+SHARE_TIP = "One value for all series, fitted to every point together."
+
+
+def split_shared(text: str) -> list[str]:
+    """The names of a ``shared`` text ("top, ec50")."""
+    return [p.strip() for p in text.replace(";", ",").split(",") if p.strip()]
+
+
+def share_item(label: str) -> QTableWidgetItem:
+    """An unticked *Share* check box for the parameter shown as ``label``."""
+    item = QTableWidgetItem()
+    item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+    item.setCheckState(Qt.CheckState.Unchecked)
+    item.setToolTip(SHARE_TIP)
+    item.setData(Qt.ItemDataRole.AccessibleTextRole, f"Share {label}")
+    return item
+
+
 class FixedTable(QTableWidget):
-    """The model's parameters, each with a *Fix* check box and a value.
+    """The model's parameters, each with a *Fix* and a *Share* check box and a value.
 
     Ticking *Fix* fills in the value last typed for it, else its example value; the last
-    free parameter cannot be ticked, so something is always fitted.
+    free parameter cannot be ticked, so something is always fitted. A fixed parameter has
+    its value for every series, so its *Share* box is unticked and cannot be ticked.
     """
 
     changed = Signal()
@@ -139,6 +161,7 @@ class FixedTable(QTableWidget):
         self.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + 8)
         header = self.horizontalHeader()
         header.setSectionResizeMode(FIX, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(SHARE, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(PARAMETER, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(VALUE, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(VALUE, 110)
@@ -157,6 +180,8 @@ class FixedTable(QTableWidget):
         self._typed: dict[str, str] = {}  # the value of each parameter, kept while unticked
         self._text = ""
         self._edited = False
+        self._shared_text = ""
+        self._shared_edited = False
         self._filling = False
         self.itemChanged.connect(self._on_item_changed)
 
@@ -179,6 +204,7 @@ class FixedTable(QTableWidget):
             label = QTableWidgetItem(self.labels[name])
             label.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.setItem(row, FIX, fix)
+            self.setItem(row, SHARE, share_item(self.labels[name]))
             self.setItem(row, PARAMETER, label)
             self.setItem(row, VALUE, QTableWidgetItem())
             self._show_value(row)
@@ -203,6 +229,20 @@ class FixedTable(QTableWidget):
         self._filling = False
         self._update_free()
 
+    def set_shared_text(self, text: str) -> None:
+        """Show a stored ``shared`` text (:meth:`shared_text` returns it until an edit)."""
+        self._shared_text = text
+        self._shared_edited = False
+        shared = set(split_shared(text))
+        self._filling = True
+        for row, name in enumerate(self.names):
+            item = self.item(row, SHARE)
+            assert item is not None
+            on = name in shared and not self.is_fixed(name)
+            item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self._filling = False
+        self._update_free()
+
     # --- reading -----------------------------------------------------------------------
 
     def is_fixed(self, name: str) -> bool:
@@ -216,6 +256,24 @@ class FixedTable(QTableWidget):
         if fixed and not item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
             return  # the last free parameter
         item.setCheckState(Qt.CheckState.Checked if fixed else Qt.CheckState.Unchecked)
+
+    def is_shared(self, name: str) -> bool:
+        item = self.item(self.names.index(name), SHARE)
+        return item is not None and item.checkState() == Qt.CheckState.Checked
+
+    def set_shared(self, name: str, shared: bool) -> None:
+        """Tick or untick *Share* for ``name``, as a click would."""
+        item = self.item(self.names.index(name), SHARE)
+        assert item is not None
+        if shared and not item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+            return  # a fixed parameter
+        item.setCheckState(Qt.CheckState.Checked if shared else Qt.CheckState.Unchecked)
+
+    def shared_text(self) -> str:
+        """The ``shared`` text: "top, ec50" (the stored text until an edit)."""
+        if not self._shared_edited:
+            return self._shared_text
+        return ", ".join(n for n in self.names if self.is_shared(n))
 
     def set_value(self, name: str, text: str) -> None:
         """Type ``text`` as the value of ``name`` (which must be fixed)."""
@@ -242,9 +300,16 @@ class FixedTable(QTableWidget):
             return
         row, column = item.row(), item.column()
         name = self.names[row]
+        if column == SHARE:
+            self._shared_edited = True
+            self.changed.emit()
+            return
         if column == FIX:
             if item.checkState() == Qt.CheckState.Checked and name not in self._typed:
                 self._typed[name] = value_text(self.examples.get(name, 0.0))
+            fixed = item.checkState() == Qt.CheckState.Checked
+            if fixed and self.is_shared(name):
+                self._shared_edited = True
             self._filling = True
             self._show_value(row)
             self._filling = False
@@ -276,20 +341,27 @@ class FixedTable(QTableWidget):
         item.setData(Qt.ItemDataRole.AccessibleTextRole, f"Value of {self.labels[name]}")
 
     def _update_free(self) -> None:
-        """The last free parameter's *Fix* box cannot be ticked."""
+        """The last free parameter's *Fix* box cannot be ticked, nor a fixed parameter's
+        *Share* box."""
         free = [n for n in self.names if not self.is_fixed(n)]
+        checkable = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable
         self._filling = True
         for row, name in enumerate(self.names):
             item = self.item(row, FIX)
             assert item is not None
             last = free == [name]
-            flags = (
-                Qt.ItemFlag.ItemIsEnabled
-                if last
-                else (Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-            )
-            item.setFlags(flags)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled if last else checkable)
             item.setToolTip("At least one parameter must be fitted." if last else "")
+            share = self.item(row, SHARE)
+            if share is None:
+                continue
+            if name in free:
+                share.setFlags(checkable)
+                share.setToolTip(SHARE_TIP)
+            else:
+                share.setCheckState(Qt.CheckState.Unchecked)
+                share.setFlags(Qt.ItemFlag.NoItemFlags)
+                share.setToolTip("A fixed parameter has its value for every series.")
         self._filling = False
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt API)
@@ -321,36 +393,107 @@ class FixedTable(QTableWidget):
 
 class ParameterTable(QTableWidget):
     """The parameters of a fit that has no *Fix* table, read only: a row per parameter,
-    under ``columns`` (the parameter first)."""
+    under ``columns`` (the parameter first). With ``share`` a *Share* check box comes
+    first, which reads and writes the ``shared`` text as :class:`FixedTable` does."""
 
-    def __init__(self, columns: Sequence[str], parent: QWidget | None = None) -> None:
-        super().__init__(0, len(columns), parent)
+    changed = Signal()
+
+    def __init__(
+        self, columns: Sequence[str], share: bool = False, parent: QWidget | None = None
+    ) -> None:
+        self.share = share
+        headers = ("Share", *columns) if share else tuple(columns)
+        super().__init__(0, len(headers), parent)
         self.setAccessibleName("Parameters")
-        self.setHorizontalHeaderLabels(list(columns))
+        self.setHorizontalHeaderLabels(list(headers))
         self.verticalHeader().setVisible(False)
         self.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + 8)
         header = self.horizontalHeader()
-        for column in range(len(columns)):
+        for column in range(len(headers)):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        if share:
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.names: list[str] = []
+        self._shared: set[str] = set()  # kept while a parameter is not listed
+        self._shared_text = ""
+        self._shared_edited = False
+        self._filling = False
+        self.itemChanged.connect(self._on_item_changed)
 
-    def set_rows(self, rows: Sequence[Sequence[str]]) -> None:
+    @property
+    def _first(self) -> int:
+        """The column of the parameter's name."""
+        return 1 if self.share else 0
+
+    def set_rows(self, rows: Sequence[Sequence[str]], names: Sequence[str] = ()) -> None:
+        """The rows, and with *Share* the name of the parameter of each."""
+        self._filling = True
+        self.names = list(names)
         self.setRowCount(len(rows))
         for r, row in enumerate(rows):
+            if self.share:
+                item = share_item(row[0] if row else "")
+                name = self.names[r] if r < len(self.names) else ""
+                if name in self._shared:
+                    item.setCheckState(Qt.CheckState.Checked)
+                self.setItem(r, 0, item)
             for c, text in enumerate(row):
                 item = QTableWidgetItem(text)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                self.setItem(r, c, item)
+                self.setItem(r, self._first + c, item)
+        self._filling = False
         self.updateGeometry()
 
     def rows(self) -> list[list[str]]:
         return [
-            [self.item(r, c).text() for c in range(self.columnCount())]  # type: ignore[union-attr]
+            [self.item(r, c).text() for c in range(self._first, self.columnCount())]  # type: ignore[union-attr]
             for r in range(self.rowCount())
         ]
+
+    def set_shared_text(self, text: str) -> None:
+        """Show a stored ``shared`` text (:meth:`shared_text` returns it until an edit)."""
+        self._shared_text = text
+        self._shared_edited = False
+        self._shared = set(split_shared(text))
+        if not self.share:
+            return
+        self._filling = True
+        for r, name in enumerate(self.names):
+            item = self.item(r, 0)
+            if item is not None:
+                on = name in self._shared
+                item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self._filling = False
+
+    def is_shared(self, name: str) -> bool:
+        return name in self._shared and name in self.names
+
+    def set_shared(self, name: str, shared: bool) -> None:
+        """Tick or untick *Share* for ``name``, as a click would."""
+        item = self.item(self.names.index(name), 0)
+        assert item is not None and self.share
+        item.setCheckState(Qt.CheckState.Checked if shared else Qt.CheckState.Unchecked)
+
+    def shared_text(self) -> str:
+        """The ``shared`` text: "b0, b1" (the stored text until an edit)."""
+        if not self._shared_edited:
+            return self._shared_text
+        return ", ".join(n for n in self.names if n in self._shared)
+
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._filling or not self.share or item.column() != 0:
+            return
+        name = self.names[item.row()]
+        if item.checkState() == Qt.CheckState.Checked:
+            self._shared.add(name)
+        else:
+            self._shared.discard(name)
+        self._shared_edited = True
+        self.changed.emit()
 
     def _height_for(self, rows: int) -> int:
         frame = 2 * self.frameWidth()
