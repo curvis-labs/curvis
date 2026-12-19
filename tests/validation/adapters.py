@@ -1262,3 +1262,186 @@ def user_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     out["band_fit"], out["band_lower"], out["band_upper"] = fit, lower, upper
     out["initial_values"] = initial_values(equation.settings(parsed), points)
     return out
+
+
+# --- shared parameters and comparing fits ----------------------------------------------
+
+
+def _global_fitter(inputs: Mapping[str, Any]) -> tuple[Any, Any, list[Any], Any, Any]:
+    """(fitter, model, points per series, the X values of `at` on the model's scale,
+    derived values) for a global_fit fixture."""
+    import numpy as np
+
+    from curvis.analysis.fit.dose_response import LABELS, LOGISTIC, fit_dose_response, log_x
+    from curvis.analysis.fit.engine import Constraints
+    from curvis.analysis.fit.global_fit import automatic_starts, fit_global, polynomial_model
+    from curvis.analysis.fit.linear import fit_polynomial
+    from curvis.analysis.fit.nonlinear import curve_points, fit_curve
+    from curvis.analysis.fit.points import fit_points
+
+    kind = inputs["model"]
+    fixed = {k: float(v) for k, v in inputs["fixed"].items()}
+    xr = _x_range(inputs)
+    x_is_log = bool(inputs.get("x_is_log", False))
+    series = [[np.asarray(c, dtype=np.float64) for c in s] for s in inputs["y"]]
+    labels = list(inputs["series"])
+    at = np.asarray(inputs["at"], dtype=np.float64)
+    if kind == "user":
+        from curvis.analysis.fit.user import fit_user_global
+
+        equation = _user_equation(inputs)
+        constants = {k: float(v) for k, v in inputs.get("constants", {}).items()}
+        points = [fit_points(inputs["x"], s, xr) for s in series]
+        parsed = equation.parse(constants)
+        model = None
+
+        def fitter(shared: Any, extra: Any) -> Any:
+            return fit_user_global(equation, points, shared, constants, extra_starts=extra,
+                                   series_labels=labels)  # fmt: skip
+
+        return fitter, (equation, parsed), points, at, ()
+    if kind == "4pl":
+        from curvis.analysis.fit.dose_response import dose_response_points
+
+        model = LOGISTIC
+        points = [dose_response_points(inputs["x"], s, x_is_log, xr) for s in series]
+        at = log_x(at, x_is_log)
+        flabels = LABELS
+
+        def single(p: Any) -> Any:
+            f = fit_dose_response(p, fixed=fixed).fit
+            return f.values if f.converged else None
+
+        derived = ("ec50",)
+    elif kind == "exp_decay":
+        spec = _curve_spec("exp_decay")
+        model = spec.model
+        points = [curve_points(spec, inputs["x"], s, False, xr) for s in series]
+        flabels = spec.labels
+
+        def single(p: Any) -> Any:
+            f = fit_curve(spec, p, fixed)
+            return f.values if f.converged else None
+
+        derived = spec.derived
+    else:
+        degree = 1 if kind == "linear" else int(kind.rsplit("_", 1)[1])
+        model = polynomial_model(degree)
+        points = [fit_points(inputs["x"], s, xr) for s in series]
+        flabels = {}
+
+        def single(p: Any) -> Any:
+            f = fit_polynomial(p, degree)
+            return f.coefficients if f.ok else None
+
+        derived = ()
+
+    starts = automatic_starts(model, points, single)
+
+    def fitter(shared: Any, extra: Any) -> Any:
+        return fit_global(model, points, shared, Constraints(fixed), [*starts, *extra],
+                          labels=flabels, series_labels=labels)  # fmt: skip
+
+    return fitter, model, points, at, derived
+
+
+def _global_outputs(g: Any, at: Any, derived: Any, pre: str) -> dict[str, Any]:
+    import math
+
+    import numpy as np
+
+    from curvis.analysis.fit.nonlinear import derived_value
+
+    nan = math.nan
+    f = g.fit
+    ok = f.ok
+    count = len(g.series)
+    out: dict[str, Any] = {
+        "fit_ok": [ok],
+        "n": [f.n],
+        "n_series": [v.n for v in g.series],
+        "df": [f.df if ok else nan],
+        "rss": [f.rss if ok else nan],
+    }
+    base = g.model.base
+    for j, name in enumerate(base.parameters):
+        if name in g.model.fixed:
+            continue
+        for suffix, values in (("", "values"), ("_se", "se"), ("_ci_lower", "ci_lower"),
+                               ("_ci_upper", "ci_upper")):  # fmt: skip
+            out[name + suffix] = [float(getattr(v, values)[j]) if ok else nan for v in g.series]
+    for d in derived:
+        if d == "ec50":
+            out["ec50"] = [10.0 ** v.value("log_ec50") if ok else nan for v in g.series]
+            i = base.parameters.index("log_ec50")
+            out["ec50_ci_lower"] = [10.0 ** float(v.ci_lower[i]) if ok else nan for v in g.series]
+            out["ec50_ci_upper"] = [10.0 ** float(v.ci_upper[i]) if ok else nan for v in g.series]
+            continue
+        values = [derived_value(v, d) if ok else None for v in g.series]
+        if any(ok and v is None for v in values):
+            continue
+        out[d.name] = [v.value if v else nan for v in values]
+        if d.linear is not None:
+            out[f"{d.name}_se"] = [v.se if v else nan for v in values]
+        out[f"{d.name}_ci_lower"] = [v.ci_lower if v else nan for v in values]
+        out[f"{d.name}_ci_upper"] = [v.ci_upper if v else nan for v in values]
+    out["r_squared"] = [v.r_squared if ok else nan for v in g.series]
+    out["sy_x"] = [f.sy_x if ok else nan]
+    bands = [v.band(at) if ok else (np.full(len(at), nan),) * 3 for v in g.series]
+    out["band_fit"] = [b[0] for b in bands]
+    out["band_lower"] = [b[1] for b in bands]
+    out["band_upper"] = [b[2] for b in bands]
+    del count
+    return {pre + k: v for k, v in out.items()}
+
+
+@adapter("global_fit")
+def global_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/global_fit.R: several series fitted at once with shared
+    parameters, and the F test and AICc comparing two nested fits."""
+    import math
+
+    from curvis.analysis.fit.global_fit import fit_and_compare
+
+    fitter, model, points, at, derived = _global_fitter(inputs)
+    shared = list(inputs["shared"])
+    compare = inputs["compare"]
+    fixed = set(inputs["fixed"])
+    if inputs["model"] == "user":
+        equation, parsed = model
+        names = parsed.parameters
+    else:
+        names = model.parameters
+    free = [p for p in names if p not in fixed]
+    out: dict[str, Any] = {}
+    if not compare:
+        g = fitter(shared, ())
+        out.update(_global_outputs(g, at, derived, ""))
+        main = g
+    else:
+        null, alt, c = fit_and_compare(fitter, free, shared, compare)
+        out.update(_global_outputs(null, at, derived, "null_"))
+        out.update(_global_outputs(alt, at, derived, "alt_"))
+        nan = math.nan
+        has = null.ok and alt.ok
+
+        def flag(v: Any) -> float:
+            return nan if v is None else float(v)
+
+        out.update(
+            rss_null=[c.rss_null], df_null=[c.df_null if has else nan], rss_alt=[c.rss_alt],
+            df_alt=[c.df_alt if has else nan], f=[c.f], dfn=[c.dfn if c.has_f else nan],
+            dfd=[c.dfd if c.has_f else nan], p_value=[c.p_value],
+            prefer_alt_f=[flag(c.prefer_alt_f)], aicc_null=[c.aicc_null],
+            aicc_alt=[c.aicc_alt], aicc_difference=[c.aicc_difference],
+            probability_alt=[c.probability_alt], prefer_alt_aicc=[flag(c.prefer_alt_aicc)],
+        )  # fmt: skip
+        main = alt
+    if inputs["model"] == "user":
+        from curvis.analysis.fit.user import global_initial_values
+
+        equation, parsed = model
+        out["initial_values"] = global_initial_values(
+            equation.settings(parsed), points, main.model.shared
+        )
+    return out

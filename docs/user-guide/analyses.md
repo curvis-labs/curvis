@@ -92,7 +92,7 @@ in the results. Comparing every cell uses Šídák's or Bonferroni's test.
 | Shape-based | Bell-shaped dose-response, Gaussian | Peak center, width and amplitude |
 
 Each parameter comes with its standard error and confidence interval. Several series are
-fitted in one run, each on its own.
+fitted in one run, each on its own, unless they share a parameter (below).
 
 - **Fit only X from … to …**: limit the fit to a range of X, with two number fields.
 - **Fix parameters**: the options show a table of the parameters. Tick *Fix* next to one
@@ -104,6 +104,29 @@ fitted in one run, each on its own.
 
 A fit that cannot converge says so in the results instead of showing numbers that do not
 hold.
+
+### Sharing parameters and comparing fits
+
+With two or more series ticked, a fit can treat them together.
+
+- **Share**: tick *Share* next to a parameter in the parameter table to give it one value
+  for all series, for example the top and bottom of dose-response curves measured on the
+  same plate. The series are then fitted together, in one fit over all their points, and
+  a shared parameter has one standard error. A fixed parameter cannot be shared: it
+  already has its value for every series.
+- **Compare fits** (a closed section under the parameters) asks one question about the
+  series: *Is the EC50 different between the series?* (or any other parameter), or *Does
+  one curve fit all the series?* Curvis fits both models, the fit as you set it and the
+  simpler one, and tests them against each other: with the **extra sum-of-squares F
+  test** (the default; the more complex model is preferred when P < 0.05) or with
+  **AICc** (the model with the lower AICc is preferred, with the probability that it is
+  the right one). With three or more series this is one test over all of them, not one
+  per pair.
+
+The results start with a sentence that names the preferred model and the numbers behind
+it, for example "The EC50 differs between the series (F = 330.1, DFn = 2, DFd = 60, P <
+0.0001): the model with a separate EC50 for each series is preferred." Both fits are
+shown, with the comparison table; the graph draws the fit as you set it.
 
 ### Your own equation
 
