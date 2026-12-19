@@ -7,6 +7,13 @@ version opens in every later version.
 
 ### New
 
+- **Shared parameters and comparing fits**: with two or more series, tick *Share* next to
+  a parameter of any curve fit (built-in, user-defined, linear or polynomial) to fit one
+  value for all series (global fitting). Under *Compare fits*, ask whether a parameter
+  (such as the EC50) differs between the series, or whether one curve fits them all,
+  with the extra sum-of-squares F test (default) or AICc. The results say which model is
+  preferred in one sentence and show both fits. Projects are saved in format 24; older
+  projects open unchanged, with nothing shared.
 - **Your own curve-fit equations**: type an equation in X in the formula language under
   *Fit a curve*, section *User-defined*, and fit it like a built-in model (standard
   errors, confidence intervals, X range, several series, curves on graphs). Each
