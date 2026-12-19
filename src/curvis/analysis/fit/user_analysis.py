@@ -22,12 +22,16 @@ from curvis.analysis.fit.analyses import (
     CurveFit,
     FitParams,
     _curve,
+    _fit_rows,
+    _global_setup,
+    _global_warnings,
     _grid,
-    _int,
     _no_x,
+    _run_global,
     _status_text,
     _summary,
     _table,
+    _with_global,
     fit_points,
     x_range,
 )
@@ -39,6 +43,7 @@ from curvis.data import Table
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
     from curvis.analysis.fit.engine import NonlinearFit
+    from curvis.analysis.fit.global_results import GlobalRun
     from curvis.formula.equation import Equation
 
 SECTION = "User-defined"
@@ -314,52 +319,63 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     x = _no_x(inputs)
     xr = x_range(params)
     fixed = equation.fixed()
-    fits: list[tuple[str, NonlinearFit]] = []
+    sharing = _global_setup(USER_FIT_TYPE, params, inputs)
+    names = [s.name for s in inputs.series]
+    all_points = [fit_points(x, s.columns, xr) for s in inputs.series]
+    run: GlobalRun | None = None
+    if sharing is None:
+        single = [fit_user_equation(equation, p, inputs.constants, CONFIDENCE) for p in all_points]
+    else:
+        from curvis.analysis.fit.user import fit_user_global
+
+        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
+            return fit_user_global(
+                equation, all_points, shared, inputs.constants, CONFIDENCE, extra, names
+            )
+
+        run = _run_global(fitter, parsed.parameters, fixed, sharing)
+        single = list(run.as_set.series)
+    fits: list[tuple[str, NonlinearFit]] = list(zip(names, single, strict=True))
     curves: list[FittedCurve] = []
-    warnings: list[str] = []
-    for s in inputs.series:
-        points = fit_points(x, s.columns, xr)
-        f = fit_user_equation(equation, points, inputs.constants, CONFIDENCE)
-        fits.append((s.name, f))
+    warnings: list[str] = _global_warnings(run)
+    for s, (_, f), points in zip(inputs.series, fits, all_points, strict=True):
         if not f.ok:
-            warnings.append(f"{s.name}: {f.message}")
+            if run is None:
+                warnings.append(f"{s.name}: {f.message}")
             continue
         grid = _grid(points, log_spaced=False)
         curves.append(_curve(s.id, s.name, grid, f.band(grid), log_x=False))
-        if f.df == 0:
+        if f.df == 0 and run is None:
             warnings.append(
                 f"{s.name}: the curve goes through every point (no degrees of freedom "
                 "left), so there are no standard errors or confidence intervals."
             )
 
     labels = {st.name: st.shown for st in settings}
-    names = [n for n, _ in fits]
 
-    def cells(get: Any) -> list[Cell]:
-        return [get(f) if f.ok else None for _, f in fits]
+    def layout(fits: Sequence[tuple[str, NonlinearFit]]) -> list[tuple[str, Sequence[Cell]]]:
+        def cells(get: Any) -> list[Cell]:
+            return [get(f) if f.ok else None for _, f in fits]
 
-    def stat(name: str, attr: str) -> Any:
-        def get(f: NonlinearFit) -> Cell:
-            if name in fixed:
-                return "(fixed)"
-            return float(getattr(f, attr)[f.names.index(name)])
+        def stat(name: str, attr: str) -> Any:
+            def get(f: NonlinearFit) -> Cell:
+                if name in fixed:
+                    return "(fixed)"
+                return float(getattr(f, attr)[f.names.index(name)])
 
-        return get
+            return get
 
-    rows: list[tuple[str, Sequence[Cell]]] = [
-        ("Fit", [_status_text(f.ok, f.status.value) for _, f in fits])
-    ]
-    rows += [(labels[n], cells(lambda f, n=n: f.value(n))) for n in parsed.parameters]
-    rows += [(f"SE of {labels[n]}", cells(stat(n, "se"))) for n in parsed.parameters]
-    for n in parsed.parameters:
-        rows.append((f"Lower 95% CI of {labels[n]}", cells(stat(n, "ci_lower"))))
-        rows.append((f"Upper 95% CI of {labels[n]}", cells(stat(n, "ci_upper"))))
-    rows += [
-        ("R²", cells(lambda f: f.r_squared)),
-        ("Sy.x", cells(lambda f: f.sy_x)),
-        ("Degrees of freedom", cells(lambda f: _int(f.df))),
-        ("Number of points", [_int(f.n) for _, f in fits]),
-    ]
+        rows: list[tuple[str, Sequence[Cell]]] = [
+            ("Fit", [_status_text(f.ok, f.status.value) for _, f in fits])
+        ]
+        rows += [(labels[n], cells(lambda f, n=n: f.value(n))) for n in parsed.parameters]
+        rows += [(f"SE of {labels[n]}", cells(stat(n, "se"))) for n in parsed.parameters]
+        for n in parsed.parameters:
+            rows.append((f"Lower 95% CI of {labels[n]}", cells(stat(n, "ci_lower"))))
+            rows.append((f"Upper 95% CI of {labels[n]}", cells(stat(n, "ci_upper"))))
+        rows += _fit_rows([f for _, f in fits], lambda f: f)
+        return rows
+
     first_name, first = fits[0]
     one = (
         f"Fitted the equation to {first_name}; R² = {number(first.r_squared)}." if first.ok else ""
@@ -376,14 +392,20 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
         notes.append(
             "Fixed: " + ", ".join(f"{labels[n]} = {number(v)}" for n, v in fixed.items()) + "."
         )
-    return Result(
+    result = Result(
         METHOD,
         _summary(names, [f.ok for _, f in fits], one, "the equation"),
         tuple(warnings),
-        tables=(_table("Best-fit values", names, rows),),
+        tables=(_table("Best-fit values", names, layout(fits)),),
         notes=tuple(notes),
         curves=tuple(curves),
     )
+    if run is None or sharing is None:
+        return result
+    other = None
+    if run.other is not None:
+        other = layout(list(zip(names, run.other.series, strict=True)))
+    return _with_global(result, run, sharing, labels, names, other)
 
 
 def _builtin_values() -> dict[str, float]:

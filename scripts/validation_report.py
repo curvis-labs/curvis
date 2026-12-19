@@ -236,6 +236,12 @@ REFERENCES: dict[str, Reference] = {
         "minpack.lm::nlsLM; NIST certified values",
         "Fit a curve",
     ),
+    "global_fit": Reference(
+        "Shared parameters and comparing fits (global fits of 4PL, exponential decay, "
+        "lines, polynomials and typed equations; extra sum-of-squares F test and AICc)",
+        "minpack.lm::nlsLM; stats::anova and stats::AIC; drc::drm and drc::compParm; lm",
+        "Fit a curve",
+    ),
     "area_under_curve": Reference(
         "Area under the curve (trapezoid rule; peaks; Bailer SE and 95% CI)",
         "trapezoid rule in base R, checked against DescTools::AUC and "

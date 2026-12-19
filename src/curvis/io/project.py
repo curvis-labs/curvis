@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -432,6 +432,16 @@ def _saved_equations(data: dict[str, Any]) -> dict[str, Any]:
     document = data.get("document")
     if isinstance(document, dict):
         document.setdefault("equations", [])
+    return data
+
+
+@register_migration(23)
+def _shared_parameters(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 24 lets a curve fit share parameters between its series and compare fits
+    (the fit's ``shared``, ``compare`` and ``compare_method`` parameters). A format-23
+    fit has none of them, which reads as nothing shared and no comparison, so nothing
+    changes; the new number keeps an older Curvis from opening a file whose fits it
+    would run differently."""
     return data
 
 

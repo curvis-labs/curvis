@@ -48,7 +48,7 @@ from curvis.data import Table
 if TYPE_CHECKING:
     from curvis.analysis.fit.dose_response import DoseResponseFit
     from curvis.analysis.fit.engine import NonlinearFit
-    from curvis.analysis.fit.linear import PolynomialFit
+    from curvis.analysis.fit.global_results import GlobalRun, Sharing
     from curvis.analysis.fit.nonlinear import CurveSpec, DerivedValue
     from curvis.analysis.fit.points import Points, XRange
 
@@ -89,10 +89,19 @@ def parse_number(text: str, what: str) -> float | None:
     return value
 
 
+COMPARE_METHODS = (("f_test", "Extra sum-of-squares F test"), ("aicc", "AICc"))
+
+
 @dataclass(frozen=True)
 class FitParams(Params):
     x_range: str = param("", "Fit only &X from", editor="x_range")
     """Written "low to high"; the dialog edits it as two number fields."""
+    shared: str = param("", "&Share", editor="shared")
+    """Parameters shared between the series, "name, name" (since format 24)."""
+    compare: str = param("", "Co&mpare", editor="compare")
+    """"" (no comparison), a parameter name ("is it different between the series?") or
+    "all" ("does one curve fit all the series?") (since format 24)."""
+    compare_method: str = param("f_test", "Met&hod", choices=COMPARE_METHODS)
 
 
 RANGE_SEPARATOR = re.compile(r"\s*(?:\bto\b|…|\.\.|;)\s*", re.IGNORECASE)
@@ -189,12 +198,30 @@ class CurveFit(AnalysisType):
         try:
             x_range(params)
             self.fixed_values(params)
+            sharing = self.sharing(params)
         except AnalysisError as exc:
             return str(exc)
+        if sharing.active and len(inputs) < 2:
+            from curvis.analysis.fit.global_results import NEEDS_SERIES
+
+            return NEEDS_SERIES
         return None
 
     def fixed_values(self, params: Params) -> dict[str, float]:
         return {}
+
+    def shareable(self, params: Params) -> list[tuple[str, str]]:
+        """The parameters that can be shared or compared, as (name, display name), in
+        the order of the model's parameters (default: :meth:`fitted_parameters`)."""
+        return self.fitted_parameters(params)
+
+    def sharing(self, params: Params) -> Sharing:
+        """The sharing and comparison settings of ``params``; raises
+        :class:`AnalysisError` when they name a parameter the model does not have."""
+        from curvis.analysis.fit.global_results import read_sharing
+
+        pairs = self.shareable(params)
+        return read_sharing(params, [n for n, _ in pairs], self.fixed_values(params), dict(pairs))
 
     # --- About this analysis: the equation, the sketch and the points used -------------
 
@@ -344,6 +371,57 @@ def _coefficient_names(degree: int) -> list[str]:
     return ["B0 (intercept)"] + [f"B{i}" for i in range(1, degree + 1)]
 
 
+@dataclass(frozen=True)
+class _PolynomialView:
+    """One series of a global polynomial fit, with the attributes of a PolynomialFit
+    that the results use."""
+
+    fit: NonlinearFit
+
+    @property
+    def ok(self) -> bool:
+        return self.fit.ok
+
+    @property
+    def problem(self) -> str:
+        return self.fit.message
+
+    @property
+    def coefficients(self) -> Any:
+        return self.fit.values
+
+    @property
+    def se(self) -> Any:
+        return self.fit.se
+
+    @property
+    def ci_lower(self) -> Any:
+        return self.fit.ci_lower
+
+    @property
+    def ci_upper(self) -> Any:
+        return self.fit.ci_upper
+
+    @property
+    def r_squared(self) -> float:
+        return self.fit.r_squared
+
+    @property
+    def sy_x(self) -> float:
+        return self.fit.sy_x
+
+    @property
+    def df(self) -> int:
+        return self.fit.df
+
+    @property
+    def n(self) -> int:
+        return self.fit.n
+
+    def band(self, at: Any) -> Any:
+        return self.fit.band(at)
+
+
 def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Result:
     from curvis.analysis.compare.common import number
     from curvis.analysis.fit.linear import fit_polynomial
@@ -354,39 +432,67 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
     labels = _coefficient_names(degree)
     order = [1, 0] if degree == 1 else list(range(degree + 1))  # Prism: slope first
     names = [s.name for s in inputs.series]
-    fits: list[PolynomialFit] = []
+    kind = LINEAR_TYPE if degree == 1 else POLYNOMIAL_TYPE
+    sharing = _global_setup(kind, params, inputs)
+    all_points = [fit_points(x, s.columns, xr) for s in inputs.series]
+    run: GlobalRun | None = None
+    fits: list[Any]
+    if sharing is None:
+        fits = [fit_polynomial(p, degree, CONFIDENCE) for p in all_points]
+    else:
+        from curvis.analysis.fit.global_fit import automatic_starts, fit_global, polynomial_model
+
+        model = polynomial_model(degree)
+        by_name = {f"b{i}": labels[i] for i in range(degree + 1)}
+
+        def own(p: Points) -> Any:
+            f = fit_polynomial(p, degree, CONFIDENCE)
+            return f.coefficients if f.ok else None
+
+        starts = automatic_starts(model, all_points, own)
+
+        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
+            return fit_global(
+                model, all_points, shared, None, [*starts, *extra], CONFIDENCE,
+                labels=by_name, series_labels=names,
+            )  # fmt: skip
+
+        run = _run_global(fitter, model.parameters, {}, sharing)
+        fits = [_PolynomialView(v) for v in run.as_set.series]
     curves: list[FittedCurve] = []
-    warnings: list[str] = []
-    for s in inputs.series:
-        points = fit_points(x, s.columns, xr)
-        f = fit_polynomial(points, degree, CONFIDENCE)
-        fits.append(f)
+    warnings: list[str] = _global_warnings(run)
+    for s, f, points in zip(inputs.series, fits, all_points, strict=True):
         if not f.ok:
-            warnings.append(f"{s.name}: {f.problem}")
+            if run is None:
+                warnings.append(f"{s.name}: {f.problem}")
             continue
         grid = _grid(points, log_spaced=False)
         curves.append(_curve(s.id, s.name, grid, f.band(grid), log_x=False))
-        if f.df == 0:
+        if f.df == 0 and run is None:
             warnings.append(
                 f"{s.name}: the curve goes through every point (no degrees of freedom left), "
                 "so there are no standard errors or confidence intervals."
             )
 
-    def cells(get: Any) -> list[Cell]:
-        return [get(f) if f.ok else None for f in fits]
+    def layout(fits: Sequence[Any]) -> list[tuple[str, Sequence[Cell]]]:
+        def cells(get: Any) -> list[Cell]:
+            return [get(f) if f.ok else None for f in fits]
 
-    rows: list[tuple[str, Sequence[Cell]]] = [("Fit", [_status_text(f.ok, "no fit") for f in fits])]
-    rows += [(labels[i], cells(lambda f, i=i: float(f.coefficients[i]))) for i in order]
-    rows += [(f"SE of {labels[i]}", cells(lambda f, i=i: float(f.se[i]))) for i in order]
-    for i in order:
-        rows.append((f"Lower 95% CI of {labels[i]}", cells(lambda f, i=i: float(f.ci_lower[i]))))
-        rows.append((f"Upper 95% CI of {labels[i]}", cells(lambda f, i=i: float(f.ci_upper[i]))))
-    rows += [
-        ("R²", cells(lambda f: f.r_squared)),
-        ("Sy.x", cells(lambda f: f.sy_x)),
-        ("Degrees of freedom", cells(lambda f: _int(f.df))),
-        ("Number of points", [_int(f.n) for f in fits]),
-    ]
+        rows: list[tuple[str, Sequence[Cell]]] = [
+            ("Fit", [_status_text(f.ok, "no fit") for f in fits])
+        ]
+        rows += [(labels[i], cells(lambda f, i=i: float(f.coefficients[i]))) for i in order]
+        rows += [(f"SE of {labels[i]}", cells(lambda f, i=i: float(f.se[i]))) for i in order]
+        for i in order:
+            rows.append(
+                (f"Lower 95% CI of {labels[i]}", cells(lambda f, i=i: float(f.ci_lower[i])))
+            )
+            rows.append(
+                (f"Upper 95% CI of {labels[i]}", cells(lambda f, i=i: float(f.ci_upper[i])))
+            )
+        rows += _fit_rows(fits, lambda f: f)
+        return rows
+
     method = LINEAR_METHOD if degree == 1 else polynomial_method(degree)
     one = ""
     if fits[0].ok:
@@ -401,13 +507,20 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
         else:
             one = f"Fitted a polynomial of degree {degree} to {names[0]}{r2}."
     what = "a line" if degree == 1 else f"a polynomial of degree {degree}"
-    return Result(
+    result = Result(
         method,
         _summary(names, [f.ok for f in fits], one, what),
         tuple(warnings),
-        tables=(_table("Best-fit values", names, rows),),
+        tables=(_table("Best-fit values", names, layout(fits)),),
         curves=tuple(curves),
     )
+    if run is None or sharing is None:
+        return result
+    other = None
+    if run.other is not None:
+        other = layout([_PolynomialView(v) for v in run.other.series])
+    by_name = {f"b{i}": labels[i] for i in range(degree + 1)}
+    return _with_global(result, run, sharing, by_name, names, other)
 
 
 class LinearRegression(CurveFit):
@@ -428,6 +541,9 @@ class LinearRegression(CurveFit):
 
     def fitted_parameters(self, params: Params) -> list[tuple[str, str]]:
         return [("slope", "Slope"), ("intercept", "Intercept")]
+
+    def shareable(self, params: Params) -> list[tuple[str, str]]:
+        return [("b0", "Y-intercept"), ("b1", "Slope")]
 
     def curve(self, x: FloatArray, values: Mapping[str, float], params: Params) -> FloatArray:
         return values["slope"] * x + values["intercept"]
@@ -491,23 +607,53 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     x = _no_x(inputs)
     xr = x_range(params)
     fixed = _logistic_fixed(params)
+    kind = HILL3_TYPE if three else HILL4_TYPE
+    sharing = _global_setup(kind, params, inputs)
     names = [s.name for s in inputs.series]
-    fits: list[DoseResponseFit] = []
+    all_fixed = {**fixed, "bottom": 0.0} if three else fixed
+    all_points = [dose_response_points(x, s.columns, params.x_is_log, xr) for s in inputs.series]
+    run: GlobalRun | None = None
+    if sharing is None:
+        fits = [
+            fit_dose_response(
+                points,
+                three_parameter=three,
+                x_is_log=params.x_is_log,
+                fixed=fixed,
+                confidence=CONFIDENCE,
+            )
+            for points in all_points
+        ]
+    else:
+        from curvis.analysis.fit.dose_response import LOGISTIC, PARAMETERS, DoseResponseFit
+        from curvis.analysis.fit.engine import Constraints
+        from curvis.analysis.fit.global_fit import automatic_starts, fit_global
+
+        def own(p: Points) -> Any:
+            f = fit_dose_response(p, three_parameter=three, fixed=fixed, confidence=CONFIDENCE)
+            return f.fit.values if f.fit.converged else None
+
+        starts = automatic_starts(LOGISTIC, all_points, own)
+
+        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
+            return fit_global(
+                LOGISTIC, all_points, shared, Constraints(all_fixed), [*starts, *extra],
+                CONFIDENCE, labels=LOGISTIC_LABELS, series_labels=names,
+            )  # fmt: skip
+
+        run = _run_global(fitter, PARAMETERS, all_fixed, sharing)
+
+        def wrap(views: Sequence[NonlinearFit]) -> list[DoseResponseFit]:
+            return [DoseResponseFit(v, three, params.x_is_log) for v in views]
+
+        fits = wrap(run.as_set.series)
     curves: list[FittedCurve] = []
-    warnings: list[str] = []
-    for s in inputs.series:
-        points = dose_response_points(x, s.columns, params.x_is_log, xr)
-        d = fit_dose_response(
-            points,
-            three_parameter=three,
-            x_is_log=params.x_is_log,
-            fixed=fixed,
-            confidence=CONFIDENCE,
-        )
-        fits.append(d)
+    warnings: list[str] = _global_warnings(run)
+    for s, d, points in zip(inputs.series, fits, all_points, strict=True):
         f = d.fit
         if not f.ok:
-            warnings.append(f"{s.name}: {f.message}")
+            if run is None:
+                warnings.append(f"{s.name}: {f.message}")
             continue
         grid = _grid(fit_points(x, s.columns, xr), log_spaced=not params.x_is_log)
         curves.append(_curve(s.id, s.name, grid, d.band(grid), log_x=not params.x_is_log))
@@ -517,7 +663,7 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
                 f"{s.name}: the EC50 is outside the range of the X values, so it is an "
                 "extrapolation. Measure concentrations on both sides of it."
             )
-        if f.df == 0:
+        if f.df == 0 and run is None:
             warnings.append(
                 f"{s.name}: the curve goes through every point (no degrees of freedom "
                 "left), so there are no standard errors or confidence intervals."
@@ -525,41 +671,39 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
 
     shown = ["bottom", "top", "log_ec50", "hill_slope"]
 
-    def cells(get: Any) -> list[Cell]:
-        return [get(d) if d.fit.ok else None for d in fits]
+    def layout(fits: Sequence[DoseResponseFit]) -> list[tuple[str, Sequence[Cell]]]:
+        def cells(get: Any) -> list[Cell]:
+            return [get(d) if d.fit.ok else None for d in fits]
 
-    def is_fixed(name: str) -> bool:
-        return (three and name == "bottom") or name in fixed
+        def is_fixed(name: str) -> bool:
+            return (three and name == "bottom") or name in fixed
 
-    def value(name: str) -> Any:
-        return lambda d: d.fit.value(name)
+        def value(name: str) -> Any:
+            return lambda d: d.fit.value(name)
 
-    def stat(name: str, attr: str) -> Any:
-        def get(d: DoseResponseFit) -> Cell:
-            if is_fixed(name):
-                return "(fixed)"
-            return float(getattr(d.fit, attr)[d.fit.names.index(name)])
+        def stat(name: str, attr: str) -> Any:
+            def get(d: DoseResponseFit) -> Cell:
+                if is_fixed(name):
+                    return "(fixed)"
+                return float(getattr(d.fit, attr)[d.fit.names.index(name)])
 
-        return get
+            return get
 
-    rows: list[tuple[str, Sequence[Cell]]] = [
-        ("Fit", [_status_text(d.fit.ok, d.fit.status.value) for d in fits])
-    ]
-    rows += [(LOGISTIC_LABELS[n], cells(value(n))) for n in shown]
-    rows.append(("EC50", cells(lambda d: d.ec50)))
-    rows += [(f"SE of {LOGISTIC_LABELS[n]}", cells(stat(n, "se"))) for n in shown]
-    for n in shown:
-        rows.append((f"Lower 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_lower"))))
-        rows.append((f"Upper 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_upper"))))
-    if "log_ec50" not in fixed:
-        rows.append(("Lower 95% CI of EC50", cells(lambda d: d.ec50_ci[0])))
-        rows.append(("Upper 95% CI of EC50", cells(lambda d: d.ec50_ci[1])))
-    rows += [
-        ("R²", cells(lambda d: d.fit.r_squared)),
-        ("Sy.x", cells(lambda d: d.fit.sy_x)),
-        ("Degrees of freedom", cells(lambda d: _int(d.fit.df))),
-        ("Number of points", [_int(d.fit.n) for d in fits]),
-    ]
+        rows: list[tuple[str, Sequence[Cell]]] = [
+            ("Fit", [_status_text(d.fit.ok, d.fit.status.value) for d in fits])
+        ]
+        rows += [(LOGISTIC_LABELS[n], cells(value(n))) for n in shown]
+        rows.append(("EC50", cells(lambda d: d.ec50)))
+        rows += [(f"SE of {LOGISTIC_LABELS[n]}", cells(stat(n, "se"))) for n in shown]
+        for n in shown:
+            rows.append((f"Lower 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_lower"))))
+            rows.append((f"Upper 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_upper"))))
+        if "log_ec50" not in fixed:
+            rows.append(("Lower 95% CI of EC50", cells(lambda d: d.ec50_ci[0])))
+            rows.append(("Upper 95% CI of EC50", cells(lambda d: d.ec50_ci[1])))
+        rows += _fit_rows(fits, lambda d: d.fit)
+        return rows
+
     one = ""
     if fits[0].fit.ok:
         d = fits[0]
@@ -587,14 +731,18 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
         )
     method = HILL3_METHOD if three else HILL4_METHOD
     what = "a 3PL curve" if three else "a 4PL curve"
-    return Result(
+    result = Result(
         method,
         _summary(names, [d.fit.ok for d in fits], one, what),
         tuple(warnings),
-        tables=(_table("Best-fit values", names, rows),),
+        tables=(_table("Best-fit values", names, layout(fits)),),
         notes=tuple(notes),
         curves=tuple(curves),
     )
+    if run is None or sharing is None:
+        return result
+    other = layout(wrap(run.other.series)) if run.other is not None else None
+    return _with_global(result, run, sharing, LOGISTIC_LABELS, names, other)
 
 
 def fit_points(x: Any, columns: Any, xr: XRange) -> Points:
@@ -832,78 +980,105 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     x = _no_x(inputs)
     xr = x_range(params)
     fixed = kind.fixed_values(params)
+    sharing = _global_setup(kind, params, inputs)
     x_is_log = bool(getattr(params, "x_is_log", False))
     on_log = spec.log_x and not x_is_log
-    fits: list[_SeriesFit] = []
+    names = [s.name for s in inputs.series]
+    all_points = [curve_points(spec, x, s.columns, x_is_log, xr) for s in inputs.series]
+    run: GlobalRun | None = None
+    if sharing is None:
+        single = [fit_curve(spec, p, fixed, CONFIDENCE) for p in all_points]
+    else:
+        from curvis.analysis.fit.engine import Constraints
+        from curvis.analysis.fit.global_fit import automatic_starts, fit_global
+
+        def own(p: Points) -> Any:
+            f = fit_curve(spec, p, fixed, CONFIDENCE)
+            return f.values if f.converged else None
+
+        starts = automatic_starts(spec.model, all_points, own)
+
+        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
+            return fit_global(
+                spec.model, all_points, shared, Constraints(fixed), [*starts, *extra],
+                CONFIDENCE, labels=spec.labels, series_labels=names,
+            )  # fmt: skip
+
+        run = _run_global(fitter, spec.model.parameters, fixed, sharing)
+        single = list(run.as_set.series)
+
+    def series_fits(fits: Sequence[NonlinearFit]) -> list[_SeriesFit]:
+        out = []
+        for name, f, points in zip(names, fits, all_points, strict=True):
+            derived = {d.name: derived_value(f, d) for d in spec.derived} if f.ok else {}
+            out.append(_SeriesFit(name, f, derived, points))
+        return out
+
+    fits = series_fits(single)
     curves: list[FittedCurve] = []
-    warnings: list[str] = []
-    for s in inputs.series:
-        points = curve_points(spec, x, s.columns, x_is_log, xr)
-        f = fit_curve(spec, points, fixed, CONFIDENCE)
-        derived = {d.name: derived_value(f, d) for d in spec.derived} if f.ok else {}
-        fits.append(_SeriesFit(s.name, f, derived, points))
+    warnings: list[str] = _global_warnings(run)
+    for s, sf in zip(inputs.series, fits, strict=True):
+        f = sf.fit
         if not f.ok:
-            warnings.append(f"{s.name}: {f.message}")
+            if run is None:
+                warnings.append(f"{s.name}: {f.message}")
             continue
         grid = _grid(fit_points(x, s.columns, xr), log_spaced=on_log)
         band = f.band(log_x(grid, False) if on_log else grid)
         curves.append(_curve(s.id, s.name, grid, band, log_x=on_log))
-        warnings += [f"{s.name}: {w}" for w in kind.warnings(fits[-1], x_is_log)]
-        if f.df == 0:
+        warnings += [f"{s.name}: {w}" for w in kind.warnings(sf, x_is_log)]
+        if f.df == 0 and run is None:
             warnings.append(
                 f"{s.name}: the curve goes through every point (no degrees of freedom "
                 "left), so there are no standard errors or confidence intervals."
             )
 
-    names = [s.name for s in inputs.series]
     parameters = spec.model.parameters
     shown_derived = [d for d in spec.derived if not uses_fixed(d, fixed)]
-
-    def cells(get: Any) -> list[Cell]:
-        return [get(sf) if sf.fit.ok else None for sf in fits]
-
-    def value(name: str) -> Any:
-        return lambda sf: sf.fit.value(name)
-
-    def stat(name: str, attr: str) -> Any:
-        def get(sf: _SeriesFit) -> Cell:
-            if name in fixed:
-                return "(fixed)"
-            return float(getattr(sf.fit, attr)[sf.fit.names.index(name)])
-
-        return get
-
-    def derived_cell(name: str, attr: str) -> Any:
-        def get(sf: _SeriesFit) -> Cell:
-            dv = sf.derived.get(name)
-            return None if dv is None else float(getattr(dv, attr))
-
-        return get
-
     labels = spec.labels
-    rows: list[tuple[str, Sequence[Cell]]] = [
-        ("Fit", [_status_text(sf.fit.ok, sf.fit.status.value) for sf in fits])
-    ]
-    rows += [(labels[n], cells(value(n))) for n in parameters]
-    rows += [(d.label, cells(derived_cell(d.name, "value"))) for d in shown_derived]
-    rows += [(f"SE of {labels[n]}", cells(stat(n, "se"))) for n in parameters]
-    rows += [
-        (f"SE of {d.label}", cells(derived_cell(d.name, "se")))
-        for d in shown_derived
-        if d.linear is not None
-    ]
-    for n in parameters:
-        rows.append((f"Lower 95% CI of {labels[n]}", cells(stat(n, "ci_lower"))))
-        rows.append((f"Upper 95% CI of {labels[n]}", cells(stat(n, "ci_upper"))))
-    for d in shown_derived:
-        rows.append((f"Lower 95% CI of {d.label}", cells(derived_cell(d.name, "ci_lower"))))
-        rows.append((f"Upper 95% CI of {d.label}", cells(derived_cell(d.name, "ci_upper"))))
-    rows += [
-        ("R²", cells(lambda sf: sf.fit.r_squared)),
-        ("Sy.x", cells(lambda sf: sf.fit.sy_x)),
-        ("Degrees of freedom", cells(lambda sf: _int(sf.fit.df))),
-        ("Number of points", [_int(sf.fit.n) for sf in fits]),
-    ]
+
+    def layout(fits: Sequence[_SeriesFit]) -> list[tuple[str, Sequence[Cell]]]:
+        def cells(get: Any) -> list[Cell]:
+            return [get(sf) if sf.fit.ok else None for sf in fits]
+
+        def value(name: str) -> Any:
+            return lambda sf: sf.fit.value(name)
+
+        def stat(name: str, attr: str) -> Any:
+            def get(sf: _SeriesFit) -> Cell:
+                if name in fixed:
+                    return "(fixed)"
+                return float(getattr(sf.fit, attr)[sf.fit.names.index(name)])
+
+            return get
+
+        def derived_cell(name: str, attr: str) -> Any:
+            def get(sf: _SeriesFit) -> Cell:
+                dv = sf.derived.get(name)
+                return None if dv is None else float(getattr(dv, attr))
+
+            return get
+
+        rows: list[tuple[str, Sequence[Cell]]] = [
+            ("Fit", [_status_text(sf.fit.ok, sf.fit.status.value) for sf in fits])
+        ]
+        rows += [(labels[n], cells(value(n))) for n in parameters]
+        rows += [(d.label, cells(derived_cell(d.name, "value"))) for d in shown_derived]
+        rows += [(f"SE of {labels[n]}", cells(stat(n, "se"))) for n in parameters]
+        rows += [
+            (f"SE of {d.label}", cells(derived_cell(d.name, "se")))
+            for d in shown_derived
+            if d.linear is not None
+        ]
+        for n in parameters:
+            rows.append((f"Lower 95% CI of {labels[n]}", cells(stat(n, "ci_lower"))))
+            rows.append((f"Upper 95% CI of {labels[n]}", cells(stat(n, "ci_upper"))))
+        for d in shown_derived:
+            rows.append((f"Lower 95% CI of {d.label}", cells(derived_cell(d.name, "ci_lower"))))
+            rows.append((f"Upper 95% CI of {d.label}", cells(derived_cell(d.name, "ci_upper"))))
+        rows += _fit_rows(fits, lambda sf: sf.fit)
+        return rows
+
     one = kind.reading(fits[0]) if fits[0].fit.ok else ""
     notes = list(kind.notes(x_is_log))
     if fixed:
@@ -912,13 +1087,111 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
         notes.append(
             "Fixed: " + ", ".join(f"{labels[n]} = {number(v)}" for n, v in fixed.items()) + "."
         )
-    return Result(
+    result = Result(
         kind.method,
         _summary(names, [sf.fit.ok for sf in fits], one, kind.what),
         tuple(warnings),
-        tables=(_table("Best-fit values", names, rows),),
+        tables=(_table("Best-fit values", names, layout(fits)),),
         notes=tuple(notes),
         curves=tuple(curves),
+    )
+    if run is None or sharing is None:
+        return result
+    other = series_fits(run.other.series) if run.other is not None else None
+    return _with_global(result, run, sharing, labels, names, layout(other) if other else None)
+
+
+def _fit_rows(fits: Sequence[Any], fit_of: Any) -> list[tuple[str, Sequence[Cell]]]:
+    """R², Sy.x, df and n of each series' fit (``fit_of`` gets its NonlinearFit)."""
+
+    def cells(get: Any) -> list[Cell]:
+        return [get(fit_of(sf)) if fit_of(sf).ok else None for sf in fits]
+
+    return [
+        ("R²", cells(lambda f: f.r_squared)),
+        ("Sy.x", cells(lambda f: f.sy_x)),
+        ("Degrees of freedom", cells(lambda f: _int(f.df))),
+        ("Number of points", [_int(fit_of(sf).n) for sf in fits]),
+    ]
+
+
+# --- shared parameters and comparing fits ----------------------------------------------------
+
+
+def _global_setup(kind: CurveFit, params: Params, inputs: AnalysisInputs) -> Sharing | None:
+    """The sharing settings when the series are to be fitted together, else None."""
+    sharing = kind.sharing(params)
+    if not sharing.active:
+        return None
+    if len(inputs.series) < 2:
+        from curvis.analysis.fit.global_results import NEEDS_SERIES
+
+        raise AnalysisError(NEEDS_SERIES)
+    return sharing
+
+
+def _run_global(
+    fitter: Any, parameters: Sequence[str], fixed: Mapping[str, float], sharing: Sharing
+) -> GlobalRun:
+    from curvis.analysis.fit.global_results import run_global
+
+    return run_global(fitter, [p for p in parameters if p not in fixed], sharing)
+
+
+def _global_warnings(run: GlobalRun | None) -> list[str]:
+    if run is None:
+        return []
+    f = run.as_set.fit
+    out = []
+    if not f.ok:
+        out.append(f"The global fit: {f.message}")
+    elif f.df == 0:
+        out.append(
+            "The curves go through every point (no degrees of freedom left), so there are "
+            "no standard errors or confidence intervals."
+        )
+    return out
+
+
+def _with_global(
+    result: Result,
+    run: GlobalRun,
+    sharing: Sharing,
+    labels: Mapping[str, str],
+    names: Sequence[str],
+    other_rows: Sequence[tuple[str, Sequence[Cell]]] | None,
+) -> Result:
+    """``result`` (the fit as set) with the note on shared parameters and, with a
+    comparison, the other model's best-fit values, the comparison and its reading."""
+    from dataclasses import replace
+
+    from curvis.analysis.fit.global_results import (
+        comparison_summary,
+        comparison_table,
+        comparison_values,
+        lower_first,
+        model_names,
+        shared_note,
+    )
+
+    notes = (shared_note(sharing, labels), *result.notes)
+    if run.comparison is None:
+        return replace(result, notes=notes)
+    c = run.comparison
+    simple, complex_ = model_names(sharing, labels)
+    tables = list(result.tables)
+    if len(tables) == 1:
+        mine, theirs = (complex_, simple) if run.other_is_null else (simple, complex_)
+        tables[0] = replace(tables[0], title=f"Best-fit values: {lower_first(mine)}")
+        if other_rows is not None:
+            tables.append(_table(f"Best-fit values: {lower_first(theirs)}", names, other_rows))
+    tables.append(comparison_table(c, sharing, labels))
+    return replace(
+        result,
+        summary=comparison_summary(c, sharing, labels),
+        values=comparison_values(c, sharing, labels),
+        tables=tuple(tables),
+        notes=notes,
     )
 
 
@@ -1394,11 +1667,15 @@ ASSOCIATION_TYPE = ExpAssociation()
 DECAY_TYPE = ExpDecay()
 MICHAELIS_MENTEN_TYPE = MichaelisMenten()
 GAUSSIAN_TYPE = Gaussian()
+LINEAR_TYPE = LinearRegression()
+POLYNOMIAL_TYPE = PolynomialRegression()
+HILL4_TYPE = Hill4()
+HILL3_TYPE = Hill3()
 
-register(LinearRegression())
-register(PolynomialRegression())
-register(Hill4())
-register(Hill3())
+register(LINEAR_TYPE)
+register(POLYNOMIAL_TYPE)
+register(HILL4_TYPE)
+register(HILL3_TYPE)
 register(BIPHASIC_TYPE)
 register(ASSOCIATION_TYPE)
 register(DECAY_TYPE)
