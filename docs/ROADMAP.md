@@ -245,12 +245,14 @@ This answers "is the EC50 different between these curves?"
 R references: `minpack.lm::nlsLM` with indicator variables for shared parameters, `stats::anova` on nested fits for the F test, AICc computed in the fixture script, and `drc::compParm` as a cross-check for dose-response.
 
 **Done when**
-- [ ] Shared fits and both comparison methods match R fixtures for 4PL, exponential and a user-defined model.
-- [ ] The 12 points × 20 series benchmark still meets its target with shared parameters.
+- [x] Shared fits and both comparison methods match R fixtures for 4PL, exponential and a user-defined model.
+- [x] The 12 points × 20 series benchmark still meets its target with shared parameters.
 
 **Decisions to confirm**
 - Default comparison method (Prism's default is the extra-sum-of-squares F test)?
 - Should shared parameters be stored in the fit framework for every model, including user-defined ones?
+
+**Decision (Dec 19, 2026):** the extra-sum-of-squares F test is the default, AICc an option. Sharing lives in the fit framework for every curve fit that has parameters, user-defined equations, linear regression and polynomials included. Comparing is an option of each curve fit (a *Compare* section, like Prism's Compare tab), not an analysis of its own.
 
 ### Step 9.4 — Weighting and fit diagnostics
 

@@ -151,11 +151,13 @@ class ParamInfo:
     enabled_when: tuple[str, str] | None = None
     """(other parameter, value): the field is enabled only while the other parameter has
     that value."""
-    editor: Literal["", "x_range", "fixed", "equation"] = ""
+    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = ""
     """A text parameter edited with its own widget instead of a text field: "x_range"
     (two number fields, written "low to high"), "fixed" (a table of the model's
     parameters, written "name = value, …") or "equation" (a user-defined equation with
-    its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`)."""
+    its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
+    (the *Share* column of the parameter table, written "name, name") or "compare" (the
+    comparison of a curve fit: a parameter name, "all" or "")."""
 
 
 PARAM_INFO = "curvis.param"
@@ -171,7 +173,7 @@ def param(
     maximum: float | None = None,
     from_inputs: bool = False,
     enabled_when: tuple[str, str] | None = None,
-    editor: Literal["", "x_range", "fixed", "equation"] = "",
+    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
     if from_inputs and (not isinstance(default, str) or choices):

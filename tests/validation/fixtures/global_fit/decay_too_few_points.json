@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "analysis": "global_fit",
+  "case": "decay_too_few_points",
+  "description": "Two series of two points: too few for Y0 and K per series.",
+  "generated_by": {
+    "script": "validation/r/scripts/global_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "exp_decay",
+    "x": [0, 5],
+    "y": [
+      [
+        [100, 40]
+      ],
+      [
+        [100, 60]
+      ]
+    ],
+    "series": [
+      "Series A",
+      "Series B"
+    ],
+    "fixed": {},
+    "shared": [
+      "plateau"
+    ],
+    "compare": "",
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 2, 5, 10, 20]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [4],
+    "n_series": [2, 2],
+    "df": ["NaN"],
+    "rss": ["NaN"],
+    "y0": ["NaN", "NaN"],
+    "y0_se": ["NaN", "NaN"],
+    "y0_ci_lower": ["NaN", "NaN"],
+    "y0_ci_upper": ["NaN", "NaN"],
+    "plateau": ["NaN", "NaN"],
+    "plateau_se": ["NaN", "NaN"],
+    "plateau_ci_lower": ["NaN", "NaN"],
+    "plateau_ci_upper": ["NaN", "NaN"],
+    "k": ["NaN", "NaN"],
+    "k_se": ["NaN", "NaN"],
+    "k_ci_lower": ["NaN", "NaN"],
+    "k_ci_upper": ["NaN", "NaN"],
+    "span": ["NaN", "NaN"],
+    "span_se": ["NaN", "NaN"],
+    "span_ci_lower": ["NaN", "NaN"],
+    "span_ci_upper": ["NaN", "NaN"],
+    "half_life": ["NaN", "NaN"],
+    "half_life_ci_lower": ["NaN", "NaN"],
+    "half_life_ci_upper": ["NaN", "NaN"],
+    "tau": ["NaN", "NaN"],
+    "tau_ci_lower": ["NaN", "NaN"],
+    "tau_ci_upper": ["NaN", "NaN"],
+    "r_squared": ["NaN", "NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": [
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"]
+    ],
+    "band_lower": [
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"]
+    ],
+    "band_upper": [
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"]
+    ]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "n_series": "exact",
+    "df": "exact",
+    "rss": "statistic",
+    "y0": "parameter",
+    "y0_se": "parameter",
+    "y0_ci_lower": "ci",
+    "y0_ci_upper": "ci",
+    "plateau": "parameter",
+    "plateau_se": "parameter",
+    "plateau_ci_lower": "ci",
+    "plateau_ci_upper": "ci",
+    "k": "parameter",
+    "k_se": "parameter",
+    "k_ci_lower": "ci",
+    "k_ci_upper": "ci",
+    "span": "parameter",
+    "span_se": "parameter",
+    "span_ci_lower": "ci",
+    "span_ci_upper": "ci",
+    "half_life": "parameter",
+    "half_life_ci_lower": "ci",
+    "half_life_ci_upper": "ci",
+    "tau": "parameter",
+    "tau_ci_lower": "ci",
+    "tau_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

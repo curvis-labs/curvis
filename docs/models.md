@@ -232,6 +232,35 @@ parameters run off to infinity, or are not determined), and cases with two point
 ties, missing values with unbalanced replicates, constant data, an X range and, where
 it applies, fixed parameters, log10 X and a 0 control.
 
+## Shared parameters and comparing fits
+
+A global fit (`curvis.analysis.fit.global_fit`) stacks every point of every series into
+one least-squares problem. The fitted values are each shared parameter once and each
+other free parameter once per series; the Jacobian is the model's own, placed in the
+columns of each series' values. There is one residual variance, s² = RSS/df with df = all
+points − all fitted values, and the covariance s²(JᵀJ)⁻¹ gives every SE and CI. Each
+series' results are read from the joint fit: its values, the covariance block of the
+values it uses (for its bands and derived values such as the EC50), and its own R² (its
+residuals about its own mean). Each start is the fit of every series on its own and the
+fit of all points pooled; for a user-defined equation, the initial-value rules of a
+shared parameter use all points together. Each start may use 1000 model evaluations.
+
+Comparing fits takes two nested models: the null (the parameter compared shared, or
+every free parameter shared for "one curve") and the alternative (the fit as set). Each
+is also started from the other's solution, so the alternative is never worse than the
+null because of a start.
+
+- F test: F = ((RSS₀ − RSS₁)/(df₀ − df₁)) / (RSS₁/df₁) with its upper-tail P value; F = 0
+  and P = 1 when the two RSS agree to 1e-12 (relative). No test when either fit is not
+  OK, when df₁ = 0 or when RSS₁ = 0.
+- AICc = n·ln(RSS/n) + 2K + 2K(K + 1)/(n − K − 1) with K = fitted values + 1; none when
+  n − K − 1 ≤ 0. The probability that the alternative is right is
+  1/(1 + exp(−Δ/2)), Δ = AICc₀ − AICc₁.
+
+| Fixtures | R script | Checks |
+| --- | --- | --- |
+| `tests/validation/fixtures/global_fit/` | `global_fit.R` | 32 cases with `minpack.lm::nlsLM` on the stacked model (4PL, exponential decay, linear, quadratic and user-defined equations; shared parameters, both questions, both methods; a 0 control, identical series, constant data, n = k, a fit that cannot converge). The F test is checked against `stats::anova`, AICc's AIC part against `stats::AIC`, linear fits against `lm`, 4PL fits against `drc::drm` and `drc::compParm` |
+
 ## User-defined equations
 
 A user-defined fit (`curvis.analysis.fit.user`) fits an equation typed in the formula

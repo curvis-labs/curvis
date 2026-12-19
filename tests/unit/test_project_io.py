@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 23
+    assert data["schema_version"] == SCHEMA_VERSION == 24
     assert set(data["document"]) == {
         "id",
         "name",
@@ -397,7 +397,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 23
+    assert SCHEMA_VERSION == 24
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1251,3 +1251,28 @@ def test_a_damaged_equation_is_refused(tmp_path: Path) -> None:
     _rewrite(path, damage)
     with pytest.raises(CorruptProjectError, match="equation 1"):
         load(path)
+
+
+def test_shared_parameters_round_trip_and_version_23_has_none(tmp_path: Path) -> None:
+    """Format 24 stores a curve fit's shared parameters and comparison; a format-23 fit
+    opens with nothing shared and no comparison."""
+    from curvis.analysis.base import Analysis
+    from curvis.analysis.fit.analyses import DecayParams
+
+    path = tmp_path / "v23.cvp"
+    document = _graph_document()
+    table = document.tables[0]
+    params = DecayParams(shared="plateau", compare="k", compare_method="aicc")
+    analysis = Analysis("exp_decay", table.id, (), params)
+    document.analyses.append(analysis)
+    save(document, path)
+    assert load(path).analyses[-1].params == params
+
+    def to_v23(data: dict[str, Any]) -> None:
+        data["schema_version"] = 23
+        for a in data["document"]["analyses"]:
+            for key in ("shared", "compare", "compare_method"):
+                a["params"].pop(key, None)
+
+    _rewrite(path, to_v23)
+    assert load(path).analyses[-1].params == DecayParams()

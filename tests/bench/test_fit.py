@@ -17,8 +17,9 @@ N_SERIES = 20
 CONC = 10.0 ** np.linspace(-9, -4, 12)
 
 
-def dose_series(three: bool = False) -> AnalysisInputs:
-    """20 series of 12 noisy points, with EC50s and slopes that differ per series."""
+def dose_series(three: bool = False, rising: bool = False) -> AnalysisInputs:
+    """20 series of 12 noisy points, with EC50s and slopes that differ per series (with
+    ``rising`` all slopes positive, so the series can share a top and a bottom)."""
     rng = np.random.default_rng(0)
     series = []
     for i in range(N_SERIES):
@@ -27,7 +28,7 @@ def dose_series(three: bool = False) -> AnalysisInputs:
                 0.0 if three else 5.0,
                 95.0,
                 -6.5 + rng.normal(0, 0.4),
-                rng.choice([-1, 1]) * rng.uniform(0.7, 1.6),
+                (1 if rising else rng.choice([-1, 1])) * rng.uniform(0.7, 1.6),
             ]
         )
         y = LOGISTIC.f(np.log10(CONC), p) + rng.normal(0, 3, len(CONC))
@@ -154,3 +155,29 @@ def test_user_defined_4pl_12_points_by_20_series(benchmark: Any) -> None:
     result = benchmark(kind.run, data, params)
     assert len(result.curves) >= N_SERIES - 2  # one start: a few slopes of −1 may not converge
     assert benchmark.stats.stats.mean < TARGET_S
+
+
+def shared_fit_20_series(benchmark: Any, compare: str = "", target: float = TARGET_S) -> Any:
+    """The 4PL over 20 rising series with Top and Bottom shared: one fit of 42 values to
+    240 points (step 9.3), with ``compare`` also the fit it is compared with."""
+    import dataclasses
+
+    kind = base.get("hill_4pl")
+    params = dataclasses.replace(kind.default_params(), shared="bottom, top", compare=compare)
+    result = benchmark(kind.run, dose_series(rising=True), params)
+    fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
+    assert fit_row[1:] == ("OK",) * N_SERIES
+    assert len(result.curves) == N_SERIES
+    assert benchmark.stats.stats.mean < target
+    return result
+
+
+def test_4pl_shared_12_points_by_20_series(benchmark: Any) -> None:
+    shared_fit_20_series(benchmark)
+
+
+def test_4pl_shared_compare_logec50_12_points_by_20_series(benchmark: Any) -> None:
+    """Is the LogEC50 different between the 20 series? Two models, each fitted from
+    several starts, and the F test: held to the target of two fits."""
+    result = shared_fit_20_series(benchmark, compare="log_ec50", target=2 * TARGET_S)
+    assert any(t.title.startswith("Comparison") for t in result.tables)
