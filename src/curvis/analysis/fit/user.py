@@ -28,6 +28,7 @@ import numpy as np
 import numpy.typing as npt
 
 from curvis.analysis.fit.engine import Constraints, FitModel, NonlinearFit, fit_model
+from curvis.analysis.fit.global_fit import GlobalFit, fit_global
 from curvis.data import new_id
 from curvis.formula.equation import CompiledEquation, Equation, compile_equation, parse_equation
 
@@ -418,3 +419,48 @@ def _limits(settings: Sequence[ParameterSetting]) -> tuple[FloatArray, FloatArra
     low = np.array([s.lower if s.fixed is None else s.fixed for s in settings])
     high = np.array([s.upper if s.fixed is None else s.fixed for s in settings])
     return low, high
+
+
+def global_initial_values(
+    settings: Sequence[ParameterSetting], points: Sequence[Points], shared: Sequence[str]
+) -> FloatArray:
+    """Initial values of a global fit, shape (series, parameters): a rule is computed on
+    each series' own points for a parameter that is not shared, and on the points of
+    all series together for a shared one."""
+    all_x = np.concatenate([p.x for p in points]) if points else np.empty(0)
+    all_y = np.concatenate([p.y for p in points]) if points else np.empty(0)
+    rows = []
+    for p in points:
+        rows.append(
+            [s.initial(all_x, all_y) if s.name in shared else s.initial(p.x, p.y) for s in settings]
+        )
+    return np.array(rows, dtype=np.float64).reshape(len(points), len(settings))
+
+
+def fit_user_global(
+    equation: UserEquation,
+    points: Sequence[Points],
+    shared: Sequence[str],
+    constants: Mapping[str, float] | None = None,
+    confidence: float = 0.95,
+    extra_starts: Sequence[FloatArray] = (),
+    series_labels: Sequence[str] = (),
+) -> GlobalFit:
+    """Fit ``equation`` to several series at once from its initial values (then from
+    ``extra_starts``), the parameters in ``shared`` shared."""
+    compiled = compile_equation(equation.equation, constants)
+    settings = equation.settings(compiled.equation)
+    fixed = {s.name: s.fixed for s in settings if s.fixed is not None}
+    bounds = {
+        s.name: (s.lower, s.upper)
+        for s in settings
+        if s.fixed is None and (math.isfinite(s.lower) or math.isfinite(s.upper))
+    }
+    start = global_initial_values(settings, points, shared)
+    start = np.where(np.isfinite(start), start, DEFAULT_INITIAL)
+    labels = {s.name: s.shown for s in settings}
+    model = UserModel(compiled, equation.name)
+    return fit_global(
+        model, points, shared, Constraints(fixed, bounds), [start, *extra_starts], confidence,
+        labels=labels, series_labels=series_labels,
+    )  # fmt: skip
