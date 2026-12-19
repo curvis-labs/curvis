@@ -345,14 +345,23 @@ def _where_nan(result: Any, nan: Any) -> Any:
     return np.nan if bool(np.any(nan)) else float(result)
 
 
+def _any_inf(*values: Any) -> bool:
+    return any(bool(np.isinf(v).any()) for v in values)
+
+
 def _limit_mod(a: Any, b: Any) -> Any:
-    return _where_nan(np.mod(a, b), np.isinf(a) | np.isinf(b))
+    result = np.mod(a, b)
+    if not _any_inf(a, b):
+        return result
+    return _where_nan(result, np.isinf(a) | np.isinf(b))
 
 
 def _limit_power(a: Any, b: Any) -> Any:
     """a ^ b with the compiler's exact powers; NaN for 0 to a negative power, 1^±∞,
     (±∞)^0, a negative number to the power ±∞ and −∞ to a power that is not whole."""
     result = _power(a, b)
+    if not _any_inf(a, b, result):  # every form below has an infinity in or out
+        return result
     a_inf, b_inf = np.isinf(a), np.isinf(b)
     with np.errstate(invalid="ignore"):
         not_whole = b_inf | (np.asarray(b) != np.floor(b))
@@ -372,7 +381,10 @@ def _limit_comparison(op: BinaryOp) -> Any:
     compare = _BINARY[op]
 
     def run(a: Any, b: Any) -> Any:
-        return _where_nan(compare(a, b), np.isinf(a) & (np.asarray(a) == b))
+        result = compare(a, b)
+        if not _any_inf(a):
+            return result
+        return _where_nan(result, np.isinf(a) & (np.asarray(a) == b))
 
     return run
 
@@ -393,7 +405,7 @@ def _limit_row_by_row(ufunc: np.ufunc, at_infinity: bool) -> Any:
     def apply(env: _Env, value: Any) -> Any:
         array = value if isinstance(value, np.ndarray) else np.array([value], dtype=np.float64)
         result = ufunc(array)
-        if not at_infinity:
+        if not at_infinity and np.isinf(array).any():
             result = np.where(np.isinf(array), np.nan, result)
         return result if isinstance(value, np.ndarray) else float(result[0])
 
