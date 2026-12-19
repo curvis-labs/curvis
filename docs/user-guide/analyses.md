@@ -135,6 +135,12 @@ fits: each parameter with its standard error and confidence interval, R², Sy.x,
 range, several series in one run and the curves on graphs. *About this analysis* shows the
 equation and its curve at the initial values over the X range of the first ticked series.
 
+A 0 control works as in the built-in dose-response fits. Type the equation on
+concentrations with `LOG10(X)`, for example
+`Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - LOG10(X))*Hill))`: LOG10(0) is −∞ inside an
+equation, so at X = 0 the curve takes its plateau (Bottom, or Top for a falling curve) and
+the 0 control is fitted, not left out.
+
 Equations are kept in **this project** (in the project file, so they travel with it; Undo
 works) or in **all projects** (in the Settings). While a user-defined fit is chosen, the
 **Edit** and **Delete** buttons next to the filter field change (or rename) and delete it.

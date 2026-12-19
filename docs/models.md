@@ -250,5 +250,8 @@ The R script reads the equation as it is typed in Curvis, translates it to R, an
 that a fit from the user's initial values alone reaches the best minimum found from many
 starts, so a fixture shows what one correct fit gives. `tests/validation/
 test_user_fit_builtin.py` types every built-in model as an equation and fits each
-built-in fixture with it: the results equal the built-in ones, except for dose-response
-fits with a 0 control (X = log10(0) = −∞, which an equation cannot evaluate).
+built-in fixture with it: the results equal the built-in ones, the fits with a 0 control
+included. Inside an equation a value may be infinite on the way to Y and takes its limit
+(LOG10(0) = −∞, 10^∞ = ∞, a number over ∞ is 0; forms without one limit, such as
+∞ − ∞, 0 · ∞ and division by 0, are empty), so X′ = −∞, or `LOG10(X)` at a 0 control
+typed in the equation, gives the curve's plateau as in the built-in models.
