@@ -225,7 +225,7 @@ R references: `minpack.lm::nlsLM` with the same equation, plus the NIST StRD non
 
 **Done when**
 - [x] The NIST StRD nonlinear datasets pass when entered as user-defined equations.
-- [ ] Re-entering every built-in model as a user equation reproduces the built-in results. (136 of 140 fixtures; the 4 dose-response fixtures with a 0 control are open: log10(0) = −∞ cannot be evaluated in an equation.)
+- [x] Re-entering every built-in model as a user equation reproduces the built-in results. (All 140 fixtures. A 0 control takes the curve's limit in an equation, as in the built-in fits: decision of Dec 19, 2026.)
 - [x] Equations that cannot be parsed, or that never use X, give a clear message with the position of the problem.
 
 **Decisions to confirm**

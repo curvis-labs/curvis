@@ -3,7 +3,8 @@ built-in fixtures (step 9.2): the same parameters with their SEs and CIs, R², S
 n and confidence band, from the same initial values the built-in fit tries.
 
 Derived values (EC50, half-life, span …) are left out: a user-defined fit reports its
-parameters only. The zero-control cases are expected failures (see ZERO_CONTROL).
+parameters only. A 0 control (X' = log10(0) = -inf) takes the curve's limit in an
+equation as in the built-in models, so those fixtures are reproduced too.
 Where the built-in model reports a canonical form (Top above Bottom,
 the phases of a biphasic curve in order, a positive SD), a fit that ends at the same
 curve written the other way is fitted again from that form, as a user would do by
@@ -52,22 +53,11 @@ def _spec(analysis: str) -> CurveSpec | None:
     return None if analysis == "dose_response" else _curve_spec(analysis)
 
 
-ZERO_CONTROL = pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "A zero concentration is X' = log10(0) = -inf. The built-in models take the "
-        "curve's limit there; in the formula language a value too large to store is "
-        "empty, so the equation has no value at that point and the fit cannot start."
-    ),
-)
-
-
 def _cases() -> list[Any]:
     out = []
     for analysis in EQUATIONS:
         for path in sorted((FIXTURE_DIR / analysis).glob("*.json")):
-            marks = [ZERO_CONTROL] if path.stem.startswith("zero_control") else []
-            out.append(pytest.param(path, id=f"{analysis}/{path.stem}", marks=marks))
+            out.append(pytest.param(path, id=f"{analysis}/{path.stem}"))
     return out
 
 
@@ -176,5 +166,44 @@ def test_builtin_model_as_user_equation(path: Any) -> None:
         m
         for m in compare(fixture, _outputs(fixture, best, at))
         if m.reason != "missing from the Curvis result"  # derived values
+    ]
+    assert not mismatches, "\n".join(str(m) for m in mismatches)
+
+
+LOG_DOSE_RESPONSE = "bottom + (top - bottom)/(1 + 10^((log_ec50 - LOG10(X))*hill_slope))"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(p, id=f"dose_response/{p.stem}")
+        for p in sorted((FIXTURE_DIR / "dose_response").glob("zero_control*.json"))
+    ],
+)
+def test_zero_control_typed_with_log10_of_concentrations(path: Any) -> None:
+    """The user's way to type a dose-response curve on concentrations: LOG10(X) in the
+    equation and the X column as it is. The 0 control takes the curve's limit (Bottom,
+    or Top for a falling curve), as in the built-in fit."""
+    from curvis.analysis.fit.points import fit_points
+
+    fixture = load_fixture(path)
+    inputs = fixture.inputs
+    assert not inputs.get("x_is_log", False)
+    model, logged, fixed = _model_and_points(fixture)
+    points = fit_points(inputs["x"], inputs["y"], _x_range(inputs))
+    assert np.any(points.x == 0)
+    best: NonlinearFit | None = None
+    for start in _starts(model, logged, fixed):
+        f = _fit(LOG_DOSE_RESPONSE, model, points, start, fixed)
+        if _better(f, best):
+            best = f
+        if f.ok:
+            break
+    assert best is not None and best.ok
+    at = np.asarray(inputs["at"], dtype=np.float64)
+    mismatches = [
+        m
+        for m in compare(fixture, _outputs(fixture, best, at))
+        if m.reason != "missing from the Curvis result"
     ]
     assert not mismatches, "\n".join(str(m) for m in mismatches)

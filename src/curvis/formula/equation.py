@@ -17,6 +17,17 @@ functions (FIRST … COUNT) may not, since an equation is a function of X alone.
 :class:`CompiledEquation` evaluates an equation and its derivatives in the parameters
 with the formula compiler (NumPy, never ``eval``). The derivatives are computed from
 the syntax tree (:func:`derivative`), so fits get an exact Jacobian.
+
+Values follow the formula rules, with one difference: inside an equation, a value may
+be infinite on the way to the result, and takes its limit. LN(0) and LOG10(0) are −∞,
+EXP of a large number is ∞, a number divided by ±∞ is 0, 10^∞ is ∞ and 10^−∞ is 0, so
+``Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - LOG10(X))*Hill))`` at a 0 control is
+Bottom (or Top, for a negative Hill slope), as in the built-in dose-response fits. A
+form without one limit is empty: ∞ − ∞, 0 · ∞, ∞/∞, division by 0, 0 to a negative
+power, 1^±∞, (±∞)^0, a negative number to the power ±∞, −∞ to a power that is not a
+whole number, ``%`` with ±∞, two infinities of the same sign compared, and SIN, COS,
+TAN, ASIN and ACOS of ±∞. Only the equation's result must be finite: an infinite Y is
+empty.
 """
 
 from __future__ import annotations
@@ -46,7 +57,7 @@ from curvis.formula.ast import (
     Unary,
     UnaryOp,
 )
-from curvis.formula.compiler import _BINARY, _FUNCTIONS, _Env, _scalar
+from curvis.formula.compiler import _BINARY, _divide, _Env, _if, _power
 from curvis.formula.constants import BUILTIN_VALUES
 from curvis.formula.errors import FormulaError
 from curvis.formula.parser import Formula, parse
@@ -321,12 +332,96 @@ def _call_derivative(node: Node, function: Function, args: tuple[Node, ...], nam
 
 # --- evaluation ----------------------------------------------------------------------
 
+# The formula compiler's operations, but a value may be infinite (its limit) until the
+# end, where an infinite result becomes NaN. Every form without a single limit is NaN.
+
+
+def _where_nan(result: Any, nan: Any) -> Any:
+    """``result`` with NaN where ``nan`` holds (both arrays or both scalars, or mixed)."""
+    if isinstance(result, np.ndarray) and result.ndim:
+        if np.any(nan):
+            result = np.where(nan, np.nan, result)
+        return result
+    return np.nan if bool(np.any(nan)) else float(result)
+
+
+def _limit_mod(a: Any, b: Any) -> Any:
+    return _where_nan(np.mod(a, b), np.isinf(a) | np.isinf(b))
+
+
+def _limit_power(a: Any, b: Any) -> Any:
+    """a ^ b with the compiler's exact powers; NaN for 0 to a negative power, 1^±∞,
+    (±∞)^0, a negative number to the power ±∞ and −∞ to a power that is not whole."""
+    result = _power(a, b)
+    a_inf, b_inf = np.isinf(a), np.isinf(b)
+    with np.errstate(invalid="ignore"):
+        not_whole = b_inf | (np.asarray(b) != np.floor(b))
+    nan = (
+        ((a == 0) & (b < 0))
+        | ((a == 1) & b_inf)
+        | (a_inf & (b == 0))
+        | ((a < 0) & b_inf)
+        | (np.isneginf(a) & not_whole)
+    )
+    return _where_nan(result, nan)
+
+
+def _limit_comparison(op: BinaryOp) -> Any:
+    """The compiler's comparison, NaN where both sides are the same infinity (which of
+    two numbers too large to store is larger is not known)."""
+    compare = _BINARY[op]
+
+    def run(a: Any, b: Any) -> Any:
+        return _where_nan(compare(a, b), np.isinf(a) & (np.asarray(a) == b))
+
+    return run
+
+
+_LIMIT_BINARY: dict[BinaryOp, Any] = {
+    **_BINARY,
+    BinaryOp.DIV: _divide,  # division by 0 is NaN (its limit depends on the side)
+    BinaryOp.MOD: _limit_mod,
+    BinaryOp.POW: _limit_power,
+    **{op: _limit_comparison(op) for op in BinaryOp if op.is_comparison},
+}
+
+
+def _limit_row_by_row(ufunc: np.ufunc, at_infinity: bool) -> Any:
+    """A math function of one value per row, as the compiler's; ``at_infinity`` False
+    makes ±∞ in NaN out (SIN, COS … have no limit there)."""
+
+    def apply(env: _Env, value: Any) -> Any:
+        array = value if isinstance(value, np.ndarray) else np.array([value], dtype=np.float64)
+        result = ufunc(array)
+        if not at_infinity:
+            result = np.where(np.isinf(array), np.nan, result)
+        return result if isinstance(value, np.ndarray) else float(result[0])
+
+    return apply
+
+
+_LIMIT_FUNCTIONS: dict[Function, Any] = {
+    Function.EXP: _limit_row_by_row(np.exp, True),
+    Function.LN: _limit_row_by_row(np.log, True),
+    Function.LOG10: _limit_row_by_row(np.log10, True),
+    Function.SQRT: _limit_row_by_row(np.sqrt, True),
+    Function.ABS: _limit_row_by_row(np.abs, True),
+    Function.SIN: _limit_row_by_row(np.sin, False),
+    Function.COS: _limit_row_by_row(np.cos, False),
+    Function.TAN: _limit_row_by_row(np.tan, False),
+    Function.ASIN: _limit_row_by_row(np.arcsin, False),
+    Function.ACOS: _limit_row_by_row(np.arccos, False),
+    Function.ATAN: _limit_row_by_row(np.arctan, True),
+    Function.IF: _if,
+}
+
 
 class _Tape:
     """Several formulas evaluated together, each distinct subexpression once.
 
     The steps are those of :class:`~curvis.formula.compiler.CompiledFormula` (the same
-    NumPy operations in the same order, so the same results to the last bit); a fit
+    NumPy operations in the same order, so the same finite results to the last bit),
+    except that a value may be infinite until the end (see the module's notes); a fit
     evaluates the equation and its derivatives hundreds of times, and the derivatives
     share most of their terms."""
 
@@ -352,11 +447,11 @@ class _Tape:
                 key, step = ("neg", inner), ("neg", None, (inner,))
             case Binary(op, left, right):
                 args = (self._add(left), self._add(right))
-                key, step = ("binary", op, *args), ("binary", _BINARY[op], args)
+                key, step = ("binary", op, *args), ("binary", _LIMIT_BINARY[op], args)
             case Call(function, args):
                 indices = tuple(self._add(a) for a in args)
                 key = ("call", function, *indices)
-                step = ("call", _FUNCTIONS[function], indices)
+                step = ("call", _LIMIT_FUNCTIONS[function], indices)
             case _:  # pragma: no cover - refused when the equation is parsed
                 raise AssertionError(node)
         found = self._index.get(key)
@@ -366,19 +461,20 @@ class _Tape:
         return found
 
     def run(self, x: FloatArray, values: Sequence[float]) -> list[FloatArray]:
-        """Each formula at ``x`` (float64) with ``values`` of the names; ±inf is NaN."""
+        """Each formula at ``x`` (float64) with ``values`` of the names; a result of
+        ±inf is NaN (values on the way may be infinite)."""
         env = _Env((x,), (), tuple(values), len(x), [])
         results: list[Any] = []
         with np.errstate(all="ignore"):
             for kind, payload, args in self._steps:
                 if kind == "binary":
                     op: Any = payload
-                    results.append(_scalar(op(results[args[0]], results[args[1]])))
+                    results.append(op(results[args[0]], results[args[1]]))
                 elif kind == "call":
                     impl: Any = payload
                     results.append(impl(env, *(results[i] for i in args)))
                 elif kind == "neg":
-                    results.append(_scalar(np.negative(results[args[0]])))
+                    results.append(np.negative(results[args[0]]))
                 elif kind == "x":
                     results.append(x)
                 elif kind == "name":
