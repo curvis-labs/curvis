@@ -252,6 +252,8 @@ R references: `minpack.lm::nlsLM` with indicator variables for shared parameters
 - Default comparison method (Prism's default is the extra-sum-of-squares F test)?
 - Should shared parameters be stored in the fit framework for every model, including user-defined ones?
 
+**Decision (Dec 19, 2026):** the extra-sum-of-squares F test is the default, AICc an option. Sharing lives in the fit framework for every curve fit that has parameters, user-defined equations, linear regression and polynomials included. Comparing is an option of each curve fit (a *Compare* section, like Prism's Compare tab), not an analysis of its own.
+
 ### Step 9.4 — Weighting and fit diagnostics
 
 - Weighting: none, 1/Y, 1/Y², 1/X², or 1/SD² (from replicates or an Error column).
