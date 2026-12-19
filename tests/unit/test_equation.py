@@ -131,6 +131,65 @@ def test_values_follow_the_formula_rules() -> None:
     assert y[2] == pytest.approx(1 / 3)
 
 
+DOSE = "Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - LOG10(X))*Hill))"
+
+
+@pytest.mark.parametrize(("hill", "plateau"), [(1.3, 5.0), (-1.3, 90.0)])
+def test_a_zero_concentration_takes_the_curves_limit(hill: float, plateau: float) -> None:
+    compiled = compile_equation(DOSE)
+    y = compiled(np.array([0.0, 1e-300, 100.0]), [5.0, 90.0, 2.0, hill])
+    assert y[0] == plateau  # LOG10(0) = -inf, 10^(±inf) is inf or 0
+    assert y[1] == pytest.approx(plateau)
+    assert y[2] == pytest.approx(47.5)
+    jac = compiled.jacobian(np.array([0.0]), [5.0, 90.0, 2.0, hill])
+    assert jac[0, 0] == (1.0 if hill > 0 else 0.0)  # dY/dBottom
+    assert jac[0, 1] == (0.0 if hill > 0 else 1.0)  # dY/dTop
+
+
+@pytest.mark.parametrize(
+    ("text", "x", "expected"),
+    [
+        ("A*EXP(-B/X^2)", 1e-160, 0.0),  # EXP(-inf) = 0
+        ("A/(1 + EXP(B*X))", 1000.0, 0.0),  # A/inf = 0
+        ("A*ATAN(B/X^0.5)", 0.0, math.nan),  # B/0 is empty: its limit depends on the side
+        ("A*ATAN(LN(X)*B)", 0.0, -math.pi / 2),
+        ("A + B*LN(X)", 0.0, math.nan),  # an infinite result is empty
+        ("A + B*X*LN(X)", 0.0, math.nan),  # 0 * inf
+        ("A + LN(X) - LN(X*B)", 0.0, math.nan),  # inf - inf
+        ("A + EXP(LN(X)*B)", 0.0, 1.0),  # 0^B for B > 0
+        ("A + (X + 1)^(B/X^2)", 1e-160, math.nan),  # 1^inf
+        ("A + (-0.5 - X)^(-LN(X)*B)", 0.0, math.nan),  # a negative number^inf
+        ("A + SIN(LN(X)*B)", 0.0, math.nan),
+        ("A + IF(EXP(B/X^0.5) > EXP(2*B/X^0.5), 1, 2)", 1e-300, math.nan),
+        ("A + IF(LN(X) < -5, 1, 2)", 0.0, 2.0),
+        ("A + (LN(X) % B)", 0.0, math.nan),
+        ("A + X^(-B)", 0.0, math.nan),  # 0 to a negative power
+    ],
+)
+def test_infinite_values_on_the_way_take_their_limit(text: str, x: float, expected: float) -> None:
+    compiled = compile_equation(text)
+    y = compiled(np.array([x]), [{"A": 1.0, "B": 2.0}[n] for n in compiled.parameters])[0]
+    if math.isnan(expected):
+        assert math.isnan(y)
+    else:
+        assert y == pytest.approx(expected, abs=1e-12)
+
+
+def test_finite_values_equal_the_formula_compilers() -> None:
+    """Where the formula compiler gives a number, an equation gives the same, to the bit."""
+    from curvis.formula import BUILTIN_VALUES, evaluate
+
+    x = np.array([0.0, 0.25, 1.0, 3.5, 10.0, -2.0])
+    for text in EQUATIONS:
+        compiled = compile_equation(text)
+        p = dict(zip(compiled.parameters, (POINT[n] for n in compiled.parameters), strict=True))
+        y = compiled(x, list(p.values()))
+        for xi, yi in zip(x, y, strict=True):
+            expected = evaluate(text, {}, {**BUILTIN_VALUES, **p, "X": float(xi)}, 1)[0]
+            if math.isfinite(expected):
+                assert yi == expected, (text, xi)
+
+
 def test_compiled_equations_are_cached() -> None:
     assert compile_equation("A*X") is compile_equation("A*X")
     assert compile_equation("A*X + T", {"T": 1.0}) is not compile_equation("A*X + T", {"T": 2.0})

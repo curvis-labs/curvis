@@ -186,6 +186,30 @@ def test_no_value_at_the_initial_values_says_where() -> None:
     assert "no value at X = 0" in f.message
 
 
+def test_a_zero_control_is_the_plateau_of_a_log_dose_equation() -> None:
+    """LOG10(0) = -inf in an equation: the 0 control is used, at the curve's limit
+    (Bottom), as in the built-in dose-response fits."""
+    e = UserEquation(
+        "dose",
+        "Bottom + (Top - Bottom)/(1 + 10^((LogEC50 - LOG10(X))*Hill))",
+        (
+            ParameterSetting("Bottom", rule=Rule.Y_MIN),
+            ParameterSetting("Top", rule=Rule.Y_MAX),
+            ParameterSetting("LogEC50", value=0.0),
+            ParameterSetting("Hill", value=1.0),
+        ),
+    )
+    x = np.array([0.0, 0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100])
+    y = 5 + 85 / (1 + 10 ** ((0.2 - np.log10(x, where=x > 0, out=np.full(10, -np.inf))) * 1.1))
+    y = y + np.array([0.8, -0.5, 0.3, -1.1, 0.6, 0.2, -0.4, 0.9, -0.3, 0.1])
+    f = fit_user_equation(e, Points(x, y))
+    assert f.ok
+    assert f.n == 10
+    fit, low, high = f.band(np.array([0.0]))
+    assert fit[0] == f.value("Bottom")
+    assert low[0] < fit[0] < high[0]
+
+
 def test_constants_are_used() -> None:
     e = UserEquation("c", "A*X + T", (ParameterSetting("A"),))
     f = fit_user_equation(e, Points(np.array([0.0, 1, 2]), np.array([5.0, 7, 9])), {"T": 5.0})
