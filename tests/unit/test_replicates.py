@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from curvis.data import (
@@ -135,13 +135,16 @@ def test_mean_ci_with_infinite_values_is_nan() -> None:
 
 
 # Values like measured data: at most 6 significant digits and at most 1e6 in size
-# (m * 10**e, |m| < 10**6, -6 <= e <= 0). Exact SDs to 1e-10 are not possible in floating
+# (m / 10**d, |m| < 10**6, 0 <= d <= 6). Exact SDs to 1e-10 are not possible in floating
 # point for values that differ only in their last digits (e.g. 1e6 and the float just
 # below it), nor for tiny values whose squared deviations underflow. Large offsets are
 # covered by the R fixtures in tests/validation.
-FINITE = st.builds(
-    lambda m, e: m * 10.0**e, st.integers(-(10**6) + 1, 10**6 - 1), st.integers(-6, 0)
-)
+#
+# ``m / 10**d`` divides two integers, which rounds once, so the same decimal always gives
+# the same float (as typing it into a table does). ``m * 10.0**d`` would round twice and
+# can give two floats one bit apart for one decimal (3 * 10.0**-4 != 30 * 10.0**-5), which
+# made this test fail at random: their SD is not 0 and cannot be computed to 1e-10.
+FINITE = st.builds(lambda m, d: m / 10**d, st.integers(-(10**6) + 1, 10**6 - 1), st.integers(0, 6))
 
 
 @given(
@@ -151,6 +154,8 @@ FINITE = st.builds(
         )
     )
 )
+# The same decimal written two ways (with m * 10.0**d: 0.00030000000000000003 and 0.0003).
+@example(rows=[[30 / 10**5, 300 / 10**6]])
 def test_matches_exact_arithmetic(rows: list[list[float]]) -> None:
     replicates = [list(col) for col in zip(*rows, strict=True)]
     stats = row_stats(replicates)
