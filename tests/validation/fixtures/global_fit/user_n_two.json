@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "analysis": "global_fit",
+  "case": "user_n_two",
+  "description": "Two points per series, straight lines with a shared slope: the separate-slope fit has df = 0, so there is no test.",
+  "generated_by": {
+    "script": "validation/r/scripts/global_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "user",
+    "x": [1, 3],
+    "y": [
+      [
+        [2, 6.2000000000000002]
+      ],
+      [
+        [5, 8.8000000000000007]
+      ]
+    ],
+    "series": [
+      "Series A",
+      "Series B"
+    ],
+    "fixed": {},
+    "shared": [
+      "B"
+    ],
+    "compare": "B",
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [1, 2, 3],
+    "equation": "A + B*X",
+    "parameters": [
+      "A",
+      "B"
+    ],
+    "initial": {
+      "A": {
+        "rule": "y_at_x_min",
+        "factor": 1
+      },
+      "B": {
+        "value": 1
+      }
+    },
+    "bounds": {},
+    "constants": {}
+  },
+  "expected": {
+    "null_fit_ok": [true],
+    "null_n": [4],
+    "null_n_series": [2, 2],
+    "null_df": [1],
+    "null_rss": [0.039999999999999897],
+    "null_A": [0.099999999999999423, 2.8999999999999999],
+    "null_A_se": [0.24494897427831741, 0.24494897427831741],
+    "null_A_ci_lower": [-3.012371817096291, -0.21237181709629027],
+    "null_A_ci_upper": [3.2123718170962894, 6.0123718170962901],
+    "null_B": [2, 2],
+    "null_B_se": [0.099999999999999839, 0.099999999999999839],
+    "null_B_ci_lower": [0.72937952638253267, 0.72937952638253267],
+    "null_B_ci_upper": [3.2706204736174671, 3.2706204736174671],
+    "null_r_squared": [0.99773242630385484, 0.99722991689750695],
+    "null_sy_x": [0.19999999999999973],
+    "null_band_fit": [
+      [2.0999999999999996, 4.0999999999999996, 6.0999999999999996],
+      [4.9000000000000004, 6.9000000000000004, 8.9000000000000004]
+    ],
+    "null_band_lower": [
+      [-0.10077921744268403, 2.3030712935812518, 3.8992207825573164],
+      [2.6992207825573167, 5.1030712935812526, 6.6992207825573171]
+    ],
+    "null_band_upper": [
+      [4.3007792174426829, 5.8969287064187474, 8.3007792174426829],
+      [7.1007792174426836, 8.696928706418749, 11.100779217442684]
+    ],
+    "alt_fit_ok": [true],
+    "alt_n": [4],
+    "alt_n_series": [2, 2],
+    "alt_df": [0],
+    "alt_rss": [0],
+    "alt_A": [-0.1000000000000001, 3.0999999999999996],
+    "alt_A_se": ["NaN", "NaN"],
+    "alt_A_ci_lower": ["NaN", "NaN"],
+    "alt_A_ci_upper": ["NaN", "NaN"],
+    "alt_B": [2.1000000000000001, 1.9000000000000006],
+    "alt_B_se": ["NaN", "NaN"],
+    "alt_B_ci_lower": ["NaN", "NaN"],
+    "alt_B_ci_upper": ["NaN", "NaN"],
+    "alt_r_squared": [1, 1],
+    "alt_sy_x": ["NaN"],
+    "alt_band_fit": [
+      [2, 4.0999999999999996, 6.2000000000000002],
+      [5, 6.9000000000000004, 8.8000000000000007]
+    ],
+    "alt_band_lower": [
+      ["NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN"]
+    ],
+    "alt_band_upper": [
+      ["NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN"]
+    ],
+    "rss_null": [0.039999999999999897],
+    "df_null": [1],
+    "rss_alt": [0],
+    "df_alt": [0],
+    "f": ["NaN"],
+    "dfn": ["NaN"],
+    "dfd": ["NaN"],
+    "p_value": ["NaN"],
+    "prefer_alt_f": ["NaN"],
+    "aicc_null": ["NaN"],
+    "aicc_alt": ["NaN"],
+    "aicc_difference": ["NaN"],
+    "probability_alt": ["NaN"],
+    "prefer_alt_aicc": ["NaN"],
+    "initial_values": [
+      [2, 1],
+      [5, 1]
+    ]
+  },
+  "kinds": {
+    "null_fit_ok": "exact",
+    "null_n": "exact",
+    "null_n_series": "exact",
+    "null_df": "exact",
+    "null_rss": "statistic",
+    "null_A": "parameter",
+    "null_A_se": "parameter",
+    "null_A_ci_lower": "ci",
+    "null_A_ci_upper": "ci",
+    "null_B": "parameter",
+    "null_B_se": "parameter",
+    "null_B_ci_lower": "ci",
+    "null_B_ci_upper": "ci",
+    "null_r_squared": "statistic",
+    "null_sy_x": "parameter",
+    "null_band_fit": "parameter",
+    "null_band_lower": "ci",
+    "null_band_upper": "ci",
+    "alt_fit_ok": "exact",
+    "alt_n": "exact",
+    "alt_n_series": "exact",
+    "alt_df": "exact",
+    "alt_rss": "statistic",
+    "alt_A": "parameter",
+    "alt_A_se": "parameter",
+    "alt_A_ci_lower": "ci",
+    "alt_A_ci_upper": "ci",
+    "alt_B": "parameter",
+    "alt_B_se": "parameter",
+    "alt_B_ci_lower": "ci",
+    "alt_B_ci_upper": "ci",
+    "alt_r_squared": "statistic",
+    "alt_sy_x": "parameter",
+    "alt_band_fit": "parameter",
+    "alt_band_lower": "ci",
+    "alt_band_upper": "ci",
+    "rss_null": "statistic",
+    "df_null": "exact",
+    "rss_alt": "statistic",
+    "df_alt": "exact",
+    "f": "statistic",
+    "dfn": "exact",
+    "dfd": "exact",
+    "p_value": "p_value",
+    "prefer_alt_f": "exact",
+    "aicc_null": "statistic",
+    "aicc_alt": "statistic",
+    "aicc_difference": "statistic",
+    "probability_alt": "statistic",
+    "prefer_alt_aicc": "exact",
+    "initial_values": "statistic"
+  }
+}
