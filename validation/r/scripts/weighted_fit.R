@@ -3,12 +3,13 @@
 #
 # Curvis: curvis.analysis.fit (to be written once this script is reviewed).
 #
-# Decisions (proposed Dec 21, 2026, waiting for the project owner's answers):
+# Decisions (confirmed by the project owner, Dec 21, 2026):
 # - Points: each replicate is a point (as today); an option fits the mean of each row
 #   instead (one point per row, n = rows with at least one value).
 # - Weighting: none, 1/Y, 1/Y², 1/X, 1/X² or 1/SD².
 # - 1/Y and 1/Y² weight by the Y of the fitted curve, as GraphPad Prism (5.02 and
-#   later) does.
+#   later) does, by repeated weighted fits (below; the reference was changed from the
+#   minimum of sum(((y - f)/f)^2) after checking GraphPad's description).
 #
 # Weights w of each point:
 # - none: 1.
