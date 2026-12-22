@@ -265,6 +265,17 @@ PROFILE_NOTE = (
 SYMMETRIC_NOTE = "The 95% CIs are symmetric: best-fit value ± t · SE."
 
 
+PENDING_NOTE = "The 95% CIs marked “calculating…” follow when they are ready."
+PENDING_CELL = "calculating…"
+
+
+def limit_cell(fit: NonlinearFit, limit: float) -> float | str:
+    """A confidence limit as the results show it."""
+    if fit.interval is Interval.PENDING and fit.df > 0 and math.isnan(limit):
+        return PENDING_CELL
+    return float(limit)
+
+
 def interval_notes(
     options: FitOptions,
     names: Sequence[str],
@@ -278,6 +289,8 @@ def interval_notes(
     if not options.profile:
         return [SYMMETRIC_NOTE]
     out = [PROFILE_NOTE]
+    if any(f.interval is Interval.PENDING for f in with_ci):
+        out.append(PENDING_NOTE)
     for name, f in zip(names, fits, strict=True):
         if not f.ok or f.df <= 0:
             continue

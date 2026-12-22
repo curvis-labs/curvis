@@ -41,7 +41,7 @@ import numpy.typing as npt
 from curvis.analysis.fit.engine import FitModel, Interval, NonlinearFit, SmoothForm
 from curvis.analysis.fit.global_fit import GlobalFit, GlobalModel, series_views
 from curvis.analysis.fit.points import Points
-from curvis.analysis.memory import current, key_of
+from curvis.analysis.memory import OutOfTime, current, key_of
 
 type FloatArray = npt.NDArray[np.float64]
 type BoolArray = npt.NDArray[np.bool_]
@@ -794,12 +794,15 @@ def _run(refitter: _Refitter, searches: Sequence[_Steps[float]]) -> list[float]:
     when the job is no longer wanted: a newer edit is waiting for the worker."""
     from curvis.compute.jobs import check_cancelled
 
+    memory = current()
     limits = [math.nan] * len(searches)
     waiting = []
     for i, s in enumerate(searches):
         waiting.append((i, s, next(s)))
     while waiting:
         check_cancelled()
+        if memory is not None:
+            memory.check_time()
         solved = refitter.solve([r for _, _, r in waiting])
         still = []
         for (i, s, _), found in zip(waiting, solved, strict=True):
@@ -909,7 +912,8 @@ def _profile(
 ) -> list[NonlinearFit]:
     """The fits of ``tasks`` with their profile intervals. Task i has the series
     ``rows[i]`` of ``points``. Fits that an earlier run of the analysis had, of the same
-    points, get their intervals from its memory."""
+    points, get their intervals from its memory. The others get none yet
+    (:attr:`~curvis.analysis.fit.engine.Interval.PENDING`) when the run has no time left."""
     memory = current()
     if memory is None:
         return _computed(model, index, fixed, points, rows, tasks)
@@ -930,10 +934,20 @@ def _profile(
         ))  # fmt: skip
     new = [i for i, f in enumerate(out) if f is None]
     if new:
-        found = _computed(model, index, fixed, points, rows[new], [tasks[i] for i in new])
-        for i, g in zip(new, found, strict=True):
-            out[i] = g
-            memory.keep(keys[i], _Limits(g.ci_lower, g.ci_upper, g.combined))
+        memory.start()
+        try:
+            memory.check_time()
+            found = _computed(model, index, fixed, points, rows[new], [tasks[i] for i in new])
+        except OutOfTime:
+            memory.pending = True
+            for i in new:
+                f = tasks[i].fit
+                unknown = np.full(len(f.values), math.nan)
+                out[i] = replace(f, ci_lower=unknown, ci_upper=unknown, interval=Interval.PENDING)
+        else:
+            for i, g in zip(new, found, strict=True):
+                out[i] = g
+                memory.keep(keys[i], _Limits(g.ci_lower, g.ci_upper, g.combined))
     return [f for f in out if f is not None]
 
 

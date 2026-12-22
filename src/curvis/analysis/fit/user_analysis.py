@@ -313,6 +313,7 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
         fit_each,
         interval_notes,
         joint_values,
+        limit_cell,
         profile_each,
         profile_run,
         read_options,
@@ -391,7 +392,7 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
             def get(f: NonlinearFit) -> Cell:
                 if name in fixed:
                     return "(fixed)"
-                return float(getattr(f, attr)[f.names.index(name)])
+                return limit_cell(f, getattr(f, attr)[f.names.index(name)])
 
             return get
 

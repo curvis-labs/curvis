@@ -283,3 +283,30 @@ def test_an_edit_uses_the_intervals_of_the_other_series_again(lab: Lab, type_id:
     assert set(lab.engine._memories[analysis.id].known) == second
     lab.doc.undo()  # removes the analysis
     assert analysis.id not in lab.engine._memories
+
+
+def test_values_and_curves_come_before_slow_intervals(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from curvis.analysis import base
+    from curvis.analysis.fit.options import PENDING_CELL
+    from curvis.compute import analysis_engine
+
+    monkeypatch.setattr(analysis_engine, "FIRST_RESULT_S", 0.0)
+    shown: list[tuple[bool, bool]] = []
+
+    def look(node: str) -> None:
+        result = lab.engine.results.get(node)
+        if result is not None:
+            pending = any(PENDING_CELL in row for row in result.tables[0].rows)
+            shown.append((pending, lab.engine.is_stale(node)))
+
+    lab.engine.state_changed.connect(look)
+    y = [100.0, 71, 52, 35, 24, 18, 12, 11]
+    columns = [Column.new("x", "X", range(8), id="fx"), Column.new("p", "Y", y, id="p")]
+    lab.doc.execute(AddTable(Table("F", columns, id="F")))
+    analysis = Analysis("exp_decay", "F", ("p",), base.get("exp_decay").default_params())
+    lab.doc.execute(add_analysis(lab.doc, analysis))
+    lab.settle(60)
+    assert shown == [(True, True), (False, False)]
+    assert len(lab.engine._memories[analysis.id].known) == 1

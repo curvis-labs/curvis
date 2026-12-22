@@ -120,9 +120,10 @@ Standard errors, confidence bands and interpolated X values are the same with ei
 For a straight line and a polynomial the two are equal, so there is nothing to choose.
 
 Profile-likelihood intervals take longer. For many series, or a curve with two sites or
-phases, they can take some seconds; you can go on working meanwhile. After you edit a value,
-Curvis computes only the intervals of that series again. Changing an X value, or sharing a
-parameter between the series, makes it compute all of them.
+phases, they can take some seconds. The best-fit values and the curve come first, and the
+limits read *calculating…* until they are ready; you can go on working meanwhile. After you
+edit a value, Curvis computes only the intervals of that series again. Changing an X value, or
+sharing a parameter between the series, makes it compute all of them.
 
 ### Binding, two phases and inhibition
 

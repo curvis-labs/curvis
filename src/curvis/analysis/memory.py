@@ -8,11 +8,16 @@ computes only what has a new key.
 Heavy analyses run in one of several worker processes, so the kept values travel with the
 job: the main process passes those of the earlier runs to :func:`run_with_memory` and gets
 the ones this run used back with the result.
+
+A run can also have a time budget for these slow parts. One that is not ready in time is
+left out: the result says so (:attr:`Remembered.pending`), can be shown at once, and a
+second run without a budget completes it.
 """
 
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -31,6 +36,21 @@ class Memory:
 
     known: Mapping[bytes, Any] = field(default_factory=dict)
     used: dict[bytes, Any] = field(default_factory=dict)
+    budget: float | None = None
+    """Seconds for the slow parts together, or None for as long as they take."""
+    ends: float | None = None
+    pending: bool = False
+    """A slow part was left out."""
+
+    def check_time(self) -> None:
+        """Raise :class:`OutOfTime` when the budget is spent."""
+        if self.ends is not None and time.monotonic() > self.ends:
+            raise OutOfTime
+
+    def start(self) -> None:
+        """A slow part begins: the budget counts from the first one."""
+        if self.budget is not None and self.ends is None:
+            self.ends = time.monotonic() + self.budget
 
     def get(self, key: bytes) -> Any | None:
         value = self.known.get(key)
@@ -55,6 +75,11 @@ class Remembered:
 
     result: Any
     used: dict[bytes, Any]
+    pending: bool = False
+
+
+class OutOfTime(Exception):  # noqa: N818 - says what happened, not that it is an error
+    """A slow part is not ready within the budget of the run."""
 
 
 _current: ContextVar[Memory | None] = ContextVar("curvis_analysis_memory", default=None)
@@ -89,11 +114,14 @@ def key_of(*parts: Any) -> bytes:
     return digest.digest()
 
 
-def run_with_memory(run: Callable[..., Any], args: tuple[Any, ...], memory: Memory) -> Remembered:
-    """``run(*args)`` with ``memory``. Module-level, so that a worker process can run it."""
-    mine = Memory(memory.known)
+def run_with_memory(
+    run: Callable[..., Any], args: tuple[Any, ...], memory: Memory, budget: float | None = None
+) -> Remembered:
+    """``run(*args)`` with ``memory`` and at most ``budget`` seconds for its slow parts.
+    Module-level, so that a worker process can run it."""
+    mine = Memory(memory.known, budget=budget)
     token = _current.set(mine)
     try:
-        return Remembered(run(*args), mine.used)
+        return Remembered(run(*args), mine.used, mine.pending)
     finally:
         _current.reset(token)

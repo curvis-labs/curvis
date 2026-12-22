@@ -11,6 +11,7 @@ from curvis.analysis import base
 from curvis.analysis.base import AnalysisInputs, SeriesData
 from curvis.analysis.fit import profile
 from curvis.analysis.fit.kinetics import EXP_DECAY
+from curvis.analysis.fit.options import PENDING_CELL, PENDING_NOTE
 from curvis.analysis.fit.user import UserEquation, equation_to_text
 from curvis.analysis.fit.user_analysis import UserFitParams
 from curvis.analysis.memory import ROUNDS, Memory, key_of, run_with_memory
@@ -159,3 +160,50 @@ def test_a_superseded_job_stops() -> None:
             run(Memory(), decay())
     finally:
         set_current_flag(None)
+
+
+@pytest.mark.parametrize(
+    ("type_id", "options"),
+    [("exp_decay", {}), ("exp_decay", {"shared": "plateau"}), ("hill_4pl", {}), ("user_fit", {})],
+)
+def test_without_time_the_result_comes_without_the_new_intervals(
+    type_id: str, options: dict[str, Any]
+) -> None:
+    kind = base.get(type_id)
+    params = dataclasses.replace(kind.default_params(), **options)
+    if type_id == "user_fit":
+        text = equation_to_text(UserEquation("E", "Y = A*exp(-K*X) + P", ()))
+        params = UserFitParams(equation=text)
+    data = dataclasses.replace(decay(), x=X + 1)
+    first = run_with_memory(kind.run, (data, params), Memory(), 0.0)
+    whole = run_with_memory(kind.run, (data, params), Memory())
+    assert first.pending and not whole.pending and not first.used
+    assert PENDING_NOTE in first.result.notes and PENDING_NOTE not in whole.result.notes
+    assert "nan" not in first.result.summary
+    limits = 0
+    for early, late in zip(cells(first.result), cells(whole.result), strict=True):
+        if "95% CI" in early[0]:
+            limits += early[1] == PENDING_CELL
+        else:
+            assert early == late
+    assert limits >= 4
+    for early, late in zip(first.result.curves, whole.result.curves, strict=True):
+        assert repr(early) == repr(late)
+
+
+def test_without_time_the_other_series_keep_their_intervals() -> None:
+    data = decay()
+    before, memory = run(Memory(), data)
+    kind = base.get("exp_decay")
+    first = run_with_memory(kind.run, (edited(data, 1), kind.default_params()), memory, 0.0)
+    assert first.pending
+    for old, new in zip(cells(before), cells(first.result), strict=True):
+        assert new[1] == old[1] and new[3] == old[3]
+        if "95% CI" in new[0]:
+            assert new[2] == PENDING_CELL
+
+
+def test_with_enough_time_nothing_is_pending() -> None:
+    kind = base.get("exp_decay")
+    done = run_with_memory(kind.run, (decay(), kind.default_params()), Memory(), 60.0)
+    assert not done.pending and len(done.used) == 3

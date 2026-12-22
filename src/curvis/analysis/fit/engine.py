@@ -164,6 +164,8 @@ class Interval(StrEnum):
     """Estimate -/+ t SE."""
     PROFILE = "profile"
     """Profile likelihood (:mod:`curvis.analysis.fit.profile`)."""
+    PENDING = "pending"
+    """Profile likelihood, not calculated yet: the limits are NaN."""
 
 
 @dataclass(frozen=True)

@@ -92,6 +92,8 @@ def derived_value(fit: NonlinearFit, d: Derived) -> DerivedValue | None:
         se = math.sqrt(max(float(cf @ fit.cov @ cf), 0.0))
         from scipy import stats  # lazy: the sketches use the models
 
+        if fit.interval is Interval.PENDING:
+            return DerivedValue(value, se, nan, nan)
         if fit.interval is Interval.PROFILE:
             low, high = _profiled(fit, d, c)
             return DerivedValue(value, se, low, high)

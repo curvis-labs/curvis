@@ -279,3 +279,59 @@ def test_new_columns_and_tables_mark_readers_stale(h: Harness) -> None:
     h.graph.set_reads("O", [other.columns[0].id])
     h.doc.execute(AddTable(other))
     assert h.stale[-1] == ["O"]
+
+
+def test_readers_go_ahead_with_a_first_result(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job whose result is not complete: its readers use it, and the node stays stale
+    until the job that completes it is done."""
+    gate = threading.Event()
+
+    def complete() -> float:
+        gate.wait(5)
+        return 2.0
+
+    h.graph.set_reads("A", [h.x])
+    h.graph.set_reads("B", ["A"])
+    plan = h.recalc.plan
+    follow = NodeJob(complete)
+
+    def two_steps(node: str) -> NodeJob | None:
+        if node != "A":
+            return plan(node)
+        return NodeJob(lambda: 1.0, then=lambda first: follow if first == 1.0 else None)
+
+    monkeypatch.setattr(h.recalc, "plan", two_steps)
+    h.set_x(0, 5)
+    deadline = time.monotonic() + 5
+    while "B" not in h.finished and time.monotonic() < deadline:
+        h.scheduler.wait_idle(10)
+    assert h.finished == ["A", "B"] and h.values == {"A": 1.0, "B": 1.0}
+    assert h.recalc.is_stale("A") and not h.recalc.is_stale("B")
+    h.set_x(0, 6)  # an edit before it is complete: the second job is dropped
+    assert h.recalc.is_stale("B")
+    gate.set()
+    h.settle()
+    assert h.finished.count("A") == 3 and h.finished.count("B") == 2
+    assert h.values == {"A": 2.0, "B": 1.0}
+    assert not h.recalc.busy
+
+
+def test_a_failure_while_completing_keeps_the_readers(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> float:
+        time.sleep(0.05)
+        raise ValueError("no")
+
+    h.graph.set_reads("A", [h.x])
+    h.graph.set_reads("B", ["A"])
+    plan = h.recalc.plan
+    monkeypatch.setattr(
+        h.recalc,
+        "plan",
+        lambda n: plan(n) if n == "B" else NodeJob(lambda: 1.0, then=lambda _: NodeJob(fail)),
+    )
+    h.set_x(0, 5)
+    h.settle()
+    assert list(h.failed) == ["A"]
+    assert not h.recalc.busy

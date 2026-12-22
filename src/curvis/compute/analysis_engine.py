@@ -13,6 +13,8 @@ instead of a result.
 
 An analysis with profile-likelihood intervals gets those of its earlier runs with its next
 job (:mod:`curvis.analysis.memory`), so an edit to one series computes only that series'.
+When they take longer than :data:`FIRST_RESULT_S`, the best-fit values and curves come
+first, graphs use them at once, and a second job completes the result.
 """
 
 from __future__ import annotations
@@ -27,10 +29,13 @@ from curvis.analysis.fit.engine import Interval
 from curvis.analysis.memory import Memory, Remembered, run_with_memory
 from curvis.analysis.result import Result
 from curvis.compute.calc_engine import CalcEngine
-from curvis.compute.jobs import Job, JobError
+from curvis.compute.jobs import Job, JobError, Weight
 from curvis.compute.recalc import UPSTREAM_ERROR, NodeJob
 from curvis.core import CycleError, Document, UndoEvent
 from curvis.data import Table
+
+FIRST_RESULT_S = 0.25
+"""Seconds an analysis may spend on its intervals before it shows its result without them."""
 
 type _Signature = tuple[Analysis, tuple[str, ...]]
 
@@ -178,9 +183,23 @@ class AnalysisEngine(QObject):
             )
         job = analysis_job(table, analysis, constants)
         if getattr(analysis.params, "intervals", "") == Interval.PROFILE.value:
-            memory = self._memories.get(node, Memory())
-            job = Job(run_with_memory, (job.fn, job.args, memory), imports=job.imports)
+            return self._in_two_steps(node, job, kind.weight)
         return NodeJob(job, kind.weight)
+
+    def _in_two_steps(self, node: str, job: Job, weight: Weight) -> NodeJob:
+        """``job`` with the memory of ``node``: first what is ready in time, then the rest."""
+
+        def step(budget: float | None, memory: Memory) -> Job:
+            return Job(run_with_memory, (job.fn, job.args, memory, budget), imports=job.imports)
+
+        memory = self._memories.get(node, Memory())
+
+        def then(first: Remembered) -> NodeJob | None:
+            if not first.pending:
+                return None
+            return NodeJob(step(None, memory), weight)
+
+        return NodeJob(step(FIRST_RESULT_S, memory), weight, then)
 
     # --- following the recalculator ----------------------------------------------------
 
@@ -198,7 +217,9 @@ class AnalysisEngine(QObject):
         if node not in self._signatures:
             return
         if isinstance(result, Remembered):
-            self._memories[node] = self._memories.get(node, Memory()).followed_by(result.used)
+            if not result.pending:
+                memory = self._memories.get(node, Memory())
+                self._memories[node] = memory.followed_by(result.used)
             result = result.result
         if not isinstance(result, Result):
             return
