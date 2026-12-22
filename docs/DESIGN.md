@@ -167,7 +167,8 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
 - **Results panel**: each result starts with its plain-language reading (one sentence, normal
   text). Assumption warnings follow, each with the warning icon. Then come the numbers. An
   analysis that cannot run shows the error and what to change instead of numbers. A stale result
-  stays visible with a “Recalculating…” badge.
+  stays visible with a “Recalculating…” badge. A value that takes longer than the rest reads
+  “calculating…” in its cell. New numbers leave the table at the rows it was scrolled to.
 - **Empty states**: an empty list or table shows one centred `PlaceholderText` sentence that says
   what belongs there and how to add it (“No global constants yet. Click Add to make one.”).
   It never shows just a blank box. Use `EmptyState`.

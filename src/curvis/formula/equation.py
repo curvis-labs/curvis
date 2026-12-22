@@ -519,6 +519,11 @@ class CompiledEquation:
         self._names = (*equation.parameters, *equation.constants)
         self._value = _Tape([equation.formula.root], self._names)
 
+    @property
+    def constants(self) -> tuple[tuple[str, float], ...]:
+        """The constants the equation uses, with the values it was compiled with."""
+        return tuple(zip(self.equation.constants, self._constant_values, strict=True))
+
     @cached_property
     def _derivatives(self) -> _Tape:
         root = self.equation.formula.root

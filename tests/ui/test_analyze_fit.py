@@ -10,7 +10,7 @@ from pytestqt.qtbot import QtBot
 
 from curvis.analysis.base import Analysis
 from curvis.analysis.fit.analyses import Hill4Params, MichaelisMentenParams, TwoPhaseParams
-from curvis.core import AddColumn, Document, GroupColumns, RemoveColumn, SetCellBlock
+from curvis.core import AddColumn, Document, GroupColumns, RemoveColumn, SetCellBlock, SetCellValue
 from curvis.data import Column
 from curvis.ui.analyze_dialog import AnalyzeDialog
 from curvis.ui.analyze_options import FixedTable, XRangeEditor
@@ -354,3 +354,38 @@ def test_the_interval_choice_is_under_advanced_and_is_kept(
     dialog = AnalyzeDialog(doc_tab.document, analysis.table_id, analysis=analysis)
     qtbot.addWidget(dialog)
     assert dialog.params() == analysis.params
+
+
+def test_new_numbers_leave_the_table_where_it_was_scrolled(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, window: MainWindow
+) -> None:
+    """Also with the first result, whose intervals say that they are being calculated."""
+    from curvis.analysis.fit.options import PENDING_CELL
+    from curvis.compute import analysis_engine
+
+    monkeypatch.setattr(analysis_engine, "FIRST_RESULT_S", 0.0)
+    doc_tab = dose_tab(window)
+    run_dialog(monkeypatch, analysis="hill_4pl")
+    doc_tab.analyze()
+    settle(qtbot, doc_tab)
+    panel = doc_tab.results_panel
+    engine = doc_tab.analysis_engine
+    assert engine is not None
+    window.resize(900, 420)
+    window.show()
+    qtbot.waitUntil(lambda: any(bar.maximum() > 0 for bar in panel._scroll_bars()))
+    bars = panel._scroll_bars()
+    at = next(i for i, bar in enumerate(bars) if bar.maximum() > 0)
+    bars[at].setValue(bars[at].maximum())
+    place = bars[at].value()
+    seen: list[tuple[bool, bool, int]] = []
+
+    def look(node: str) -> None:
+        pending = PENDING_CELL in rows(doc_tab)["Lower 95% CI of EC50"]
+        seen.append((pending, panel.badge.isVisibleTo(panel), panel._scroll_bars()[at].value()))
+
+    engine.state_changed.connect(look)
+    table = doc_tab.document.tables[0]
+    doc_tab.document.execute(SetCellValue(table.id, "d1", 3, 12.0))
+    settle(qtbot, doc_tab)
+    assert seen == [(False, True, place), (True, True, place), (False, False, place)]

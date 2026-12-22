@@ -41,6 +41,7 @@ import numpy.typing as npt
 from curvis.analysis.fit.engine import FitModel, Interval, NonlinearFit, SmoothForm
 from curvis.analysis.fit.global_fit import GlobalFit, GlobalModel, series_views
 from curvis.analysis.fit.points import Points
+from curvis.analysis.memory import OutOfTime, current, key_of
 
 type FloatArray = npt.NDArray[np.float64]
 type BoolArray = npt.NDArray[np.bool_]
@@ -789,12 +790,19 @@ def _moved(q: _Problem, movable: IntArray) -> tuple[IntArray, FloatArray]:
 
 
 def _run(refitter: _Refitter, searches: Sequence[_Steps[float]]) -> list[float]:
-    """Every search to its end, the refits they ask for in each round done together."""
+    """Every search to its end, the refits they ask for in each round done together. Stops
+    when the job is no longer wanted: a newer edit is waiting for the worker."""
+    from curvis.compute.jobs import check_cancelled
+
+    memory = current()
     limits = [math.nan] * len(searches)
     waiting = []
     for i, s in enumerate(searches):
         waiting.append((i, s, next(s)))
     while waiting:
+        check_cancelled()
+        if memory is not None:
+            memory.check_time()
         solved = refitter.solve([r for _, _, r in waiting])
         still = []
         for (i, s, _), found in zip(waiting, solved, strict=True):
@@ -885,6 +893,15 @@ def _combined(q: _Problem, c: FloatArray, cov: FloatArray) -> tuple[_Problem, in
     return replace(q, theta=theta, se=se, log10=log10, pairs=pairs, map=back), swap
 
 
+@dataclass(frozen=True)
+class _Limits:
+    """The intervals of one fit, as an analysis keeps them for its next run."""
+
+    lower: FloatArray
+    upper: FloatArray
+    combined: Mapping[str, tuple[float, float]]
+
+
 def _profile(
     model: FitModel,
     index: IntArray,
@@ -894,8 +911,56 @@ def _profile(
     tasks: Sequence[_Task],
 ) -> list[NonlinearFit]:
     """The fits of ``tasks`` with their profile intervals. Task i has the series
-    ``rows[i]`` of ``points``. The parameters are profiled in the smooth form of the model
-    where it has one, except the one that is replaced there."""
+    ``rows[i]`` of ``points``. Fits that an earlier run of the analysis had, of the same
+    points, get their intervals from its memory. The others get none yet
+    (:attr:`~curvis.analysis.fit.engine.Interval.PENDING`) when the run has no time left."""
+    memory = current()
+    if memory is None:
+        return _computed(model, index, fixed, points, rows, tasks)
+    out: list[NonlinearFit | None] = []
+    keys = []
+    for own, task in zip(rows, tasks, strict=True):
+        f = task.fit
+        data = [(points[r][0].x, points[r][0].y, points[r][1]) for r in own]
+        keys.append(key_of(
+            model.identity(), index, fixed, data, f.free, f.values, f.se, f.cov, f.rss, f.df,
+            f.confidence, sorted(task.bounds.items()),
+            [(c.name, sorted(c.coefficients.items())) for c in task.combinations],
+        ))  # fmt: skip
+        kept: _Limits | None = memory.get(keys[-1])
+        out.append(None if kept is None else replace(
+            f, ci_lower=kept.lower, ci_upper=kept.upper, interval=Interval.PROFILE,
+            combined=kept.combined,
+        ))  # fmt: skip
+    new = [i for i, f in enumerate(out) if f is None]
+    if new:
+        memory.start()
+        try:
+            memory.check_time()
+            found = _computed(model, index, fixed, points, rows[new], [tasks[i] for i in new])
+        except OutOfTime:
+            memory.pending = True
+            for i in new:
+                f = tasks[i].fit
+                unknown = np.full(len(f.values), math.nan)
+                out[i] = replace(f, ci_lower=unknown, ci_upper=unknown, interval=Interval.PENDING)
+        else:
+            for i, g in zip(new, found, strict=True):
+                out[i] = g
+                memory.keep(keys[i], _Limits(g.ci_lower, g.ci_upper, g.combined))
+    return [f for f in out if f is not None]
+
+
+def _computed(
+    model: FitModel,
+    index: IntArray,
+    fixed: FloatArray,
+    points: Sequence[tuple[Points, FloatArray | None]],
+    rows: IntArray,
+    tasks: Sequence[_Task],
+) -> list[NonlinearFit]:
+    """:func:`_profile` without the memory. The parameters are profiled in the smooth form
+    of the model where it has one, except the one that is replaced there."""
     form = model.smooth
     if form is not None:
         at = model.parameters.index(form.replaces)

@@ -31,6 +31,11 @@ class NodeJob:
 
     job: JobLike
     weight: Weight = "light"
+    then: Callable[[Any], NodeJob | None] | None = None
+    """Called with the job's result: another job when the result can be used but is not
+    complete. The nodes that read this one go ahead with it; the node itself stays stale
+    until the last job, whose result replaces the earlier one. What the readers take from
+    the result must not change with it: they do not run again."""
 
 
 type Planner = Callable[[str], NodeJob | None]
@@ -68,7 +73,8 @@ class Recalculator(QObject):
         self.errors: dict[str, JobError] = {}
         """Last error of each node whose latest recompute failed."""
         self._dirty: dict[str, None] = {}  # stale nodes not yet recomputed (ordered set)
-        self._running: set[str] = set()  # dirty nodes submitted to the scheduler
+        self._running: dict[str, NodeJob] = {}  # dirty nodes submitted to the scheduler
+        self._usable: set[str] = set()  # dirty nodes with a first result, being completed
         self._unsubscribe = document.undo_stack.subscribe(self._on_undo_event)
         scheduler.finished.connect(self._on_finished)
         scheduler.failed.connect(self._on_failed)
@@ -101,7 +107,8 @@ class Recalculator(QObject):
             (self.scheduler.cancelled, self._on_cancelled),
         ):
             signal.disconnect(slot)
-        running, self._running = self._running, set()
+        running, self._running = self._running, {}
+        self._usable.clear()
         for node in running:
             self.scheduler.cancel(node)
         self._dirty.clear()
@@ -116,9 +123,10 @@ class Recalculator(QObject):
         if not stale:
             return
         for node in stale:
+            self._usable.discard(node)
             if node in self._running:
                 # Its inputs are changing again: throw the old run away.
-                self._running.discard(node)
+                del self._running[node]
                 self.scheduler.cancel(node)
             self._dirty.pop(node, None)
             self._dirty[node] = None
@@ -129,7 +137,10 @@ class Recalculator(QObject):
         return (
             node in self._dirty
             and node not in self._running
-            and not any(source in self._dirty for source in self.graph.reads(node))
+            and not any(
+                source in self._dirty and source not in self._usable
+                for source in self.graph.reads(node)
+            )
         )
 
     def _launch(self, candidates: Iterable[str], delay_ms: int | None) -> None:
@@ -147,15 +158,22 @@ class Recalculator(QObject):
                 del self._dirty[node]
                 queue.extend(r for r in self.graph.readers(node) if r in self._dirty)
                 continue
-            self._running.add(node)
+            self._running[node] = node_job
             self.scheduler.submit(node, node_job.job, node_job.weight, delay_ms)
         self._check_settled()
 
     def _on_finished(self, node: str, result: Any) -> None:
         if node not in self._running:
             return  # another document's node, or a run we no longer want
-        self._running.discard(node)
-        del self._dirty[node]
+        node_job = self._running.pop(node)
+        more = None if node_job.then is None else node_job.then(result)
+        if more is None:
+            del self._dirty[node]
+            self._usable.discard(node)
+        else:
+            self._usable.add(node)
+            self._running[node] = more
+            self.scheduler.submit(node, more.job, more.weight, 0)
         self.errors.pop(node, None)
         self.node_finished.emit(node, result)
         self._launch([r for r in self.graph.readers(node) if r in self._dirty], 0)
@@ -163,12 +181,13 @@ class Recalculator(QObject):
     def _on_failed(self, node: str, error: JobError) -> None:
         if node not in self._running:
             return
-        self._running.discard(node)
+        del self._running[node]
         self._fail(node, error)
         self._check_settled()
 
     def _fail(self, node: str, error: JobError) -> None:
         self._dirty.pop(node, None)
+        self._usable.discard(node)
         self.errors[node] = error
         self.node_failed.emit(node, error)
         message = f"Not updated because an input failed: {error.message}"
@@ -177,7 +196,7 @@ class Recalculator(QObject):
                 continue
             del self._dirty[reader]
             if reader in self._running:
-                self._running.discard(reader)
+                del self._running[reader]
                 self.scheduler.cancel(reader)
             skipped = JobError(reader, message, UPSTREAM_ERROR)
             self.errors[reader] = skipped
@@ -186,8 +205,9 @@ class Recalculator(QObject):
     def _on_cancelled(self, node: str) -> None:
         if node not in self._running:
             return
-        self._running.discard(node)
+        del self._running[node]
         self._dirty.pop(node, None)
+        self._usable.discard(node)
         for reader in self.graph.downstream(node):
             self._dirty.pop(reader, None)
         self.node_cancelled.emit(node)

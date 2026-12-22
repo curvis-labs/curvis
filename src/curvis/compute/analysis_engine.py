@@ -10,6 +10,11 @@ Results are derived and kept here, not in the document. While an analysis is sta
 last result stays available, so the Results panel can show it with a "Recalculating…"
 badge. An analysis that cannot run keeps the reason in :attr:`AnalysisEngine.errors`
 instead of a result.
+
+An analysis with profile-likelihood intervals gets those of its earlier runs with its next
+job (:mod:`curvis.analysis.memory`), so an edit to one series computes only that series'.
+When they take longer than :data:`FIRST_RESULT_S`, the best-fit values and curves come
+first, graphs use them at once, and a second job completes the result.
 """
 
 from __future__ import annotations
@@ -20,12 +25,17 @@ from collections.abc import Mapping
 from PySide6.QtCore import QObject, Signal
 
 from curvis.analysis.base import Analysis, AnalysisError, run_with_exclusions, x_column_id
+from curvis.analysis.fit.engine import Interval
+from curvis.analysis.memory import Memory, Remembered, run_with_memory
 from curvis.analysis.result import Result
 from curvis.compute.calc_engine import CalcEngine
-from curvis.compute.jobs import Job, JobError
+from curvis.compute.jobs import Job, JobError, Weight
 from curvis.compute.recalc import UPSTREAM_ERROR, NodeJob
 from curvis.core import CycleError, Document, UndoEvent
 from curvis.data import Table
+
+FIRST_RESULT_S = 0.25
+"""Seconds an analysis may spend on its intervals before it shows its result without them."""
 
 type _Signature = tuple[Analysis, tuple[str, ...]]
 
@@ -84,6 +94,7 @@ class AnalysisEngine(QObject):
         self.errors: dict[str, str] = {}
         """Why an analysis has no result, for each analysis whose last run failed."""
         self._signatures: dict[str, _Signature] = {}
+        self._memories: dict[str, Memory] = {}
         self._definitions_changed = False
         recalculator = calc_engine.recalculator
         recalculator.stale.connect(self._on_stale)
@@ -136,6 +147,7 @@ class AnalysisEngine(QObject):
                 graph.remove_node(node)
                 self.results.pop(node, None)
                 self.errors.pop(node, None)
+                self._memories.pop(node, None)
         changed = [n for n, signature in new.items() if old.get(n) != signature]
         for node in changed:
             try:
@@ -170,7 +182,24 @@ class AnalysisEngine(QObject):
                 self.calc_engine.global_constants(), self.document.constants
             )
         job = analysis_job(table, analysis, constants)
+        if getattr(analysis.params, "intervals", "") == Interval.PROFILE.value:
+            return self._in_two_steps(node, job, kind.weight)
         return NodeJob(job, kind.weight)
+
+    def _in_two_steps(self, node: str, job: Job, weight: Weight) -> NodeJob:
+        """``job`` with the memory of ``node``: first what is ready in time, then the rest."""
+
+        def step(budget: float | None, memory: Memory) -> Job:
+            return Job(run_with_memory, (job.fn, job.args, memory, budget), imports=job.imports)
+
+        memory = self._memories.get(node, Memory())
+
+        def then(first: Remembered) -> NodeJob | None:
+            if not first.pending:
+                return None
+            return NodeJob(step(None, memory), weight)
+
+        return NodeJob(step(FIRST_RESULT_S, memory), weight, then)
 
     # --- following the recalculator ----------------------------------------------------
 
@@ -185,7 +214,14 @@ class AnalysisEngine(QObject):
                 self.state_changed.emit(node)
 
     def _on_finished(self, node: str, result: object) -> None:
-        if node not in self._signatures or not isinstance(result, Result):
+        if node not in self._signatures:
+            return
+        if isinstance(result, Remembered):
+            if not result.pending:
+                memory = self._memories.get(node, Memory())
+                self._memories[node] = memory.followed_by(result.used)
+            result = result.result
+        if not isinstance(result, Result):
             return
         self.results[node] = result
         self.errors.pop(node, None)

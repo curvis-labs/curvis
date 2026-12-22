@@ -718,6 +718,7 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
         fit_each,
         interval_notes,
         joint_values,
+        limit_cell,
         model_calls,
         profile_each,
         profile_run,
@@ -815,7 +816,7 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             def get(d: DoseResponseFit) -> Cell:
                 if is_fixed(name):
                     return "(fixed)"
-                return float(getattr(d.fit, attr)[d.fit.names.index(name)])
+                return limit_cell(d.fit, getattr(d.fit, attr)[d.fit.names.index(name)])
 
             return get
 
@@ -829,8 +830,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             rows.append((f"Lower 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_lower"))))
             rows.append((f"Upper 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_upper"))))
         if "log_ec50" not in fixed:
-            rows.append(("Lower 95% CI of EC50", cells(lambda d: d.ec50_ci[0])))
-            rows.append(("Upper 95% CI of EC50", cells(lambda d: d.ec50_ci[1])))
+            rows.append(("Lower 95% CI of EC50", cells(lambda d: limit_cell(d.fit, d.ec50_ci[0]))))
+            rows.append(("Upper 95% CI of EC50", cells(lambda d: limit_cell(d.fit, d.ec50_ci[1]))))
         rows += _fit_rows(fits, lambda d: d.fit)
         return rows
 
@@ -838,7 +839,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     if fits[0].fit.ok:
         d = fits[0]
         low, high = d.ec50_ci
-        ci = f" (95% CI {number(low)} to {number(high)})" if d.fit.df > 0 else ""
+        known = d.fit.df > 0 and not math.isnan(low)
+        ci = f" (95% CI {number(low)} to {number(high)})" if known else ""
         direction = "rises" if d.fit.value("hill_slope") > 0 else "falls"
         one = (
             f"The curve of {names[0]} {direction} with an EC50 of {number(d.ec50)}{ci} and a "
@@ -1119,6 +1121,7 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
         fit_each,
         interval_notes,
         joint_values,
+        limit_cell,
         model_calls,
         profile_each,
         profile_run,
@@ -1211,14 +1214,17 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
             def get(sf: _SeriesFit) -> Cell:
                 if name in fixed:
                     return "(fixed)"
-                return float(getattr(sf.fit, attr)[sf.fit.names.index(name)])
+                return limit_cell(sf.fit, getattr(sf.fit, attr)[sf.fit.names.index(name)])
 
             return get
 
         def derived_cell(name: str, attr: str) -> Any:
             def get(sf: _SeriesFit) -> Cell:
                 dv = sf.derived.get(name)
-                return None if dv is None else float(getattr(dv, attr))
+                if dv is None:
+                    return None
+                value = float(getattr(dv, attr))
+                return limit_cell(sf.fit, value) if attr.startswith("ci_") else value
 
             return get
 
