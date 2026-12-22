@@ -251,3 +251,35 @@ def test_a_user_fit_uses_project_constants_and_reruns_when_one_changes(lab: Lab)
     assert lab.engine.is_stale(analysis.id)
     lab.settle()
     assert a_value() == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("type_id", ["exp_decay", "two_phase_decay"])  # a thread, a process
+def test_an_edit_uses_the_intervals_of_the_other_series_again(lab: Lab, type_id: str) -> None:
+    from curvis.analysis import base
+
+    x = [0.0, 1, 2, 3, 5, 8, 12, 17, 23, 30]
+    noise = [1.0, -2, 1.5, -1, 0.5, 1, -1.5, 0.5, -0.5, 1]
+
+    def values(slow: float) -> list[float]:
+        return [60 * 2.0**-t + 40 * 2.0 ** (-slow * t) + n for t, n in zip(x, noise, strict=True)]
+
+    columns = [Column.new("x", "X", x, id="fx")]
+    columns += [Column.new(n, "Y", values(k), id=n) for n, k in (("p", 0.1), ("q", 0.15))]
+    lab.doc.execute(AddTable(Table("F", columns, id="F")))
+    analysis = Analysis(type_id, "F", ("p", "q"), base.get(type_id).default_params())
+    lab.doc.execute(add_analysis(lab.doc, analysis))
+    lab.settle(60)
+    before, first = lab.result(analysis), set(lab.engine._memories[analysis.id].known)
+    assert len(first) == 2
+    lab.doc.execute(SetCellValue("F", "q", 3, 50.0))
+    lab.settle(60)
+    second = set(lab.engine._memories[analysis.id].known)
+    assert first < second and len(second) == 3  # only q's are new
+    for old, new in zip(before.tables[0].rows, lab.result(analysis).tables[0].rows, strict=True):
+        assert old[1] == new[1]
+    lab.doc.undo()
+    lab.settle(60)
+    assert lab.result(analysis).tables == before.tables
+    assert set(lab.engine._memories[analysis.id].known) == second
+    lab.doc.undo()  # removes the analysis
+    assert analysis.id not in lab.engine._memories

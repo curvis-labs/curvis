@@ -371,6 +371,10 @@ class UserModel(FitModel):
         self.name = name or "user-defined equation"
         self.parameters = compiled.parameters
 
+    def identity(self) -> tuple[Any, ...]:
+        text = self.compiled.equation.text
+        return (*super().identity(), text, self.compiled.constants)
+
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
         return self.compiled(x, p)
 

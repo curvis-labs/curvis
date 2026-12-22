@@ -118,6 +118,11 @@ class FitModel(ABC):
     smooth: SmoothForm | None = None
     """The form in which the other parameters are profiled."""
 
+    def identity(self) -> tuple[Any, ...]:
+        """Plain data that tells this curve from every other one (a key for its intervals).
+        A model whose curve depends on more than its class adds that here."""
+        return (type(self).__module__, type(self).__qualname__)
+
     @abstractmethod
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
         """The curve at ``x`` for parameter values ``p`` (in :attr:`parameters` order)."""
