@@ -87,7 +87,7 @@ in the results. Comparing every cell uses Šídák's or Bonferroni's test.
 | Section | Fits | Reports |
 | --- | --- | --- |
 | Linear | Linear regression; polynomial of degree 2, 3 or a custom degree (2 to 6) | Slope, intercept, R² and confidence bands |
-| Dose-response | Hill 4PL (variable slope; the Hill slope's sign is free), 3PL (bottom fixed at 0), biphasic | EC50, Hill slope, top and bottom |
+| Dose-response | Hill 4PL (variable slope; the Hill slope's sign is free), 3PL (bottom fixed at 0), 5PL (asymmetric), biphasic | EC50, Hill slope, top and bottom; the asymmetry S for the 5PL |
 | Kinetics | Exponential association, exponential decay, Michaelis-Menten | Rate constants, plateaus, Vmax and Km |
 | Shape-based | Bell-shaped dose-response, Gaussian | Peak center, width and amplitude |
 
@@ -153,6 +153,38 @@ warning when P < 0.05:
 the fit's residuals against X, with a line at 0. For a weighted fit it plots the weighted
 residuals, so a good weighting shows an even band of points. It redraws when the fit
 changes, and deleting the fit deletes it.
+
+### Interpolating unknowns from a standard curve
+
+For ELISA, BCA, qPCR and other standard curves, a fit can read the X (such as the
+concentration) of samples from its curve.
+
+1. Enter the standards with their X and Y. Enter each unknown in a row of its own below
+   them, with its readings under Y and **X left empty**.
+2. Fit a curve, open the closed **Interpolate** section and tick **Interpolate unknowns**.
+   For ELISA, try the 4PL first, or the **5PL** when the curve is not symmetric.
+
+The unknowns take no part in the fit. The table *Interpolated unknowns* has a row for
+each: its mean Y, the number of readings, the X in the units of the X column, a 95%
+confidence interval and a remark. A row whose X is *excluded* (Ctrl+E) is not an unknown.
+
+- **Outside the standards**: an unknown whose X lies below the lowest or above the highest
+  standard is marked and gets no X. **Extrapolate beyond the standards** gives one up to
+  one width of the standards' range away, and marks it. X is never negative when all
+  standards are 0 or more. A blank (X = 0) does not count as the lowest standard for fits
+  on log X.
+- **More than one X**: a curve that turns, such as a Gaussian, can have the same Y twice.
+  The remark lists both; limit the X range to choose one.
+- **95% confidence intervals** cover the uncertainty of the curve *and* the scatter of the
+  unknown's own readings, so more readings give a narrower interval. GraphPad Prism's
+  interval covers the curve only, so Curvis' intervals are wider: they hold the true X in
+  about 95% of experiments, which an interval from the curve alone does not. With 1/SD²
+  weighting an unknown's SD comes from its own few readings, and the interval is somewhat
+  too narrow (about 90%).
+
+**Write interpolated X to the table** (Analyze menu, the Results panel's toolbar or
+Ctrl+K) adds a column per series with the X in the unknowns' rows. They are plain values:
+they do not change when the data or the fit do. Undo removes them.
 
 ### Your own equation
 

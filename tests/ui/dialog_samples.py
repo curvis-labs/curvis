@@ -198,7 +198,8 @@ def _analyze_fit(ctx: Context) -> QDialog:
 
 
 def _analyze_fit_weighted(ctx: Context) -> QDialog:
-    """A fit with its Weighting and Diagnostics sections open (step 9.4)."""
+    """A fit with its Weighting, Interpolate and Diagnostics sections open (steps 9.4 and
+    9.5)."""
     dialog = AnalyzeDialog(grouped_document(), "t")
     dialog.set_analysis_type("hill_4pl")
     form = dialog.forms["hill_4pl"]

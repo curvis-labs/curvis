@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "decay_basic",
+  "description": "Exponential decay: the time at which a level was reached; one unknown below the plateau or late, one before time 0.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "exp_decay",
+    "x": [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12, "NaN", "NaN", "NaN"],
+    "y": [
+      [
+        [1001.2497700365079, 616.4973549351198, 428.18850465319906, 286.49987726041303, 196.34537856371446, 159.04647658704585, 93.022428746620122, 91.409541938010122, 68.715766484083701, 500, 30, 1100],
+        [994.96862995491199, 664.18744454076239, 453.09745074611601, 285.54505923383834, 196.08224103094696, 157.39124732991456, 132.15236289331375, 94.095117652078855, 65.363135085220563, 520, "NaN", "NaN"],
+        [987.45935611427683, 665.23860543700391, 437.8187752029479, 284.91070540415529, 202.29475245001399, 139.36476686129944, 106.48068157719982, 65.818550893996644, 73.638555886322962, 490, "NaN", "NaN"]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0, 0, 0],
+    "row": [9, 10, 11],
+    "n": [3, 1, 1],
+    "y": [503.33333333333331, 30, 1100],
+    "status": [0, 3, 1],
+    "x": [2.4359598296615936, "NaN", "NaN"],
+    "x_ci_lower": [2.3074981926724676, "NaN", "NaN"],
+    "x_ci_upper": [2.5696856426839649, "NaN", "NaN"],
+    "n_solutions": [0, 0, 0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

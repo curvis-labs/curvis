@@ -160,6 +160,10 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
     if (bounded) args <- c(args, list(lower = unname(lo), upper = unname(hi)))
     fit <- tryCatch(suppressWarnings(do.call(minpack.lm::nlsLM, args)), error = function(e) NULL)
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
+    if (!is.null(model$valid)) {
+      P <- expand_theta(model, setNames(unname(coef(fit)), tn), free, shared, fixed, S)
+      if (!all(vapply(seq_len(S), function(s) model$valid(P[s, ], free), logical(1)))) next
+    }
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit
   }

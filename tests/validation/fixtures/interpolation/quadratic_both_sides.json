@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "quadratic_both_sides",
+  "description": "Standards near the turn of a parabola: the unknown lies on both sides of them.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "polynomial_2",
+    "x": [3, 4, 5, 6, 7, 8, "NaN"],
+    "y": [
+      [
+        [9.5282220994521136, 11.178910673345063, 12.247539549819304, 12.651877567362598, 11.690795741870057, 10.555699311666197, 9],
+        [9.8560857319886601, 11.524790524735142, 12.021065730709797, 12.356490635515417, 12.302112283542506, 10.306257529465796, "NaN"]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0],
+    "row": [6],
+    "n": [1],
+    "y": [9],
+    "status": [6],
+    "x": ["NaN"],
+    "x_ci_lower": ["NaN"],
+    "x_ci_upper": ["NaN"],
+    "n_solutions": [0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

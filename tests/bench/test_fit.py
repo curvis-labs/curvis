@@ -3,6 +3,7 @@
 (``AnalysisType.run``: the fits, the Result table and the fitted curves with their
 confidence bands for graphs)."""
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -13,6 +14,8 @@ from curvis.analysis.base import AnalysisInputs, SeriesData
 from curvis.analysis.fit.dose_response import LOGISTIC
 
 TARGET_S = 0.200
+FIVE_PL_TARGET_S = 0.500
+INTERPOLATE_TARGET_S = 0.500
 N_SERIES = 20
 CONC = 10.0 ** np.linspace(-9, -4, 12)
 
@@ -181,3 +184,34 @@ def test_4pl_shared_compare_logec50_12_points_by_20_series(benchmark: Any) -> No
     several starts, and the F test: held to the target of two fits."""
     result = shared_fit_20_series(benchmark, compare="log_ec50", target=2 * TARGET_S)
     assert any(t.title.startswith("Comparison") for t in result.tables)
+
+
+def standard_curves() -> AnalysisInputs:
+    """20 rising series of 12 standards with 4 unknowns each (rows without an X)."""
+    data = dose_series(rising=True)
+    rng = np.random.default_rng(5)
+    x = np.concatenate([CONC, np.full(4, np.nan)])
+    series = tuple(
+        SeriesData(s.id, s.name, (np.concatenate([s.columns[0], rng.uniform(20, 80, 4)]),))
+        for s in data.series
+    )
+    return AnalysisInputs("T", len(x), series, x, "Concentration")
+
+
+def test_5pl_12_points_by_20_series(benchmark: Any) -> None:
+    """The 5PL fits one more parameter from more starts than the 4PL. Twelve points at 3%
+    noise often leave S undetermined, so not every fit is OK."""
+    kind = base.get("five_pl")
+    result = benchmark(kind.run, dose_series(), kind.default_params())
+    fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
+    assert len(fit_row) == N_SERIES + 1
+    assert benchmark.stats.stats.mean < FIVE_PL_TARGET_S
+
+
+def test_interpolate_80_unknowns(benchmark: Any) -> None:
+    """The 4PL fits of 20 standard curves and 4 unknowns on each, with 95% CIs."""
+    kind = base.get("hill_4pl")
+    params = replace(kind.default_params(), interpolate=True)
+    result = benchmark(kind.run, standard_curves(), params)
+    assert sum(len(s.x) for s in result.interpolated) == 4 * N_SERIES
+    assert benchmark.stats.stats.mean < INTERPOLATE_TARGET_S

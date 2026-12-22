@@ -118,7 +118,11 @@ def _children(item: QTreeWidgetItem) -> list[QTreeWidgetItem]:
     return [c for c in children if c is not None]
 
 
-SECTIONS = {"weighting": "&Weighting", "diagnostics": "Dia&gnostics"}
+SECTIONS = {
+    "weighting": "&Weighting",
+    "interpolate": "&Interpolate",
+    "diagnostics": "Dia&gnostics",
+}
 """The collapsed sections of a curve fit's options (ParamInfo.section), in order, under
 its parameters: their titles."""
 

@@ -336,17 +336,17 @@ def test_delete_asks_first_and_cancel_keeps_the_analysis(
     tab.analyze()
     settle(qtbot, tab)
     shown = answer_delete(monkeypatch, accept=False)
-    assert results_button(tab, 2).isEnabled()
-    results_button(tab, 2).click()
+    assert results_button(tab, 3).isEnabled()
+    results_button(tab, 3).click()
     assert len(shown) == 1 and len(tab.document.analyses) == 1
     dialog = shown[0]
     assert isinstance(dialog, DeleteDialog)
     assert dialog.lead.text().startswith("Deleting “Descriptive statistics”")
     assert dialog.delete_button.text() == "Delete analysis"
     answer_delete(monkeypatch)
-    results_button(tab, 2).click()
+    results_button(tab, 3).click()
     assert tab.document.analyses == []
-    assert not results_button(tab, 2).isEnabled()
+    assert not results_button(tab, 3).isEnabled()
 
 
 def test_the_combo_box_switches_between_analyses(
@@ -449,5 +449,10 @@ def test_edit_and_delete_are_icon_only_buttons(tab: DocumentTab, qtbot: QtBot) -
     assert toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
     assert toolbar.iconSize().width() == ICON_SIZE
     names = [a.iconText() for a in toolbar.actions()]
-    assert names == ["Edit analysis", "Plot residuals", "Delete analysis"]
+    assert names == [
+        "Edit analysis",
+        "Plot residuals",
+        "Write interpolated X to the table",
+        "Delete analysis",
+    ]
     assert all(not a.icon().isNull() for a in toolbar.actions())

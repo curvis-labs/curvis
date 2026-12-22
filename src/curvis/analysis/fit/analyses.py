@@ -67,6 +67,7 @@ ASSOCIATION_METHOD = "One-phase exponential association fit (least squares)"
 DECAY_METHOD = "One-phase exponential decay fit (least squares)"
 MICHAELIS_MENTEN_METHOD = "Michaelis-Menten fit (least squares)"
 GAUSSIAN_METHOD = "Gaussian fit (least squares)"
+FIVE_PL_METHOD = "Five-parameter logistic fit (5PL, asymmetric, least squares)"
 
 
 def polynomial_method(degree: int) -> str:
@@ -116,6 +117,18 @@ class FitParams(Params):
     weighting: str = param("none", "Weight &by", section="weighting", choices=WEIGHTING_CHOICES)
     """Since format 25 (step 9.4), as the other options below."""
     means: bool = param(False, "Fit the mean of &each row", section="weighting")
+    interpolate: bool = param(False, "Interpolate un&knowns", section="interpolate")
+    """Read the X of the rows with a Y and no X from the curve (since format 26, step 9.5),
+    as the two options below."""
+    interpolation_ci: bool = param(
+        True, "95% confidence inter&vals", section="interpolate", enabled_when=("interpolate", True)
+    )
+    extrapolate: bool = param(
+        False,
+        "E&xtrapolate beyond the standards",
+        section="interpolate",
+        enabled_when=("interpolate", True),
+    )
     runs_test: bool = param(False, "R&uns test", section="diagnostics")
     replicates_test: bool = param(False, "Re&plicates test (lack of fit)", section="diagnostics")
     residual_normality: bool = param(False, "Normalit&y of residuals", section="diagnostics")
@@ -479,6 +492,9 @@ class _PolynomialView:
     def band(self, at: Any) -> Any:
         return self.fit.band(at)
 
+    def variance(self, at: Any) -> Any:
+        return self.fit.variance(at)
+
     def predict(self, at: Any) -> Any:
         return self.fit.predict(at)
 
@@ -545,9 +561,8 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
             )
     more = extras(
         options, tables, left_out,
-        [SeriesFit(f.predict if f.ok else None, degree + 1) for f in fits],
-        [s.id for s in inputs.series], names,
-        None if run is None else joint_values(run.as_set),
+        [SeriesFit(f if f.ok else None, degree + 1) for f in fits],
+        inputs, None if run is None else joint_values(run.as_set),
     )  # fmt: skip
 
     def layout(fits: Sequence[Any]) -> list[tuple[str, Sequence[Cell]]]:
@@ -591,9 +606,10 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
         notes=more.notes,
         curves=tuple(curves),
         residuals=more.residuals,
+        interpolated=more.interpolated,
     )
     if run is None or sharing is None:
-        return result
+        return _with_reading(result)
     other = None
     if run.other is not None:
         other = layout([_PolynomialView(v) for v in run.other.series])
@@ -758,8 +774,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             )
     more = extras(
         options, tables, left_out, [series_fit(d.fit) for d in fits],
-        [s.id for s in inputs.series], names,
-        None if run is None else joint_values(run.as_set),
+        inputs, None if run is None else joint_values(run.as_set),
+        log_model=True, x_is_log=params.x_is_log,
     )  # fmt: skip
 
     shown = ["bottom", "top", "log_ec50", "hill_slope"]
@@ -832,9 +848,10 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
         notes=(*notes, *more.notes),
         curves=tuple(curves),
         residuals=more.residuals,
+        interpolated=more.interpolated,
     )
     if run is None or sharing is None:
-        return result
+        return _with_reading(result)
     other = layout(wrap(run.other.series)) if run.other is not None else None
     return _with_global(result, run, sharing, LOGISTIC_LABELS, names, other)
 
@@ -1008,6 +1025,12 @@ class TwoPhaseParams(FitParams):
 
 
 @dataclass(frozen=True)
+class FivePLParams(FitParams):
+    x_is_log: bool = param(False, "X values are lo&g10(concentration)")
+    fixed: str = param("", "&Fix parameters", editor="fixed")
+
+
+@dataclass(frozen=True)
 class AssociationParams(FitParams):
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
@@ -1095,14 +1118,13 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     if sharing is None and not options.weighted:
         single = [fit_curve(spec, p, fixed, CONFIDENCE) for p in all_points]
     else:
-        from curvis.analysis.fit.engine import Constraints
 
         def own(p: Points) -> Any:
             f = fit_curve(spec, p, fixed, CONFIDENCE)
             return f.values if f.converged else None
 
         calls = model_calls(
-            spec.model, all_points, own, Constraints(fixed), spec.labels, names, CONFIDENCE
+            spec.model, all_points, own, spec.constraints(fixed), spec.labels, names, CONFIDENCE
         )
         if sharing is None:
             single = fit_each(calls, options.weighting, tables)
@@ -1138,8 +1160,8 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
             )
     more = extras(
         options, tables, left_out, [series_fit(f) for f in single],
-        [s.id for s in inputs.series], names,
-        None if run is None else joint_values(run.as_set),
+        inputs, None if run is None else joint_values(run.as_set),
+        log_model=spec.log_x, x_is_log=x_is_log,
     )  # fmt: skip
 
     parameters = spec.model.parameters
@@ -1204,9 +1226,10 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
         notes=(*notes, *more.notes),
         curves=tuple(curves),
         residuals=more.residuals,
+        interpolated=more.interpolated,
     )
     if run is None or sharing is None:
-        return result
+        return _with_reading(result)
     other = series_fits(run.other.series) if run.other is not None else None
     return _with_global(result, run, sharing, labels, names, layout(other) if other else None)
 
@@ -1263,6 +1286,16 @@ def _global_warnings(run: GlobalRun | None) -> list[str]:
     return out
 
 
+def _with_reading(result: Result) -> Result:
+    """``result`` with its reading saying how many unknowns were interpolated."""
+    from dataclasses import replace
+
+    from curvis.analysis.fit.options import interpolation_reading
+
+    more = interpolation_reading(result)
+    return replace(result, summary=f"{result.summary}{more}") if more else result
+
+
 def _with_global(
     result: Result,
     run: GlobalRun,
@@ -1286,22 +1319,23 @@ def _with_global(
 
     notes = (shared_note(sharing, labels), *result.notes)
     if run.comparison is None:
-        return replace(result, notes=notes)
+        return _with_reading(replace(result, notes=notes))
     c = run.comparison
     simple, complex_ = model_names(sharing, labels)
     tables = list(result.tables)
-    if len(tables) == 1:
-        mine, theirs = (complex_, simple) if run.other_is_null else (simple, complex_)
-        tables[0] = replace(tables[0], title=f"Best-fit values: {lower_first(mine)}")
-        if other_rows is not None:
-            tables.append(_table(f"Best-fit values: {lower_first(theirs)}", names, other_rows))
+    mine, theirs = (complex_, simple) if run.other_is_null else (simple, complex_)
+    tables[0] = replace(tables[0], title=f"Best-fit values: {lower_first(mine)}")
+    if other_rows is not None:
+        tables.insert(1, _table(f"Best-fit values: {lower_first(theirs)}", names, other_rows))
     tables.append(comparison_table(c, sharing, labels))
-    return replace(
-        result,
-        summary=comparison_summary(c, sharing, labels),
-        values=comparison_values(c, sharing, labels),
-        tables=tuple(tables),
-        notes=notes,
+    return _with_reading(
+        replace(
+            result,
+            summary=comparison_summary(c, sharing, labels),
+            values=comparison_values(c, sharing, labels),
+            tables=tuple(tables),
+            notes=notes,
+        )
     )
 
 
@@ -1388,6 +1422,68 @@ def _log_notes(x_is_log: bool) -> list[str]:
         "X values are concentrations; the fit uses log10 of them (LogEC50 = log10 EC50), "
         "and the CI of each EC50 is 10^(CI of its LogEC50)."
     ]
+
+
+class FivePL(NonlinearCurve):
+    id = "five_pl"
+    label = "&5PL (asymmetric)"
+    method = FIVE_PL_METHOD
+    params_type = FivePLParams
+    what = "a 5PL (asymmetric) curve"
+    reports = "bottom, top, EC50, Hill slope and the asymmetry S"
+    example = "bottom = 0"
+    section = "Dose-response"
+    about = About(
+        "EC50, Hill slope, asymmetry",
+        "Use when the curve bends more sharply at one plateau than at the other, as many "
+        "ELISA standard curves do. It needs points on both plateaus; if S is not well "
+        "determined, use Hill 4PL.",
+    )
+    equation = "Y = Bottom + (Top - Bottom) / (1 + (2^(1/S) - 1)*10^((LogEC50 - X)*HillSlope))^S"
+    equation_note = LOG_X_NOTE
+    sketch = Sketch(
+        {"bottom": 0.0, "top": 100.0, "log_ec50": -7.0, "hill_slope": 1.0, "s": 0.4},
+        (-10.0, -4.0),
+        (
+            Marker("h", "Top", "top"),
+            Marker("h", "Bottom", "bottom"),
+            Marker("v", "EC50", "log_ec50"),
+        ),
+        follow=("log_ec50",),
+    )
+
+    @staticmethod
+    def spec() -> CurveSpec:
+        from curvis.analysis.fit.five_pl import FIVE_PL
+
+        return FIVE_PL
+
+    @staticmethod
+    def run(inputs: AnalysisInputs, params: FivePLParams) -> Result:
+        return run_curve(inputs, params, FIVE_PL_TYPE)
+
+    def reading(self, sf: _SeriesFit) -> str:
+        from curvis.analysis.compare.common import number
+
+        f = sf.fit
+        ec50 = sf.derived.get("ec50")
+        value = f"{number(ec50.value)}{_ci(ec50, f.df)}" if ec50 else "fixed"
+        return (
+            f"The EC50 of {sf.name} is {value}, with asymmetry S = {number(f.value('s'))}"
+            f"{_param_ci(f, 's')}; R² = {number(f.r_squared)}."
+        )
+
+    def warnings(self, sf: _SeriesFit, x_is_log: bool) -> list[str]:
+        f = sf.fit
+        if f.free[f.names.index("log_ec50")] and _outside(f.value("log_ec50"), sf.points):
+            return [
+                "the EC50 is outside the range of the X values, so it is an extrapolation. "
+                "Measure concentrations on both sides of it."
+            ]
+        return []
+
+    def notes(self, x_is_log: bool) -> list[str]:
+        return [*_log_notes(x_is_log), "S is the asymmetry: 1 gives the symmetric 4PL curve."]
 
 
 class Biphasic(NonlinearCurve):
@@ -1771,6 +1867,7 @@ class Gaussian(NonlinearCurve):
         return ["FWHM (full width at half maximum) = 2.3548 × SD."]
 
 
+FIVE_PL_TYPE = FivePL()
 BIPHASIC_TYPE = Biphasic()
 BELL_TYPE = BellShaped()
 ASSOCIATION_TYPE = ExpAssociation()
@@ -1786,6 +1883,7 @@ register(LINEAR_TYPE)
 register(POLYNOMIAL_TYPE)
 register(HILL4_TYPE)
 register(HILL3_TYPE)
+register(FIVE_PL_TYPE)
 register(BIPHASIC_TYPE)
 register(ASSOCIATION_TYPE)
 register(DECAY_TYPE)

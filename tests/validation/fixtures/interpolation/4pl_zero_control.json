@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "4pl_zero_control",
+  "description": "A blank (0) among the standards: the second unknown reads between the blank and the lowest standard, so it is below the standards.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "4pl",
+    "x": [0, 1.953125, 3.90625, 7.8125, 15.625, 31.25, 62.5, 125, 250, 500, 1000, "NaN", "NaN"],
+    "y": [
+      [
+        [0.081212323649056728, 0.10740769720377225, 0.13801332807487868, 0.20263672159213897, 0.35110795911703835, 0.63817207673620213, 1.1025715371232034, 1.6802637410065455, 2.1939741755132358, 2.5429913924305327, 2.7306729687508251, 0.59999999999999998, 0.089999999999999997],
+        [0.082077866840344571, 0.1042962621650407, 0.13457401837069405, 0.20827682765471614, 0.35881140984494908, 0.63919337408942589, 1.104019606456341, 1.6787970667694474, 2.195021881468517, 2.5422275084477346, 2.7348964967121132, 0.63, "NaN"]
+      ]
+    ],
+    "x_is_log": false,
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0, 0],
+    "row": [11, 12],
+    "n": [2, 1],
+    "y": [0.61499999999999999, 0.089999999999999997],
+    "status": [0, 1],
+    "x": [29.830794099246287, "NaN"],
+    "x_ci_lower": [29.610887871230076, "NaN"],
+    "x_ci_upper": [30.051245493949271, "NaN"],
+    "n_solutions": [0, 0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

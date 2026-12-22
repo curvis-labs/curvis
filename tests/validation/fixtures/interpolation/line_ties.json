@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "line_ties",
+  "description": "Repeated X values and tied Y values.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [1, 1, 2, 2, 3, 4, 5, "NaN", "NaN"],
+    "y": [
+      [
+        [2, 2, 4, 4, 6, 8, 9, 6, 4]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0, 0],
+    "row": [7, 8],
+    "n": [1, 1],
+    "y": [6, 4],
+    "status": [0, 0],
+    "x": [3.1200000000000001, 2.0228571428571427],
+    "x_ci_lower": [2.6792494075485949, 1.5683479518330401],
+    "x_ci_upper": [3.5745091910241023, 2.4636077353085479],
+    "n_solutions": [0, 0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

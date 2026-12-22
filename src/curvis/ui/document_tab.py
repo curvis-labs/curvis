@@ -74,6 +74,15 @@ class TableState:
     analysis_id: str | None
 
 
+NOT_INTERPOLATED = "Turn on Interpolate unknowns in a curve fit first"
+
+
+def interpolation_problem(analysis: Analysis | None) -> str | None:
+    """Why ``analysis`` has no interpolated X to write (no full stop), or None."""
+    on = analysis is not None and getattr(analysis.params, "interpolate", False)
+    return None if on else NOT_INTERPOLATED
+
+
 class DocumentTab(QWidget, StyleActions):
     """The tab of one document: the view of its selected table, or a placeholder.
 
@@ -567,6 +576,38 @@ class DocumentTab(QWidget, StyleActions):
             return False
         self.show_graph()
         self.graph_panel.set_current(spec.id)
+        return True
+
+    def write_interpolated(self, analysis_id: str | None = None) -> bool:
+        """Add the interpolated X of the curve fit ``analysis_id`` (default: the one shown
+        in the Results panel) to its table, one column per series, as one undoable step."""
+        from curvis.core import write_interpolated
+
+        analysis_id = analysis_id or self.current_analysis_id
+        engine = self.analysis_engine
+        if analysis_id is None or engine is None:
+            return False
+        analysis = next((a for a in self.document.analyses if a.id == analysis_id), None)
+        problem = interpolation_problem(analysis)
+        if problem is not None or analysis is None:
+            self.message.emit(f"{problem}.")
+            return False
+        if engine.is_stale(analysis_id):
+            self.message.emit("The fit is still being calculated. Try again in a moment.")
+            return False
+        result = engine.results.get(analysis_id)
+        found = result.interpolated if result is not None else ()
+        try:
+            self.document.execute(write_interpolated(self.document, analysis.table_id, found))
+        except CommandError as exc:
+            self.message.emit(str(exc))
+            return False
+        written = sum(any(x == x for x in s.x) for s in found)
+        self.message.emit(
+            "Interpolated X written to a new column."
+            if written == 1
+            else f"Interpolated X written to {written} new columns."
+        )
         return True
 
     def delete_graph(self, graph_id: str | None = None) -> bool:

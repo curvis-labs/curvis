@@ -7,12 +7,21 @@ computes them after the command and again whenever the inputs change.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from curvis.analysis.base import Analysis
-from curvis.core.commands import Command, CommandError
+from curvis.core.commands import AddColumn, Command, CommandError, CommandGroup
+from curvis.data.column import Column
+from curvis.data.layout import full_names
+from curvis.data.names import unique_name
+from curvis.data.roles import ColumnRole
 
 if TYPE_CHECKING:
+    from curvis.analysis.result import InterpolatedSeries
     from curvis.charts.spec import ChartSpec
     from curvis.core.document import Document
 
@@ -67,6 +76,37 @@ class SetAnalysis(Command):
     @property
     def touched_nodes(self) -> tuple[str, ...]:
         return (self.analysis.id,)
+
+
+INTERPOLATED_X = "Interpolated X"
+
+
+def write_interpolated(
+    doc: Document, table_id: str, series: Sequence[InterpolatedSeries]
+) -> CommandGroup:
+    """Add a column at the end of the table for each of ``series``, with the interpolated X
+    in the unknowns' rows. The values are plain numbers: they do not follow the fit.
+
+    The columns have the role X, so they are no new series, and an analysis or graph keeps
+    using the table's own X column, which comes first."""
+    written = [s for s in series if any(not math.isnan(x) for x in s.x)]
+    if not written:
+        raise CommandError("There is no interpolated X to write.")
+    try:
+        table = doc.table(table_id)
+    except KeyError:
+        raise CommandError("The table of this analysis is gone.") from None
+    unit = next((c.unit for c in table.columns if c.role is ColumnRole.X), "")
+    taken = full_names(table)
+    commands: list[Command] = []
+    for s in written:
+        values = np.full(table.n_rows, np.nan)
+        values[list(s.rows)] = s.x
+        name = INTERPOLATED_X if len(series) == 1 else f"{INTERPOLATED_X} ({s.name})"
+        name = unique_name(name, taken)
+        taken.append(name)
+        commands.append(AddColumn(table_id, Column.new(name, ColumnRole.X, values, unit=unit)))
+    return CommandGroup("Write interpolated X to the table", commands)
 
 
 def _check_analysis(doc: Document, analysis: Analysis) -> None:

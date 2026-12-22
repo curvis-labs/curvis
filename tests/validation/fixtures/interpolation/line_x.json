@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "line_x",
+  "description": "The line weighted by 1/X.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [25, 125, 250, 500, 750, 1000, 1500, 2000, "NaN", "NaN"],
+    "y": [
+      [
+        [0.09757218785259239, 0.2052161431094876, 0.3770450853738963, 0.61954043340202569, 0.91051910607226572, 1.2234649536939601, 1.7277931261658308, 2.2649078583006248, 0.62, 1.3999999999999999],
+        [0.13567265613173815, 0.22254998253917657, 0.34330692321095152, 0.6681707912017274, 0.90030181058835712, 1.2282758944329895, 1.7541251803263842, 2.2835167867876907, 0.65000000000000002, "NaN"]
+      ]
+    ],
+    "weighting": "1/x",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0, 0],
+    "row": [8, 9],
+    "n": [2, 1],
+    "y": [0.63500000000000001, 1.3999999999999999],
+    "status": [0, 0],
+    "x": [496.66844150548138, 1190.1904939793956],
+    "x_ci_lower": [445.15707259911107, 1076.475577899939],
+    "x_ci_upper": [554.48448007808292, 1317.2512780561397],
+    "n_solutions": [0, 0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

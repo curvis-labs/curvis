@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "line_log_values",
+  "description": "X values that are logs, some negative: a solution below 0 is an ordinary X.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [-1.6020599913279623, -0.90308998699194354, -0.6020599913279624, -0.3010299956639812, -0.12493873660829995, 0, 0.17609125905568124, 0.3010299956639812, "NaN"],
+    "y": [
+      [
+        [-1.0106739567538714, -0.68778847890323813, -0.42360671568708053, -0.20793034476756606, -0.040710936662364465, 0.087591533446436928, 0.2374917418795236, 0.35505053860246416, -0.59999999999999998],
+        [-0.8675076725149885, -0.65257243545532773, -0.46431743839773937, -0.17511251327911054, -0.045611876449129493, 0.089295928671558597, 0.24406058286417534, 0.35860420857821357, "NaN"]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0],
+    "row": [8],
+    "n": [1],
+    "y": [-0.59999999999999998],
+    "status": [0],
+    "x": [-0.94894566291729709],
+    "x_ci_lower": [-1.2308340804728823],
+    "x_ci_upper": [-0.68070488564889753],
+    "n_solutions": [0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

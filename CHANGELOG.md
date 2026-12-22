@@ -7,6 +7,15 @@ version opens in every later version.
 
 ### New
 
+- **Interpolating unknowns from a standard curve**: a row with a Y value and no X is an
+  unknown. Tick *Interpolate unknowns* in any curve fit (section *Interpolate*) to read
+  its X from the fitted curve, with a 95% confidence interval. Unknowns outside the range
+  of the standards are marked, and get an X only with *Extrapolate beyond the standards*.
+  *Write interpolated X to the table* puts the values in new columns. The interval
+  includes the scatter of the unknown's own readings, so it is wider than Prism's.
+  Projects are saved in format 26; older projects open unchanged, with interpolation off.
+- **5PL (asymmetric) dose-response curve**, common for ELISA standard curves, with every
+  option of the 4PL.
 - **Shared parameters and comparing fits**: with two or more series, tick *Share* next to
   a parameter of any curve fit (built-in, user-defined, linear or polynomial) to fit one
   value for all series (global fitting). Under *Compare fits*, ask whether a parameter

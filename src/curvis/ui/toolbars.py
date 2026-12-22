@@ -76,6 +76,7 @@ GRAPH_BUTTONS: tuple[Button, ...] = (
 RESULTS_BUTTONS: tuple[Button, ...] = (
     Button("analyze.edit", "edit_analysis", "Edit analysis"),
     Button("analyze.residuals", "chart_residuals", "Plot residuals"),
+    Button("analyze.write_interpolated", "add_column", "Write interpolated X to the table"),
     Button("analyze.delete", "delete_graph", "Delete analysis"),
 )
 """The Results panel's toolbar: icon-only, like the Graph panel's."""

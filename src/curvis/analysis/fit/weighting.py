@@ -88,6 +88,8 @@ class PointTable:
     x_column: FloatArray
     row: IntArray
     sd: FloatArray
+    count: IntArray
+    """The number of values in the point's row (in that series)."""
 
     @property
     def n(self) -> int:
@@ -99,6 +101,7 @@ class PointTable:
             self.x_column[keep],
             self.row[keep],
             self.sd[keep],
+            self.count[keep],
         )
 
 
@@ -161,7 +164,9 @@ def table_points(
             xm = np.log10(xc)
     else:
         xm = xc.copy()
-    return PointTable(Points(xm, y), xc, rows.astype(np.int64), row_sd[rows])
+    return PointTable(
+        Points(xm, y), xc, rows.astype(np.int64), row_sd[rows], counts[rows].astype(np.int64)
+    )
 
 
 def fixed_weights(weighting: Weighting, table: PointTable) -> FloatArray:
@@ -394,7 +399,8 @@ def fit_diagnostics(
     runs = tuple(runs_test(xx, r, w) for xx, r, w in zip(x, res, weights, strict=True))
     tables = [
         PointTable(Points(np.asarray(xx), np.asarray(yy)), np.asarray(xx),
-                   np.arange(len(xx), dtype=np.int64), np.full(len(xx), np.nan))
+                   np.arange(len(xx), dtype=np.int64), np.full(len(xx), np.nan),
+                   np.ones(len(xx), dtype=np.int64))
         for xx, yy in zip(x, y, strict=True)
     ]  # fmt: skip
     wrss = float(sum(np.sum(w * r**2) for w, r in zip(weights, res, strict=True)))

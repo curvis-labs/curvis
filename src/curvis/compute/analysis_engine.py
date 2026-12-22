@@ -19,7 +19,7 @@ from collections.abc import Mapping
 
 from PySide6.QtCore import QObject, Signal
 
-from curvis.analysis.base import Analysis, AnalysisError, run_with_exclusions
+from curvis.analysis.base import Analysis, AnalysisError, run_with_exclusions, x_column_id
 from curvis.analysis.result import Result
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.jobs import Job, JobError
@@ -42,10 +42,14 @@ def analysis_job(
     """
     kind = analysis.analysis_type
     n_excluded = 0
+    x_excluded: tuple[int, ...] = ()
     if table.has_exclusions:
         ids = {c.id for c in table.columns}
         reads = [c for c in kind.reads(table, analysis) if c in ids]
         n_excluded = sum(table.column(c).n_excluded for c in reads)
+        x_id = x_column_id(table)
+        if x_id is not None:
+            x_excluded = tuple(sorted(table.column(x_id).excluded))
         table = table.included()
     problem = kind.problem(table) or kind.check(table, analysis.inputs, analysis.params)
     if problem is not None:
@@ -53,6 +57,8 @@ def analysis_job(
     inputs = kind.gather(table, analysis)
     if kind.uses_constants and constants:
         inputs = dataclasses.replace(inputs, constants=dict(constants))
+    if x_excluded:
+        inputs = dataclasses.replace(inputs, x_excluded=x_excluded)
     if n_excluded:
         args = (kind.run, n_excluded, inputs, analysis.params)
         return Job(run_with_exclusions, args, imports=kind.imports)

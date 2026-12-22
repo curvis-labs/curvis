@@ -12,6 +12,8 @@
 #   canonical function(p, free): the same curve in its reported form; `free` names the
 #            parameters that are free (only those may change form)
 #   derived  list of derived values (see derived_values())
+#   valid    optional function(p, free): FALSE for a parameter vector that is not accepted
+#            as a fit; a start that ends there is passed over (the 5PL's Top >= Bottom)
 #
 # Method (as dose_response.R):
 # - Points: every replicate value is its own point, paired with the X of its row; a
@@ -86,6 +88,8 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
     if (bounded) args <- c(args, list(lower = unname(lo), upper = unname(hi)))
     fit <- tryCatch(suppressWarnings(do.call(minpack.lm::nlsLM, args)), error = function(e) NULL)
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
+    if (!is.null(model$valid) &&
+        !model$valid(full_params(model, free, coef(fit)[free], fixed), free)) next
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit
   }

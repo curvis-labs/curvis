@@ -173,10 +173,7 @@ class GlobalModel(FitModel):
         parameter; otherwise the series keeps its fitted form."""
         params = self.expand(p)
         names = self.base.parameters
-        base_free = tuple(
-            bool(free[self.index[0, j]]) if self.index[0, j] >= 0 else False
-            for j in range(len(names))
-        )
+        base_free = self._base_free(free)
         changed = False
         for s in range(self.count):
             q = np.asarray(self.base.canonical(params[s], base_free), dtype=np.float64)
@@ -187,6 +184,19 @@ class GlobalModel(FitModel):
             params[s] = q
             changed = True
         return self.theta_from(params) if changed else p
+
+    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
+        """The first series' reason, if the model does not accept its parameters."""
+        base_free = self._base_free(free)
+        for params, label in zip(self.expand(p), self.series_labels, strict=True):
+            why = self.base.rejected(params, base_free)
+            if why:
+                return f"{why} ({label})"
+        return ""
+
+    def _base_free(self, free: tuple[bool, ...]) -> tuple[bool, ...]:
+        """``free`` (over theta) for the model's own parameters."""
+        return tuple(bool(free[t]) if t >= 0 else False for t in self.index[0])
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "4pl_constant",
+  "description": "Every standard reads the same: no fit, so no X.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "4pl",
+    "x": [1.953125, 3.90625, 7.8125, 15.625, 31.25, 62.5, 125, 250, 500, 1000, "NaN", "NaN"],
+    "y": [
+      [
+        [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 0.80000000000000004],
+        [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, "NaN"]
+      ]
+    ],
+    "x_is_log": false,
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0, 0],
+    "row": [10, 11],
+    "n": [2, 1],
+    "y": [1.2, 0.80000000000000004],
+    "status": [5, 5],
+    "x": ["NaN", "NaN"],
+    "x_ci_lower": ["NaN", "NaN"],
+    "x_ci_upper": ["NaN", "NaN"],
+    "n_solutions": [0, 0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

@@ -163,7 +163,8 @@ def test_the_dialog_falls_back_to_a_family_that_has_analyses() -> None:
 def test_runnable_filters_by_family_and_table() -> None:
     t = table("X", "Y")
     assert [k.id for k in runnable(t, Family.FIT)] == [
-        "linear_regression", "polynomial_regression", "hill_4pl", "hill_3pl", "biphasic",
+        "linear_regression", "polynomial_regression", "hill_4pl", "hill_3pl", "five_pl",
+        "biphasic",
         "exp_association", "exp_decay", "michaelis_menten", "bell_shaped", "gaussian",
         "area_under_curve", "user_fit", "test_fit"
     ]  # fmt: skip

@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 25
+    assert data["schema_version"] == SCHEMA_VERSION == 26
     assert set(data["document"]) == {
         "id",
         "name",
@@ -397,7 +397,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 25
+    assert SCHEMA_VERSION == 26
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1304,3 +1304,32 @@ def test_weighting_round_trips_and_version_24_is_unweighted(tmp_path: Path) -> N
 
     _rewrite(path, to_v24)
     assert load(path).analyses[-1].params == DecayParams()
+
+
+def test_interpolation_round_trips_and_version_25_has_none(tmp_path: Path) -> None:
+    """Format 26 stores a curve fit's interpolation options; a format-25 fit opens with
+    interpolation off."""
+    from curvis.analysis.base import Analysis
+    from curvis.analysis.fit.analyses import FivePLParams, Hill4Params
+
+    path = tmp_path / "v25.cvp"
+    document = _graph_document()
+    table = document.tables[0]
+    on = Hill4Params(interpolate=True, interpolation_ci=False, extrapolate=True)
+    document.analyses.append(Analysis("five_pl", table.id, (), FivePLParams(interpolate=True)))
+    document.analyses.append(Analysis("hill_4pl", table.id, (), on))
+    save(document, path)
+    loaded = load(path).analyses
+    assert loaded[-2].params == FivePLParams(interpolate=True)
+    assert loaded[-1].params == on
+
+    def to_v25(data: dict[str, Any]) -> None:
+        data["schema_version"] = 25
+        analyses = data["document"]["analyses"]
+        del analyses[-2]  # format 25 has no 5PL
+        for a in analyses:
+            for key in ("interpolate", "interpolation_ci", "extrapolate"):
+                a["params"].pop(key, None)
+
+    _rewrite(path, to_v25)
+    assert load(path).analyses[-1].params == Hill4Params()

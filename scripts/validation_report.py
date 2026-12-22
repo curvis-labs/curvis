@@ -257,6 +257,19 @@ REFERENCES: dict[str, Reference] = {
         "the normality fixtures",
         "Fit a curve",
     ),
+    "five_pl": Reference(
+        "Five-parameter logistic (5PL) fits: rising and falling curves, S at its limits, "
+        "fixed parameters, weighting, row means and edge cases",
+        "minpack.lm::nlsLM, checked against drc::drm with LL.5",
+        "Fit a curve",
+    ),
+    "interpolation": Reference(
+        "Interpolating unknowns from a standard curve (X, 95% CI and status; linear, "
+        "polynomial, 4PL, 5PL, exponential decay, Gaussian and a typed equation)",
+        "stats::uniroot on minpack.lm::nlsLM fits, checked against the inverted equations, "
+        "polyroot, Fieller's formula and drc::ED(type = absolute)",
+        "Fit a curve",
+    ),
     "area_under_curve": Reference(
         "Area under the curve (trapezoid rule; peaks; Bailer SE and 95% CI)",
         "trapezoid rule in base R, checked against DescTools::AUC and "

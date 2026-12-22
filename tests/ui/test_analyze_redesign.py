@@ -29,6 +29,8 @@ UNWEIGHTED = {
     "residual_normality": False,
 }
 """What format 25 adds to the parameters of a curve fit saved before it."""
+NOT_INTERPOLATED = {"interpolate": False, "interpolation_ci": True, "extrapolate": False}
+"""What format 26 adds to the parameters of a curve fit saved before it."""
 BEFORE = Path(__file__).parents[1] / "data" / "projects" / "before_analyze_redesign.cvp"
 
 
@@ -97,7 +99,9 @@ def test_the_filter_matches_names_and_what_they_report(
     qtbot: QtBot, fit_dialog: AnalyzeDialog
 ) -> None:
     qtbot.keyClicks(fit_dialog.filter_edit, "ec50")
-    assert fit_dialog.visible_types() == ["hill_4pl", "hill_3pl", "biphasic", "bell_shaped"]
+    assert fit_dialog.visible_types() == [
+        "hill_4pl", "hill_3pl", "five_pl", "biphasic", "bell_shaped"
+    ]  # fmt: skip
     type_into(qtbot, fit_dialog.filter_edit, "Decay")
     assert fit_dialog.visible_types() == ["exp_decay"]
     assert fit_dialog.analysis_type is not None and fit_dialog.analysis_type.id == "exp_decay"
@@ -316,6 +320,7 @@ def test_a_project_saved_before_the_redesign_edits_unchanged(qtbot: QtBot, tmp_p
                 "x_range": stored["params"].pop("x_range"),
                 **NOTHING_SHARED,
                 **UNWEIGHTED,
+                **NOT_INTERPOLATED,
                 **stored["params"],
             }
     assert after["document"]["analyses"] == expected

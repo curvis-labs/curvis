@@ -275,6 +275,17 @@ class SeriesResiduals:
 
 
 @dataclass(frozen=True)
+class InterpolatedSeries:
+    """The X of one series' unknowns read from its fitted curve, for writing them into the
+    table: the table rows (0-based) and each one's X (NaN where none is given)."""
+
+    series_id: str
+    name: str
+    rows: tuple[int, ...]
+    x: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class CellMeans:
     """The cells of a two-way design, for the interaction chart: per level of factor A
     (``a``) and factor B (``b``), the n, mean, SD and SEM of the cell's values."""
@@ -328,6 +339,8 @@ class Result:
     """Fitted curves, for graphs (curve fits only)."""
     residuals: tuple[SeriesResiduals, ...] = ()
     """The residuals of each fitted series, for residual plots (curve fits only)."""
+    interpolated: tuple[InterpolatedSeries, ...] = ()
+    """The interpolated X of each series' unknowns (curve fits that interpolate them)."""
     cells: CellMeans | None = None
     """The cells of a two-way design, for the interaction chart (two-way ANOVA only)."""
     pairs: tuple[PairP, ...] = ()

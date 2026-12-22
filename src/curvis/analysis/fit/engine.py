@@ -16,11 +16,14 @@ Definitions (as in ``validation/r/scripts/dose_response.R``):
   model in the free parameters (the delta method).
 
 After lmfit stops, a few Gauss-Newton steps (each halved until it lowers the RSS)
-finish the minimisation, so the parameters match R to well within 1e-6.
+finish the minimisation, so the parameters match R to well within 1e-6. When the
+curve goes almost exactly through the points, the RSS is too coarse to judge the last
+steps, so these are judged by their length.
 
 A fit is **ambiguous** when it converged but the data do not determine the parameters:
 a parameter has no effect on the curve, JᵀJ is numerically singular, two parameters
-are correlated with |r| > 0.9999, or a parameter ended on one of its bounds. Its
+are correlated with |r| > 0.9999, a parameter ended on one of its bounds, or the model
+does not accept where it ended (:meth:`FitModel.rejected`). Its
 numbers are kept (for diagnostics and the NIST tests) but are not reported as results.
 """
 
@@ -46,6 +49,9 @@ NOT_CONVERGED_MESSAGE = (
 )
 BAD_RESIDUAL = 1e100
 """Residual used where the curve is not defined, so the minimiser steps back."""
+CLOSE_FIT = 1e-3
+"""Residuals smaller than this share of Y (as root sums of squares) make the RSS too coarse
+to judge the last steps of a fit."""
 MIN_RCOND = 1e-12
 """Smallest reciprocal condition number of the column-scaled JᵀJ."""
 
@@ -76,6 +82,11 @@ class FitModel(ABC):
         """The same curve in its reported form (default: ``p`` itself). ``free`` marks
         the parameters that are free and unbounded, which alone may change."""
         return p
+
+    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
+        """Why ``p``, where a fit ended, is not a form of the curve that is reported ("":
+        it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
+        return ""
 
 
 class FitStatus(StrEnum):
@@ -139,6 +150,14 @@ class NonlinearFit:
             return np.full(x.shape, np.nan)
         return self.model.f(x, self.values)
 
+    def variance(self, at: npt.ArrayLike) -> FloatArray:
+        """The variance of the fitted value at ``at`` (the delta method); NaN without df."""
+        x = np.asarray(at, dtype=np.float64)
+        if self.df <= 0 or not np.all(np.isfinite(self.cov)) or not self.converged:
+            return np.full(x.shape, np.nan)
+        g = _jacobian(self.model, x, self.values)[:, np.array(self.free)]
+        return np.asarray(np.maximum(np.sum((g @ self.cov) * g, axis=1), 0.0), dtype=np.float64)
+
     def band(self, at: npt.ArrayLike) -> tuple[FloatArray, FloatArray, FloatArray]:
         """The fitted curve and the limits of its confidence band at ``at``."""
         x = np.asarray(at, dtype=np.float64)
@@ -146,8 +165,7 @@ class NonlinearFit:
         if self.df <= 0 or not np.all(np.isfinite(self.cov)) or not self.converged:
             nan = np.full(x.shape, np.nan)
             return fit, nan, nan.copy()
-        g = _jacobian(self.model, x, self.values)[:, np.array(self.free)]
-        se_fit = np.sqrt(np.maximum(np.sum((g @ self.cov) * g, axis=1), 0.0))
+        se_fit = np.sqrt(self.variance(x))
         from scipy import stats  # lazy: the sketches use the models
 
         q = float(stats.t.ppf(0.5 + self.confidence / 2, self.df))
@@ -220,6 +238,60 @@ def _polish(
         p, rss = q, rss_q
         if done:
             break
+    # With weights from the curve (1/Y, 1/Y²) the weighted RSS changes in proportion to an
+    # error in the parameters, not to its square, so weighted fits need the last steps too.
+    if sw is not None or rss < CLOSE_FIT**2 * float(np.dot(y, y)):
+        p = _finish(model, x, y, p, free, low, high, sw)
+    return p
+
+
+def _finish(
+    model: FitModel,
+    x: FloatArray,
+    y: FloatArray,
+    p: FloatArray,
+    free: npt.NDArray[np.bool_],
+    low: FloatArray,
+    high: FloatArray,
+    sw: FloatArray | None = None,
+) -> FloatArray:
+    """The last Gauss-Newton steps, judged by their own length instead of the RSS.
+
+    Near the minimum the RSS changes with the square of the distance, so its rounding
+    error hides steps that still matter: when the residuals are far smaller than Y (NIST's
+    Lanczos3), up to 1e-6 of a parameter. The step itself is accurate there. A step is
+    taken only when it is tiny and the next one, from where it ends, is shorter (length:
+    the change of the fitted values)."""
+
+    def step_at(p: FloatArray) -> tuple[FloatArray, float]:
+        jac = _jacobian(model, x, p)[:, free]
+        r = y - model.f(x, p)
+        if sw is not None:
+            jac = sw[:, None] * jac
+            r = sw * r
+        try:
+            step, *_ = np.linalg.lstsq(jac, r, rcond=None)
+        except np.linalg.LinAlgError:
+            return np.full(jac.shape[1], np.nan), math.inf
+        change = jac @ step
+        length = float(np.dot(change, change))
+        return step, length if math.isfinite(length) else math.inf
+
+    rss = _rss(model, x, y, p, sw)
+    step, length = step_at(p)
+    for _ in range(10):
+        if not length <= 1e-8 * rss or np.any(np.abs(step) > 1e-4 * np.abs(p[free])):
+            break  # not a last step
+        if np.all(np.abs(step) <= 1e-12 * np.abs(p[free])):
+            break  # at the minimum to working precision
+        q = p.copy()
+        q[free] = p[free] + step
+        if np.any(q < low) or np.any(q > high):
+            break
+        step_q, length_q = step_at(q)
+        if not length_q < length:
+            break
+        p, step, length = q, step_q, length_q
     return p
 
 
@@ -391,7 +463,8 @@ def fit_model(
             corr = c_scaled / np.outer(d, d)
             max_corr = float(np.max(np.abs(corr - np.eye(k)))) if k > 1 else 0.0
             if max_corr > MAX_CORRELATION:
-                pair = np.unravel_index(np.argmax(np.abs(corr - np.eye(k))), corr.shape)
+                # The upper triangle: rounding must not decide which one is named first.
+                pair = np.unravel_index(np.argmax(np.abs(np.triu(corr, 1))), corr.shape)
                 a, b = (shown[var_index[i]] for i in pair)
                 status = FitStatus.AMBIGUOUS
                 message = (
@@ -408,6 +481,10 @@ def fit_model(
                 se[var_index] = se_free
                 ci_low[var_index] = p[var_index] - qt * se_free
                 ci_high[var_index] = p[var_index] + qt * se_free
+    refused = model.rejected(p, unbounded)
+    if status is FitStatus.OK and refused:
+        status = FitStatus.AMBIGUOUS
+        message = f"The fit is ambiguous: {refused}."
     if status is FitStatus.OK:
         at_bound = [shown[i] for i in var_index if _near(p[i], low[i]) or _near(p[i], high[i])]
         if at_bound:
