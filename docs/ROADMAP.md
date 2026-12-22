@@ -263,8 +263,8 @@ R references: `minpack.lm::nlsLM` with indicator variables for shared parameters
 R references: `minpack.lm::nlsLM(weights = ...)`; runs and replicates tests computed in the fixture scripts.
 
 **Done when**
-- [ ] Weighted fits match R fixtures and the applicable NIST StRD datasets.
-- [ ] Residual plots draw and export in both renderers.
+- [x] Weighted fits match R fixtures and the applicable NIST StRD datasets.
+- [x] Residual plots draw and export in both renderers.
 
 **Decisions to confirm**
 - Fit each replicate as its own point, or the means? (Prism fits each replicate by default.)
