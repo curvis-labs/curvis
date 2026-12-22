@@ -301,7 +301,7 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 **Done when**
 - [x] Each model matches R fixtures on clean, noisy and non-converging data; convergence rates on noisy fixtures are reported (10 of 10 for each of the nine models).
 - [x] Profile-likelihood intervals match R fixtures for every curve fit with parameters.
-- [ ] The validation report and user guide cover phase 9; 1.6.0 is released.
+- [x] The validation report and user guide cover phase 9; 1.6.0 is released (Dec 22, 2026).
 
 **Decisions to confirm**
 - Which models make the list, and which wait?
