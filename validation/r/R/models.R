@@ -45,7 +45,10 @@ four_pl <- list(
 #
 # drc's LL.5 is the same curve with b = -HillSlope, c = Bottom, d = Top, e = 10^LogXb and
 # f = S. S = 1 is the 4PL. Unlike the 4PL, swapping Top and Bottom and negating the slope
-# gives another curve (the asymmetry moves to the other plateau).
+# gives another curve (the asymmetry moves to the other plateau). Curvis fits one of the
+# two forms, Top >= Bottom (when both are free), so that Top, Bottom and S always mean the
+# same: a start that ends with Top < Bottom is passed over, and when every start does there
+# is no fit.
 five_pl <- list(
   name = "five_pl",
   params = c("bottom", "top", "log_ec50", "hill_slope", "s"),
@@ -69,6 +72,9 @@ five_pl <- list(
                          s = span * (dz * dq - g * log1p(u))))
   },
   canonical = function(p, free) p,
+  valid = function(p, free) {
+    !all(c("bottom", "top") %in% free) || p[["top"]] >= p[["bottom"]]
+  },
   inverse = function(p, y) {
     g <- (y - p[["bottom"]]) / (p[["top"]] - p[["bottom"]])
     if (!is.finite(g) || g <= 0 || g >= 1) return(NaN)

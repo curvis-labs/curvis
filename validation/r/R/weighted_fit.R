@@ -94,7 +94,7 @@ sqrt_weighted_model <- function(model, x, w) {
   list(name = model$name, params = model$params, log_x = FALSE,
        f = function(p, i) sw[i] * model$f(p, x[i]),
        grad = function(p, i) sw[i] * finite_or_zero(model$grad(p, x[i])),
-       canonical = model$canonical, derived = list())
+       canonical = model$canonical, valid = model$valid, derived = list())
 }
 
 indexed_points <- function(pts, w) {

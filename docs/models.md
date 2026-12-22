@@ -67,9 +67,10 @@ LogXb = LogEC50 + log10(2^(1/S) − 1) / HillSlope
 This is `drc::LL.5` with b = −HillSlope, c = Bottom, d = Top, e = 10^LogXb and f = S, and
 GraphPad Prism's asymmetrical sigmoidal equation.
 
-**Reported form.** Top ≥ Bottom, from the starting values. Swapping Top and Bottom and
-negating the slope is not the same curve when S ≠ 1 (the asymmetry moves to the other
-plateau), so a fit is never rewritten.
+**Form.** Top ≥ Bottom when both are free. Swapping Top and Bottom and negating the slope
+is not the same curve when S ≠ 1 (the asymmetry moves to the other plateau), so a fit is
+never rewritten. A start that ends with Top < Bottom is passed over; when every start does,
+the fit is ambiguous. Data made with the swapped form are still fitted closely (another S).
 
 **Derived.** EC50 = 10^LogEC50 with CI 10^(CI of LogEC50).
 
@@ -315,15 +316,30 @@ curve in the free parameters, an unknown with mean Y of m readings has
 
 - X: the solution of f(X) = Y between the lowest and the highest standard (on X′ for the
   4PL, 3PL, 5PL, biphasic and bell-shaped curves; a 0 control does not extend the range);
-- 95% CI: the X around it with |f(X) − Y| ≤ t(0.975, df) · sqrt(s² / (m · w(X)) + g V gᵀ).
+- 95% CI: the X around it with |f(X) − Y| ≤ t(0.975, ν) · sqrt(a + g V gᵀ),
+  a = s² · n / (m · w(X)).
 
-The search window is the range and one width of it on each side. SPEC.md has the rules for
-values outside the range, several solutions and missing limits.
+n = 1 when replicates are fitted. With row means s² is the variance of a mean of n readings,
+n the harmonic mean of the readings per fitted row. ν is the df of the fit, except for 1/SD²
+with the SD of the unknown's own replicates: ν = (a + c)² / (a² / (m − 1) + c² / df),
+c = g V gᵀ (Welch-Satterthwaite).
+
+Simulated coverage of the 95% CI, 4PL with ten standards in triplicate:
+
+| Readings of the unknown | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| Row means | 95% | 94% | 95% | 94% |
+| 1/SD², own SD | no interval | 88% | 91% | 92% |
+
+The search window is the range and one width of it on each side. The solutions are the sign
+changes of f(X) − Y on a grid of the window, refined, and the grid points where it is
+exactly 0, each counted once; cells where f has no value are passed over. SPEC.md has the
+rules for values outside the range, several solutions, negative X and missing limits.
 
 | Fixtures | R script | Checks |
 | --- | --- | --- |
-| `tests/validation/fixtures/five_pl/` | `five_pl.R` | 22 cases with `minpack.lm::nlsLM`; 16 fits found again by `drc::drm` with `LL.5` and refined in drc's own parameters; S fixed at 1 gives the 4PL |
-| `tests/validation/fixtures/interpolation/` | `interpolation.R` | 40 cases with `stats::uniroot`: linear, quadratic, cubic, 4PL, 5PL, exponential decay, Gaussian and a user-defined curve; checked against the inverted equation, `polyroot`, Fieller's quadratic and `drc::ED(type = "absolute")` |
+| `tests/validation/fixtures/five_pl/` | `five_pl.R` | 25 cases with `minpack.lm::nlsLM`, among them S running to its upper limit and data with Top below Bottom; all 20 fits found again by `drc::drm` with `LL.5` and refined in drc's own parameters; S fixed at 1 gives the 4PL |
+| `tests/validation/fixtures/interpolation/` | `interpolation.R` | 47 cases with `stats::uniroot`: linear, quadratic, cubic, 4PL, 5PL, exponential decay, Gaussian and a user-defined curve; checked against the inverted equation, `polyroot`, Fieller's quadratic and `drc::ED(type = "absolute")` |
 
 ## User-defined equations
 

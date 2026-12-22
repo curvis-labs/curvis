@@ -290,7 +290,7 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 - How unknowns are marked in the table (missing X, or a separate column role)?
 - Should interpolation be its own analysis, or an option on every fit?
 
-**Decision (Dec 22, 2026):** a row with a Y value and no X is an unknown. Interpolation is an option of every curve fit (an *Interpolate* section), not an analysis of its own. The 95% CI of an interpolated X covers the uncertainty of the curve and the scatter of the unknown's own readings (inversion of the prediction interval), not the curve alone as GraphPad Prism's guide describes.
+**Decision (Dec 22, 2026):** a row with a Y value and no X is an unknown. Interpolation is an option of every curve fit (an *Interpolate* section), not an analysis of its own. The 95% CI of an interpolated X covers the uncertainty of the curve and the scatter of the unknown's own readings (inversion of the prediction interval), not the curve alone as GraphPad Prism's guide describes. After review of the R scripts: with row means the variance is scaled by the readings per standard over those of the unknown, and 1/SD² uses Welch-Satterthwaite df.
 
 ### Step 9.6 — More built-in models and 1.6.0 release
 

@@ -6,7 +6,7 @@
 
 GRID <- 4001L                                 # points of the search window for sign changes
 
-STATUS <- c(ok = 0L, below = 1L, above = 2L, no_x = 3L, several = 4L, no_fit = 5L)
+STATUS <- c(ok = 0L, below = 1L, above = 2L, no_x = 3L, several = 4L, no_fit = 5L, both_sides = 6L)
 
 # The unknowns of one series: the rows with at least one Y value and no X. `reps`: its
 # replicate columns; `error`: its Error column or NULL.
@@ -16,11 +16,17 @@ unknown_rows <- function(x, reps, error = NULL) {
   lapply(rows, function(i) {
     v <- m[i, !is.na(m[i, ])]
     sd <- if (!is.null(error)) error[[i]] else if (length(v) >= 2L) stats::sd(v) else NaN
-    list(row = i, y = mean(v), n = length(v), sd = if (is.na(sd)) NaN else sd)
+    # The df of the SD: that of its readings; an SD typed in an Error column counts as known.
+    list(row = i, y = mean(v), n = length(v), sd = if (is.na(sd)) NaN else sd,
+         sd_df = if (!is.null(error)) Inf else length(v) - 1)
   })
 }
 
-# Every root of g in [lo, hi]: uniroot in each grid cell where g changes sign.
+# Every root of g in [lo, hi]: uniroot in each grid cell where g changes sign, and each grid
+# point where g is exactly 0, counted once: a cell with a 0 at one of its ends has no
+# change of sign (the product is 0, not negative), so its root is not found again. Cells
+# where g is not defined (NaN) are passed over. A curve that only touches 0 between two
+# grid points is not seen.
 crossings <- function(g, lo, hi) {
   at <- seq(lo, hi, length.out = GRID)
   v <- g(at)
@@ -31,6 +37,11 @@ crossings <- function(g, lo, hi) {
   }
   sort(out)
 }
+# A root on a grid point, at an end, between grid points, and where g is NaN for x < 0.
+stopifnot(identical(crossings(function(x) x - 3, -3, 9), 3),
+          identical(crossings(function(x) (x + 3) * (x - 9), -3, 9), c(-3, 9)),
+          near(crossings(function(x) x^2 - 2, -3, 9), c(-1, 1) * sqrt(2), tolerance = 1e-14),
+          near(suppressWarnings(crossings(function(x) x^1.3 - 1.7, -3, 9)), 1.7^(1 / 1.3), tolerance = 1e-14))
 
 # The curve and the variance of its fitted value for series s of a fit, from the joint
 # covariance (shared parameters count once).
@@ -47,15 +58,16 @@ series_curve <- function(model, f, s) {
       rowSums((G %*% v) * G)
     },
     s2 = if (pos) f$rss / f$df else NaN,
-    q = if (pos) qt(0.975, f$df) else NaN,
+    df = f$df,
     p = f$P[s, ]
   )
 }
 
-# The weight of the mean of an unknown's readings at x (the model's X): the weight one
-# point has there, times the number of readings. With `means` the unknown's mean is one
-# point, as the row means that were fitted.
-unknown_weight <- function(weighting, u, x, fitted, means, to_column) {
+# The variance of the mean of an unknown's m readings at x (the model's X): s² over the
+# weight a point has there, over m. When row means are fitted, s² is the variance of a
+# mean of n readings, n the readings per standard (harmonic mean `row_n` over the rows
+# fitted), so it is scaled by n / m. `row_n` is 1 when each replicate is a point.
+unknown_variance <- function(s2, weighting, u, x, fitted, row_n, to_column) {
   w <- switch(weighting,
     "none" = rep(1, length(x)),
     "1/y" = 1 / abs(fitted),
@@ -63,19 +75,21 @@ unknown_weight <- function(weighting, u, x, fitted, means, to_column) {
     "1/x" = 1 / abs(to_column(x)),
     "1/x2" = 1 / to_column(x)^2,
     "1/sd2" = rep(if (is.nan(u$sd) || u$sd <= 0) NaN else 1 / u$sd^2, length(x)))
-  if (means) w else w * u$n
+  s2 / w * row_n / u$n
 }
 
 .icheck <- new.env()
 for (nm in c("closed", "roots", "fieller", "drc")) .icheck[[nm]] <- 0L
 
-# One unknown. `std`: the lowest and highest standard on the model's X.
-interpolate <- function(model, curve, u, std, weighting, means, extrapolate, x_is_log) {
+# One unknown. `std`: the lowest and highest standard on the model's X. `floor_zero`: no X
+# below 0 is given (a linear X axis whose standards are all 0 or more).
+interpolate <- function(model, curve, u, std, weighting, row_n, extrapolate, x_is_log) {
   on_log <- model$log_x && !x_is_log
   to_column <- if (on_log) function(x) 10^x else identity
+  floor_zero <- !model$log_x && std[1] >= 0
   width <- std[2] - std[1]
   win <- c(std[1] - width, std[2] + width)
-  g <- function(x) curve$f(x) - u$y
+  g <- function(x) suppressWarnings(curve$f(x)) - u$y   # NaN where the curve has no value
   all_x <- crossings(g, win[1], win[2])
   # At a standard's own X, to rounding, is inside.
   inside <- all_x >= std[1] - 1e-9 * width & all_x <= std[2] + 1e-9 * width
@@ -90,30 +104,40 @@ interpolate <- function(model, curve, u, std, weighting, means, extrapolate, x_i
     x0 <- all_x[inside]
     out$status <- STATUS[["ok"]]
   } else if (length(all_x)) {
-    beyond <- pmax(std[1] - all_x, all_x - std[2])
-    x0 <- all_x[which.min(beyond)]
-    out$status <- if (x0 < std[1]) STATUS[["below"]] else STATUS[["above"]]
-    if (!extrapolate) return(out)
+    low <- all_x[all_x < std[1]]
+    high <- all_x[all_x > std[2]]
+    if (length(low) && length(high)) {
+      out$status <- STATUS[["both_sides"]]
+      return(out)
+    }
+    x0 <- if (length(low)) max(low) else min(high)      # the nearest to the standards
+    out$status <- if (length(low)) STATUS[["below"]] else STATUS[["above"]]
+    if (!extrapolate || (floor_zero && x0 < 0)) return(out)
   } else {
     return(out)
   }
   out$x <- to_column(x0)
-  out$solutions <- out$x
-  if (!is.finite(curve$q)) return(out)
-  # Inside the interval: |curve - Y| <= t * sqrt(s² / w + var of the curve).
+  if (curve$df <= 0) return(out)
+  # Inside the interval: |curve - Y| <= t * sqrt(var of the unknown's mean + var of the curve).
   d <- function(x) {
-    fx <- curve$f(x)
-    curve$q^2 * (curve$s2 / unknown_weight(weighting, u, x, fx, means, to_column) + curve$var(x)) -
-      (fx - u$y)^2
+    fx <- suppressWarnings(curve$f(x))
+    a <- unknown_variance(curve$s2, weighting, u, x, fx, row_n, to_column)
+    b <- suppressWarnings(curve$var(x))
+    # 1/SD² with the SD of the unknown's own readings: Welch-Satterthwaite df.
+    df <- if (weighting == "1/sd2" && is.finite(u$sd_df)) (a + b)^2 / (a^2 / u$sd_df + b^2 / curve$df)
+          else rep(curve$df, length(x))
+    qt(0.975, df)^2 * (a + b) - (fx - u$y)^2
   }
   if (!is.finite(d(x0))) return(out)
   stopifnot(d(x0) > 0)
-  left <- if (x0 > win[1]) crossings(d, win[1], x0) else double()
+  from <- if (floor_zero) max(win[1], 0) else win[1]
+  left <- if (x0 > from) crossings(d, from, x0) else double()
   right <- if (x0 < win[2]) crossings(d, x0, win[2]) else double()
   if (length(left)) out$lower <- to_column(max(left))
+  else if (floor_zero && win[1] <= 0) out$lower <- 0     # the interval reaches 0 and stops there
   if (length(right)) out$upper <- to_column(min(right))
   if (model$name == "linear" && weighting == "none") {
-    check_fieller(curve, if (means) 1 else u$n, u$y, out, win)
+    check_fieller(curve, u$n / row_n, u$y, out, c(from, win[2]), floor_zero && win[1] <= 0)
   }
   out
 }
@@ -135,10 +159,10 @@ check_solutions <- function(model, p, y, all_x, win) {
 }
 
 # A straight line without weighting: the limits solve a quadratic (Fieller's theorem).
-check_fieller <- function(curve, m, y, out, win) {
+check_fieller <- function(curve, m, y, out, win, floor_zero) {
   b0 <- curve$p[["b0"]]
   b1 <- curve$p[["b1"]]
-  t2 <- curve$q^2
+  t2 <- qt(0.975, curve$df)^2
   v <- function(x) curve$var(x)                # v0 + 2 v01 x + v11 x²
   v0 <- v(0)
   v11 <- (v(1) + v(-1)) / 2 - v0
@@ -148,6 +172,7 @@ check_fieller <- function(curve, m, y, out, win) {
   c <- (b0 - y)^2 - t2 * (v0 + curve$s2 / m)
   if (a <= 0) return(invisible())              # the slope is not significant: no finite interval
   lims <- (-b + c(-1, 1) * sqrt(b^2 - 4 * a * c)) / (2 * a)
+  if (floor_zero) lims[1] <- max(lims[1], 0)
   lims[lims < win[1] | lims > win[2]] <- NaN
   stopifnot(near(c(out$lower, out$upper), lims, tolerance = 1e-7, scale = diff(win)))
   .icheck$fieller <- .icheck$fieller + 1L

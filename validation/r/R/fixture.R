@@ -148,6 +148,16 @@ write_fixture <- function(analysis, case, description, inputs, expected, kinds,
   invisible(path)
 }
 
+# Seeds the random numbers of one case (or of one data set several cases share) from its
+# name, so that adding, removing or moving a case leaves the data of every other one as
+# they are. For scripts written since step 9.5; older ones use the one seed that
+# generate_all.R sets per script.
+seed_case <- function(name) {
+  h <- 0
+  for (v in utf8ToInt(name)) h <- (h * 31 + v) %% 2147483629
+  set.seed(as.integer(h))
+}
+
 # Element-by-element check for the scripts, in place of isTRUE(all.equal(...)).
 # all.equal on vectors compares one mean relative difference over the whole vector, so
 # a large error in a tiny element (a P value of 1e-19 next to 1e-5) would pass; and for
