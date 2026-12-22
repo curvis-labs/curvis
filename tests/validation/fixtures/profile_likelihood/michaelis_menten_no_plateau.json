@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "michaelis_menten_no_plateau",
+  "description": "Substrate up to a quarter of Km, noise 5% of Vmax: no upper limits.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "michaelis_menten",
+    "x": [0.10000000000000001, 0.20000000000000001, 0.40000000000000002, 0.59999999999999998, 0.80000000000000004, 1, 1.5],
+    "y": [
+      [
+        [11.301065963542879, 12.1248405029535, 12.002274864509863, 16.032592784488763, 15.912564572909057, 27.008141030665513, 28.57758918854357],
+        [-2.025462196087739, 8.8438301475830414, 16.556420298061973, 12.115505438548132, 7.0953447666781742, 12.369819447877578, 28.747998995897429],
+        [-0.91786106931817346, 0.31393135991219223, 10.722976501798763, 8.098130835620486, 9.8621957451750859, 18.455414285252257, 19.289028701139731]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [21],
+    "df": [19],
+    "vmax": [56.32642863943213],
+    "vmax_lower": [22.780614073611407],
+    "vmax_upper": ["Inf"],
+    "km": [2.0126405871278452],
+    "km_lower": [0.34195394948528435],
+    "km_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "km": "parameter",
+    "km_lower": "ci",
+    "km_upper": "ci"
+  }
+}

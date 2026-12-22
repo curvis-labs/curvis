@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "analysis": "substrate_inhibition",
+  "case": "no_converge",
+  "description": "An exact straight line through 0: no parameter is determined.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [0.14999999999999999, 0.29999999999999999, 0.59999999999999998, 1.2, 2.3999999999999999, 3.5999999999999996, 6, 12, 24, 48, 96]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 1.2000000000000002, 6, 30, 120]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [11],
+    "df": ["NaN"],
+    "vmax": ["NaN"],
+    "vmax_se": ["NaN"],
+    "vmax_ci_lower": ["NaN"],
+    "vmax_ci_upper": ["NaN"],
+    "km": ["NaN"],
+    "km_se": ["NaN"],
+    "km_ci_lower": ["NaN"],
+    "km_ci_upper": ["NaN"],
+    "ki": ["NaN"],
+    "ki_se": ["NaN"],
+    "ki_ci_lower": ["NaN"],
+    "ki_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "km": "parameter",
+    "km_se": "parameter",
+    "km_ci_lower": "ci",
+    "km_ci_upper": "ci",
+    "ki": "parameter",
+    "ki_se": "parameter",
+    "ki_ci_lower": "ci",
+    "ki_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

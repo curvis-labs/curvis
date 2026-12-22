@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "exp_association_short",
+  "description": "Times up to one half-time: the plateau has no upper limit.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "exp_association",
+    "x": [0, 0.40000000000000002, 0.80000000000000004, 1.2000000000000002, 1.6000000000000001, 2, 2.4000000000000004, 2.7999999999999998],
+    "y": [
+      [
+        [6.514162682904626, 12.78455412535938, 25.63728186683651, 27.097768072572194, 27.058933474768267, 42.981656891785128, 49.276348252268534, 48.347748906460275],
+        [1.9853156726076695, 13.984190760383486, 20.257632218228707, 28.994972255519095, 29.755531024501128, 35.525808115795712, 46.340848336458265, 45.796208497252579],
+        [3.3776664598384132, 9.0085332860272622, 24.349269425268353, 23.884755992990911, 27.667932961956947, 42.788996138578128, 41.14036241896769, 47.966206750706505]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [24],
+    "df": [21],
+    "y0": [4.3945681706274362],
+    "y0_lower": [0.63770293331124361],
+    "y0_upper": [8.0621105428802711],
+    "plateau": [94.430160258685021],
+    "plateau_lower": [59.115269710515598],
+    "plateau_upper": ["Inf"],
+    "k": [0.23895754282153842],
+    "k_lower": [-0.026219760465591886],
+    "k_upper": [0.5144316294078668],
+    "span": [90.035592088057584],
+    "span_lower": [56.082711539246645],
+    "span_upper": ["Inf"],
+    "half_time": [2.9007127055939432],
+    "half_time_lower": [1.347403893803707],
+    "half_time_upper": ["Inf"],
+    "tau": [4.1848438354039903],
+    "tau_lower": [1.9438929156650875],
+    "tau_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "y0": "parameter",
+    "y0_lower": "ci",
+    "y0_upper": "ci",
+    "plateau": "parameter",
+    "plateau_lower": "ci",
+    "plateau_upper": "ci",
+    "k": "parameter",
+    "k_lower": "ci",
+    "k_upper": "ci",
+    "span": "parameter",
+    "span_lower": "ci",
+    "span_upper": "ci",
+    "half_time": "parameter",
+    "half_time_lower": "ci",
+    "half_time_upper": "ci",
+    "tau": "parameter",
+    "tau_lower": "ci",
+    "tau_upper": "ci"
+  }
+}

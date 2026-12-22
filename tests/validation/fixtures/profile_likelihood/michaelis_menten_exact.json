@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "michaelis_menten_exact",
+  "description": "Values on the curve, with df = 9: the scatter is rounding, so both limits are the estimate.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "michaelis_menten",
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [
+        [9.2307692307692299, 17.142857142857142, 30, 48, 68.571428571428569, 80, 92.307692307692307, 104.34782608695652, 111.62790697674419, 115.66265060240964, 117.79141104294479]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [11],
+    "df": [9],
+    "vmax": [120],
+    "vmax_lower": [120],
+    "vmax_upper": [120],
+    "km": [6],
+    "km_lower": [6],
+    "km_upper": [6]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "km": "parameter",
+    "km_lower": "ci",
+    "km_upper": "ci"
+  }
+}

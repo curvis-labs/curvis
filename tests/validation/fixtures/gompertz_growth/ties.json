@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "analysis": "gompertz_growth",
+  "case": "ties",
+  "description": "Sizes rounded to multiples of 100: many tied values, zeros among them.",
+  "generated_by": {
+    "script": "validation/r/scripts/gompertz_growth.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48],
+    "y": [
+      [0, 100, 200, 500, 700, 1000, 1100, 1300, 1400, 1600, 1600, 1800],
+      [-100, 200, 200, 500, 600, 1000, 1100, 1300, 1500, 1400, 1600, 1800],
+      [0, 200, 300, 500, 800, 1000, 1200, 1400, 1500, 1700, 1600, 1800]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 5, 15, 30, 60]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [36],
+    "df": [33],
+    "y0": [38.191979293735699],
+    "y0_se": [11.593484799977945],
+    "y0_ci_lower": [14.604857117434186],
+    "y0_ci_upper": [61.779101470037212],
+    "ym": [1854.4166055576957],
+    "ym_se": [50.492862471909312],
+    "ym_ci_lower": [1751.6881044465906],
+    "ym_ci_upper": [1957.1451066688007],
+    "k": [0.087867970302673348],
+    "k_se": [0.0057881276975371666],
+    "k_ci_lower": [0.076091935958443768],
+    "k_ci_upper": [0.099644004646902928],
+    "r_squared": [0.98782374076131174],
+    "sy_x": [69.54772275693054],
+    "band_fit": [38.191979293735692, 151.87745327643907, 655.93588725936172, 1404.0994217381747, 1817.8246031461779],
+    "band_lower": [14.604857117434186, 109.08550919251914, 616.91605356910645, 1368.4201700339286, 1735.2763748467876],
+    "band_upper": [61.779101470037197, 194.669397360359, 694.95572094961699, 1439.7786734424208, 1900.3728314455682]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "y0": "parameter",
+    "y0_se": "parameter",
+    "y0_ci_lower": "ci",
+    "y0_ci_upper": "ci",
+    "ym": "parameter",
+    "ym_se": "parameter",
+    "ym_ci_lower": "ci",
+    "ym_ci_upper": "ci",
+    "k": "parameter",
+    "k_se": "parameter",
+    "k_ci_lower": "ci",
+    "k_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

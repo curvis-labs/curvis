@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "analysis": "allosteric_sigmoidal",
+  "case": "constant",
+  "description": "Every velocity is 42: no fit.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 6, 8, 12, 20, 40, 80],
+    "y": [
+      [42, 42, 42, 42, 42, 42, 42, 42, 42, 42],
+      [42, 42, 42, 42, 42, 42, 42, 42, 42, 42]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 2.3999999999999999, 8, 16, 40]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [20],
+    "df": ["NaN"],
+    "vmax": ["NaN"],
+    "vmax_se": ["NaN"],
+    "vmax_ci_lower": ["NaN"],
+    "vmax_ci_upper": ["NaN"],
+    "k_half": ["NaN"],
+    "k_half_se": ["NaN"],
+    "k_half_ci_lower": ["NaN"],
+    "k_half_ci_upper": ["NaN"],
+    "hill_slope": ["NaN"],
+    "hill_slope_se": ["NaN"],
+    "hill_slope_ci_lower": ["NaN"],
+    "hill_slope_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "k_half": "parameter",
+    "k_half_se": "parameter",
+    "k_half_ci_lower": "ci",
+    "k_half_ci_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_se": "parameter",
+    "hill_slope_ci_lower": "ci",
+    "hill_slope_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

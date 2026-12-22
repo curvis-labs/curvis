@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "exp_decay_no_converge",
+  "description": "An exact straight line: no fit.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "exp_decay",
+    "x": [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24],
+    "y": [
+      [
+        [100, 96, 92, 88, 84, 80, 76, 72, 68, 64, 60, 56, 52]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [13],
+    "df": ["NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact"
+  }
+}

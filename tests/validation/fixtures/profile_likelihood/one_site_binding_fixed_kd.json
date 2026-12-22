@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "one_site_binding_fixed_kd",
+  "description": "Kd fixed at 1.5: Bmax alone, in which the curve is linear.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "one_site_binding",
+    "x": [0.10000000000000001, 0.25, 0.5, 1, 2, 4, 8, 16, 32],
+    "y": [
+      [
+        [6.2927612534398136, 157.67177397994718, 240.54792292969489, 257.09816272002047, 344.79865677873812, 565.78030430171532, 623.92678077030985, 724.98930059031215, 777.39140056638996],
+        [99.013894303441489, 143.91362470787618, 196.0227617019533, 284.45684387950405, 443.14269544280756, 517.66352879447913, 778.22830777461263, 690.51164690482597, 775.91789922281919]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {
+      "kd": 1.5
+    },
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [18],
+    "df": [17],
+    "bmax": [782.67888975291237],
+    "bmax_lower": [742.25094026485635],
+    "bmax_upper": [823.1068392409685]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_lower": "ci",
+    "bmax_upper": "ci"
+  }
+}

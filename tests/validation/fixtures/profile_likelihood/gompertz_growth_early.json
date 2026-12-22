@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "gompertz_growth_early",
+  "description": "Days before growth slows down much, noise 3% of YM: no upper limit for YM.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "gompertz_growth",
+    "x": [0, 3, 6, 9, 12, 15],
+    "y": [
+      [
+        [153.64861434479994, 86.405924433714219, 198.65275221010546, 326.76716852682142, 480.60271086951707, 683.02519840366995],
+        [-5.8074797826002182, 133.59690634985483, 217.30168191224504, 294.53526345633912, 482.79648294747528, 733.08791397534117],
+        [19.715070525150686, 131.14790719716279, 287.57588855854641, 406.46238723052232, 534.40049816715054, 717.03462593601603]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [18],
+    "df": [15],
+    "y0": [63.226663999819557],
+    "y0_lower": [28.086490898967057],
+    "y0_upper": [103.58211704465177],
+    "ym": [3732.7444706171909],
+    "ym_lower": [1145.9983592327976],
+    "ym_upper": ["Inf"],
+    "k": [0.059736898275257688],
+    "k_lower": [-0.0029531243206511377],
+    "k_upper": [0.12665343401458873]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "y0": "parameter",
+    "y0_lower": "ci",
+    "y0_upper": "ci",
+    "ym": "parameter",
+    "ym_lower": "ci",
+    "ym_upper": "ci",
+    "k": "parameter",
+    "k_lower": "ci",
+    "k_upper": "ci"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "analysis": "boltzmann",
+  "case": "n_small",
+  "description": "Five voltages, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/boltzmann.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [-80, -40, -30, -20, 20],
+    "y": [
+      [0.010386828250642497, 0.085000585020264821, 0.34365254651727006, 0.66134745348273005, 1.0033878472514737]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [-80, -40, -20, 0, 40]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [5],
+    "df": [1],
+    "bottom": [0.00077602543131440396],
+    "bottom_se": [0.027609657472085509],
+    "bottom_ci_lower": [-0.35003793510465953],
+    "bottom_ci_upper": [0.3515899859672883],
+    "top": [1.0028979016823039],
+    "top_se": [0.029285925708093047],
+    "top_ci_lower": [0.63078493374687183],
+    "top_ci_upper": [1.3750108696177359],
+    "v50": [-24.886637793125573],
+    "v50_se": [0.91878489502505578],
+    "v50_ci_lower": [-36.560906777818708],
+    "v50_ci_upper": [-13.212368808432439],
+    "slope": [7.012878485668784],
+    "slope_se": [0.82995702095453006],
+    "slope_ci_lower": [-3.5327253448051064],
+    "slope_ci_upper": [17.558482316142673],
+    "r_squared": [0.9987793281862557],
+    "sy_x": [0.028904266394697113],
+    "band_fit": [0.0011630023822058212, 0.10485322880670045, 0.66967227236195292, 0.97488083675308834, 1.0028018355120838],
+    "band_lower": [-0.34689834550158594, -0.16207661716660376, 0.31797104060323195, 0.64212061861566583, 0.63115282538032069],
+    "band_upper": [0.34922435026599763, 0.37178307478000466, 1.021373504120674, 1.3076410548905109, 1.3744508456438469]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bottom": "parameter",
+    "bottom_se": "parameter",
+    "bottom_ci_lower": "ci",
+    "bottom_ci_upper": "ci",
+    "top": "parameter",
+    "top_se": "parameter",
+    "top_ci_lower": "ci",
+    "top_ci_upper": "ci",
+    "v50": "parameter",
+    "v50_se": "parameter",
+    "v50_ci_lower": "ci",
+    "v50_ci_upper": "ci",
+    "slope": "parameter",
+    "slope_se": "parameter",
+    "slope_ci_lower": "ci",
+    "slope_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

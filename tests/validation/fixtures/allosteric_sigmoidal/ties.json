@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "analysis": "allosteric_sigmoidal",
+  "case": "ties",
+  "description": "Velocities rounded to multiples of 10: many tied values.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 6, 8, 12, 20, 40, 80],
+    "y": [
+      [0, 0, 0, 20, 30, 40, 50, 80, 80, 90],
+      [-0, 10, 0, 20, 30, 50, 70, 80, 80, 90],
+      [0, 0, 0, 20, 40, 40, 70, 80, 80, 100]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 2.3999999999999999, 8, 16, 40]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [30],
+    "df": [27],
+    "vmax": [89.526438079216661],
+    "vmax_se": [2.7271103569934585],
+    "vmax_ci_lower": [83.930869826928046],
+    "vmax_ci_upper": [95.122006331505276],
+    "k_half": [7.9059416462933356],
+    "k_half_se": [0.44387694541816952],
+    "k_half_ci_lower": [6.9951813841222812],
+    "k_half_ci_upper": [8.8167019084643901],
+    "hill_slope": [2.0530101401413239],
+    "hill_slope_se": [0.21583700869115377],
+    "hill_slope_ci_lower": [1.610149179122994],
+    "hill_slope_ci_upper": [2.4958711011596537],
+    "r_squared": [0.97580050795269435],
+    "sy_x": [5.6181763382680083],
+    "band_fit": [0, 7.1283167443516238, 45.30663716378438, 72.479305323507518, 86.428178450579281],
+    "band_lower": [0, 3.863912828318667, 41.45894251598363, 68.251406681515846, 82.387108373722256],
+    "band_upper": [0, 10.39272066038458, 49.154331811585131, 76.70720396549919, 90.469248527436307]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "k_half": "parameter",
+    "k_half_se": "parameter",
+    "k_half_ci_lower": "ci",
+    "k_half_ci_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_se": "parameter",
+    "hill_slope_ci_lower": "ci",
+    "hill_slope_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "one_site_binding_no_plateau",
+  "description": "Ligand up to a third of Kd, noise 1% of Bmax: no upper limits.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "one_site_binding",
+    "x": [0.02, 0.050000000000000003, 0.10000000000000001, 0.20000000000000001, 0.29999999999999999, 0.40000000000000002, 0.5],
+    "y": [
+      [
+        [1.4498795710702872, 33.751927227414967, 44.76398149884794, 82.634566232527135, 131.01686100728108, 149.09073630814478, 215.01672071799138],
+        [4.8576772241862338, 20.296239152148125, 49.57444504182515, 96.63752877787114, 132.33501910923005, 161.53862620985845, 211.39378711112212],
+        [15.99495960552558, 22.102522716187792, 48.702459786941752, 97.711300453552099, 128.67842975068129, 152.4258165594793, 207.23326282789643]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [21],
+    "df": [19],
+    "bmax": [1600.8465823417578],
+    "bmax_lower": [767.76998368180966],
+    "bmax_upper": ["Inf"],
+    "kd": [3.4242550361526147],
+    "kd_lower": [1.4409603874916286],
+    "kd_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_lower": "ci",
+    "bmax_upper": "ci",
+    "kd": "parameter",
+    "kd_lower": "ci",
+    "kd_upper": "ci"
+  }
+}

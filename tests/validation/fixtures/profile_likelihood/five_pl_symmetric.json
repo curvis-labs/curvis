@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "five_pl_symmetric",
+  "description": "Data of a symmetric curve, noise 10%, 2 replicates: the interval of S reaches its bound of 100.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "five_pl",
+    "x": [1e-10, 3.1622776601683795e-10, 1.0000000000000001e-09, 3.1622776601683795e-09, 1e-08, 3.1622776601683792e-08, 9.9999999999999995e-08, 3.1622776601683792e-07, 9.9999999999999995e-07, 3.1622776601683792e-06, 1.0000000000000001e-05, 3.1622776601683795e-05, 0.0001],
+    "y": [
+      [
+        [8.632554776243909, 5.1733245233262695, 1.6217159600591566, 17.847277458322672, 17.843892929919917, 19.314198916571126, 52.885914451637639, 69.035830509636767, 81.639352344481168, 106.40141872907377, 106.28751259986939, 114.71469622926978, 96.331753345442564],
+        [7.1214040857087451, 9.7094633140242177, 2.4135491537178204, 21.813824472229452, 21.247037677041412, 25.427536454562009, 46.628861403037241, 86.942979671206317, 104.18889854963813, 97.109548142839458, 90.173040210654079, 109.63299984163071, 102.19024971244737]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [26],
+    "df": [21],
+    "bottom": [6.9545173795339519],
+    "bottom_lower": [-5.8842643219106119],
+    "bottom_upper": [14.468252367391578],
+    "top": [103.31020145914199],
+    "top_lower": [97.120966328695488],
+    "top_upper": [111.13013259897521],
+    "log_ec50": [-6.8817332719740554],
+    "log_ec50_lower": [-7.0796045579715816],
+    "log_ec50_upper": [-6.7084955527566876],
+    "hill_slope": [1.3242720815774214],
+    "hill_slope_lower": [0.59607105113027448],
+    "hill_slope_upper": [65.861630954622328],
+    "s": [0.50737759105046809],
+    "s_lower": [0.01],
+    "s_upper": [100],
+    "ec50": [1.3130060524569082e-07],
+    "ec50_lower": [8.3252146929281895e-08],
+    "ec50_upper": [1.9566108038325194e-07]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bottom": "parameter",
+    "bottom_lower": "ci",
+    "bottom_upper": "ci",
+    "top": "parameter",
+    "top_lower": "ci",
+    "top_upper": "ci",
+    "log_ec50": "parameter",
+    "log_ec50_lower": "ci",
+    "log_ec50_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci",
+    "s": "parameter",
+    "s_lower": "ci",
+    "s_upper": "ci",
+    "ec50": "parameter",
+    "ec50_lower": "ci",
+    "ec50_upper": "ci"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "two_site_binding_order",
+  "description": "Noise 10%, 2 replicates: Bmax of the first site would get an upper limit of 1360 instead of 948 if the sites could trade places.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "two_site_binding",
+    "x": [0.050000000000000003, 0.10000000000000001, 0.20000000000000001, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 400, 800],
+    "y": [
+      [
+        [60.476843288250834, 207.79831546893297, -270.22132952315468, 47.367428126602022, 171.85855675505184, 188.03741641502651, 236.07593979636087, 254.63959227699729, 455.86871913181454, 927.39584453504608, 948.09660436365152, 1080.0523245277607, 1114.5174340471151, 1305.218997463541],
+        [303.24174459128369, -119.1436652814098, 105.54841812545554, 52.776486993549568, 304.56596848804134, 195.68721122377127, 278.7403103500684, 346.5836630044256, 357.83355127253225, 493.07748890637322, 903.07900206109923, 889.44941084934703, 1271.2782668396676, 1114.4465383835491]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [28],
+    "df": [24],
+    "bmax_1": [185.01535736982689],
+    "bmax_1_lower": [11.937520239474997],
+    "bmax_1_upper": [947.84029189729881],
+    "kd_1": [0.55408727128898916],
+    "kd_1_lower": [0],
+    "kd_1_upper": [21.145289545801234],
+    "bmax_2": [1122.1867517563082],
+    "bmax_2_lower": [400.35765995892814],
+    "bmax_2_upper": [1362.6063244096865],
+    "kd_2": [61.880609332236268],
+    "kd_2_lower": [25.30249486767671],
+    "kd_2_upper": [433.18156204206866]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax_1": "parameter",
+    "bmax_1_lower": "ci",
+    "bmax_1_upper": "ci",
+    "kd_1": "parameter",
+    "kd_1_lower": "ci",
+    "kd_1_upper": "ci",
+    "bmax_2": "parameter",
+    "bmax_2_lower": "ci",
+    "bmax_2_upper": "ci",
+    "kd_2": "parameter",
+    "kd_2_lower": "ci",
+    "kd_2_upper": "ci"
+  }
+}

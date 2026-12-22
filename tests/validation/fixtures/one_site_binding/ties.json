@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "analysis": "one_site_binding",
+  "case": "ties",
+  "description": "Binding rounded to multiples of 100: many tied values.",
+  "generated_by": {
+    "script": "validation/r/scripts/binding.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.10000000000000001, 0.25, 0.5, 1, 2, 4, 8, 16, 32],
+    "y": [
+      [100, 100, 200, 200, 500, 700, 600, 700, 700],
+      [100, 100, 300, 300, 500, 700, 600, 800, 800]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 0.75, 1.5, 4.5, 15]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [18],
+    "df": [16],
+    "bmax": [792.09217668288488],
+    "bmax_se": [37.583328233000117],
+    "bmax_ci_lower": [712.41907999937621],
+    "bmax_ci_upper": [871.76527336639356],
+    "kd": [1.3231150284086219],
+    "kd_se": [0.24985932083275839],
+    "kd_ci_lower": [0.79343693011543392],
+    "kd_ci_upper": [1.8527931267018101],
+    "r_squared": [0.93306879071774429],
+    "sy_x": [70.981918111217482],
+    "band_fit": [0, 286.55869277460539, 420.86073470909042, 612.11478352799918, 727.88696456313676],
+    "band_lower": [0, 230.49937847391331, 364.30801450194673, 568.0851873029527, 669.40523275908981],
+    "band_upper": [0, 342.6180070752975, 477.41345491623412, 656.14437975304565, 786.3686963671837]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_se": "parameter",
+    "bmax_ci_lower": "ci",
+    "bmax_ci_upper": "ci",
+    "kd": "parameter",
+    "kd_se": "parameter",
+    "kd_ci_lower": "ci",
+    "kd_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

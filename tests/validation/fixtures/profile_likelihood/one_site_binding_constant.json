@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "one_site_binding_constant",
+  "description": "Every value is 42: no fit.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "one_site_binding",
+    "x": [0.10000000000000001, 0.25, 0.5, 1, 2, 4, 8, 16, 32],
+    "y": [
+      [
+        [42, 42, 42, 42, 42, 42, 42, 42, 42],
+        [42, 42, 42, 42, 42, 42, 42, 42, 42]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [18],
+    "df": ["NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact"
+  }
+}

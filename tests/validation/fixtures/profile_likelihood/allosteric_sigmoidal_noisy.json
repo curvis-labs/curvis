@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "allosteric_sigmoidal_noisy",
+  "description": "Noise 5% of the size of the curve, 3 replicates.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "allosteric_sigmoidal",
+    "x": [0.5, 1, 2, 4, 6, 8, 12, 20, 40, 80],
+    "y": [
+      [
+        [0.28110648605097843, -1.3008993897437819, 3.9088175339189788, 19.900944756072061, 24.664512687555479, 41.727052941603617, 59.446825947718146, 78.648806375647169, 86.691010293979886, 84.224767831960406],
+        [-0.94380012236773425, -3.9655600887129561, 9.3231198835470916, 10.424450816674183, 37.426714822517745, 41.395559421719135, 67.628842333841249, 75.721268309440291, 85.414692930828153, 82.600566620321572],
+        [5.5696886265486096, 6.6224083725848084, 5.4367217509454795, 12.377047472780699, 32.585498400770383, 46.854263571449827, 62.137018637801944, 78.752652141762326, 90.461883148557703, 92.768122627606942]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [30],
+    "df": [27],
+    "vmax": [88.422490509332192],
+    "vmax_lower": [84.825489111390908],
+    "vmax_upper": [92.312551555081967],
+    "k_half": [8.0170765312119858],
+    "k_half_lower": [7.452626545392075],
+    "k_half_upper": [8.6668113654614203],
+    "hill_slope": [2.2056083791665606],
+    "hill_slope_lower": [1.8950617396831668],
+    "hill_slope_upper": [2.5766274210179358]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "k_half": "parameter",
+    "k_half_lower": "ci",
+    "k_half_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci"
+  }
+}
