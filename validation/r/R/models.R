@@ -72,7 +72,7 @@ five_pl <- list(
                          s = span * (dz * dq - g * log1p(u))))
   },
   canonical = function(p, free) p,
-  valid = function(p, free) {
+  valid = function(p, free, x) {
     !all(c("bottom", "top") %in% free) || p[["top"]] >= p[["bottom"]]
   },
   inverse = function(p, y) {

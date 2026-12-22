@@ -51,7 +51,7 @@ ssgompertz <- function(x, y, fixed) {
   use <- y > 0
   l <- coef(lm(log(log(asym / y[use])) ~ x[use]))
   start <- c(Asym = asym, b2 = exp(l[[1]]), b3 = exp(l[[2]]))
-  cf <- tryCatch(tight_nls(y ~ SSgompertz(x, Asym, b2, b3), d, start), error = function(e) NULL)
+  cf <- tryCatch(tight_nls(y ~ SSgompertz(x, Asym, b2, b3), d, start), could_not_run = function(e) NULL)
   if (!is.null(cf)) {
     return(c(y0 = cf[["Asym"]] * exp(-cf[["b2"]]), ym = cf[["Asym"]], k = -log(cf[["b3"]])))
   }

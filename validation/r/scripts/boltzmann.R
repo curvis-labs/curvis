@@ -55,7 +55,7 @@ ssfpl <- function(x, y, fixed) {
   up <- cor(x, y) > 0
   start <- c(A = min(y), B = max(y), xmid = x[which.min(abs(y - mean(range(y))))],
              scal = (if (up) 1 else -1) * diff(range(x)) / 15)
-  cf <- tryCatch(tight_nls(y ~ SSfpl(x, A, B, xmid, scal), d, start), error = function(e) NULL)
+  cf <- tryCatch(tight_nls(y ~ SSfpl(x, A, B, xmid, scal), d, start), could_not_run = function(e) NULL)
   if (!is.null(cf)) {
     return(c(bottom = cf[["A"]], top = cf[["B"]], v50 = cf[["xmid"]], slope = cf[["scal"]]))
   }

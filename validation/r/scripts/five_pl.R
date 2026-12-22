@@ -63,16 +63,17 @@ drc_check <- function(x, y, fixed) {
   d <- data.frame(conc = 10^x, y = y)
   hold <- setNames(rep(NA_real_, 5), c("b", "c", "d", "e", "f"))
   hold[DRC_NAMES[names(fixed)]] <- ifelse(names(fixed) == "hill_slope", -fixed, fixed)
-  cf <- coef(suppressWarnings(drc::drm(y ~ conc, data = d, fct = drc::LL.5(fixed = unname(hold)))))
+  cf <- coef(other_method(suppressWarnings(
+    drc::drm(y ~ conc, data = d, fct = drc::LL.5(fixed = unname(hold))))))
   p <- hold
   p[sub(":.*", "", names(cf))] <- cf
-  if (p[["f"]] <= 0) stop("drc ended at f <= 0")
+  if (p[["f"]] <= 0) could_not_run("drc ended at f <= 0")
   start <- c(p[c("b", "c", "d")], le = log10(p[["e"]]), p["f"])
   held <- hold[!is.na(hold)]
   fit <- nl_fit(drc_ll5, x, y, list(start), held)
-  if (!fit$ok) stop("no fit from drc's: ", fit$reason)
+  if (!fit$ok) could_not_run("no fit from drc's: ", fit$reason)
   p <- fit$p
-  if (p[["d"]] < p[["c"]]) stop("drc found the form with Top < Bottom")
+  if (p[["d"]] < p[["c"]]) could_not_run("drc found the form with Top < Bottom")
   h <- -p[["b"]]
   out <- c(bottom = p[["c"]], top = p[["d"]],
            log_ec50 = p[["le"]] - log10(expm1(log(2) / p[["f"]])) / h, hill_slope = h,

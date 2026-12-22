@@ -27,7 +27,8 @@ These apply to every model below (and to the 4PL and 3PL,
   V = s² (JᵀJ)⁻¹, and the same ± t · SE. A value that is a monotone function of one
   parameter (EC50 = 10^LogEC50, half-life = ln 2 / K): the same function of the
   parameter's CI limits, sorted.
-- **Goodness of fit.** R² = 1 − RSS / TSS; Sy.x = sqrt(RSS / df).
+- **Goodness of fit.** R² = 1 − RSS / TSS, not defined (shown as empty) when every Y value
+  is the same; Sy.x = sqrt(RSS / df).
 - **Confidence band.** Fitted value ± t(0.975, df) · sqrt(g V gᵀ), with g the gradient of
   the model in the free parameters at that X (the delta method).
 - **No fit.** There are fewer points than free parameters; the fit does not converge;
@@ -38,8 +39,8 @@ These apply to every model below (and to the 4PL and 3PL,
   span is ~1e-16), JᵀJ is numerically singular (reciprocal condition number of the
   column-scaled JᵀJ below 1e-12), or two parameters are correlated with |r| > 0.9999.
   Such a fit reports no parameters. (The R scripts reach the same verdicts on every
-  fixture: there, `nlsLM` does not converge on constant data or on data without a
-  minimum, or JᵀJ is singular.)
+  fixture: they have the same rule for equal Y values, and on data without a minimum
+  `nlsLM` does not converge or JᵀJ is singular.)
 - **Automatic initial values.** Every model is linear in some of its parameters once
   the others are fixed. Curvis searches a grid of the nonlinear ones (K or Km on a log
   grid; Center × SD; pairs of LogEC50s at nine quantiles of X, slopes 1), solves the
@@ -205,8 +206,8 @@ reported as fitted, also when Top is below Bottom.
 | Ki | IC50 / (1 + L / Kd) (Cheng-Prusoff), CI the same function of the CI of the IC50 | of X |
 
 L is the concentration of the radioligand and Kd its dissociation constant, both typed in
-the fit's options in one unit of their own (L ≥ 0, Kd > 0). They count as known exactly,
-so the CI of Ki leaves out the uncertainty of Kd. Without them no Ki is reported.
+the fit's options in one unit of their own. They count as known exactly, so the CI of Ki
+leaves out the uncertainty of Kd. Ki is reported only with both given, L ≥ 0 and Kd > 0.
 
 ## Kinetics
 
@@ -300,10 +301,19 @@ Y = Vmax · X / (Km + X · (1 + X / Ki))
 | Ki | Dissociation constant of the second, inhibiting substrate molecule (X units); the smaller, the stronger the inhibition |
 
 **Limit.** When Ki is free, a fit is accepted only with 0 < Ki ≤ 1000 times the largest X
-fitted. Without inhibition Ki runs to infinity (Michaelis-Menten) or past it to negative
-values; at the limit the inhibition changes the velocity by less than 0.1% anywhere in the
-data. A start that ends outside is passed over; when every start does, there is no fit and
-Curvis says that the data show no substrate inhibition.
+fitted (after the X range and missing values). An infinite Ki is Michaelis-Menten, and past
+it Ki is negative; at the limit the inhibition changes the velocity by less than 0.1%
+anywhere in the data. A start that ends outside is passed over; when every start does, there
+is no fit and Curvis says that the data show no substrate inhibition.
+
+**Warning.** About half of all data without inhibition still get a fit, with a large Ki.
+When the lower limit of Ki's CI is 0 or below, Curvis warns that the data do not show
+substrate inhibition and suggests Michaelis-Menten. This is a test of 1 / Ki = 0: by the
+delta method Ki − t · SE(Ki) ≤ 0 exactly when 1 / Ki is within t · SE(1 / Ki) of 0. In
+simulated Michaelis-Menten data (11 concentrations in duplicate, noise 5%) 48% got a fit,
+and 96% of those were warned about. The extra-sum-of-squares F test against
+Michaelis-Menten gave the same verdict on 98% of them, and warned about 94%. With
+Ki = 1000, three times the highest concentration, 0.7% of fits were warned about.
 
 ### Allosteric sigmoidal
 
@@ -421,7 +431,7 @@ The example values are also what the Fix table fills in when *Fix* is ticked.
 | Two-phase association, decay | `two_phase_association/`, `two_phase_decay/` | `two_phase.R` | `plinear`; NIST MGH17 (y = b1 + b2·exp(−b4·x) + b3·exp(−b5·x)) |
 | Boltzmann | `boltzmann/` | `boltzmann.R` | `stats::nls` with `SSfpl`; NIST Rat42 (Bottom fixed at 0: Top = b1, V50 = b2 / b3, Slope = 1 / b3) |
 | Substrate inhibition | `substrate_inhibition/` | `enzyme_kinetics.R` | `plinear` |
-| Allosteric sigmoidal | `allosteric_sigmoidal/` | `enzyme_kinetics.R` | The 4PL on log10(X) with Bottom fixed at 0 |
+| Allosteric sigmoidal | `allosteric_sigmoidal/` | `enzyme_kinetics.R` | `plinear`, and the 4PL on log10(X) with Bottom fixed at 0 |
 | Gompertz growth | `gompertz_growth/` | `gompertz_growth.R` | `stats::nls` with `SSgompertz` |
 
 `plinear` is the Golub-Pereyra algorithm, which searches only the parameters that enter

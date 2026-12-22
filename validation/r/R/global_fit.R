@@ -162,7 +162,7 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
     if (!is.null(model$valid)) {
       P <- expand_theta(model, setNames(unname(coef(fit)), tn), free, shared, fixed, S)
-      if (!all(vapply(seq_len(S), function(s) model$valid(P[s, ], free), logical(1)))) next
+      if (!all(vapply(seq_len(S), function(s) model$valid(P[s, ], free, pts[[s]]$x), logical(1)))) next
     }
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit

@@ -12,9 +12,15 @@
 #
 # Vmax is the velocity without the inhibition, which the curve itself never reaches. A fit
 # is accepted only with 0 < Ki <= 1000 * the largest X fitted (`valid`), when Ki is free. Ki
-# -> Inf is Michaelis-Menten; data without inhibition run there, or past it to a negative
-# Ki, and give no fit. At the limit the inhibition changes the velocity by less than 0.1%
-# anywhere in the data.
+# -> Inf is Michaelis-Menten, and past it Ki is negative. At the limit the inhibition changes
+# the velocity by less than 0.1% anywhere in the data.
+#
+# The limit does not catch all data without inhibition. The best 1 / Ki of such data is as
+# often a little above 0 as below it, so about half of them get a fit, with a large Ki. What
+# tells them apart is the CI: its lower limit is 0 or below exactly when 1 / Ki is within
+# t * SE of 0 (delta method: SE(1 / Ki) = SE(Ki) / Ki², so both say Ki <= t * SE(Ki)), that is,
+# when the data are compatible with plain Michaelis-Menten. Curvis then warns
+# (docs/models.md); the case `weak_inhibition` has such a fit.
 #
 # Allosteric sigmoidal:
 #
@@ -28,8 +34,8 @@
 # Fit, SE, CI, band and the no-fit rules: validation/r/R/nonlinear.R.
 #
 # Cross-checks, to 1e-6 of max(|value|, SE): substrate inhibition with
-# stats::nls(algorithm = "plinear"); the allosteric equation as the 4PL of R/models.R on
-# log10(X) with Bottom fixed at 0 (Khalf = 10^LogEC50), the same curve.
+# stats::nls(algorithm = "plinear"); the allosteric equation with plinear too, and as the 4PL
+# of R/models.R on log10(X) with Bottom fixed at 0 (Khalf = 10^LogEC50), the same curve.
 
 source(file.path(r_project_dir(), "R", "nonlinear.R"), local = TRUE)
 source(file.path(r_project_dir(), "R", "models.R"), local = TRUE)
@@ -39,7 +45,7 @@ source(file.path(r_project_dir(), "R", "model_cases.R"), local = TRUE)
 # --- Substrate inhibition ---------------------------------------------------------------
 
 KI_LIMIT <- 1000
-inhibition_model <- function(x_top) list(
+inhibition <- list(
   name = "substrate_inhibition",
   params = c("vmax", "km", "ki"),
   log_x = FALSE,
@@ -49,12 +55,11 @@ inhibition_model <- function(x_top) list(
     cbind(vmax = x / d, km = -p[["vmax"]] * x / d^2, ki = p[["vmax"]] * x^3 / (d * p[["ki"]])^2)
   },
   canonical = function(p, free) p,
-  valid = function(p, free) {
-    !("ki" %in% free) || (p[["ki"]] > 0 && p[["ki"]] <= KI_LIMIT * x_top)
+  valid = function(p, free, x) {
+    !("ki" %in% free) || (p[["ki"]] > 0 && p[["ki"]] <= KI_LIMIT * max(x))
   },
   derived = list()
 )
-inhibition <- inhibition_model(Inf)
 check_equation(inhibition, "Y = Vmax*X/(Km + X*(1 + X/Ki))", c(Vmax = "vmax", Km = "km", Ki = "ki"),
                c(vmax = 120, km = 6, ki = 40), c(0, 1, 6, 20, 200))
 
@@ -67,8 +72,8 @@ inhibition_plinear <- function(x, y, fixed) {
 }
 run_inh <- function(case, description, x, y, truth, at = c(0, 0.2, 1, 5, 20) * truth[["km"]], ...) {
   seed_case(paste0("substrate_inhibition/", case, "/starts"))
-  nl_fixture(inhibition_model(max(x[is.finite(x)])), case, description, x, y, at = at,
-             truth = truth, relative = inhibition$params, crosscheck = inhibition_plinear, ...)
+  nl_fixture(inhibition, case, description, x, y, at = at, truth = truth,
+             relative = inhibition$params, crosscheck = inhibition_plinear, ...)
 }
 s11 <- c(0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320)       # µM
 bi <- c(vmax = 120, km = 6, ki = 60)
@@ -107,6 +112,20 @@ mm <- c(vmax = 120, km = 6)
 # Michaelis-Menten data with a small upward bend at high X: the best curve has Ki < 0.
 run_inh("no_inhibition", "Velocities that keep rising slightly above a Michaelis-Menten curve: no inhibition (the best Ki is negative), no fit.",
         s11, list(mm[["vmax"]] * s11 / (mm[["km"]] + s11) + 0.03 * s11), bi, expect_fit = FALSE)
+weak <- run_inh("weak_inhibition", "Ki = 4000 with a scatter of 6 up and down: a fit whose CI of Ki reaches below 0, so no inhibition is shown.",
+                s11, lapply(c(6, -6), function(e) inhibition$f(p_i(ki = 4000), s11) + e * rep_len(c(1, 1, -1), 11)),
+                p_i(ki = 4000))
+stopifnot(weak$p[["ki"]] < qt(0.975, weak$df) * sqrt(weak$rss / weak$df * weak$inv["ki", "ki"]))
+# The limit counts the points that are fitted: 1000 * 320 with every row, 1000 * 160 without
+# the highest. Ki = 240000 lies between the two; the noise is small enough to see it.
+b_far <- p_i(ki = 240000)
+y_far <- simi("ki_limit", s11, b_far, 3e-3, 3)
+run_inh("ki_below_limit", "Ki near 240000, fitted up to X = 320: below the limit of 1000 times that, a fit.",
+        s11, y_far, b_far)
+run_inh("ki_limit_x_range", "The same data fitted on X <= 160 only: Ki is above 1000 times 160, no fit.",
+        s11, y_far, b_far, x_max = 160, expect_fit = FALSE)
+run_inh("ki_limit_missing", "The same data without a Y value at X = 320: the limit counts fitted points only, no fit.",
+        s11, lapply(y_far, function(v) replace(v, 11, NaN)), b_far, expect_fit = FALSE)
 run_inh("no_converge", "An exact straight line through 0: no parameter is determined.", s11,
         list(0.3 * s11), bi, expect_fit = FALSE)
 finish_model(inhibition, 15L)
@@ -135,18 +154,30 @@ check_equation(allosteric, "Y = Vmax*X^HillSlope/(Khalf^HillSlope + X^HillSlope)
                c(vmax = 90, k_half = 8, hill_slope = 2.3), c(0.5, 3, 8, 20, 200))
 stopifnot(allosteric$f(c(vmax = 90, k_half = 8, hill_slope = 2.3), 0) == 0)
 
-allosteric_4pl <- function(x, y, fixed) {
+allosteric_check <- function(x, y, fixed) {
   if (length(fixed)) return(NULL)
   start <- c(bottom = 0, top = max(y), log_ec50 = median(log10(x[x > 0])), hill_slope = 1.5)
   f4 <- nl_fit(four_pl, log10(x), y, perturbed_starts(start, c(log_ec50 = 0.5), "hill_slope", 8L),
                c(bottom = 0))
-  if (!f4$ok) stop("no 4PL fit")
-  c(vmax = f4$p[["top"]], k_half = 10^f4$p[["log_ec50"]], hill_slope = f4$p[["hill_slope"]])
+  if (!f4$ok) could_not_run("no 4PL fit")
+  as_4pl <- c(vmax = f4$p[["top"]], k_half = 10^f4$p[["log_ec50"]], hill_slope = f4$p[["hill_slope"]])
+  # The 4PL goes through nl_fit() too; plinear, on ln(Khalf) and ln(HillSlope), does not.
+  r <- log(range(x[x > 0]))
+  other <- plinear_fit(x, y, function(q, x) cbind(plogis(exp(q[2]) * (log(x) - q[1]))),
+                       around(c(mean(r), log(1.5)), c(0.25 * diff(r), 0.7)),
+                       function(q, b) c(vmax = b[1], k_half = exp(q[1]), hill_slope = exp(q[2])))
+  for (nm in names(as_4pl)) {
+    if (!near(other[[nm]], as_4pl[[nm]], tolerance = 1e-6)) {
+      stop("plinear and the 4PL disagree on ", nm, ": ", signif(other[[nm]], 10), ", ",
+           signif(as_4pl[[nm]], 10))
+    }
+  }
+  other
 }
 run_all <- function(case, description, x, y, truth, at = c(0, 0.3, 1, 2, 5) * truth[["k_half"]], ...) {
   seed_case(paste0("allosteric_sigmoidal/", case, "/starts"))
   nl_fixture(allosteric, case, description, x, y, at = at, truth = truth,
-             relative = allosteric$params, crosscheck = allosteric_4pl, ...)
+             relative = allosteric$params, crosscheck = allosteric_check, ...)
 }
 s10 <- c(0.5, 1, 2, 4, 6, 8, 12, 20, 40, 80)              # mM
 ba <- c(vmax = 90, k_half = 8, hill_slope = 2.3)

@@ -49,7 +49,7 @@ plinear_fit <- function(x, y, basis, starts, back) {
     if (is.null(fit)) next
     if (is.null(best) || deviance(fit) < deviance(best$fit)) best <- list(fit = fit, tol = tol)
   }
-  if (is.null(best)) stop("plinear did not converge")
+  if (is.null(best)) could_not_run("plinear did not converge")
   cf <- unname(coef(best$fit))
   q <- cf[seq_len(k)]
   b <- cf[-seq_len(k)]

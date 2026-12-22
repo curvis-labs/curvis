@@ -28,12 +28,14 @@
 #
 # in the units of X (L and Kd share a unit of their own). Both are monotone functions of
 # LogIC50 alone, so their CIs are the same functions of its CI; L and Kd are taken as known
-# exactly. Inputs `radioligand` and `kd` are NaN when they are not given: then no Ki.
+# exactly. Inputs `radioligand` and `kd` are NaN when they are not given. There is a Ki only with
+# both given, L >= 0 and Kd > 0.
 #
 # Fit, SE, CI, band and the no-fit rules: validation/r/R/nonlinear.R.
 #
 # Cross-checks, to 1e-6 of max(|value|, SE): one site with stats::nls and SSmicmen; two
-# sites and competition with stats::nls(algorithm = "plinear"), another algorithm;
+# sites and competition with stats::nls(algorithm = "plinear"), another algorithm (one site too,
+# where rounding stops nls);
 # competition also as the 4PL of R/models.R with its slope fixed at -1. Each equation is
 # checked against its text in docs/models.md, with its derivatives.
 
@@ -64,8 +66,12 @@ ssmicmen <- function(x, y, fixed) {
   if (length(fixed) || length(y) == 2L) return(NULL)
   d <- data.frame(x = x, y = y)
   start <- c(Vm = max(y), K = median(x))
-  cf <- tight_nls(y ~ SSmicmen(x, Vm, K), d, start)
-  c(bmax = cf[["Vm"]], kd = cf[["K"]])
+  cf <- tryCatch(tight_nls(y ~ SSmicmen(x, Vm, K), d, start), could_not_run = function(e) NULL)
+  if (!is.null(cf)) return(c(bmax = cf[["Vm"]], kd = cf[["K"]]))
+  # Rounding can keep nls from its tolerance: then plinear, on ln(Kd).
+  r <- log(range(x[x > 0]))
+  plinear_fit(x, y, function(q, x) cbind(x / (exp(q[1]) + x)), around(mean(r), 0.25 * diff(r)),
+              function(q, b) c(bmax = b[1], kd = exp(q[1])))
 }
 run_one <- function(case, description, x, y, truth, at = c(0, 0.5, 1, 3, 10) * truth[["kd"]], ...) {
   seed_case(paste0("one_site_binding/", case, "/starts"))
@@ -101,8 +107,10 @@ run_one("n_small", "Three concentrations, one replicate: df = 1.", c(0.5, 2, 16)
         list(one_site$f(b1, c(0.5, 2, 16)) + c(10, -15, 8)), b1)
 run_one("n_two", "Two points: an exact fit, df = 0, no SE.", c(0.5, 8), list(c(200, 700)), b1)
 run_one("n_one", "One point: fewer than the parameters, no fit.", 2, list(400), b1, expect_fit = FALSE)
-run_one("constant", "Every value is 42: the fit has no minimum (Kd -> 0).", l9,
+run_one("constant", "Every value is 42: no fit by the rule for equal Y values (Kd = 0 would fit them exactly).", l9,
         list(rep(42, 9), rep(42, 9)), c(bmax = 42, kd = 1), expect_fit = FALSE)
+run_one("constant_fixed_kd", "Every value is 42 and Kd is fixed at 1.5: Bmax is fitted; R² is not defined (TSS = 0).",
+        l9, list(rep(42, 9), rep(42, 9)), b1, fixed = c(kd = 1.5))
 run_one("no_converge", "An exact straight line through 0 (nonspecific binding only): no minimum (Kd -> Inf).",
         l9, list(20 * l9), c(bmax = 2000, kd = 100), expect_fit = FALSE)
 finish_model(one_site, 15L)
@@ -191,7 +199,7 @@ finish_model(two_site, 14L)
 
 competitive <- function(radioligand = NaN, kd = NaN) {
   derived <- list(list(name = "ic50", from = "log_ic50", map = function(l) 10^l))
-  if (!is.nan(radioligand) && !is.nan(kd)) {
+  if (is.finite(radioligand) && is.finite(kd) && radioligand >= 0 && kd > 0) {
     derived <- c(derived, list(list(name = "ki", from = "log_ic50",
                                     map = function(l) 10^l / (1 + radioligand / kd))))
   }
@@ -220,7 +228,7 @@ competitive_check <- function(x, y, fixed) {
   held <- c(setNames(fixed, sub("log_ic50", "log_ec50", names(fixed))), hill_slope = -1)
   start[names(held)] <- held
   f4 <- nl_fit(four_pl, x, y, perturbed_starts(start, c(log_ec50 = 1), count = 8L), held)
-  if (!f4$ok) stop("no 4PL fit")
+  if (!f4$ok) could_not_run("no 4PL fit")
   as_4pl <- setNames(f4$p[c("bottom", "top", "log_ec50")], c("bottom", "top", "log_ic50"))
   as_4pl <- as_4pl[setdiff(names(as_4pl), names(fixed))]
   if (length(fixed)) return(as_4pl)
@@ -230,8 +238,11 @@ competitive_check <- function(x, y, fixed) {
   }, around(median(x[is.finite(x)]), 1), function(q, b) c(bottom = b[1], top = b[2], log_ic50 = q[1]))
   # On the scale of the span and of 1 log10 unit: Bottom can be near 0.
   for (nm in names(as_4pl)) {
-    stopifnot(near(other[[nm]], as_4pl[[nm]], tolerance = 1e-6,
-                   scale = if (nm == "log_ic50") 1 else diff(range(y))))
+    if (!near(other[[nm]], as_4pl[[nm]], tolerance = 1e-6,
+              scale = if (nm == "log_ic50") 1 else diff(range(y)))) {
+      stop("plinear and the 4PL disagree on ", nm, ": ", signif(other[[nm]], 10), ", ",
+           signif(as_4pl[[nm]], 10))
+    }
   }
   as_4pl
 }
@@ -274,6 +285,14 @@ yc <- simc("base", conc, bc, 120, 3)
 run_comp("no_ki", "Radioligand and Kd not given: the IC50, no Ki.", conc, yc, bc)
 run_comp("no_radioligand", "Radioligand concentration 0: Ki equals the IC50.", conc, yc, bc,
          radioligand = 0, kd = 2)
+run_comp("only_radioligand", "Radioligand concentration given, its Kd not: the IC50, no Ki.", conc, yc, bc,
+         radioligand = 1)
+run_comp("only_kd", "Kd given, the radioligand concentration not: the IC50, no Ki.", conc, yc, bc, kd = 2)
+run_comp("kd_zero", "Kd 0 is not a dissociation constant: the IC50, no Ki.", conc, yc, bc,
+         radioligand = 1, kd = 0)
+run_comp("kd_negative", "A negative Kd: the IC50, no Ki.", conc, yc, bc, radioligand = 1, kd = -2)
+run_comp("radioligand_negative", "A negative radioligand concentration: the IC50, no Ki.", conc, yc, bc,
+         radioligand = -1, kd = 2)
 run_comp("log_x", "The base data with X entered as log10(concentration).", log10(conc), yc, bc,
          at = seq(-10, -4, by = 1), x_is_log = TRUE, radioligand = 1, kd = 2)
 conc0 <- c(0, conc)
