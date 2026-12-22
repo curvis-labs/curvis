@@ -12,6 +12,8 @@
 #   canonical function(p, free): the same curve in its reported form; `free` names the
 #            parameters that are free (only those may change form)
 #   derived  list of derived values (see derived_values())
+#   no_negative_x  optional TRUE: points with X < 0 are left out (a power of a negative X
+#            has no value: the allosteric model)
 #   valid    optional function(p, free): FALSE for a parameter vector that is not accepted
 #            as a fit; a start that ends there is passed over (the 5PL's Top >= Bottom)
 #
@@ -40,6 +42,9 @@
 #
 # No fit (fit_ok = false; every output except n is NaN):
 # - Fewer points than free parameters.
+# - Every Y value is the same, with more than one free parameter (docs/models.md). Checked
+#   first: at an exact fit of a flat line the RSS is rounding noise, and what nlsLM makes
+#   of it depends on the start.
 # - No start converges (nlsLM fails or reports no convergence), or the optimum does not
 #   determine the parameters: JᵀJ numerically singular (reciprocal condition number of
 #   the column-scaled JᵀJ < 1e-12, or a column of J is 0), or two parameters correlated
@@ -73,6 +78,7 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   bounded <- any(is.finite(c(lo, hi)))
   n <- length(y)
   if (n < length(free)) return(no_fit("fewer points than free parameters"))
+  if (length(free) > 1L && all(y == y[1])) return(no_fit("every Y value is the same"))
   env <- new.env(parent = globalenv())
   env$.mv <- function(x, ...) {
     p <- full_params(model, free, c(...), fixed)
@@ -311,6 +317,7 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
   ys <- unlist(lapply(y, as.double))
   keep <- !is.na(xs) & !is.na(ys) & xs >= x_min & xs <= x_max
   if (model$log_x && !x_is_log) keep <- keep & xs >= 0
+  if (isTRUE(model$no_negative_x)) keep <- keep & xs >= 0
   xf <- if (model$log_x && !x_is_log) log10(xs[keep]) else xs[keep]
   ys <- ys[keep]
   at_f <- if (model$log_x && !x_is_log) log10(as.double(at)) else as.double(at)

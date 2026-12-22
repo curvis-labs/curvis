@@ -131,6 +131,83 @@ covariance: SE = sqrt(cᵀ V c)):
 
 A derived value is reported only when every parameter it uses is free.
 
+### Boltzmann sigmoid
+
+```
+Y = Bottom + (Top − Bottom) / (1 + exp((V50 − X) / Slope))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bottom, Top | The plateaus (Y units) |
+| V50 | The X halfway between Bottom and Top (X units) |
+| Slope | X units; the larger, the shallower. Positive rises, negative falls. The curve's slope at V50 is (Top − Bottom) / (4 · Slope) |
+
+For the voltage dependence of ion channels, and other sigmoids on a linear axis: X is used
+as it is, and may be negative or 0.
+
+**Reported form.** Top ≥ Bottom: otherwise Top and Bottom are swapped and Slope is negated,
+the same curve (needs all three free).
+
+## Binding
+
+### One-site binding (saturation)
+
+```
+Y = Bmax · X / (Kd + X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bmax | The most that can bind (Y units) |
+| Kd | Dissociation constant: the ligand concentration at half of Bmax (X units) |
+
+X is the concentration of free ligand and Y the specific binding: total binding minus
+nonspecific binding, subtracted before the fit. The curve is Michaelis-Menten's with the
+names of a binding experiment. Both parameters are unbounded.
+
+### Two-site binding (saturation)
+
+```
+Y = Bmax_1 · X / (Kd_1 + X) + Bmax_2 · X / (Kd_2 + X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bmax_1, Kd_1 | Capacity and dissociation constant of the high-affinity site |
+| Bmax_2, Kd_2 | Capacity and dissociation constant of the low-affinity site |
+
+**Reported form.** Kd_1 ≤ Kd_2: otherwise the two sites are swapped (needs all four
+parameters free). The parameters are unbounded. Data of one site do not determine the
+second: no fit.
+
+### Competitive binding (one site)
+
+```
+Y = Bottom + (Top − Bottom) / (1 + 10^(X′ − LogIC50))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Top | Binding without competitor (Y units) |
+| Bottom | Binding that no amount of competitor displaces (nonspecific) |
+| LogIC50 | log10 of the competitor concentration that displaces half of Top − Bottom |
+
+X is the concentration of the unlabelled competitor (see *Log X*); 0 gives Top. This is the
+4PL with HillSlope = −1. The slope is fixed, so Top and Bottom keep their meaning and are
+reported as fitted, also when Top is below Bottom.
+
+**Derived.**
+
+| Value | Definition | Units |
+| --- | --- | --- |
+| IC50 | 10^LogIC50, CI 10^(CI of LogIC50) | of X |
+| Ki | IC50 / (1 + L / Kd) (Cheng-Prusoff), CI the same function of the CI of the IC50 | of X |
+
+L is the concentration of the radioligand and Kd its dissociation constant, both typed in
+the fit's options in one unit of their own (L ≥ 0, Kd > 0). They count as known exactly,
+so the CI of Ki leaves out the uncertainty of Kd. Without them no Ki is reported.
+
 ## Kinetics
 
 ### One-phase exponential association
@@ -166,6 +243,36 @@ results.
 Half-time, half-life and tau are reported only for K > 0. When the lower CI limit of K
 is ≤ 0, the upper limit of their CI is ∞.
 
+### Two-phase exponential association
+
+```
+Y = Y0 + (Plateau − Y0) · (      FracFast  · (1 − exp(−KFast · X))
+                            + (1 − FracFast) · (1 − exp(−KSlow · X)) )
+```
+
+### Two-phase exponential decay
+
+```
+Y = Plateau + (Y0 − Plateau) · (      FracFast  · exp(−KFast · X)
+                                 + (1 − FracFast) · exp(−KSlow · X) )
+```
+
+One family of curves again, as for one phase.
+
+| Parameter | Meaning |
+| --- | --- |
+| Y0, Plateau | As for one phase |
+| FracFast | The fraction of the span in the fast phase (GraphPad Prism's PercentFast is 100 times it) |
+| KFast, KSlow | Rate constants of the two phases, in 1 / (X units) |
+
+**Reported form.** KFast ≥ KSlow: otherwise the phases are swapped and FracFast becomes
+1 − FracFast (needs FracFast, KFast and KSlow free). The parameters are unbounded; a
+FracFast below 0 or above 1 is a curve whose phases go in opposite directions, and Curvis
+warns about it. Data of one phase do not determine the second: no fit.
+
+**Derived.** The span as for one phase; the half-time (association) or half-life (decay)
+and tau of each phase from its K, as for one phase.
+
 ### Michaelis-Menten
 
 ```
@@ -179,6 +286,60 @@ Y = Vmax · X / (Km + X)
 
 X is the substrate concentration and Y the initial velocity. Both parameters are
 unbounded.
+
+### Substrate inhibition
+
+```
+Y = Vmax · X / (Km + X · (1 + X / Ki))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Vmax | The velocity the enzyme would reach without the inhibition (Y units); the curve stays below it |
+| Km | Michaelis constant (X units) |
+| Ki | Dissociation constant of the second, inhibiting substrate molecule (X units); the smaller, the stronger the inhibition |
+
+**Limit.** When Ki is free, a fit is accepted only with 0 < Ki ≤ 1000 times the largest X
+fitted. Without inhibition Ki runs to infinity (Michaelis-Menten) or past it to negative
+values; at the limit the inhibition changes the velocity by less than 0.1% anywhere in the
+data. A start that ends outside is passed over; when every start does, there is no fit and
+Curvis says that the data show no substrate inhibition.
+
+### Allosteric sigmoidal
+
+```
+Y = Vmax · X^HillSlope / (Khalf^HillSlope + X^HillSlope)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Vmax | Maximum velocity (Y units) |
+| Khalf | Substrate concentration at half of Vmax (X units); positive |
+| HillSlope | 1 is Michaelis-Menten; above 1 positive cooperativity (a sigmoidal curve), below 1 negative |
+
+The parameter is called HillSlope and not h, because h is a constant (Planck's) in Curvis
+formulas. A point with X < 0 is left out, since a power of a negative number has no value; at
+X = 0 the curve is 0 (HillSlope > 0). The fit uses |Khalf|, which is the same curve, and
+reports it positive, as for the Gaussian's SD. This is the 4PL on log10(X) with Bottom = 0
+and Khalf = EC50.
+
+### Gompertz growth
+
+```
+Y = YM · (Y0 / YM)^exp(−K · X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Y0 | Size at X = 0 |
+| YM | The largest size: Y as X → ∞ (for K > 0) |
+| K | How fast growth slows down, in 1 / (X units). Unbounded; Curvis warns about K < 0 |
+
+GraphPad Prism's *Gompertz growth*. Growth is fastest where Y = YM / e. Y0 and YM have the
+same sign (sizes are positive): the fit uses |Y0 / YM| and reports Y0 with the sign of YM.
+The equation is for sizes or counts, not for their logarithms: ln(N / N0) starts at 0, which
+this curve cannot. `stats::SSgompertz` is the same curve, with Asym = YM,
+b2 = −ln(Y0 / YM) and b3 = exp(−K).
 
 ## Shape-based
 
@@ -232,6 +393,15 @@ its curve (step 3.8).
 | Exponential decay | Y0 100, Plateau 10, K 0.3 | 0 to 20 | line at Plateau; line at the half-life (ln 2 / K) |
 | Michaelis-Menten | Vmax 100, Km 2 | 0 to 20 | line at Vmax; line at Km (up to the curve, at Vmax / 2) |
 | Gaussian | Baseline 5, Amplitude 100, Center 0, SD 1 | −4 to 4 | line at Baseline; line at Center; "Amplitude" beside the peak |
+| Boltzmann sigmoid | Bottom 0, Top 1, V50 −20, Slope 8 | −80 to 40 | lines at Top and Bottom; line at V50 |
+| One-site binding | Bmax 100, Kd 2 | 0 to 20 | line at Bmax; line at Kd (up to the curve, at Bmax / 2) |
+| Two-site binding | Bmax 1 40, Kd 1 0.5, Bmax 2 60, Kd 2 20 | 0 to 60 | lines at Kd 1 and Kd 2 |
+| Competitive binding | Bottom 10, Top 100, LogIC50 −7 | −10 to −4 | lines at Top and Bottom; line at IC50 |
+| Two-phase association | Y0 0, Plateau 100, FracFast 0.5, KFast 1, KSlow 0.1 | 0 to 30 | line at Plateau |
+| Two-phase decay | Y0 100, Plateau 10, FracFast 0.5, KFast 1, KSlow 0.1 | 0 to 30 | line at Plateau |
+| Substrate inhibition | Vmax 100, Km 2, Ki 20 | 0 to 40 | line at Vmax |
+| Allosteric sigmoidal | Vmax 100, Khalf 5, Hill slope 3 | 0 to 20 | line at Vmax; line at Khalf (up to the curve, at Vmax / 2) |
+| Gompertz growth | Y0 2, YM 100, K 0.3 | 0 to 20 | line at YM |
 
 The example values are also what the Fix table fills in when *Fix* is ticked.
 
@@ -245,6 +415,19 @@ The example values are also what the Fix table fills in when *Fix* is ticked.
 | Exponential decay | `exp_decay/` | `exp_decay.R` | `stats::nls` with `SSasymp` |
 | Michaelis-Menten | `michaelis_menten/` | `michaelis_menten.R` | `stats::nls` with `SSmicmen`; NIST Misra1d (Vmax = b1, Km = 1 / b2) |
 | Gaussian | `gaussian/` | `gaussian.R` | — |
+| One-site binding | `one_site_binding/` | `binding.R` | `stats::nls` with `SSmicmen` |
+| Two-site binding | `two_site_binding/` | `binding.R` | `stats::nls(algorithm = "plinear")` |
+| Competitive binding | `competitive_binding/` | `binding.R` | `plinear`, and the 4PL with its slope fixed at −1 |
+| Two-phase association, decay | `two_phase_association/`, `two_phase_decay/` | `two_phase.R` | `plinear`; NIST MGH17 (y = b1 + b2·exp(−b4·x) + b3·exp(−b5·x)) |
+| Boltzmann | `boltzmann/` | `boltzmann.R` | `stats::nls` with `SSfpl`; NIST Rat42 (Bottom fixed at 0: Top = b1, V50 = b2 / b3, Slope = 1 / b3) |
+| Substrate inhibition | `substrate_inhibition/` | `enzyme_kinetics.R` | `plinear` |
+| Allosteric sigmoidal | `allosteric_sigmoidal/` | `enzyme_kinetics.R` | The 4PL on log10(X) with Bottom fixed at 0 |
+| Gompertz growth | `gompertz_growth/` | `gompertz_growth.R` | `stats::nls` with `SSgompertz` |
+
+`plinear` is the Golub-Pereyra algorithm, which searches only the parameters that enter
+nonlinearly. For the models of step 9.6 (`validation/r/R/model_cases.R`) the scripts also
+check each equation as written here, typed in the formula language, and its derivatives
+against the function that is fitted.
 
 The scripts share `validation/r/R/nonlinear.R`. Each fit is started from the true
 parameters and from 24 random perturbations of them, so the reference does not depend
