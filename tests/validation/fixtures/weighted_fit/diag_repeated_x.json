@@ -8,10 +8,8 @@
     "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
     "platform": "x86_64-w64-mingw32",
     "packages": {
-      "fBasics": "4052.98",
       "jsonlite": "2.0.0",
       "minpack.lm": "1.2.4",
-      "nortest": "1.0.4",
       "stats": "4.6.1"
     }
   },
@@ -67,35 +65,9 @@
     "weights": [
       [1, 1, 1, 1, 1, 1, 1, 1]
     ],
-    "residuals": [
-      [0.052830188679245715, 0.23584905660377409, -0.36415094339622556, 0.11886792452830264, -0.19811320754716988, 0.30188679245283012, -0.31509433962264133, 0.16792452830188687]
-    ],
-    "weighted_residuals": [
-      [0.052830188679245715, 0.23584905660377409, -0.36415094339622556, 0.11886792452830264, -0.19811320754716988, 0.30188679245283012, -0.31509433962264133, 0.16792452830188687]
-    ],
-    "runs_n_above": [4],
-    "runs_n_below": [2],
-    "runs": [5],
-    "runs_expected": [3.6666666666666665],
-    "runs_p": [1],
-    "sd_replicates": [0.3905124837953326],
-    "df_replicates": [2],
-    "sd_lack_of_fit": [0.1987579356431638],
-    "df_lack_of_fit": [4],
-    "lof_f": [0.2590473244664398],
-    "lof_p": [0.88352827311861815],
-    "sw_status": [0],
-    "sw_w": [0.89874277491913412],
-    "sw_p": [0.28151020664513826],
-    "dp_status": [1],
-    "dp_k2": ["NaN"],
-    "dp_p": ["NaN"],
-    "ad_status": [0],
-    "ad_a": [0.3865778957301913],
-    "ad_p": [0.29744510544271352],
-    "ks_status": [0],
-    "ks_d": [0.20637599060004119],
-    "ks_p": [0.40274845802617332]
+    "fitted": [
+      [2.0471698113207544, 4.0641509433962257, 4.0641509433962257, 6.0811320754716975, 8.0981132075471702, 8.0981132075471702, 10.115094339622642, 12.132075471698114]
+    ]
   },
   "kinds": {
     "left_out": "exact",
@@ -120,30 +92,6 @@
     "point_x": "exact",
     "point_y": "exact",
     "weights": "parameter",
-    "residuals": "parameter",
-    "weighted_residuals": "parameter",
-    "runs_n_above": "exact",
-    "runs_n_below": "exact",
-    "runs": "exact",
-    "runs_expected": "statistic",
-    "runs_p": "p_value",
-    "sd_replicates": "statistic",
-    "df_replicates": "exact",
-    "sd_lack_of_fit": "statistic",
-    "df_lack_of_fit": "exact",
-    "lof_f": "statistic",
-    "lof_p": "p_value",
-    "sw_status": "exact",
-    "sw_w": "statistic",
-    "sw_p": "p_value",
-    "dp_status": "exact",
-    "dp_k2": "statistic",
-    "dp_p": "p_value",
-    "ad_status": "exact",
-    "ad_a": "statistic",
-    "ad_p": "p_value",
-    "ks_status": "exact",
-    "ks_d": "statistic",
-    "ks_p": "p_value"
+    "fitted": "parameter"
   }
 }

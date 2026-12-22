@@ -8,10 +8,8 @@
     "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
     "platform": "x86_64-w64-mingw32",
     "packages": {
-      "fBasics": "4052.98",
       "jsonlite": "2.0.0",
       "minpack.lm": "1.2.4",
-      "nortest": "1.0.4",
       "stats": "4.6.1"
     }
   },
