@@ -266,6 +266,7 @@ Mockup: `docs/mockups/toolbars.html`.
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on
   graphs that cannot show brackets. Double-clicking the graph opens *Format graph…*.
+  Right-clicking it offers *Copy graph*.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 

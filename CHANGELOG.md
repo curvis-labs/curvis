@@ -10,7 +10,8 @@ version opens in every later version.
 - **TIFF export** for journals, at the resolution you choose: 8-bit RGB with LZW
   compression and no transparency, with the same pixels as the PNG. Or in
   CMYK for print, converted for coated paper (FOGRA39).
-- **Copy graph** (Ctrl+Shift+C, in the Graph panel's toolbar and the Graph menu) puts the
+- **Copy graph** (Ctrl+Shift+C, in the Graph panel's toolbar and the Graph menu, or
+  right-click the graph) puts the
   graph on the clipboard at its size, as a 300 dpi image and as a drawing (SVG on Windows
   and Linux, PDF on macOS), to paste into a document or slides.
 
