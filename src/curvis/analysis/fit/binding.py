@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import FitModel
+from curvis.analysis.fit.engine import FitModel, Ordered, parameter_columns, stack_columns
 from curvis.analysis.fit.kinetics import MichaelisMenten
 from curvis.analysis.fit.nonlinear import CurveSpec, Derived, best_linear, finite_levels, ranked
 
@@ -41,22 +42,27 @@ class OneSiteBinding(MichaelisMenten):
 
     name = "One-site binding"
     parameters = ("bmax", "kd")
+    keeps_sign = ("kd",)
+    linear_parameters = ("bmax",)
 
 
 class TwoSiteBinding(FitModel):
     name = "Two-site binding"
     parameters = ("bmax_1", "kd_1", "bmax_2", "kd_2")
+    keeps_sign = ("kd_1", "kd_2")
+    linear_parameters = ("bmax_1", "bmax_2")
+    ordered = (Ordered("kd_1", "kd_2", parameters),)
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b1, k1, b2, k2 = (float(v) for v in p)
+        b1, k1, b2, k2 = parameter_columns(p)
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.asarray(b1 * x / (k1 + x) + b2 * x / (k2 + x), dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b1, k1, b2, k2 = (float(v) for v in p)
+        b1, k1, b2, k2 = parameter_columns(p)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             d1, d2 = k1 + x, k2 + x
-            return np.column_stack([x / d1, -b1 * x / d1**2, x / d2, -b2 * x / d2**2])
+            return stack_columns([x / d1, -b1 * x / d1**2, x / d2, -b2 * x / d2**2])
 
     def guess(self, x: FloatArray, y: FloatArray) -> FloatArray:
         return self.starts(x, y)[0]
@@ -86,20 +92,22 @@ class CompetitiveBinding(FitModel):
 
     name = "Competitive binding"
     parameters = ("bottom", "top", "log_ic50")
+    log10_parameters = ("log_ic50",)
+    linear_parameters = ("bottom", "top")
 
-    def _g(self, x: FloatArray, log_ic50: npt.ArrayLike) -> FloatArray:
+    def _g(self, x: FloatArray, log_ic50: Any) -> FloatArray:
         return np.asarray(1.0 / (1.0 + np.power(10.0, x - log_ic50)), dtype=np.float64)
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, l50 = (float(v) for v in p)
+        b, t, l50 = parameter_columns(p)
         with np.errstate(over="ignore", invalid="ignore"):
             return np.asarray(b + (t - b) * self._g(x, l50), dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, l50 = (float(v) for v in p)
+        b, t, l50 = parameter_columns(p)
         with np.errstate(over="ignore", invalid="ignore"):
             g = self._g(x, l50)
-            return np.column_stack([1.0 - g, g, (t - b) * g * (1.0 - g) * LN10])
+            return stack_columns([1.0 - g, g, (t - b) * g * (1.0 - g) * LN10])
 
     def guess(self, x: FloatArray, y: FloatArray) -> FloatArray:
         return self.starts(x, y)[0]

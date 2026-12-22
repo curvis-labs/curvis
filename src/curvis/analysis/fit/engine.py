@@ -31,9 +31,10 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -56,11 +57,66 @@ MIN_RCOND = 1e-12
 """Smallest reciprocal condition number of the column-scaled JᵀJ."""
 
 
+@dataclass(frozen=True)
+class Ordered:
+    """Two parameters whose order is part of the reported form of a curve (``low`` <=
+    ``high``), when every parameter in ``needs`` is free (otherwise the curve is reported as
+    fitted). A refit for a profile-likelihood interval keeps the order."""
+
+    low: str
+    high: str
+    needs: tuple[str, ...]
+
+
+def parameter_columns(p: FloatArray) -> tuple[Any, ...]:
+    """Each parameter of ``p`` for use with X: numbers for one parameter vector, columns of
+    shape (sets, 1) for many (``p`` of shape (sets, parameters))."""
+    p = np.asarray(p, dtype=np.float64)
+    return tuple(p) if p.ndim == 1 else tuple(p[:, i, None] for i in range(p.shape[1]))
+
+
+def stack_columns(columns: Sequence[Any]) -> FloatArray:
+    """A Jacobian from its columns, which broadcast to (points,) or (sets, points)."""
+    shape = np.broadcast_shapes(*(np.shape(c) for c in columns))
+    out = np.empty((*shape, len(columns)))
+    for i, c in enumerate(columns):
+        out[..., i] = c
+    return out
+
+
+@dataclass(frozen=True)
+class SmoothForm:
+    """The same curve with another parameter in the place of ``replaces``, which runs off to
+    infinity where a rate passes through 0 while the curve itself changes smoothly."""
+
+    model: FitModel
+    replaces: str
+    value: Callable[[FloatArray], tuple[float, FloatArray]]
+    """The new parameter from all the old ones, and its derivatives."""
+
+
 class FitModel(ABC):
-    """A curve Y = f(X; p). Subclasses set :attr:`parameters` and implement :meth:`f`."""
+    """A curve Y = f(X; p). Subclasses set :attr:`parameters` and implement :meth:`f`.
+
+    :meth:`f` and :meth:`jacobian` also take many parameter vectors at once: ``p`` of shape
+    (sets, parameters), with X one row for all or one per set, gives (sets, points) and
+    (sets, points, parameters). The profile-likelihood intervals fit that way."""
 
     name: str = ""
     parameters: tuple[str, ...] = ()
+    keeps_sign: tuple[str, ...] = ()
+    """Parameters that mean nothing on the other side of 0 (a Kd, an SD): their
+    profile-likelihood interval ends there."""
+    log10_parameters: tuple[str, ...] = ()
+    """Parameters that are the log10 of a concentration."""
+    ordered: tuple[Ordered, ...] = ()
+    linear_parameters: tuple[str, ...] = ()
+    """Parameters the curve is linear in together, when the others are held (plateaus,
+    amplitudes): the refits for a profile-likelihood interval solve for them exactly."""
+    linear: bool = False
+    """Linear in every parameter: the profile-likelihood interval is the symmetric one."""
+    smooth: SmoothForm | None = None
+    """The form in which the other parameters are profiled."""
 
     @abstractmethod
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
@@ -94,6 +150,15 @@ class FitStatus(StrEnum):
     AMBIGUOUS = "ambiguous"
     NOT_CONVERGED = "not converged"
     TOO_FEW_POINTS = "too few points"
+
+
+class Interval(StrEnum):
+    """How the confidence intervals of the parameters are made."""
+
+    SYMMETRIC = "symmetric"
+    """Estimate -/+ t SE."""
+    PROFILE = "profile"
+    """Profile likelihood (:mod:`curvis.analysis.fit.profile`)."""
 
 
 @dataclass(frozen=True)
@@ -131,6 +196,9 @@ class NonlinearFit:
     cov: FloatArray
     """Covariance of the free parameters (NaN when JᵀJ is singular)."""
     max_correlation: float = math.nan
+    interval: Interval = Interval.SYMMETRIC
+    combined: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    """Profile-likelihood intervals of linear combinations of parameters, by name."""
 
     @property
     def ok(self) -> bool:

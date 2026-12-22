@@ -121,10 +121,13 @@ class GlobalModel(FitModel):
         return int(self.index[series, self.base.parameters.index(name)])
 
     def expand(self, theta: FloatArray) -> FloatArray:
-        """Every parameter of every series, shape (series, parameters)."""
-        p = np.tile(self.fixed_values, (self.count, 1))
+        """Every parameter of every series, shape (series, parameters); for ``theta`` of
+        shape (sets, len(theta)), (sets, series, parameters)."""
+        theta = np.asarray(theta, dtype=np.float64)
+        p = np.empty((*theta.shape[:-1], self.count, len(self.fixed_values)))
+        p[...] = self.fixed_values
         free = self.index >= 0
-        p[free] = np.asarray(theta, dtype=np.float64)[self.index[free]]
+        p[..., free] = theta[..., self.index[free]]
         return p
 
     def theta_from(self, p: FloatArray) -> FloatArray:
@@ -146,26 +149,25 @@ class GlobalModel(FitModel):
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
         params = self.expand(p)
-        out = np.empty(len(x))
+        out = np.empty((*params.shape[:-2], len(x)))
         for s, sl in enumerate(self._slices(x)):
             if sl.stop > sl.start:
-                out[sl] = self.base.f(x[sl], params[s])
+                out[..., sl] = self.base.f(x[sl], params[..., s, :])
         return out
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray | None:
         params = self.expand(p)
-        out = np.zeros((len(x), len(self.parameters)))
+        out = np.zeros((*params.shape[:-2], len(x), len(self.parameters)))
         for s, sl in enumerate(self._slices(x)):
             if sl.stop == sl.start:
                 continue
-            jac = self.base.jacobian(x[sl], params[s])
+            jac = self.base.jacobian(x[sl], params[..., s, :])
             if jac is None:
                 return None
-            jac = np.asarray(jac, dtype=np.float64).reshape(sl.stop - sl.start, -1)
-            for j in range(jac.shape[1]):
+            for j in range(jac.shape[-1]):
                 t = self.index[s, j]
                 if t >= 0:
-                    out[sl, t] = jac[:, j]
+                    out[..., sl, t] = jac[..., j]
         return out
 
     def canonical(self, p: FloatArray, free: tuple[bool, ...]) -> FloatArray:
@@ -275,7 +277,7 @@ def fit_global(
     y2 = float(stacked.y @ stacked.y) if stacked_w is None else float(stacked_w @ stacked.y**2)
     if best.converged and best.df == 0 and best.rss <= ROUNDING_RSS * y2:
         best = replace(best, rss=0.0)  # the curves go through every point
-    return GlobalFit(gm, best, _views(gm, best, points, weights))
+    return GlobalFit(gm, best, series_views(gm, best, points, weights))
 
 
 def _base_name(gm: GlobalModel, t: int) -> str:
@@ -304,7 +306,7 @@ def _better(fit: NonlinearFit, than: NonlinearFit) -> bool:
     return fit.converged and fit.rss < than.rss
 
 
-def _views(
+def series_views(
     gm: GlobalModel,
     f: NonlinearFit,
     points: Sequence[Points],
@@ -334,7 +336,8 @@ def _views(
             r2 = 1.0 - rss / tss if tss > 0 else math.nan
         view = NonlinearFit(
             gm.base, f.status, f.message, names, free_t, params[s], se, lo, hi, pts.n,
-            f.df, rss, r2, f.sy_x, f.confidence, cov, f.max_correlation,
+            f.df, rss, r2, f.sy_x, f.confidence, cov, f.max_correlation, f.interval,
+            {n.removesuffix(f"/{s}"): ci for n, ci in f.combined.items() if n.endswith(f"/{s}")},
         )  # fmt: skip
         views.append(view)
     return tuple(views)
@@ -469,6 +472,8 @@ def polynomial_model(degree: int) -> FitModel:
 
 
 class _Polynomial(FitModel):
+    linear = True
+
     def __init__(self, degree: int) -> None:
         self.degree = degree
         self.name = "Linear regression" if degree == 1 else f"Polynomial of degree {degree}"

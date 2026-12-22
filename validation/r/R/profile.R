@@ -129,14 +129,16 @@ profile_limit <- function(problem, nm, side, label, strict) {
     profile_refit(resid, jac, co, others, replace(start, j, v), rough)
   }
   lowest <- function(fits) fits[[which.min(vapply(fits, `[[`, double(1), "rss"))]]
-  # Each other parameter moved, by t SE but not across 0, where a rate or a size has no
-  # meaning: a tenth of it instead. One that keeps its sign also by a factor exp(5), towards
-  # a slow phase that is a straight line or a site that is always full.
+  # Each other parameter moved, by t SE; when that crosses 0, also to a tenth of it, on its
+  # own side. (A refit cannot cross 0 by itself where the curve is a straight line there and
+  # its plateau runs off to infinity: a rate K of exponential decay.) One that keeps its sign
+  # also by a factor exp(5), towards a slow phase that is a straight line or a site that is
+  # always full.
   moved <- unlist(lapply(others, function(i) {
     d <- min(t_crit * se_all[[i]], if (co$logged[[i]]) 3 else Inf)
-    lapply(c(-d, d, if (co$logged[[i]]) c(-5, 5)), function(by) {
-      to <- u_hat[[i]] + by
-      if (!co$logged[[i]] && to * u_hat[[i]] < 0) to <- u_hat[[i]] / 10
+    to <- u_hat[[i]] + c(-d, d, if (co$logged[[i]]) c(-5, 5))
+    if (!co$logged[[i]] && any(to * u_hat[[i]] < 0)) to <- c(to, u_hat[[i]] / 10)
+    lapply(to, function(to) {
       list(i = i, u = replace(u_hat, i, min(max(to, co$lo[[i]]), co$hi[[i]])))
     })
   }), recursive = FALSE)

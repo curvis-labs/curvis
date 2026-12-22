@@ -472,7 +472,7 @@ class _Tape:
             self._steps.append(step)
         return found
 
-    def run(self, x: FloatArray, values: Sequence[float]) -> list[FloatArray]:
+    def run(self, x: FloatArray, values: Sequence[Any]) -> list[FloatArray]:
         """Each formula at ``x`` (float64) with ``values`` of the names; a result of
         ±inf is NaN (values on the way may be infinite)."""
         env = _Env((x,), (), tuple(values), len(x), [])
@@ -529,14 +529,31 @@ class CompiledEquation:
             raise ValueError(f"expected {len(self.parameters)} parameter values, got {len(p)}")
         return [float(v) for v in p] + list(self._constant_values)
 
+    def _many(self, x: npt.ArrayLike, p: FloatArray) -> tuple[FloatArray, list[Any], int]:
+        """X and the values for many parameter vectors, one after another in one column."""
+        sets = len(p)
+        xs = np.asarray(x, dtype=np.float64)
+        flat = np.broadcast_to(xs, (sets, xs.shape[-1])).ravel()
+        n = xs.shape[-1]
+        return flat, [*(np.repeat(p[:, i], n) for i in range(p.shape[1])),
+                      *self._constant_values], sets  # fmt: skip
+
     def __call__(self, x: npt.ArrayLike, p: Sequence[float] | FloatArray) -> FloatArray:
-        """Y at ``x``; NaN where the equation is not defined."""
+        """Y at ``x``; NaN where the equation is not defined. ``p`` of shape (sets,
+        parameters) gives (sets, points), with X one row for all sets or one per set."""
+        if isinstance(p, np.ndarray) and p.ndim == 2:
+            many, values, sets = self._many(x, p)
+            return self._value.run(many, values)[0].reshape(sets, -1)
         xs = np.asarray(x, dtype=np.float64)
         flat = np.ascontiguousarray(xs.reshape(-1))
         return self._value.run(flat, self._values(p))[0].reshape(xs.shape)
 
     def jacobian(self, x: npt.ArrayLike, p: Sequence[float] | FloatArray) -> FloatArray:
-        """dY/dp, shape (len(x), number of parameters)."""
+        """dY/dp, shape (len(x), number of parameters), with the sets of ``p`` in front."""
+        if isinstance(p, np.ndarray) and p.ndim == 2:
+            many, values, sets = self._many(x, p)
+            columns = self._derivatives.run(many, values)
+            return np.stack([c.reshape(sets, -1) for c in columns], axis=-1)
         xs = np.ascontiguousarray(np.asarray(x, dtype=np.float64).reshape(-1))
         out = np.empty((len(xs), len(self.parameters)))
         for j, column in enumerate(self._derivatives.run(xs, self._values(p))):

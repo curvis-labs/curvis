@@ -119,8 +119,9 @@ def table_points(
 ) -> PointTable:
     """The points of one series (see the module docstring). ``log_x``: the model is
     written on log10 of X; unless ``x_is_log``, negative X values are left out and X is
-    turned into its log. ``no_negative_x``: they are left out on a linear X too. Without ``sd`` (and without ``means``) the rows' SDs are not
-    computed (NaN): only 1/SD² weighting needs them."""
+    turned into its log. ``no_negative_x``: they are left out on a linear X too. Without
+    ``sd`` (and without ``means``) the rows' SDs are not computed (NaN): only 1/SD²
+    weighting needs them."""
     x_range = x_range or ALL_X
     xs = np.asarray(x, dtype=np.float64)
     nrows = len(xs)

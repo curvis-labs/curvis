@@ -22,11 +22,12 @@ Validated against minpack.lm and drc::LL.5 (``validation/r/scripts/five_pl.R``).
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import FitModel
+from curvis.analysis.fit.engine import FitModel, Ordered, parameter_columns, stack_columns
 from curvis.analysis.fit.nonlinear import CurveSpec, Derived, best_linear, finite_levels, ranked
 
 type FloatArray = npt.NDArray[np.float64]
@@ -56,28 +57,31 @@ def _shape(z: FloatArray, s: npt.ArrayLike) -> tuple[FloatArray, FloatArray]:
 class FivePL(FitModel):
     name = "Five-parameter logistic"
     parameters = ("bottom", "top", "log_ec50", "hill_slope", "s")
+    log10_parameters = ("log_ec50",)
+    linear_parameters = ("bottom", "top")
+    ordered = (Ordered("bottom", "top", ("bottom", "top")),)
 
-    def _z(self, x: FloatArray, lec: float, h: float, s: float) -> FloatArray:
+    def _z(self, x: FloatArray, lec: Any, h: Any, s: Any) -> FloatArray:
         z = (lec - x) * h
         # A slope of 0 at concentration 0 (0 * inf): the curve is flat at its midpoint.
-        return np.where(np.isnan(z), 0.0, z) + float(_shift(s))
+        return np.where(np.isnan(z), 0.0, z) + _shift(s)
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, lec, h, s = (float(v) for v in p)
+        b, t, lec, h, s = parameter_columns(p)
         with np.errstate(all="ignore"):
             g, _ = _shape(self._z(x, lec, h, s), s)
             return np.asarray(b + (t - b) * g, dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, lec, h, s = (float(v) for v in p)
+        b, t, lec, h, s = parameter_columns(p)
         span = t - b
         with np.errstate(all="ignore"):
             z = self._z(x, lec, h, s)
             g, log_term = _shape(z, s)
             # d g / d z = -S g u / (1 + u) ln 10, u = 10^z; u / (1 + u) = 1 / (1 + 10^-z)
             dz = -s * g * np.exp(-np.logaddexp(0.0, -z * LN10)) * LN10
-            shift_ds = -LN2 / (s * s * LN10) / -math.expm1(-LN2 / s)
-            out = np.column_stack([
+            shift_ds = -LN2 / (s * s * LN10) / -np.expm1(-LN2 / s)
+            out = stack_columns([
                 1.0 - g, g, span * dz * h, span * dz * (lec - x),
                 span * (dz * shift_ds - g * log_term),
             ])  # fmt: skip

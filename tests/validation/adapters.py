@@ -1722,3 +1722,114 @@ def interpolation(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
                 out[key].append(float(value))
             out["solutions"] += r.solutions
     return {k: np.asarray(v, dtype=np.float64) for k, v in out.items()}
+
+
+@adapter("profile_likelihood")
+def profile_likelihood(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/profile_likelihood.R: the profile-likelihood intervals of every
+    free parameter (every value of a shared fit) and, for one series, of the derived
+    values."""
+    import math
+
+    import numpy as np
+
+    from curvis.analysis.fit.dose_response import LABELS, LOGISTIC, fit_dose_response
+    from curvis.analysis.fit.engine import Constraints
+    from curvis.analysis.fit.global_fit import automatic_starts, fit_global, polynomial_model
+    from curvis.analysis.fit.linear import fit_polynomial
+    from curvis.analysis.fit.nonlinear import Derived, derived_value, fit_curve, uses_fixed
+    from curvis.analysis.fit.profile import Combination, profile_fits, profile_global
+    from curvis.analysis.fit.weighting import Weighting, fit_weighted, table_points, weighable
+
+    kind = inputs["model"]
+    fixed = {k: float(v) for k, v in inputs["fixed"].items()}
+    weighting = Weighting(inputs["weighting"])
+    derived: tuple[Derived, ...] = ()
+    labels: Mapping[str, str] = {}
+    constraints = Constraints(fixed)
+    own_starts: list[Any] | None = None
+    log = no_negative_x = False
+    if "equation" in inputs:
+        from curvis.analysis.fit.user import UserModel
+        from curvis.formula.equation import compile_equation
+
+        model: Any = UserModel(compile_equation(inputs["equation"]))
+        start = {k: float(v) for k, v in inputs["start"].items()}
+        low = {k: float(v) for k, v in inputs["lower"].items()}
+        high = {k: float(v) for k, v in inputs["upper"].items()}
+        bounds = {k: (low.get(k, -math.inf), high.get(k, math.inf)) for k in {**low, **high}}
+        constraints = Constraints(fixed, bounds)
+        own_starts = [np.tile([start[p] for p in model.parameters], (len(inputs["y"]), 1))]
+    elif kind == "hill_4pl":
+        model, labels, log = LOGISTIC, LABELS, True
+        derived = (Derived("ec50", "EC50", of="log_ec50", transform=lambda v: 10.0**v),)
+
+        def single(p: Any) -> Any:
+            f = fit_dose_response(p, fixed=fixed).fit
+            return f.values if f.converged else None
+
+    elif kind in ("line", "quadratic"):
+        degree = 1 if kind == "line" else 2
+        model = polynomial_model(degree)
+
+        def single(p: Any) -> Any:
+            f = fit_polynomial(p, degree)
+            return f.coefficients if f.ok else None
+
+    else:
+        spec = _curve_spec(kind)
+        if kind == "competitive_binding":
+            from curvis.analysis.fit.binding import competitive_binding
+
+            spec = competitive_binding(float(inputs["radioligand"]), float(inputs["kd"]))
+        model, labels, log = spec.model, spec.labels, spec.log_x
+        no_negative_x, derived = spec.no_negative_x, spec.derived
+        constraints = spec.constraints(fixed)
+
+        def single(p: Any) -> Any:
+            f = fit_curve(spec, p, fixed)
+            return f.values if f.converged else None
+
+    tables = []
+    for s in inputs["y"]:
+        t = table_points(inputs["x"], s, _x_range(inputs), log_x=log, no_negative_x=no_negative_x)
+        tables.append(weighable(weighting, t)[0])
+    points = [t.points for t in tables]
+    starts = own_starts or automatic_starts(model, points, single)
+
+    def fit(weights: Any, extra: Any) -> Any:
+        return fit_global(model, points, inputs["shared"], constraints,
+                          list(extra) if extra else starts, labels=labels,
+                          weights=weights)  # fmt: skip
+
+    wf = fit_weighted(fit, weighting, tables)
+    combinations = [Combination(d.name, d.linear) for d in derived if d.linear is not None]
+    weights = wf.weights if weighting is not Weighting.NONE else None
+    g = profile_global(wf.fit, points, weights, constraints.bounds, combinations)
+    nan = math.nan
+    ok = g.ok
+    out: dict[str, Any] = {"fit_ok": [ok], "n": [g.fit.n], "df": [g.fit.df if ok else nan]}
+    if not ok:
+        return out
+    for i, name in enumerate(g.model.parameters):
+        if len(points) == 1 and name not in inputs["shared"]:
+            name = name.removesuffix("_1")
+        out[name] = [g.fit.values[i]]
+        out[f"{name}_lower"] = [g.fit.ci_lower[i]]
+        out[f"{name}_upper"] = [g.fit.ci_upper[i]]
+    if len(points) > 1:
+        return out
+    # One series on its own, as the analyses fit it, has the same intervals.
+    alone = profile_fits([wf.fit.series[0]], points, weights, constraints.bounds, combinations)[0]
+    free = np.array(alone.free)
+    np.testing.assert_allclose(alone.ci_lower[free], g.fit.ci_lower, rtol=1e-5, atol=1e-300)
+    np.testing.assert_allclose(alone.ci_upper[free], g.fit.ci_upper, rtol=1e-5, atol=1e-300)
+    for d in derived:
+        if uses_fixed(d, fixed):
+            continue
+        v = derived_value(alone, d)
+        assert v is not None
+        out[d.name] = [v.value]
+        out[f"{d.name}_lower"] = [v.ci_lower]
+        out[f"{d.name}_upper"] = [v.ci_upper]
+    return out

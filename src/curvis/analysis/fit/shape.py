@@ -19,7 +19,7 @@ import math
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import FitModel
+from curvis.analysis.fit.engine import FitModel, parameter_columns, stack_columns
 from curvis.analysis.fit.nonlinear import CurveSpec, Derived, best_linear, finite_levels, ranked
 
 type FloatArray = npt.NDArray[np.float64]
@@ -34,18 +34,20 @@ GRID_VALUES = 1_000_000
 class Gaussian(FitModel):
     name = "Gaussian"
     parameters = ("baseline", "amplitude", "center", "sd")
+    keeps_sign = ("sd",)
+    linear_parameters = ("baseline", "amplitude")
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, a, c, s = (float(v) for v in p)
+        b, a, c, s = parameter_columns(p)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             return np.asarray(b + a * np.exp(-0.5 * ((x - c) / s) ** 2), dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        _b, a, c, s = (float(v) for v in p)
+        _b, a, c, s = parameter_columns(p)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             u = (x - c) / s
             e = np.exp(-0.5 * u**2)
-            return np.column_stack([np.ones_like(x), e, a * e * u / s, a * e * u**2 / s])
+            return stack_columns([np.ones_like(x), e, a * e * u / s, a * e * u**2 / s])
 
     def guess(self, x: FloatArray, y: FloatArray) -> FloatArray:
         return self.starts(x, y)[0]

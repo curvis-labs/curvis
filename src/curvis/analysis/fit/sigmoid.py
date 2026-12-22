@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import FitModel
+from curvis.analysis.fit.engine import FitModel, parameter_columns, stack_columns
 from curvis.analysis.fit.nonlinear import CurveSpec, best_linear, finite_levels, ranked
 
 type FloatArray = npt.NDArray[np.float64]
@@ -29,19 +29,21 @@ GRID_WIDTHS = (0.01, 0.03, 0.06, 0.12, 0.25, 0.5)
 class Boltzmann(FitModel):
     name = "Boltzmann sigmoid"
     parameters = ("bottom", "top", "v50", "slope")
+    keeps_sign = ("slope",)
+    linear_parameters = ("bottom", "top")
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, v50, s = (float(v) for v in p)
+        b, t, v50, s = parameter_columns(p)
         with np.errstate(all="ignore"):
             return np.asarray(b + (t - b) / (1.0 + np.exp((v50 - x) / s)), dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, v50, s = (float(v) for v in p)
+        b, t, v50, s = parameter_columns(p)
         with np.errstate(all="ignore"):
             z = (v50 - x) / s
             g = 1.0 / (1.0 + np.exp(z))
             w = (t - b) * g * (1.0 - g) / s
-            return np.column_stack([1.0 - g, g, -w, w * z])
+            return stack_columns([1.0 - g, g, -w, w * z])
 
     def guess(self, x: FloatArray, y: FloatArray) -> FloatArray:
         return self.starts(x, y)[0]
