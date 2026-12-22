@@ -27,6 +27,7 @@ These apply to every model below (and to the 4PL and 3PL,
   V = s² (JᵀJ)⁻¹, and the same ± t · SE. A value that is a monotone function of one
   parameter (EC50 = 10^LogEC50, half-life = ln 2 / K): the same function of the
   parameter's CI limits, sorted.
+  These are the symmetric intervals. Profile-likelihood intervals are described below.
 - **Goodness of fit.** R² = 1 − RSS / TSS, not defined (shown as empty) when every Y value
   is the same; Sy.x = sqrt(RSS / df).
 - **Confidence band.** Fitted value ± t(0.975, df) · sqrt(g V gᵀ), with g the gradient of
@@ -48,6 +49,54 @@ These apply to every model below (and to the 4PL and 3PL,
   OK, it tries the next best, up to five starts.
 - **df = 0** (as many points as free parameters): the curve goes through every point;
   the parameters are reported, but there is no SE, CI, Sy.x or band.
+
+## Profile-likelihood intervals
+
+The symmetric interval assumes that the curve is close to linear in the parameter within the
+interval. For a parameter that the data determine poorly it is not: the interval is then too
+narrow on one side, and can include values that mean nothing (a Kd below 0). The profile
+interval does not assume this.
+
+W(v) is the lowest RSS that is left when one parameter is held at v and the other free ones
+are fitted again. The 95% interval holds the values v around the estimate with
+
+    (W(v) − RSS) / (RSS / df) ≤ t(0.975, df)²
+
+that is, the values that the extra-sum-of-squares F test does not reject at P < 0.05. Each
+limit is the first crossing met going outward from the estimate. For a straight line and
+other curves that are linear in their parameters this is the symmetric interval exactly.
+
+- **Weighting.** RSS and W are weighted, with the weights of the best fit. **Shared
+  parameters**: all series are fitted again together; df is that of the joint fit.
+- **Sign.** Kd, Km, Khalf, Ki, SD, the Boltzmann Slope and Gompertz's Y0 keep the sign of
+  their estimate, also while another parameter is profiled. When there is no crossing on the
+  way to 0, the limit is 0.
+- **No limit.** When W stays below the threshold as far as a factor 1e6 from the estimate
+  (parameters that keep their sign, and log10 of a concentration) or 100 SE (all others), the
+  data do not bound the parameter on that side: the limit is ∞ or −∞.
+- **Bounds.** A bounded parameter (S of the 5PL, user-defined fits) stays within its bounds;
+  without a crossing the limit is the bound.
+- **Derived values.** A monotone function of one parameter takes the function of its limits
+  (for ln 2 / K and 1 / K the upper limit is ∞ when K's lower limit is 0 or below). A linear
+  combination (span, width, center, amplitude) is profiled itself.
+- **df = 0**: no interval.
+- **Ki of substrate inhibition.** An infinite upper limit means that the F test against
+  Michaelis-Menten does not reject it: this is when Curvis warns with profile intervals.
+- SEs and the confidence band are not affected.
+
+Simulated coverage of the 95% intervals (2000 data sets each, noise 5%, triplicates; two-site
+binding with Kd 0.5 and 50, one-site binding, substrate inhibition with Ki 60):
+
+| Interval | Kd 1 (two-site) | Kd 2 (two-site) | Kd (one-site; noise 10%) | Km | Ki |
+| --- | --- | --- | --- | --- | --- |
+| Symmetric | 92.0% | 94.9% | 94.2% | 94.3% | 94.5% |
+| Profile likelihood | 95.0% | 94.2% | 94.8% | 94.5% | 94.5% |
+
+The symmetric interval of Kd 1 reached 0 or below in 25% of the data sets.
+
+| Fixtures | R script | Checks |
+| --- | --- | --- |
+| `profile_likelihood/` | `profile_likelihood.R` | Every limit solves the equations that define it again by Newton steps (Venzon and Moolgavkar), and agrees with `stats::profile()` to 0.1%, where these apply; straight lines and parabolas give the symmetric interval |
 
 ## Dose-response
 
@@ -306,7 +355,7 @@ it Ki is negative; at the limit the inhibition changes the velocity by less than
 anywhere in the data. A start that ends outside is passed over; when every start does, there
 is no fit and Curvis says that the data show no substrate inhibition.
 
-**Warning.** About half of all data without inhibition still get a fit, with a large Ki.
+**Warning** (symmetric intervals; for profile intervals see above). About half of all data without inhibition still get a fit, with a large Ki.
 When the lower limit of Ki's CI is 0 or below, Curvis warns that the data do not show
 substrate inhibition and suggests Michaelis-Menten. This is a test of 1 / Ki = 0: by the
 delta method Ki − t · SE(Ki) ≤ 0 exactly when 1 / Ki is within t · SE(1 / Ki) of 0. In
