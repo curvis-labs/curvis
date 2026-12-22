@@ -238,7 +238,9 @@ def _polish(
         p, rss = q, rss_q
         if done:
             break
-    if rss < CLOSE_FIT**2 * float(np.dot(y, y) if sw is None else np.dot(sw * y, sw * y)):
+    # With weights from the curve (1/Y, 1/Y²) the weighted RSS changes in proportion to an
+    # error in the parameters, not to its square, so weighted fits need the last steps too.
+    if sw is not None or rss < CLOSE_FIT**2 * float(np.dot(y, y)):
         p = _finish(model, x, y, p, free, low, high, sw)
     return p
 
@@ -461,7 +463,8 @@ def fit_model(
             corr = c_scaled / np.outer(d, d)
             max_corr = float(np.max(np.abs(corr - np.eye(k)))) if k > 1 else 0.0
             if max_corr > MAX_CORRELATION:
-                pair = np.unravel_index(np.argmax(np.abs(corr - np.eye(k))), corr.shape)
+                # The upper triangle: rounding must not decide which one is named first.
+                pair = np.unravel_index(np.argmax(np.abs(np.triu(corr, 1))), corr.shape)
                 a, b = (shown[var_index[i]] for i in pair)
                 status = FitStatus.AMBIGUOUS
                 message = (
