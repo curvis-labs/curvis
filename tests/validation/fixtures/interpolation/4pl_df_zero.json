@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "4pl_df_zero",
+  "description": "Four standards and four parameters: the curve goes through every point, so there is an X but no interval.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "4pl",
+    "x": [3.90625, 31.25, 125, 1000, "NaN"],
+    "y": [
+      [
+        [0.13643922753283899, 0.63973182045316446, 1.6776594856603597, 2.732630340450195, 1.2]
+      ]
+    ],
+    "x_is_log": false,
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0],
+    "row": [4],
+    "n": [1],
+    "y": [1.2],
+    "status": [0],
+    "x": [70.627567858129069],
+    "x_ci_lower": ["NaN"],
+    "x_ci_upper": ["NaN"],
+    "n_solutions": [0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}

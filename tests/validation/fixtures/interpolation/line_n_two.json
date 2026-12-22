@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "analysis": "interpolation",
+  "case": "line_n_two",
+  "description": "Two standards: the line goes through both, so there is no interval.",
+  "generated_by": {
+    "script": "validation/r/scripts/interpolation.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "drc": "4.0.0",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [1, 5, "NaN"],
+    "y": [
+      [
+        [2, 10, 6]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "extrapolate": false,
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "series": [0],
+    "row": [2],
+    "n": [1],
+    "y": [6],
+    "status": [0],
+    "x": [3],
+    "x_ci_lower": ["NaN"],
+    "x_ci_upper": ["NaN"],
+    "n_solutions": [0],
+    "solutions": []
+  },
+  "kinds": {
+    "series": "exact",
+    "row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter"
+  }
+}
