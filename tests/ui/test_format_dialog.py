@@ -5,12 +5,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
-from curvis.charts.render_mpl.export import ExportFormat
+from curvis.charts.render_mpl.export import ExportFormat, TiffColors
 from curvis.charts.spec import (
     ChartFamily,
     ChartVariant,
@@ -450,6 +451,7 @@ def test_graph_toolbar_buttons_are_registered_actions(window: MainWindow, tab: D
     assert "Needs another graph" in window.registry.action("graph.match_style").toolTip()
     for action_id, name, keys in (
         ("graph.format", "Format graph", "Ctrl+Shift+F"),
+        ("graph.copy", "Copy graph", "Ctrl+Shift+C"),
         ("graph.export", "Export graph", "Ctrl+Shift+X"),
     ):
         action = window.registry.action(action_id)
@@ -462,6 +464,7 @@ def test_disabled_graph_buttons_say_why(window: MainWindow) -> None:
     tab.show_graph()
     for action_id, reason in (
         ("graph.format", "There is no graph to format"),
+        ("graph.copy", "There is no graph to copy"),
         ("graph.export", "There is no graph to export"),
         ("graph.type", "There is no graph to change"),
         ("graph.delete", "There is no graph to delete"),
@@ -508,8 +511,14 @@ def test_export_dialog(qtbot: QtBot) -> None:
     assert dialog.windowTitle() == "Export graph"
     assert dialog.export_format is ExportFormat.PNG and dialog.dpi.value() == 300
     assert "9 × 6 cm, 1,062 × 708 pixels" in dialog.size_note.text()
+    dialog.format_combo.setCurrentIndex(dialog.format_combo.findData(ExportFormat.TIFF))
+    assert dialog.dpi.isEnabled() and "1,062 × 708 pixels" in dialog.size_note.text()
+    assert dialog.colors_combo.isEnabled() and dialog.colors is TiffColors.RGB
+    dialog.colors_combo.setCurrentIndex(dialog.colors_combo.findData(TiffColors.CMYK))
+    assert dialog.colors is TiffColors.CMYK and "FOGRA39" in dialog.hint.text()
     dialog.format_combo.setCurrentIndex(dialog.format_combo.findData(ExportFormat.PDF))
-    assert not dialog.dpi.isEnabled()
+    assert not dialog.dpi.isEnabled() and not dialog.colors_combo.isEnabled()
+    assert dialog.colors is TiffColors.RGB and "FOGRA39" not in dialog.hint.text()
     assert dialog.size_note.text() == "The graph is exported at its size: 9 × 6 cm."
 
 
@@ -539,6 +548,32 @@ def test_export_writes_the_file_in_a_worker(
     assert target.stat().st_size > 1000
     assert messages[0] == f"Exporting graph.{fmt.value}…"
     assert tab._export_settings == (fmt.value, 150)  # offered next time
+
+
+def test_a_cmyk_tiff_is_exported_and_offered_again(
+    window: MainWindow, tab: DocumentTab, qtbot: QtBot, tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    target = tmp_path / "graph.tiff"
+    offered: list[TiffColors] = []
+
+    def exec_dialog(dialog: QDialog) -> int:
+        assert isinstance(dialog, ExportDialog)
+        dialog.format_combo.setCurrentIndex(dialog.format_combo.findData(ExportFormat.TIFF))
+        offered.append(dialog.colors)
+        dialog.colors_combo.setCurrentIndex(dialog.colors_combo.findData(TiffColors.CMYK))
+        return 1
+
+    messages: list[str] = []
+    tab.message.connect(messages.append)
+    monkeypatch.setattr(tab, "_exec_dialog", exec_dialog)
+    monkeypatch.setattr(tab, "_ask_export_path", lambda spec, chosen: target)
+    window.registry.action("graph.export").trigger()
+    qtbot.waitUntil(lambda: "Exported graph.tiff." in messages, timeout=30_000)
+    with Image.open(target) as image:
+        assert image.mode == "CMYK"
+    monkeypatch.setattr(tab, "_ask_export_path", lambda spec, chosen: None)
+    window.registry.action("graph.export").trigger()
+    assert offered == [TiffColors.RGB, TiffColors.CMYK]
 
 
 def test_a_failed_export_says_why(tab: DocumentTab, qtbot: QtBot, tmp_path: Path) -> None:

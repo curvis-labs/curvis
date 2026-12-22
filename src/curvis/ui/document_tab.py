@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from weakref import WeakKeyDictionary
 
 from PySide6.QtCore import Qt, Signal
@@ -51,7 +51,8 @@ from curvis.ui.table_tabs import TableTabs
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
     from curvis.analysis.fit.user import UserEquation
-    from curvis.charts.render_mpl.export import ExportFormat
+    from curvis.charts.data import ChartData
+    from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
     from curvis.compute import Scheduler
     from curvis.compute.analysis_engine import AnalysisEngine
     from curvis.compute.calc_engine import CalcEngine
@@ -153,9 +154,12 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_engine: GraphEngine | None = None
         self.scheduler = scheduler
         self._pending_exports: dict[str, Path] = {}
+        self._copy_node = f"copy-graph:{id(self)}"
         self._export_settings: tuple[str, int] | None = None
         """The format and resolution of this tab's last export; the first one starts
         from the Settings."""
+        self._export_colors = "rgb"
+        """The colours of this tab's last TIFF."""
         self._export_folder: Path | None = path.parent if path is not None else None
         if scheduler is not None:
             scheduler.finished.connect(self._on_job_finished)
@@ -761,7 +765,7 @@ class DocumentTab(QWidget, StyleActions):
     def export_graph(self, graph_id: str | None = None) -> bool:
         """Ask for a format and a file, then export ``graph_id`` (default: the one shown)
         in a worker process."""
-        from curvis.charts.render_mpl.export import ExportFormat
+        from curvis.charts.render_mpl.export import ExportFormat, TiffColors
         from curvis.ui.export_dialog import ExportDialog
 
         graph_id = graph_id or self.current_graph_id
@@ -769,11 +773,18 @@ class DocumentTab(QWidget, StyleActions):
             return False
         spec = self.document.graph(graph_id)
         fmt, dpi = self._export_settings or self._export_defaults()
-        dialog = ExportDialog(spec, fmt=ExportFormat(fmt), dpi=dpi, parent=self)
+        dialog = ExportDialog(
+            spec,
+            fmt=ExportFormat(fmt),
+            dpi=dpi,
+            colors=TiffColors(self._export_colors),
+            parent=self,
+        )
         try:
             if not self._exec_dialog(dialog):
                 return False
-            chosen, dpi = dialog.export_format, dialog.dpi.value()
+            chosen, dpi, colors = dialog.export_format, dialog.dpi.value(), dialog.colors
+            self._export_colors = dialog.colors_combo.currentData()
         finally:
             dialog.deleteLater()
         self._export_settings = (chosen.value, dpi)
@@ -781,24 +792,25 @@ class DocumentTab(QWidget, StyleActions):
         if path is None:
             return False
         self._export_folder = path.parent
-        return self.start_export(graph_id, path, chosen, dpi)
+        return self.start_export(graph_id, path, chosen, dpi, colors)
 
-    def start_export(self, graph_id: str, path: Path, fmt: ExportFormat, dpi: int) -> bool:
+    def start_export(
+        self,
+        graph_id: str,
+        path: Path,
+        fmt: ExportFormat,
+        dpi: int,
+        colors: TiffColors | str = "rgb",
+    ) -> bool:
         """Write the graph ``graph_id`` to ``path``, off the UI thread when there is a
         scheduler. The status bar says when it is done."""
-        from curvis.charts.data import compute, gather
         from curvis.charts.render_mpl.export import export_graph
 
         spec = self.document.graph(graph_id)
-        engine = self.graph_engine
-        data = engine.data.get(graph_id) if engine is not None else None
-        if data is None or (engine is not None and engine.is_stale(graph_id)):
-            results = self.analysis_engine.results if self.analysis_engine is not None else {}
-            table = self.document.table(spec.table_id)
-            data = compute(gather(table, spec, results, self._p_display))
+        data = self._graph_data(spec)
         if self.scheduler is None:
             try:
-                export_graph(spec, data, str(path), fmt, dpi)
+                export_graph(spec, data, str(path), fmt, dpi, colors)
             except (OSError, ValueError) as exc:
                 self.message.emit(f"Could not export {path.name}: {exc}")
                 return False
@@ -809,8 +821,51 @@ class DocumentTab(QWidget, StyleActions):
         node = f"export:{path}"
         self._pending_exports[node] = path
         self.message.emit(f"Exporting {path.name}…")
-        job = Job(export_graph, (spec, data, str(path), fmt.value, dpi))
+        job = Job(export_graph, (spec, data, str(path), fmt.value, dpi, str(colors)))
         self.scheduler.submit(node, job, weight="heavy", delay_ms=0)
+        return True
+
+    def _graph_data(self, spec: ChartSpec) -> ChartData:
+        """What ``spec`` draws now, computed here when the Graph panel's is out of date."""
+        from curvis.charts.data import compute, gather
+
+        engine = self.graph_engine
+        data = engine.data.get(spec.id) if engine is not None else None
+        if data is None or (engine is not None and engine.is_stale(spec.id)):
+            results = self.analysis_engine.results if self.analysis_engine is not None else {}
+            table = self.document.table(spec.table_id)
+            data = compute(gather(table, spec, results, self._p_display))
+        return data
+
+    def copy_graph(self, graph_id: str | None = None) -> bool:
+        """Put the graph ``graph_id`` (default: the one shown) on the clipboard, as an image
+        and a drawing, drawn in a worker process. The status bar says when it is done."""
+        from curvis.charts.render_mpl.export import copy_graph
+        from curvis.ui.graph_clipboard import vector_format
+
+        graph_id = graph_id or self.current_graph_id
+        if graph_id is None:
+            return False
+        spec = self.document.graph(graph_id)
+        args = (spec, self._graph_data(spec), vector_format())
+        if self.scheduler is None:
+            return self._put_on_clipboard(copy_graph(*args))
+        from curvis.compute import Job
+
+        self.message.emit("Copying the graph…")
+        # One node for all graphs of the tab: only the last one copied counts.
+        self.scheduler.submit(self._copy_node, Job(copy_graph, args), weight="heavy", delay_ms=0)
+        return True
+
+    def _put_on_clipboard(self, graph: CopiedGraph) -> bool:
+        from curvis.ui.graph_clipboard import set_clipboard
+
+        try:
+            set_clipboard(graph)
+        except OSError as exc:
+            self.message.emit(f"Could not copy the graph: {exc}")
+            return False
+        self.message.emit("Copied the graph.")
         return True
 
     def _ask_export_path(self, spec: ChartSpec, fmt: ExportFormat) -> Path | None:
@@ -819,24 +874,30 @@ class DocumentTab(QWidget, StyleActions):
 
         name = export_file_name(self.document, spec)
         folder = self._export_folder or Path.home()
-        start = str(folder / f"{name}.{fmt.value}")
-        filters = f"{fmt.label} (*.{fmt.value})"
+        start = str(folder / f"{name}{fmt.suffixes[0]}")
+        filters = f"{fmt.label} ({' '.join(f'*{s}' for s in fmt.suffixes)})"
         chosen, _filter = QFileDialog.getSaveFileName(self, "Export graph", start, filters)
         if not chosen:
             return None
         path = Path(chosen)
         return (
             path
-            if path.suffix.lower() == f".{fmt.value}"
-            else path.with_name(f"{path.name}.{fmt.value}")
+            if path.suffix.lower() in fmt.suffixes
+            else path.with_name(f"{path.name}{fmt.suffixes[0]}")
         )
 
-    def _on_job_finished(self, node: str, _result: object) -> None:
+    def _on_job_finished(self, node: str, result: object) -> None:
+        if node == self._copy_node:
+            self._put_on_clipboard(cast("CopiedGraph", result))
+            return
         path = self._pending_exports.pop(node, None)
         if path is not None:
             self.message.emit(f"Exported {path.name}.")
 
     def _on_job_failed(self, node: str, error: object) -> None:
+        if node == self._copy_node:
+            self.message.emit(f"Could not copy the graph: {getattr(error, 'message', error)}")
+            return
         path = self._pending_exports.pop(node, None)
         if path is not None:
             reason = getattr(error, "message", str(error))

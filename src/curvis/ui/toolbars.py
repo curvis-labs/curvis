@@ -70,6 +70,7 @@ GRAPH_BUTTONS: tuple[Button, ...] = (
     Button("graph.format", "format_graph", "Format graph"),
     Button("graph.match_style", "match_style", "Match style"),
     Button("graph.delete", "delete_graph", "Delete graph"),
+    Button("graph.copy", "copy_graph", "Copy graph"),
     Button("graph.export", "export_graph", "Export graph"),
 )
 """The Graph panel's toolbar (docs/mockups/graph-panel.html)."""

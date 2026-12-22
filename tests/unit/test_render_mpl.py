@@ -1,15 +1,24 @@
 """The export renderer: every graph type, the three formats, resolution and fonts."""
 
+import io
 import re
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageCms
 
 from curvis.charts.builder import default_spec
 from curvis.charts.data import compute, gather
-from curvis.charts.render_mpl.export import ExportFormat, export_graph, render_image
+from curvis.charts.render_mpl.export import (
+    CMYK_PROFILE,
+    ExportFormat,
+    TiffColors,
+    copy_graph,
+    export_graph,
+    render_image,
+)
 from curvis.charts.spec import ChartFamily, ChartVariant
 from tests.unit.charts_tables import column_table, replicate_table
 
@@ -52,6 +61,65 @@ def test_png_has_the_page_size_and_resolution(tmp_path: Path) -> None:
     with Image.open(path) as image:
         assert image.size == (1062, 708)  # 9 x 6 cm at 300 dpi
         assert image.info["dpi"] == pytest.approx((300, 300), abs=0.01)
+
+
+@pytest.mark.parametrize("dpi", [300, 450])
+def test_tiff_is_the_png_as_journals_ask_for_it(tmp_path: Path, dpi: int) -> None:
+    spec, data = xy()
+    png = export_graph(spec, data, str(tmp_path / "g.png"), ExportFormat.PNG, dpi)
+    tiff = export_graph(spec, data, str(tmp_path / "g.tiff"), ExportFormat.TIFF, dpi)
+    with Image.open(png) as expected, Image.open(tiff) as image:
+        assert image.mode == "RGB"  # 8 bits per channel, no transparency
+        assert image.info["compression"] == "tiff_lzw"
+        assert image.info["dpi"] == pytest.approx((dpi, dpi), abs=0.01)
+        assert image.n_frames == 1  # type: ignore[attr-defined]
+        assert expected.convert("RGBA").getextrema()[3] == (255, 255)
+        assert np.array_equal(np.asarray(image), np.asarray(expected.convert("RGB")))
+
+
+def test_cmyk_tiff_shows_the_same_colors_in_print_inks(tmp_path: Path) -> None:
+    spec, data = xy()
+    path = str(tmp_path / "g.tiff")
+    rgb = render_image(spec, data, 300)[0][..., :3].astype(int)
+    export_graph(spec, data, path, ExportFormat.TIFF, 300, TiffColors.CMYK)
+    with Image.open(path) as image:
+        assert image.mode == "CMYK" and image.size == (1062, 708)
+        assert image.info["compression"] == "tiff_lzw"
+        assert image.info["dpi"] == pytest.approx((300, 300), abs=0.01)
+        profile = image.info["icc_profile"]
+        assert profile == CMYK_PROFILE.read_bytes()
+        inks = np.asarray(image).astype(int)
+        back = ImageCms.profileToProfile(
+            image,
+            ImageCms.getOpenProfile(io.BytesIO(profile)),
+            ImageCms.createProfile("sRGB"),
+            renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
+            outputMode="RGB",
+            flags=ImageCms.Flags.BLACKPOINTCOMPENSATION,
+        )
+    assert (inks[(rgb == 255).all(axis=2)] == 0).all()  # white paper has no ink
+    assert inks.sum(axis=2).max() <= 3 * 255  # 300%, a usual limit of printers
+    difference = np.abs(np.asarray(back).astype(int) - rgb).max(axis=2)
+    assert difference.max() <= 30 and difference.mean() < 1
+
+
+def test_only_a_tiff_has_a_choice_of_colors(tmp_path: Path) -> None:
+    spec, data = xy()
+    plain = export_graph(spec, data, str(tmp_path / "a.png"), "png", 100)
+    asked = export_graph(spec, data, str(tmp_path / "b.png"), "png", 100, "cmyk")
+    assert Path(plain).read_bytes() == Path(asked).read_bytes()
+
+
+def test_a_copied_graph_is_the_png_and_a_drawing(tmp_path: Path) -> None:
+    spec, data = xy()
+    png = Path(export_graph(spec, data, str(tmp_path / "g.png"), ExportFormat.PNG, 300))
+    copied = copy_graph(spec, data, "svg")
+    assert copied.png == png.read_bytes()
+    svg = copied.vector.decode("utf-8")
+    assert 'width="255.118' in svg  # 9 cm in points
+    assert "<text" not in svg  # drawn as shapes: the font need not be installed
+    pdf = copy_graph(spec, data, "pdf")
+    assert pdf.vector.startswith(b"%PDF") and b"/FontFile2" in pdf.vector
 
 
 def test_pdf_embeds_the_font(tmp_path: Path) -> None:
@@ -127,7 +195,7 @@ def test_a_failed_export_leaves_no_file(tmp_path: Path) -> None:
     target = tmp_path / "existing.png"
     target.write_bytes(b"old")
     with pytest.raises(ValueError):
-        export_graph(replace(spec, variant=ChartVariant.LINE), None, str(target), "tiff")
+        export_graph(replace(spec, variant=ChartVariant.LINE), None, str(target), "bmp")
     assert target.read_bytes() == b"old"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["existing.png"]
 

@@ -66,7 +66,7 @@ DECIMAL_PLACES_MAX = 15
 
 GRAPH_SIZE_RANGE = (1.0, 50.0)
 """Smallest and largest custom page side, in cm (as the Format dialog's)."""
-EXPORT_FORMATS = ("png", "svg", "pdf")
+EXPORT_FORMATS = ("png", "tiff", "svg", "pdf")
 EXPORT_FORMAT_DEFAULT = "png"
 PNG_DPI_DEFAULT = 300
 PNG_DPI_MIN, PNG_DPI_MAX = 72, 1200
@@ -450,7 +450,7 @@ class Settings(QObject):
 
     @property
     def export_format(self) -> str:
-        """The format the Export dialog starts with: "png", "svg" or "pdf"."""
+        """The format the Export dialog starts with: one of ``EXPORT_FORMATS``."""
         value = str(self._store.value(self.EXPORT_FORMAT, EXPORT_FORMAT_DEFAULT))
         return value if value in EXPORT_FORMATS else EXPORT_FORMAT_DEFAULT
 
@@ -462,7 +462,7 @@ class Settings(QObject):
 
     @property
     def png_dpi(self) -> int:
-        """The PNG resolution the Export dialog starts with."""
+        """The resolution of images (PNG and TIFF) the Export dialog starts with."""
         try:
             dpi = int(str(self._store.value(self.PNG_DPI, PNG_DPI_DEFAULT)))
         except ValueError:

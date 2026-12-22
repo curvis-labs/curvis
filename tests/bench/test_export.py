@@ -1,4 +1,5 @@
-"""Benchmarks for graph export. Target: export a 300 dpi PDF/PNG < 1 s (CLAUDE.md).
+"""Benchmarks for graph export. Target: export a 300 dpi PDF/PNG < 1 s (CLAUDE.md); a TIFF
+meets the same target (ROADMAP step 10.1).
 
 Each round writes one file with :func:`curvis.charts.render_mpl.export.export_graph`, the
 function the scheduler runs in a worker process. Matplotlib is imported before the
@@ -62,11 +63,17 @@ GRAPHS: dict[str, Callable[[], tuple[ChartSpec, ChartData]]] = {
 }
 
 
-def run_export(benchmark: Any, tmp_path: Path, graph: str, fmt: ExportFormat) -> None:
+def run_export(
+    benchmark: Any, tmp_path: Path, graph: str, fmt: ExportFormat, colors: str = "rgb"
+) -> None:
     spec, data = GRAPHS[graph]()
     path = str(tmp_path / f"graph.{fmt.value}")
-    export_graph(spec, data, path, fmt, DPI)  # imports Matplotlib, as a worker's first export
-    benchmark.pedantic(export_graph, args=(spec, data, path, fmt, DPI), rounds=10, warmup_rounds=1)
+    export_graph(
+        spec, data, path, fmt, DPI, colors
+    )  # imports Matplotlib, as a worker's first export
+    benchmark.pedantic(
+        export_graph, args=(spec, data, path, fmt, DPI, colors), rounds=10, warmup_rounds=1
+    )
     assert Path(path).stat().st_size > 0
     assert benchmark.stats.stats.min < EXPORT_TARGET_S
 
@@ -79,8 +86,20 @@ def test_export_xy_pdf_300_dpi(benchmark: Any, tmp_path: Path) -> None:
     run_export(benchmark, tmp_path, "xy", ExportFormat.PDF)
 
 
+def test_export_xy_tiff_300_dpi(benchmark: Any, tmp_path: Path) -> None:
+    run_export(benchmark, tmp_path, "xy", ExportFormat.TIFF)
+
+
+def test_export_xy_cmyk_tiff_300_dpi(benchmark: Any, tmp_path: Path) -> None:
+    run_export(benchmark, tmp_path, "xy", ExportFormat.TIFF, "cmyk")
+
+
 def test_export_bar_png_300_dpi(benchmark: Any, tmp_path: Path) -> None:
     run_export(benchmark, tmp_path, "bar", ExportFormat.PNG)
+
+
+def test_export_bar_tiff_300_dpi(benchmark: Any, tmp_path: Path) -> None:
+    run_export(benchmark, tmp_path, "bar", ExportFormat.TIFF)
 
 
 def test_export_bar_pdf_300_dpi(benchmark: Any, tmp_path: Path) -> None:
