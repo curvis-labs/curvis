@@ -16,7 +16,9 @@ Definitions (as in ``validation/r/scripts/dose_response.R``):
   model in the free parameters (the delta method).
 
 After lmfit stops, a few Gauss-Newton steps (each halved until it lowers the RSS)
-finish the minimisation, so the parameters match R to well within 1e-6.
+finish the minimisation, so the parameters match R to well within 1e-6. When the
+curve goes almost exactly through the points, the RSS is too coarse to judge the last
+steps, so these are judged by their length.
 
 A fit is **ambiguous** when it converged but the data do not determine the parameters:
 a parameter has no effect on the curve, JᵀJ is numerically singular, two parameters
@@ -46,6 +48,9 @@ NOT_CONVERGED_MESSAGE = (
 )
 BAD_RESIDUAL = 1e100
 """Residual used where the curve is not defined, so the minimiser steps back."""
+CLOSE_FIT = 1e-3
+"""Residuals smaller than this share of Y (as root sums of squares) make the RSS too coarse
+to judge the last steps of a fit."""
 MIN_RCOND = 1e-12
 """Smallest reciprocal condition number of the column-scaled JᵀJ."""
 
@@ -220,6 +225,58 @@ def _polish(
         p, rss = q, rss_q
         if done:
             break
+    if rss < CLOSE_FIT**2 * float(np.dot(y, y) if sw is None else np.dot(sw * y, sw * y)):
+        p = _finish(model, x, y, p, free, low, high, sw)
+    return p
+
+
+def _finish(
+    model: FitModel,
+    x: FloatArray,
+    y: FloatArray,
+    p: FloatArray,
+    free: npt.NDArray[np.bool_],
+    low: FloatArray,
+    high: FloatArray,
+    sw: FloatArray | None = None,
+) -> FloatArray:
+    """The last Gauss-Newton steps, judged by their own length instead of the RSS.
+
+    Near the minimum the RSS changes with the square of the distance, so its rounding
+    error hides steps that still matter: when the residuals are far smaller than Y (NIST's
+    Lanczos3), up to 1e-6 of a parameter. The step itself is accurate there. A step is
+    taken only when it is tiny and the next one, from where it ends, is shorter (length:
+    the change of the fitted values)."""
+
+    def step_at(p: FloatArray) -> tuple[FloatArray, float]:
+        jac = _jacobian(model, x, p)[:, free]
+        r = y - model.f(x, p)
+        if sw is not None:
+            jac = sw[:, None] * jac
+            r = sw * r
+        try:
+            step, *_ = np.linalg.lstsq(jac, r, rcond=None)
+        except np.linalg.LinAlgError:
+            return np.full(jac.shape[1], np.nan), math.inf
+        change = jac @ step
+        length = float(np.dot(change, change))
+        return step, length if math.isfinite(length) else math.inf
+
+    rss = _rss(model, x, y, p, sw)
+    step, length = step_at(p)
+    for _ in range(10):
+        if not length <= 1e-8 * rss or np.any(np.abs(step) > 1e-4 * np.abs(p[free])):
+            break  # not a last step
+        if np.all(np.abs(step) <= 1e-12 * np.abs(p[free])):
+            break  # at the minimum to working precision
+        q = p.copy()
+        q[free] = p[free] + step
+        if np.any(q < low) or np.any(q > high):
+            break
+        step_q, length_q = step_at(q)
+        if not length_q < length:
+            break
+        p, step, length = q, step_q, length_q
     return p
 
 
