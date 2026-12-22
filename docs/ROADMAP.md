@@ -284,7 +284,7 @@ For ELISA, BCA and qPCR standard curves.
 R references: inverting the fitted curve with `stats::uniroot` in the fixture script; `drc::ED(type = "absolute")` and `drc::LL.5` for 4PL and 5PL.
 
 **Done when**
-- [ ] Interpolated values match R fixtures for linear, polynomial, 4PL and 5PL standard curves, including unknowns outside the standards' range.
+- [x] Interpolated values match R fixtures for linear, polynomial, 4PL and 5PL standard curves, including unknowns outside the standards' range.
 
 **Decisions to confirm**
 - How unknowns are marked in the table (missing X, or a separate column role)?
