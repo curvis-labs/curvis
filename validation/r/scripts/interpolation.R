@@ -3,9 +3,9 @@
 #
 # Curvis: curvis.analysis.fit (to be written once this script is reviewed).
 #
-# Choices the project owner is asked to confirm (see the pull request): unknowns are the
-# rows with a Y and no X; interpolation is an option of every curve fit; the interval
-# includes the unknown's own scatter.
+# Decisions (confirmed by the project owner, Dec 22, 2026): unknowns are the rows with a Y
+# and no X; interpolation is an option of every curve fit; the interval includes the
+# unknown's own scatter.
 #
 # Definitions:
 # - Unknown: a row with at least one Y value and no X value, per series. Its Y is the
