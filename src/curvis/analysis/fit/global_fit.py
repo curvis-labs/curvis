@@ -185,11 +185,13 @@ class GlobalModel(FitModel):
             changed = True
         return self.theta_from(params) if changed else p
 
-    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
+    def rejected(self, p: FloatArray, free: tuple[bool, ...], x: FloatArray) -> str:
         """The first series' reason, if the model does not accept its parameters."""
         base_free = self._base_free(free)
-        for params, label in zip(self.expand(p), self.series_labels, strict=True):
-            why = self.base.rejected(params, base_free)
+        for params, label, sl in zip(
+            self.expand(p), self.series_labels, self._slices(x), strict=True
+        ):
+            why = self.base.rejected(params, base_free, x[sl])
             if why:
                 return f"{why} ({label})"
         return ""

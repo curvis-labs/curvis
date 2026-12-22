@@ -751,13 +751,25 @@ def dose_response(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
 
 
 def _curve_spec(key: str) -> Any:
+    from curvis.analysis.fit import kinetics
+    from curvis.analysis.fit.binding import (
+        COMPETITIVE_BINDING,
+        ONE_SITE_BINDING,
+        TWO_SITE_BINDING,
+    )
     from curvis.analysis.fit.five_pl import FIVE_PL
-    from curvis.analysis.fit.kinetics import EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN
+    from curvis.analysis.fit.growth import GOMPERTZ_GROWTH
     from curvis.analysis.fit.multiphase import BELL_SHAPED, BIPHASIC
     from curvis.analysis.fit.shape import GAUSSIAN
+    from curvis.analysis.fit.sigmoid import BOLTZMANN
 
-    specs = (BIPHASIC, BELL_SHAPED, EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN, GAUSSIAN,
-             FIVE_PL)  # fmt: skip
+    specs = (
+        BIPHASIC, BELL_SHAPED, GAUSSIAN, FIVE_PL, BOLTZMANN, GOMPERTZ_GROWTH,
+        ONE_SITE_BINDING, TWO_SITE_BINDING, COMPETITIVE_BINDING,
+        kinetics.EXP_ASSOCIATION, kinetics.EXP_DECAY, kinetics.MICHAELIS_MENTEN,
+        kinetics.TWO_PHASE_ASSOCIATION, kinetics.TWO_PHASE_DECAY,
+        kinetics.SUBSTRATE_INHIBITION, kinetics.ALLOSTERIC_SIGMOIDAL,
+    )  # fmt: skip
     return next(s for s in specs if s.key == key)
 
 
@@ -772,6 +784,10 @@ def _nonlinear_curve(key: str, inputs: Mapping[str, Any]) -> Mapping[str, npt.Ar
     from curvis.analysis.fit.nonlinear import curve_points, derived_value, fit_curve, uses_fixed
 
     spec = _curve_spec(key)
+    if key == "competitive_binding":
+        from curvis.analysis.fit.binding import competitive_binding
+
+        spec = competitive_binding(float(inputs["radioligand"]), float(inputs["kd"]))
     fixed = {k: float(v) for k, v in inputs["fixed"].items()}
     x_is_log = bool(inputs.get("x_is_log", False))
     points = curve_points(spec, inputs["x"], inputs["y"], x_is_log, _x_range(inputs))
@@ -810,7 +826,9 @@ def _nonlinear_curve(key: str, inputs: Mapping[str, Any]) -> Mapping[str, npt.Ar
 
 
 for _key in ("biphasic", "bell_shaped", "exp_association", "exp_decay", "michaelis_menten",
-             "gaussian", "five_pl"):  # fmt: skip
+             "gaussian", "five_pl", "boltzmann", "gompertz_growth", "one_site_binding",
+             "two_site_binding", "competitive_binding", "two_phase_association",
+             "two_phase_decay", "substrate_inhibition", "allosteric_sigmoidal"):  # fmt: skip
     adapter(_key)(lambda inputs, key=_key: _nonlinear_curve(key, inputs))
 
 

@@ -83,9 +83,9 @@ class FitModel(ABC):
         the parameters that are free and unbounded, which alone may change."""
         return p
 
-    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
-        """Why ``p``, where a fit ended, is not a form of the curve that is reported ("":
-        it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
+    def rejected(self, p: FloatArray, free: tuple[bool, ...], x: FloatArray) -> str:
+        """Why ``p``, where a fit to points at ``x`` ended, is not a form of the curve that
+        is reported ("": it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
         return ""
 
 
@@ -481,7 +481,7 @@ def fit_model(
                 se[var_index] = se_free
                 ci_low[var_index] = p[var_index] - qt * se_free
                 ci_high[var_index] = p[var_index] + qt * se_free
-    refused = model.rejected(p, unbounded)
+    refused = model.rejected(p, unbounded, x)
     if status is FitStatus.OK and refused:
         status = FitStatus.AMBIGUOUS
         message = f"The fit is ambiguous: {refused}."

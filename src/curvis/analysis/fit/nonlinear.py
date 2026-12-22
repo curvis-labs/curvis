@@ -122,6 +122,8 @@ class CurveSpec:
     """More names a user may write to fix a parameter (normalised, see :func:`name_key`)."""
     bounds: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     """The limits a parameter stays within; a fit that ends on one is ambiguous."""
+    no_negative_x: bool = False
+    """Points with X < 0 are left out: the curve has no value there."""
     max_nfev: int = 500
     """Model evaluations per start (with the analytic Jacobian a fit that converges needs
     far fewer); keeps a fit that cannot converge from taking long."""
@@ -156,7 +158,11 @@ def curve_points(
         from curvis.analysis.fit.dose_response import dose_response_points
 
         return dose_response_points(x, list(columns), x_is_log, x_range)
-    return fit_points(x, list(columns), x_range)
+    points = fit_points(x, list(columns), x_range)
+    if spec.no_negative_x:
+        keep = points.x >= 0
+        return Points(points.x[keep], points.y[keep])
+    return points
 
 
 def fit_curve(

@@ -105,6 +105,7 @@ def series_tables(
     *,
     log_x: bool = False,
     x_is_log: bool = False,
+    no_negative_x: bool = False,
 ) -> tuple[list[PointTable], list[int]]:
     """The points of each series and how many of each could not be weighted."""
     tables, left_out = [], []
@@ -112,6 +113,7 @@ def series_tables(
         t = table_points(
             x, s.columns, xr, error=s.error, means=options.means, log_x=log_x,
             x_is_log=x_is_log, sd=options.weighting is Weighting.SD2,
+            no_negative_x=no_negative_x,
         )  # fmt: skip
         t, dropped = weighable(options.weighting, t)
         tables.append(t)

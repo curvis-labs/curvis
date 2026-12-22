@@ -104,7 +104,7 @@ class FivePL(FitModel):
         rss = np.where(coef[:, 1] >= coef[:, 0], rss, np.inf)  # Top at or above Bottom
         return ranked(np.column_stack([coef, lec, h, s]), rss) or [fallback]
 
-    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
+    def rejected(self, p: FloatArray, free: tuple[bool, ...], x: FloatArray) -> str:
         if free[BOTTOM] and free[TOP] and p[TOP] < p[BOTTOM]:
             return "the fit ended with Top below Bottom"
         return ""

@@ -115,10 +115,11 @@ def table_points(
     log_x: bool = False,
     x_is_log: bool = False,
     sd: bool = True,
+    no_negative_x: bool = False,
 ) -> PointTable:
     """The points of one series (see the module docstring). ``log_x``: the model is
     written on log10 of X; unless ``x_is_log``, negative X values are left out and X is
-    turned into its log. Without ``sd`` (and without ``means``) the rows' SDs are not
+    turned into its log. ``no_negative_x``: they are left out on a linear X too. Without ``sd`` (and without ``means``) the rows' SDs are not
     computed (NaN): only 1/SD² weighting needs them."""
     x_range = x_range or ALL_X
     xs = np.asarray(x, dtype=np.float64)
@@ -130,7 +131,7 @@ def table_points(
             raise ValueError("every Y column must have the length of the X column")
         m[:, j] = np.where(np.isfinite(a), a, np.nan)
     bad_x = ~np.isfinite(xs) | (xs < x_range.low) | (xs > x_range.high)
-    if log_x and not x_is_log:
+    if (log_x and not x_is_log) or no_negative_x:
         bad_x |= xs < 0
     m[bad_x, :] = np.nan
     have = np.isfinite(m)
