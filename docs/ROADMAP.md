@@ -325,7 +325,7 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 
 **Done when**
 - [x] TIFF output matches PNG output (image-diff test); 300 dpi export stays under 1 s.
-- [ ] A copied graph pastes into Word, PowerPoint and LibreOffice on each platform.
+- [ ] A copied graph pastes into Word, PowerPoint and LibreOffice on each platform. (Checked Dec 22, 2026: Word and PowerPoint of Office 365 on Windows, as an SVG; LibreOffice on Linux, as an image. Still to check: LibreOffice on Windows, and macOS.)
 
 **Decided (Dec 22, 2026)**
 - RGB and CMYK. RGB is the default; CMYK is converted for coated paper (FOGRA39, a CC0 profile bundled with Curvis).

@@ -1406,6 +1406,48 @@
       ]
     },
     {
+      "name": "test_export_bar_tiff_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_bar_tiff_300_dpi",
+      "stats": {
+        "min": 0.05615098699996679
+      },
+      "runs": [
+        {
+          "min": 0.05641950299997234,
+          "median": 0.0578049884999956
+        },
+        {
+          "min": 0.05615098699996679,
+          "median": 0.057121731999984604
+        },
+        {
+          "min": 0.05886151000004247,
+          "median": 0.060393537499976446
+        }
+      ]
+    },
+    {
+      "name": "test_export_xy_cmyk_tiff_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_xy_cmyk_tiff_300_dpi",
+      "stats": {
+        "min": 0.13304047299993726
+      },
+      "runs": [
+        {
+          "min": 0.1341023110000208,
+          "median": 0.1359445460000046
+        },
+        {
+          "min": 0.13357466100001147,
+          "median": 0.13598505000001637
+        },
+        {
+          "min": 0.13304047299993726,
+          "median": 0.1349572084999977
+        }
+      ]
+    },
+    {
       "name": "test_export_xy_pdf_300_dpi",
       "fullname": "tests/bench/test_export.py::test_export_xy_pdf_300_dpi",
       "stats": {
@@ -1444,6 +1486,27 @@
         {
           "min": 0.2009286807693114,
           "median": 0.2564403055010013
+        }
+      ]
+    },
+    {
+      "name": "test_export_xy_tiff_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_xy_tiff_300_dpi",
+      "stats": {
+        "min": 0.1036791159999666
+      },
+      "runs": [
+        {
+          "min": 0.10395525499998826,
+          "median": 0.10492413350000618
+        },
+        {
+          "min": 0.10383958599999232,
+          "median": 0.10496522299999356
+        },
+        {
+          "min": 0.1036791159999666,
+          "median": 0.10503203250004844
         }
       ]
     },
