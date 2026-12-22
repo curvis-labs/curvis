@@ -196,6 +196,7 @@ def residuals(
     weights: Sequence[FloatArray],
     ids: Sequence[str],
     names: Sequence[str],
+    weighted: bool = False,
 ) -> tuple[SeriesResiduals, ...]:
     out = []
     for t, f, w, sid, name in zip(tables, fits, weights, ids, names, strict=True):
@@ -212,6 +213,8 @@ def residuals(
                 tuple(float(v) for v in fitted),
                 tuple(float(v) for v in r),
                 tuple(float(v) for v in np.sqrt(w) * r),
+                tuple(int(v) for v in t.row),
+                weighted,
             )
         )
     return tuple(out)
@@ -433,7 +436,7 @@ def extras(
         tuple(notes(options, left_out, names)),
         d.warnings,
         d.tables,
-        residuals(tables, fits, weights, ids, names),
+        residuals(tables, fits, weights, ids, names, options.weighted),
     )
 
 

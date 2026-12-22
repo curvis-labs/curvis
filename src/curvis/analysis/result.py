@@ -268,6 +268,10 @@ class SeriesResiduals:
     fitted: tuple[float, ...]
     residual: tuple[float, ...]
     weighted: tuple[float, ...]
+    rows: tuple[int, ...] = ()
+    """The table row (0-based) of each point."""
+    weighted_fit: bool = False
+    """The fit was weighted (``weighted`` then differs from ``residual``)."""
 
 
 @dataclass(frozen=True)

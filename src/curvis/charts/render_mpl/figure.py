@@ -587,6 +587,8 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
 
     styles = {s.source: s for s in spec.series}
     broken = has_break(layout)
+    if data.zero_line:
+        ax.axhline(0.0, color=spec.palette.ink, linewidth=AXIS_WIDTH_PT, zorder=1.5)
     for curve in data.curves:
         style = styles.get(curve.series_source)
         if style is None or not style.visible or len(curve.px) == 0:

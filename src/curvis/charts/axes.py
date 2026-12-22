@@ -816,6 +816,8 @@ def _xy_bounds(spec: ChartSpec, data: ChartData | None) -> tuple[float, float, f
             ys.append(km.py)
             if spec.show_bands:
                 ys += [km.low, km.high]
+        if data.zero_line and xs:
+            ys.append(np.zeros(1))  # a residual plot shows its line at 0
     x_low, x_high = _bounds(xs)
     y_low, y_high = _bounds(ys)
     return x_low, x_high, y_low, y_high

@@ -142,6 +142,7 @@ class ParamsForm(QWidget):
         self.fixed: FixedTable | None = None
         self.equation: EquationPanel | None = None
         self.compare: CollapsibleSection | None = None
+        self.diagnostics: CollapsibleSection | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         main = form_layout()
@@ -149,6 +150,7 @@ class ParamsForm(QWidget):
         self.advanced: CollapsibleSection | None = None
         advanced_form = form_layout()
         compare_form = form_layout()
+        diagnostics_form = form_layout()
         defaults = analysis_type.default_params()
         for f, info in param_fields(analysis_type.params_type):
             if info.editor == "shared":
@@ -192,6 +194,8 @@ class ParamsForm(QWidget):
             form = advanced_form if info.advanced else main
             if f.name == "compare_method":
                 form = compare_form
+            if info.section == "diagnostics":
+                form = diagnostics_form
             if isinstance(widget, QCheckBox):
                 form.addRow(widget)
             else:
@@ -231,12 +235,30 @@ class ParamsForm(QWidget):
         self._fill_compare()
         self._update_enabled()
         self.show_parameters()
+        if diagnostics_form.rowCount():
+            self.diagnostics = CollapsibleSection("Dia&gnostics", parent=self)
+            self.diagnostics.setObjectName("diagnostics_section")
+            self.diagnostics.content_layout.addLayout(diagnostics_form)
+            layout.addWidget(self.diagnostics)
+            self._expand_diagnostics(defaults)
         if advanced_form.rowCount():
             self.advanced = CollapsibleSection(parent=self)
             self.advanced.content_layout.addLayout(advanced_form)
             layout.addWidget(self.advanced)
         if not main.rowCount() and self.advanced is None:
             main.addRow(secondary_label("This analysis has no options."))
+
+    def _expand_diagnostics(self, params: Params) -> None:
+        """Open the Diagnostics section when ``params`` tick any of its tests."""
+        if self.diagnostics is None:
+            return
+        ticked = any(
+            bool(getattr(params, f.name, False))
+            for f, info in param_fields(self.analysis_type.params_type)
+            if info.section == "diagnostics"
+        )
+        if ticked:
+            self.diagnostics.set_expanded(True)
 
     def _fixed_table(self, defaults: Params) -> FixedTable:
         fit = _curve_fit(self.analysis_type)
@@ -452,6 +474,7 @@ class ParamsForm(QWidget):
         self._fill_compare()
         self._update_enabled()
         self.show_parameters()
+        self._expand_diagnostics(params)
 
     def parameter_rows(self) -> list[list[str]]:
         """The rows of *Parameters*: each parameter the fit reports; for a user-defined
@@ -509,6 +532,8 @@ class ParamsForm(QWidget):
                 continue
             if f.name in ("shared", "compare", "compare_method"):
                 continue  # the parameter table, and the Compare section after it
+            if info.section == "diagnostics":
+                continue  # its own section, before Advanced
             widgets.append(self.fields[f.name])
         if self.x_range is not None:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
@@ -526,6 +551,14 @@ class ParamsForm(QWidget):
                 self.fields["compare"],
                 self.fields["compare_method"],
             ]
+        if self.diagnostics is not None:
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            tests = [
+                self.fields[f.name]
+                for f, info in param_fields(self.analysis_type.params_type)
+                if info.section == "diagnostics"
+            ]
+            widgets[position:position] = [self.diagnostics.toggle, *tests]
         return widgets
 
 

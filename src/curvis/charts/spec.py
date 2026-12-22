@@ -71,6 +71,8 @@ class ChartVariant(StrEnum):
     family; since 1.5)."""
     KAPLAN_MEIER = "kaplan_meier"
     INTERACTION = "interaction"
+    RESIDUALS = "residual_plot"
+    """The residuals of a curve fit against X, with a line at 0 (XY family; since 1.6)."""
 
     @property
     def family(self) -> ChartFamily:
@@ -80,6 +82,8 @@ class ChartVariant(StrEnum):
     def label(self) -> str:
         if self is ChartVariant.QQ_PLOT:
             return "QQ plot"
+        if self is ChartVariant.RESIDUALS:
+            return "Residual plot"
         return self.value.replace("_", " ").capitalize()
 
 
@@ -95,6 +99,7 @@ _VARIANT_FAMILY = {
     ChartVariant.QQ_PLOT: ChartFamily.BAR,
     ChartVariant.KAPLAN_MEIER: ChartFamily.SURVIVAL,
     ChartVariant.INTERACTION: ChartFamily.INTERACTION,
+    ChartVariant.RESIDUALS: ChartFamily.XY,
 }
 
 
@@ -102,8 +107,13 @@ COMPARISON_VARIANTS = frozenset(
     {ChartVariant.BAR, ChartVariant.BOX, ChartVariant.VIOLIN, ChartVariant.COLUMN_SCATTER}
 )
 """Variants that draw comparison brackets (grouped: only within a cluster)."""
-XY_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE, ChartVariant.INTERACTION})
+XY_VARIANTS = frozenset(
+    {ChartVariant.SCATTER, ChartVariant.LINE, ChartVariant.INTERACTION, ChartVariant.RESIDUALS}
+)
 """Variants drawn as points with error bars (an interaction graph draws its lines so)."""
+ANALYSIS_VARIANTS = frozenset({ChartVariant.INTERACTION, ChartVariant.RESIDUALS})
+"""Variants that draw the results of an analysis (:attr:`ChartSpec.analysis_id`) rather
+than the table's columns."""
 LINE_VARIANTS = frozenset({ChartVariant.LINE, ChartVariant.INTERACTION})
 """Variants that always join their points with a line."""
 GROUPABLE_VARIANTS = frozenset(
@@ -637,8 +647,9 @@ class ChartSpec:
     legend_position: LegendPosition = LegendPosition.OUTSIDE
     """Where the legend goes (when the graph shows one)."""
     analysis_id: str | None = None
-    """The two-way ANOVA an interaction graph draws (Interaction family only). Its series
-    are the category groups of the table: one line per level of the second factor."""
+    """The analysis the graph draws: the two-way ANOVA of an interaction graph (its series
+    are the category groups of the table: one line per level of the second factor), or
+    the curve fit of a residual plot (its series are the fit's series)."""
     show_bands: bool = True
     """Survival graphs: draw the 95% confidence band of each curve."""
     grouping: Grouping = Grouping.NONE
@@ -763,8 +774,12 @@ def spec_problem(spec: ChartSpec) -> str | None:
     """Why ``spec`` is not a valid chart spec, or None."""
     if spec.variant.family is not spec.family:
         return f"variant {spec.variant} does not belong to family {spec.family}"
-    if (spec.family is ChartFamily.INTERACTION) != (spec.analysis_id is not None):
+    if (spec.variant in ANALYSIS_VARIANTS) != (spec.analysis_id is not None):
+        if spec.variant is ChartVariant.RESIDUALS:
+            return "a residual plot names the curve fit it draws"
         return "an interaction graph, and only one, names the two-way ANOVA it draws"
+    if spec.variant is ChartVariant.RESIDUALS and spec.y_axis.scale is not Scale.LINEAR:
+        return "a residual plot's Y axis is linear"
     sources = [s.source for s in spec.series]
     if len(set(sources)) != len(sources):
         return "a series is listed twice"

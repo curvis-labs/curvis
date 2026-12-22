@@ -408,6 +408,7 @@ class DocumentTab(QWidget, StyleActions):
         """Delete ``analysis_id`` (default: the one shown) after a warning, as an
         undoable step. Its fitted curves leave the graphs that show them."""
         from curvis.core import drawn_by, overlaid_on, remove_analysis
+        from curvis.core.analysis_commands import drawn_kind
         from curvis.ui.close_table_dialog import DeleteDialog
 
         analysis_id = analysis_id or self.current_analysis_id
@@ -425,9 +426,11 @@ class DocumentTab(QWidget, StyleActions):
         items = (
             [f"Its fitted curves on {graphs} graph{'s' if graphs > 1 else ''}"] if graphs else []
         )
-        drawing = len(drawn_by(self.document, analysis_id))
-        if drawing:
-            items.append(f"{drawing} interaction graph{'s' if drawing > 1 else ''} drawn from it")
+        kinds: dict[str, int] = {}
+        for g in drawn_by(self.document, analysis_id):
+            kinds[drawn_kind(g)] = kinds.get(drawn_kind(g), 0) + 1
+        for kind, count in kinds.items():
+            items.append(f"{count} {kind}{'s' if count > 1 else ''} drawn from it")
         dialog = DeleteDialog(
             "Delete analysis",
             f"Deleting “{name}” removes the analysis and its results from the project.",
@@ -532,6 +535,31 @@ class DocumentTab(QWidget, StyleActions):
 
             names = graph_series_names(table, spec)
             spec = apply_style(spec, defaults.style, ALL_PARTS, names).spec
+        try:
+            self.document.execute(add_graph(self.document, spec))
+        except CommandError as exc:
+            self.message.emit(str(exc))
+            return False
+        self.show_graph()
+        self.graph_panel.set_current(spec.id)
+        return True
+
+    def plot_residuals(self, analysis_id: str | None = None) -> bool:
+        """Make a residual plot of the curve fit ``analysis_id`` (default: the one shown
+        in the Results panel) and show it."""
+        from curvis.charts.builder import residual_problem, residual_spec
+        from curvis.core import add_graph
+
+        analysis_id = analysis_id or self.current_analysis_id
+        if analysis_id is None:
+            return False
+        analysis = next((a for a in self.document.analyses if a.id == analysis_id), None)
+        problem = residual_problem(analysis)
+        if problem is not None or analysis is None:
+            self.message.emit(f"{problem}.")
+            return False
+        table = self.document.table(analysis.table_id)
+        spec = residual_spec(table, analysis, self._graph_defaults())
         try:
             self.document.execute(add_graph(self.document, spec))
         except CommandError as exc:

@@ -216,6 +216,7 @@ BAR_LOG_NOTE = "Bars start at 0, which a log axis cannot show."
 HISTOGRAM_LOG_NOTE = "Histogram bins are equally wide, so this axis stays linear."
 QQ_NOTE = "QQ plots use the symbol, color and legend of a series."
 QQ_LOG_NOTE = "QQ plots compare values with a normal distribution, so this axis stays linear."
+RESIDUAL_LOG_NOTE = "Residuals are above and below 0, so this axis stays linear."
 Y_ANGLE_NOTE = "Y axis labels are always horizontal."
 CATEGORY_TICKS_NOTE = "It has no gridlines, tick step or number options."
 NONE = "None"
@@ -1997,6 +1998,7 @@ class FormatDialog(QDialog):
         levels_x = self.spec.family is ChartFamily.INTERACTION and key == "x_axis"
         histogram = variant is ChartVariant.HISTOGRAM
         qq = variant is ChartVariant.QQ_PLOT
+        residual_y = variant is ChartVariant.RESIDUALS and key == "y_axis"
         category_key = "y_axis" if variant in HORIZONTAL_VARIANTS else "x_axis"
         categorical = (
             self.spec.family is ChartFamily.BAR
@@ -2024,7 +2026,7 @@ class FormatDialog(QDialog):
         self.break_share.setEnabled(not categorical and axis.has_break)
         if categorical:
             self.decimals.setEnabled(False)
-        self.log.setEnabled(not (categorical or bars or histogram or qq))
+        self.log.setEnabled(not (categorical or bars or histogram or qq or residual_y))
         self.label_angle.setEnabled(key == "x_axis")
         axis_note = LEVEL_AXIS_NOTE if levels_x else CATEGORY_AXIS_NOTE
         if categorical:
@@ -2037,6 +2039,8 @@ class FormatDialog(QDialog):
             )
         elif qq:
             first = QQ_LOG_NOTE
+        elif residual_y:
+            first = RESIDUAL_LOG_NOTE
         else:
             first = ""
         notes = [first]

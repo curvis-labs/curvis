@@ -139,7 +139,7 @@ def remove_analysis(doc: Document, analysis_id: str) -> Command:
         for g in overlaid
     ]
     graphs += [SetGraph(replace(g, comparisons=None), "Remove comparisons") for g in comparing]
-    graphs += [SetGraph(g, "Delete interaction graph", remove=True) for g in drawing]
+    graphs += [SetGraph(g, f"Delete {drawn_kind(g)}", remove=True) for g in drawing]
     return CommandGroup(summary, [*graphs, command])
 
 
@@ -158,5 +158,13 @@ def compared_on(doc: Document, analysis_id: str) -> list[ChartSpec]:
 
 
 def drawn_by(doc: Document, analysis_id: str) -> list[ChartSpec]:
-    """The graphs that draw the results of ``analysis_id`` (interaction graphs)."""
+    """The graphs that draw the results of ``analysis_id`` (interaction graphs and
+    residual plots)."""
     return [g for g in doc.graphs if g.analysis_id == analysis_id]
+
+
+def drawn_kind(graph: ChartSpec) -> str:
+    """What a graph drawn from an analysis is: "interaction graph" or "residual plot"."""
+    from curvis.charts.spec import ChartVariant
+
+    return "residual plot" if graph.variant is ChartVariant.RESIDUALS else "interaction graph"

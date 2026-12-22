@@ -53,6 +53,7 @@ from curvis.analysis.result import (
     PairP,
     PDisplay,
     Result,
+    SeriesResiduals,
     p_phrase,
     stars,
 )
@@ -126,6 +127,8 @@ class ChartInputs:
     no test)."""
     p_display: PDisplay = DEFAULT_P_DISPLAY
     """How P values are shown (Settings), for brackets labelled with their P value."""
+    residuals: tuple[SeriesResiduals, ...] | None = None
+    """Residual plots: the fit's residuals (None: it has no result)."""
 
 
 def data_key(spec: ChartSpec) -> object:
@@ -157,6 +160,8 @@ def gather(
     gone are counted, not drawn."""
     if spec.family is ChartFamily.INTERACTION:
         return _gather_interaction(table, spec, results)
+    if spec.variant is ChartVariant.RESIDUALS:
+        return _gather_residuals(spec, results)
     if spec.family is ChartFamily.SURVIVAL:
         return _gather_survival(table, spec, results, p_display)
     by_source = {s.group_id or s.column_ids[0]: s for s in series(table)}
@@ -220,6 +225,18 @@ def _gather_interaction(
     return ChartInputs(spec, None, (), missing=missing, notes=notes, cells=cells, line_names=names)
 
 
+def _gather_residuals(spec: ChartSpec, results: Mapping[str, Result]) -> ChartInputs:
+    result = results.get(spec.analysis_id or "")
+    if result is None:
+        return ChartInputs(spec, None, (), notes=(NO_FIT_RESULT,))
+    found = {r.series_id: r for r in result.residuals}
+    if not result.residuals:
+        return ChartInputs(spec, None, (), notes=(NO_RESIDUALS,), residuals=())
+    missing = sum(1 for s in spec.series if s.source not in found)
+    notes: tuple[str, ...] = ()
+    return ChartInputs(spec, None, (), missing=missing, notes=notes, residuals=result.residuals)
+
+
 def _gather_survival(
     table: Table,
     spec: ChartSpec,
@@ -250,6 +267,8 @@ def _gather_survival(
     )
 
 
+NO_FIT_RESULT = "The curve fit this graph draws has no results. Check it in the Results panel."
+NO_RESIDUALS = "The curve fit this graph draws has no fitted curve, so no residuals."
 NO_TWO_WAY_RESULT = (
     "The two-way ANOVA this graph draws has no results. Check it in the Results panel."
 )
@@ -442,6 +461,8 @@ class ChartData:
     p_text: str = ""
     """Survival graphs with comparisons: the P value text drawn in a corner of the plot,
     the test on one line and the P value under it ("Log-rank\nP = 0.012"), or "" for none."""
+    zero_line: bool = False
+    """Residual plots: draw a line at Y = 0."""
 
 
 # --- statistics ------------------------------------------------------------------------
@@ -608,6 +629,12 @@ def compute(inputs: ChartInputs) -> ChartData:
         return ChartData(
             spec.family, spec.variant, notes=(*notes, *problems), survival=drawn, p_text=p_text
         )
+    if spec.variant is ChartVariant.RESIDUALS:
+        xy, dropped = _residual_points(inputs)
+        if dropped:
+            s = "s" if dropped != 1 else ""
+            notes.append(f"{dropped} point{s} at or below 0 cannot be shown on a log X axis.")
+        return ChartData(spec.family, spec.variant, xy=xy, notes=tuple(notes), zero_line=True)
     if spec.family is ChartFamily.XY:
         xy, dropped = _xy(inputs)
         curves = _curves(inputs)
@@ -856,6 +883,47 @@ def _interaction(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int, tu
             )
         )
     return tuple(out), dropped, cells.levels_a
+
+
+def _residual_points(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
+    """Each residual (weighted, for a weighted fit) as a point at its X: the Y axis is
+    always linear."""
+    spec = inputs.spec
+    x_scale = spec.x_axis.scale
+    found = {r.series_id: r for r in inputs.residuals or ()}
+    out: list[XYSeriesData] = []
+    dropped = 0
+    for style in spec.series:
+        r = found.get(style.source)
+        if r is None:
+            continue
+        x = np.asarray(r.x, dtype=np.float64)
+        y = np.asarray(r.weighted, dtype=np.float64)
+        shown = np.isfinite(x) & np.isfinite(y)
+        drawable = shown & _log_mask(x, x_scale)
+        dropped += int(np.count_nonzero(shown & ~drawable))
+        keep = np.flatnonzero(drawable)
+        rows = np.asarray(r.rows, dtype=np.int64)[keep] if r.rows else keep.astype(np.int64)
+        xs, ys = x[keep], y[keep]
+        none = np.full(len(keep), np.nan)
+        out.append(
+            XYSeriesData(
+                source=style.source,
+                name=r.name,
+                px=_to_plot(xs, x_scale),
+                py=ys,
+                err_low=none,
+                err_high=none,
+                rows=rows,
+                x=xs,
+                y=ys,
+                error=none,
+                n=np.ones(len(keep), dtype=np.int64),
+                replicates=np.empty((len(keep), 0)),
+                error_bars=ErrorBars.NONE,
+            )
+        )
+    return tuple(out), dropped
 
 
 def _steps(times: FloatArray, values: FloatArray) -> tuple[FloatArray, FloatArray]:

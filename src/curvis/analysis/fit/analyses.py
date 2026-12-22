@@ -116,9 +116,9 @@ class FitParams(Params):
     weighting: str = param("none", "&Weighting", advanced=True, choices=WEIGHTING_CHOICES)
     """Since format 25 (step 9.4), as the other options below."""
     means: bool = param(False, "Fit the &mean of each row", advanced=True)
-    runs_test: bool = param(False, "R&uns test", advanced=True)
-    replicates_test: bool = param(False, "Re&plicates test (lack of fit)", advanced=True)
-    residual_normality: bool = param(False, "Normalit&y of residuals", advanced=True)
+    runs_test: bool = param(False, "R&uns test", section="diagnostics")
+    replicates_test: bool = param(False, "Re&plicates test (lack of fit)", section="diagnostics")
+    residual_normality: bool = param(False, "Normalit&y of residuals", section="diagnostics")
 
 
 RANGE_SEPARATOR = re.compile(r"\s*(?:\bto\b|…|\.\.|;)\s*", re.IGNORECASE)
