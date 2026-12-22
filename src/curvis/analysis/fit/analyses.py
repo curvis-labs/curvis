@@ -1466,6 +1466,7 @@ class FivePL(NonlinearCurve):
     label = "&5PL (asymmetric)"
     method = FIVE_PL_METHOD
     params_type = FivePLParams
+    weight = "heavy"  # its profile-likelihood intervals can take seconds for many series
     what = "a 5PL (asymmetric) curve"
     reports = "bottom, top, EC50, Hill slope and the asymmetry S"
     example = "bottom = 0"

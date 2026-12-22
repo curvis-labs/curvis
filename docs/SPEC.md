@@ -56,7 +56,7 @@ One calculation can be applied to many columns at once: it makes one calculated 
 
 ## Analyses
 
-Curvis has 20 built-in analyses in three families. The Analyze dialog shows only the analyses your table can support. It opens on the family that best fits the data: survival when there are time/event pairs, curve fits when there are XY pairs, and group comparisons otherwise.
+Curvis has 33 built-in analyses in three families, and fits equations you type yourself. The Analyze dialog shows only the analyses your table can support. It opens on the family that best fits the data: survival when there are time/event pairs, curve fits when there are XY pairs, and group comparisons otherwise.
 
 In the dialog the analyses of a family are one list, grouped in sections (for curve fits: linear, dose-response, binding, kinetics and shape-based), with recently used ones on top and a filter field to find one by name or by what it reports. The options sit under the data, level with *About this analysis* and never taller than it (a parameter table that does not fit scrolls): a fit's X range is two number fields, and parameters are fixed in a table (a *Fix* check box and a value per parameter), so nothing has to be typed in a syntax. This table is always shown, not in a collapsed Advanced section; a fit whose parameters cannot be fixed (linear and polynomial regression, user-defined fits) shows a read-only table of its parameters instead (for a user-defined fit with each parameter's initial value and limits, set in the equation dialog). A panel, *About this analysis*, explains the chosen analysis before it runs: for a fit, its equation and a sketch of its curve with the parameters marked (a fixed parameter shown at its value); for a test, its null hypothesis and assumptions; for every analysis, one sentence on what will run and when to use it.
 
@@ -121,7 +121,7 @@ Curve fits use lmfit (least-squares fitting with parameter constraints) and repo
 - *Validation.* `minpack.lm::nlsLM` with the same equations, each fit found again by a second R method; NIST's MGH17 (two-phase decay) and Rat42 (Boltzmann).
 
 **Profile-likelihood intervals** (since 1.6). Every curve fit with parameters can report 95% confidence intervals by profile likelihood: the values of a parameter that the extra-sum-of-squares F test does not reject when the other parameters are fitted again. They need not be symmetric, and hold the true value more reliably than estimate ± t · SE when the data determine a parameter poorly.
-- *Option.* A choice **Confidence intervals** in the fit's options: **Profile likelihood** (default for new fits) or **Symmetric (from the SE)**. The results name the method.
+- *Option.* A choice **Confidence intervals** in the fit's options: **Profile likelihood** (default for new fits) or **Symmetric (from the SE)**, in its Advanced section. The results name the method. Linear and polynomial regression have no choice: their profile-likelihood intervals are the symmetric ones.
 - *Results.* A side on which the data do not limit the parameter is shown as ∞ or −∞ (0 for a parameter that cannot change sign, such as Kd), with a note that says which parameter the data leave open. SEs, the confidence band and interpolated X values are the same with either choice.
 - *Definition.* `docs/models.md`, with the rules for signs, bounds, weighting, shared parameters and derived values.
 - *Stored.* An analysis stores its choice (format 27). Analyses of files from format 26 and earlier keep symmetric intervals, so no result changes when a project is opened.

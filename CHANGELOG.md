@@ -7,6 +7,14 @@ version opens in every later version.
 
 ### New
 
+- **Nine more curve fits**: Boltzmann sigmoid; one-site and two-site saturation binding and
+  competitive binding (with Ki from the radioligand's concentration and Kd); two-phase
+  exponential association and decay; substrate inhibition; allosteric sigmoidal; and
+  Gompertz growth. Each has every option of the other built-in fits.
+- **Profile-likelihood confidence intervals** for every curve fit, the default for new
+  fits. They need not be symmetric, and hold the true value more reliably when the data say
+  little about a parameter. *Confidence intervals* under Advanced switches back to symmetric
+  ones. Projects are saved in format 27; fits in older projects keep symmetric intervals.
 - **Interpolating unknowns from a standard curve**: a row with a Y value and no X is an
   unknown. Tick *Interpolate unknowns* in any curve fit (section *Interpolate*) to read
   its X from the fitted curve, with a 95% confidence interval. Unknowns outside the range

@@ -129,6 +129,8 @@ class _Problem:
         self.u = self.to_u(self.theta)
         slope = np.where(self.logged, np.abs(self.theta), 1.0)
         self.se_u = self.se / slope
+        self.bounded = np.isfinite(self.lower) | np.isfinite(self.upper)
+        self.any_bounded = bool(self.bounded.any())
 
     def to_u(self, theta: FloatArray) -> FloatArray:
         """The scale of the search: theta, or s·ln|theta| for a parameter that keeps its
@@ -505,7 +507,9 @@ class _At:
 
 
 def _allowed(q: _Problem, u: FloatArray) -> BoolArray:
-    ok = np.all((u >= q.lower) & (u <= q.upper), axis=1)
+    ok = np.ones(len(u), dtype=np.bool_)
+    if q.any_bounded:
+        ok = np.all((u >= q.lower) & (u <= q.upper), axis=1)
     for low, high in q.pairs:
         ok &= u[:, low] <= u[:, high]
     return np.asarray(ok, dtype=np.bool_)
@@ -516,13 +520,13 @@ def _refits(n: int, q: _Problem, u: FloatArray, moving: BoolArray, rough: bool) 
     were none, then, for a refit that breaks them, with bounded parameters on their bounds
     and pairs equal; the lowest RSS that respects them all."""
     found = yield _Request(n, u, moving, None, rough)
-    bounded = np.isfinite(q.lower) | np.isfinite(q.upper)
-    if not q.pairs and not bounded.any():
+    if not q.pairs and not q.any_bounded:
         return found
-    broken = np.flatnonzero(~_allowed(q, found.u) | ~np.isfinite(found.rss))
-    if not len(broken):
+    good = _allowed(q, found.u) & np.isfinite(found.rss)
+    if good.all():
         return found
-    bounds = [int(b) for b in np.flatnonzero(bounded)]
+    broken = np.flatnonzero(~good)
+    bounds = [int(b) for b in np.flatnonzero(q.bounded)]
     if len(bounds) + len(q.pairs) <= ENUMERATED:
         yield from _every_way(n, q, u, moving, rough, found, broken, bounds)
     else:

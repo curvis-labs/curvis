@@ -5,7 +5,7 @@ and a parameter that cannot be read keeps Run disabled with a message."""
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QLineEdit
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.analysis.base import Analysis
@@ -284,3 +284,73 @@ def test_a_stored_fixed_text_that_cannot_be_read_keeps_its_message(
     table.set_fixed("km", True)
     assert dialog.ok_button.isEnabled()
     assert dialog.params() == MichaelisMentenParams(fixed="Km = 2")
+
+
+def competition_tab(window: MainWindow) -> DocumentTab:
+    """X = 13 competitor concentrations, two replicates of binding with an IC50 of 1e-7."""
+    doc_tab = window.new_document()
+    doc: Document = doc_tab.document
+    table = doc.tables[0]
+    conc = 10.0 ** np.arange(-10, -3.9, 0.5)
+    rng = np.random.default_rng(3)
+    doc.execute(RemoveColumn(table.id, table.columns[1].id))
+    for i in (1, 2):
+        values = (10 + 90 / (1 + conc / 1e-7) + rng.normal(0, 2, len(conc))).tolist()
+        doc.execute(AddColumn(table.id, Column.new(f"b{i}", "Y", values, id=f"b{i}")))
+    doc.execute(GroupColumns(table.id, ["b1", "b2"], "Ligand", group_id="g"))
+    doc.execute(SetCellBlock(table.id, 0, 0, [[repr(float(c))] for c in conc]))
+    return doc_tab
+
+
+def test_competitive_binding_reports_ki_from_the_typed_radioligand(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, window: MainWindow
+) -> None:
+    doc_tab = competition_tab(window)
+
+    def fill_in(dialog: AnalyzeDialog) -> None:
+        form = dialog.forms["competitive_binding"]
+        concentration, kd = form.fields["radioligand"], form.fields["radioligand_kd"]
+        assert isinstance(concentration, QLineEdit) and isinstance(kd, QLineEdit)
+        assert concentration.text() == "" and kd.text() == "" and dialog.ok_button.isEnabled()
+        type_into(qtbot, concentration, "2")
+        type_into(qtbot, kd, "0")
+        assert not dialog.ok_button.isEnabled()
+        assert dialog.skeleton.feedback.text() == "The radioligand Kd must be above 0."
+        type_into(qtbot, kd, "0.5")
+        assert dialog.ok_button.isEnabled()
+
+    run_dialog(monkeypatch, fill_in, analysis="competitive_binding")
+    doc_tab.analyze()
+    settle(qtbot, doc_tab)
+    r = rows(doc_tab)
+    assert r["Fit"] == ("OK",)
+    assert doc_tab.analysis_engine is not None
+    result = doc_tab.analysis_engine.results[doc_tab.document.analyses[0].id]
+    found = {str(row[0]): row[1] for row in result.tables[0].rows}
+    assert float(found["Ki"]) == pytest.approx(float(found["IC50"]) / 5)  # type: ignore[arg-type]
+    assert result.curves[0].log_x
+
+
+def test_the_interval_choice_is_under_advanced_and_is_kept(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, window: MainWindow
+) -> None:
+    doc_tab = kinetics_tab(window)
+
+    def symmetric(dialog: AnalyzeDialog) -> None:
+        combo = dialog.forms["michaelis_menten"].fields["intervals"]
+        assert isinstance(combo, QComboBox)
+        assert [combo.itemText(i) for i in range(combo.count())] == [
+            "Profile likelihood",
+            "Symmetric (from the SE)",
+        ]
+        assert combo.currentData() == "profile"
+        combo.setCurrentIndex(1)
+
+    run_dialog(monkeypatch, symmetric, analysis="michaelis_menten")
+    doc_tab.analyze()
+    settle(qtbot, doc_tab)
+    analysis = doc_tab.document.analyses[0]
+    assert analysis.params == MichaelisMentenParams(intervals="symmetric")
+    dialog = AnalyzeDialog(doc_tab.document, analysis.table_id, analysis=analysis)
+    qtbot.addWidget(dialog)
+    assert dialog.params() == analysis.params

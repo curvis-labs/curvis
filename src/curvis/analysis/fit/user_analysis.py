@@ -88,6 +88,7 @@ class UserFit(CurveFit):
     label = "&User-defined equation"
     method = METHOD
     params_type = UserFitParams
+    weight = "heavy"  # any equation: profile-likelihood intervals can take seconds
     section = SECTION
     uses_constants = True
     what: ClassVar[str] = "the equation"

@@ -230,6 +230,57 @@ REFERENCES: dict[str, Reference] = {
     "exp_decay": Reference("One-phase exponential decay fit", "minpack.lm::nlsLM", "Fit a curve"),
     "michaelis_menten": Reference("Michaelis-Menten fit", "minpack.lm::nlsLM", "Fit a curve"),
     "gaussian": Reference("Gaussian fit", "minpack.lm::nlsLM", "Fit a curve"),
+    "boltzmann": Reference(
+        "Boltzmann sigmoid fit",
+        "minpack.lm::nlsLM, checked against stats::nls with SSfpl",
+        "Fit a curve",
+    ),
+    "one_site_binding": Reference(
+        "One-site specific binding fit (saturation)",
+        "minpack.lm::nlsLM, checked against stats::nls with SSmicmen",
+        "Fit a curve",
+    ),
+    "two_site_binding": Reference(
+        "Two-site specific binding fit (saturation)",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear)",
+        "Fit a curve",
+    ),
+    "competitive_binding": Reference(
+        "One-site competitive binding fit, with Ki",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear) and the 4PL",
+        "Fit a curve",
+    ),
+    "two_phase_association": Reference(
+        "Two-phase exponential association fit",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear)",
+        "Fit a curve",
+    ),
+    "two_phase_decay": Reference(
+        "Two-phase exponential decay fit",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear)",
+        "Fit a curve",
+    ),
+    "substrate_inhibition": Reference(
+        "Substrate inhibition fit",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear)",
+        "Fit a curve",
+    ),
+    "allosteric_sigmoidal": Reference(
+        "Allosteric sigmoidal fit",
+        "minpack.lm::nlsLM, checked against stats::nls (plinear)",
+        "Fit a curve",
+    ),
+    "gompertz_growth": Reference(
+        "Gompertz growth fit",
+        "minpack.lm::nlsLM, checked against stats::nls with SSgompertz",
+        "Fit a curve",
+    ),
+    "profile_likelihood": Reference(
+        "Profile-likelihood confidence intervals (every built-in curve, polynomials, typed "
+        "equations; fixed, bounded, shared and weighted fits)",
+        "stats::uniroot on refits with minpack.lm::nls.lm, checked against stats::profile",
+        "Fit a curve",
+    ),
     "user_fit": Reference(
         "User-defined equation fit (typed equations from the user's initial values; "
         "the NIST StRD nonlinear datasets typed as equations)",

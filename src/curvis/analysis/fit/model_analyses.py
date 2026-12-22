@@ -196,6 +196,7 @@ class TwoSiteBinding(NonlinearCurve):
     label = "&Two-site binding (saturation)"
     method = TWO_SITE_METHOD
     params_type = ModelParams
+    weight = "heavy"  # its profile-likelihood intervals can take seconds per series
     what = "a two-site binding curve"
     reports = "Bmax and Kd of each site"
     example = "Kd 1 = 0.5"
@@ -357,6 +358,7 @@ def radioligand_values(params: Params) -> tuple[float | None, float | None]:
 
 
 class _TwoPhase(NonlinearCurve):
+    weight = "heavy"  # its profile-likelihood intervals can take seconds per series
     half: ClassVar[str] = "half_life"
     half_label: ClassVar[str] = "half-life"
     moves: ClassVar[str] = "decays"
