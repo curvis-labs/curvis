@@ -169,8 +169,12 @@ def _jacobian(model: FitModel, x: FloatArray, p: FloatArray) -> FloatArray:
     return out
 
 
-def _rss(model: FitModel, x: FloatArray, y: FloatArray, p: FloatArray) -> float:
+def _rss(
+    model: FitModel, x: FloatArray, y: FloatArray, p: FloatArray, sw: FloatArray | None = None
+) -> float:
     r = y - model.f(x, p)
+    if sw is not None:
+        r = sw * r
     value = float(np.dot(r, r))
     return value if math.isfinite(value) else math.inf
 
@@ -183,13 +187,17 @@ def _polish(
     free: npt.NDArray[np.bool_],
     low: FloatArray,
     high: FloatArray,
+    sw: FloatArray | None = None,
 ) -> FloatArray:
     """Gauss-Newton steps from ``p``, each halved until it lowers the RSS (and stays in
-    bounds); stops when a step no longer lowers it."""
-    rss = _rss(model, x, y, p)
+    bounds); stops when a step no longer lowers it. ``sw``: square roots of the weights."""
+    rss = _rss(model, x, y, p, sw)
     for _ in range(50):
         jac = _jacobian(model, x, p)[:, free]
         r = y - model.f(x, p)
+        if sw is not None:
+            jac = sw[:, None] * jac
+            r = sw * r
         try:
             step, *_ = np.linalg.lstsq(jac, r, rcond=None)
         except np.linalg.LinAlgError:
@@ -203,7 +211,7 @@ def _polish(
             q[free] = p[free] + step / 2.0**k
             if np.any(q < low) or np.any(q > high):
                 continue
-            rss_q = _rss(model, x, y, q)
+            rss_q = _rss(model, x, y, q, sw)
             if rss_q < rss:
                 break
         else:
@@ -223,16 +231,28 @@ def fit_model(
     confidence: float = 0.95,
     max_nfev: int | None = None,
     labels: Mapping[str, str] | None = None,
+    weights: npt.ArrayLike | None = None,
 ) -> NonlinearFit:
     """Fit ``model`` to ``points`` from ``start`` (default: the model's guess).
 
     ``max_nfev`` limits the model evaluations (default 1000 per free parameter + 1;
     a fit that reaches it has not converged). ``labels`` are the parameters' display
-    names, used in :attr:`NonlinearFit.message` (default: the parameter names)."""
+    names, used in :attr:`NonlinearFit.message` (default: the parameter names).
+
+    ``weights`` (one per point, positive) make it weighted least squares: it minimises
+    wRSS = sum w (y - f)², which is the unweighted problem in sqrt(w) y and sqrt(w) f.
+    ``rss`` is then wRSS, the covariance s² (JᵀWJ)⁻¹ with s² = wRSS / df, and R² is
+    1 - wRSS / sum w (y - weighted mean)²."""
     import lmfit
 
     constraints = constraints or NO_CONSTRAINTS
     x, y = points.x, points.y
+    sw: FloatArray | None = None
+    if weights is not None:
+        w = np.asarray(weights, dtype=np.float64)
+        if w.shape != y.shape or not np.all(np.isfinite(w) & (w > 0)):
+            raise ValueError("weights must be positive and one per point")
+        sw = np.sqrt(w)
     names = model.parameters
     shown = tuple((labels or {}).get(nm, nm) for nm in names)
     k_all = len(names)
@@ -283,6 +303,8 @@ def fit_model(
 
     def residual(pars: lmfit.Parameters) -> FloatArray:
         r = model.f(x, values_of(pars)) - y
+        if sw is not None:
+            r = sw * r
         # A step into a region where the curve is not defined (NaN, overflow) must
         # look bad, not stop the fit: Levenberg-Marquardt then takes a shorter step.
         return np.where(np.isfinite(r), r, BAD_RESIDUAL)
@@ -291,6 +313,8 @@ def fit_model(
 
     def jac(pars: lmfit.Parameters) -> FloatArray:
         j = _jacobian(model, x, values_of(pars))[:, var_index]
+        if sw is not None:
+            j = sw[:, None] * j
         return np.where(np.isfinite(j), j, 0.0)
 
     kws: dict[str, object] = {"ftol": 1e-12, "xtol": 1e-12}
@@ -313,20 +337,26 @@ def fit_model(
                 NOT_CONVERGED_MESSAGE,
                 p,
             )
-        p = _polish(model, x, y, p, free, low, high)
+        p = _polish(model, x, y, p, free, low, high, sw)
         # Only parameters that are free and unbounded may change form: a bound or a fixed
         # value refers to the parameter as the user wrote it.
         unbounded = tuple(
             bool(free[i]) and nm not in constraints.bounds for i, nm in enumerate(names)
         )
         p = np.asarray(model.canonical(p, unbounded), dtype=np.float64)
-        rss = _rss(model, x, y, p)
+        rss = _rss(model, x, y, p, sw)
         if not math.isfinite(rss):
             return result(FitStatus.NOT_CONVERGED, NOT_CONVERGED_MESSAGE, p)
         jac_free = _jacobian(model, x, p)[:, free]
+        if sw is not None:
+            jac_free = sw[:, None] * jac_free
 
     df = n - k
-    tss = float(np.sum((y - np.mean(y)) ** 2))
+    if sw is None:
+        tss = float(np.sum((y - np.mean(y)) ** 2))
+    else:
+        w = sw * sw
+        tss = float(np.sum(w * (y - np.dot(w, y) / np.sum(w)) ** 2))
     r_squared = 1.0 - rss / tss if tss > 0 else math.nan
     se = np.full(k_all, np.nan)
     ci_low, ci_high = se.copy(), se.copy()
@@ -335,7 +365,7 @@ def fit_model(
     max_corr = math.nan
 
     norms = np.sqrt(np.sum(jac_free**2, axis=0))
-    no_effect = _no_effect(norms, p[var_index], y)
+    no_effect = _no_effect(norms, p[var_index], y if sw is None else sw * y)
     if k > 1 and tss == 0:
         status = FitStatus.AMBIGUOUS
         message = (

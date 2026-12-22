@@ -216,12 +216,15 @@ def fit_global(
     max_nfev: int | None = None,
     labels: Mapping[str, str] | None = None,
     series_labels: Sequence[str] = (),
+    weights: Sequence[npt.ArrayLike] | None = None,
 ) -> GlobalFit:
     """Fit ``model`` to every series of ``points`` at once, the parameters in ``shared``
     shared. ``starts`` are per-series parameters (shape (series, parameters), every
     parameter of the model), tried in order: the result is the OK fit with the lowest
     RSS, else the converged one with the lowest RSS, else the first. Bounds in
-    ``constraints`` apply to every series."""
+    ``constraints`` apply to every series. ``weights`` (one array per series, one weight
+    per point) make it a weighted fit: RSS is then the weighted RSS and each series' R²
+    the weighted R² (see :func:`~curvis.analysis.fit.engine.fit_model`)."""
     constraints = constraints or Constraints()
     gm = GlobalModel(model, [p.n for p in points], shared, constraints.fixed, series_labels)
     bounds: dict[str, tuple[float, float]] = {}
@@ -232,6 +235,11 @@ def fit_global(
     stacked = Points(
         np.concatenate([p.x for p in points]) if points else np.empty(0),
         np.concatenate([p.y for p in points]) if points else np.empty(0),
+    )
+    stacked_w = (
+        np.concatenate([np.asarray(w, dtype=np.float64) for w in weights])
+        if weights is not None and points
+        else None
     )
     theta_labels = _theta_labels(gm, labels or {})
     best: NonlinearFit | None = None
@@ -245,15 +253,17 @@ def fit_global(
             confidence,
             max_nfev or MAX_NFEV,
             theta_labels,
+            stacked_w,
         )
         if best is None or _better(f, best):
             best = f
         if f.status is FitStatus.TOO_FEW_POINTS:
             break
     assert best is not None
-    if best.converged and best.df == 0 and best.rss <= ROUNDING_RSS * float(stacked.y @ stacked.y):
+    y2 = float(stacked.y @ stacked.y) if stacked_w is None else float(stacked_w @ stacked.y**2)
+    if best.converged and best.df == 0 and best.rss <= ROUNDING_RSS * y2:
         best = replace(best, rss=0.0)  # the curves go through every point
-    return GlobalFit(gm, best, _views(gm, best, points))
+    return GlobalFit(gm, best, _views(gm, best, points, weights))
 
 
 def _base_name(gm: GlobalModel, t: int) -> str:
@@ -282,7 +292,12 @@ def _better(fit: NonlinearFit, than: NonlinearFit) -> bool:
     return fit.converged and fit.rss < than.rss
 
 
-def _views(gm: GlobalModel, f: NonlinearFit, points: Sequence[Points]) -> tuple[NonlinearFit, ...]:
+def _views(
+    gm: GlobalModel,
+    f: NonlinearFit,
+    points: Sequence[Points],
+    weights: Sequence[npt.ArrayLike] | None = None,
+) -> tuple[NonlinearFit, ...]:
     names = gm.base.parameters
     params = gm.expand(f.values)
     free_t = tuple(p not in gm.fixed for p in names)
@@ -300,8 +315,14 @@ def _views(gm: GlobalModel, f: NonlinearFit, points: Sequence[Points]) -> tuple[
         rss = r2 = math.nan
         if f.converged and pts.n:
             r = pts.y - gm.base.f(pts.x, params[s])
-            rss = float(np.dot(r, r))
-            tss = float(np.sum((pts.y - np.mean(pts.y)) ** 2))
+            w = (
+                np.ones(pts.n)
+                if weights is None
+                else np.asarray(weights[s], dtype=np.float64)
+            )
+            rss = float(np.dot(w * r, r))
+            mean = float(np.dot(w, pts.y) / np.sum(w))
+            tss = float(np.dot(w, (pts.y - mean) ** 2))
             r2 = 1.0 - rss / tss if tss > 0 else math.nan
         view = NonlinearFit(
             gm.base, f.status, f.message, names, free_t, params[s], se, lo, hi, pts.n,

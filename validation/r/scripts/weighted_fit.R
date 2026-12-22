@@ -73,9 +73,16 @@
 # Normality of the residuals (per fit): the four tests of step 8.3 (R/normality.R) on
 # the weighted residuals of every point, with their status codes.
 #
-# Fixtures: analysis weighted_fit. The fit outputs are those of the global fit of step
-# 9.3 (one value per series), with R² weighted, plus weights, points, residuals,
-# left_out and the diagnostics.
+# Fixtures:
+# - weighted_fit: the fit outputs of the global fit of step 9.3 (one value per series),
+#   with R² weighted, plus left_out, and for each point its X, Y, weight and fitted
+#   value (fitted, at the parameter tolerance).
+# - fit_diagnostics (one per weighted_fit case without a comparison that has a fit):
+#   inputs are those points, weights and fitted values and the number of fitted values;
+#   expected are the residuals, weighted residuals, runs test, replicates test and
+#   normality tests. A residual is the difference of two nearly equal numbers, so it is
+#   known only to the precision of the fit; checking the tests on R's own fitted values
+#   holds them to the tolerance of a statistic.
 
 source(file.path(r_project_dir(), "R", "nonlinear.R"), local = TRUE)
 source(file.path(r_project_dir(), "R", "equations.R"), local = TRUE)
@@ -239,7 +246,7 @@ weighted_case <- function(model, case, description, x, y, weighting = "none", er
                     cmp$out$f, cmp$out$p_value, cmp$out$aicc_difference))
   } else {
     f <- results$fit
-    diag <- diagnostics(model, f, pts, S)
+    diag <- diagnostics(model, f, pts, S, case, description)
     expected <- c(expected, diag$out)
     kinds <- c(kinds, diag$kinds)
   }
@@ -259,13 +266,13 @@ weighted_case <- function(model, case, description, x, y, weighting = "none", er
   write_fixture(
     analysis = "weighted_fit", case = case, description = description, inputs = inputs,
     expected = expected, kinds = kinds[names(expected)],
-    packages = c("stats", "minpack.lm", "fBasics", "nortest")
+    packages = c("stats", "minpack.lm")
   )
 }
 
 # Points, weights, residuals and the diagnostics of a fit (one value or vector per series
 # where marked).
-diagnostics <- function(model, f, pts, S) {
+diagnostics <- function(model, f, pts, S, case, description) {
   out <- list()
   kinds <- character()
   add <- function(name, value, kind) {
@@ -276,35 +283,57 @@ diagnostics <- function(model, f, pts, S) {
   nan_list <- function() lapply(pts, function(p) rep(NaN, length(p$y)))
   add("point_x", lapply(pts, function(p) p$x_column), "exact")
   add("point_y", lapply(pts, function(p) p$y), "exact")
-  res <- wres <- ws <- nan_list()
+  fitted <- ws <- nan_list()
   if (ok) {
     for (s in seq_len(S)) {
-      r <- pts[[s]]$y - model$f(f$P[s, ], pts[[s]]$x)
-      res[[s]] <- r
+      fitted[[s]] <- model$f(f$P[s, ], pts[[s]]$x)
       ws[[s]] <- f$w_series[[s]]
-      wres[[s]] <- sqrt(ws[[s]]) * r
     }
   }
   add("weights", ws, "parameter")
-  add("residuals", res, "parameter")
-  add("weighted_residuals", wres, "parameter")
-  runs <- lapply(seq_len(S), function(s) {
-    if (!ok) return(runs_test(double(), double(), double()))
-    runs_test(pts[[s]]$x_column, res[[s]], ws[[s]])
-  })
+  add("fitted", fitted, "parameter")
+  if (ok) diagnostics_fixture(case, description, pts, fitted, ws, f$k)
+  list(out = out, kinds = kinds)
+}
+
+# The diagnostics of a fit, as a fixture of their own (analysis fit_diagnostics) whose
+# inputs are the fit's points, fitted values and weights: the residuals are differences
+# of nearly equal numbers, known only to the precision of the fit (parameter tolerance),
+# so the tests are checked on R's own fitted values, at the tolerance of a statistic.
+diagnostics_fixture <- function(case, description, pts, fitted, ws, k) {
+  S <- length(pts)
+  out <- list()
+  kinds <- character()
+  add <- function(name, value, kind) {
+    out[[name]] <<- value
+    kinds[[name]] <<- kind
+  }
+  res <- lapply(seq_len(S), function(s) pts[[s]]$y - fitted[[s]])
+  wres <- lapply(seq_len(S), function(s) sqrt(ws[[s]]) * res[[s]])
+  add("residuals", res, "statistic")
+  add("weighted_residuals", wres, "statistic")
+  runs <- lapply(seq_len(S), function(s) runs_test(pts[[s]]$x_column, res[[s]], ws[[s]]))
   for (nm in names(runs[[1]])) {
     add(nm, vapply(runs, function(r) as.double(r[[nm]]), double(1)),
         if (nm == "runs_p") "p_value" else if (nm == "runs_expected") "statistic" else "exact")
   }
-  lof <- if (ok) replicates_test(pts, unlist(res), f$w, f$k, f$rss)
-         else replicates_test(list(), double(), double(), 0L, NaN)
+  wrss <- sum(unlist(ws) * unlist(res)^2)
+  lof <- replicates_test(pts, unlist(res), unlist(ws), k, wrss)
   lof_kinds <- c(sd_replicates = "statistic", df_replicates = "exact",
                  sd_lack_of_fit = "statistic", df_lack_of_fit = "exact",
                  lof_f = "statistic", lof_p = "p_value")
   for (nm in names(lof_kinds)) add(nm, as.double(lof[[nm]]), lof_kinds[[nm]])
-  nt <- residual_normality(if (ok) unlist(wres) else double())
+  nt <- residual_normality(unlist(wres))
   for (nm in names(NORMALITY_KINDS)) add(nm, as.double(nt[[nm]]), NORMALITY_KINDS[[nm]])
-  list(out = out, kinds = kinds)
+  inputs <- list(x = lapply(pts, function(p) as.double(p$x_column)),
+                 y = lapply(pts, function(p) as.double(p$y)),
+                 fitted = lapply(fitted, as.double), weights = lapply(ws, as.double),
+                 fitted_values = scalar(as.integer(k)))
+  write_fixture(
+    analysis = "fit_diagnostics", case = case, description = description, inputs = inputs,
+    expected = out, kinds = kinds[names(out)],
+    packages = c("stats", "fBasics", "nortest")
+  )
 }
 
 dr_case <- function(case, description, x, y, ..., truth = c(bottom = 0, top = 100,
