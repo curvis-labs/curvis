@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "analysis": "one_site_binding",
+  "case": "constant",
+  "description": "Every value is 42: no fit by the rule for equal Y values (Kd = 0 would fit them exactly).",
+  "generated_by": {
+    "script": "validation/r/scripts/binding.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.10000000000000001, 0.25, 0.5, 1, 2, 4, 8, 16, 32],
+    "y": [
+      [42, 42, 42, 42, 42, 42, 42, 42, 42],
+      [42, 42, 42, 42, 42, 42, 42, 42, 42]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 0.5, 1, 3, 10]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [18],
+    "df": ["NaN"],
+    "bmax": ["NaN"],
+    "bmax_se": ["NaN"],
+    "bmax_ci_lower": ["NaN"],
+    "bmax_ci_upper": ["NaN"],
+    "kd": ["NaN"],
+    "kd_se": ["NaN"],
+    "kd_ci_lower": ["NaN"],
+    "kd_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_se": "parameter",
+    "bmax_ci_lower": "ci",
+    "bmax_ci_upper": "ci",
+    "kd": "parameter",
+    "kd_se": "parameter",
+    "kd_ci_lower": "ci",
+    "kd_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

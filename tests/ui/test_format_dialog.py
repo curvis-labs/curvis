@@ -39,6 +39,7 @@ from curvis.ui.format_dialog import (
     MIXED,
     SERIES,
     FormatDialog,
+    MixedCombo,
     SeriesListDelegate,
 )
 from curvis.ui.main_window import MainWindow
@@ -1378,3 +1379,12 @@ def test_bar_graphs_have_no_fill(qtbot: QtBot, context: Context) -> None:
     dialog.set_section(SERIES)
     dialog.select_series([dialog.spec.series[0].source])
     assert not dialog.fill_section.isVisible()
+
+
+def test_a_combo_with_short_choices_asks_for_its_minimum_width(qtbot: QtBot) -> None:
+    """Its hint was below its minimum, so a dialog's first layout cut it off (macOS CI)."""
+    combo = MixedCombo()
+    qtbot.addWidget(combo)
+    combo.minimumSizeHint()  # Qt keeps this answer for the empty box when it is filled
+    combo.add_choice("A", "a")
+    assert combo.sizeHint().width() >= combo.minimumSizeHint().width()

@@ -87,8 +87,9 @@ in the results. Comparing every cell uses Šídák's or Bonferroni's test.
 | Section | Fits | Reports |
 | --- | --- | --- |
 | Linear | Linear regression; polynomial of degree 2, 3 or a custom degree (2 to 6) | Slope, intercept, R² and confidence bands |
-| Dose-response | Hill 4PL (variable slope; the Hill slope's sign is free), 3PL (bottom fixed at 0), 5PL (asymmetric), biphasic | EC50, Hill slope, top and bottom; the asymmetry S for the 5PL |
-| Kinetics | Exponential association, exponential decay, Michaelis-Menten | Rate constants, plateaus, Vmax and Km |
+| Dose-response | Hill 4PL (variable slope; the Hill slope's sign is free), 3PL (bottom fixed at 0), 5PL (asymmetric), biphasic, Boltzmann (for a linear X such as voltage) | EC50 or V50, slope, top and bottom; the asymmetry S for the 5PL |
+| Binding | One-site and two-site binding (saturation), competitive binding | Bmax and Kd of each site; IC50 and Ki |
+| Kinetics | Exponential association and decay, with one or two phases; Michaelis-Menten, substrate inhibition, allosteric sigmoidal; Gompertz growth | Rate constants, half-lives and plateaus; Vmax, Km, Ki, Khalf; Y0, YM and K |
 | Shape-based | Bell-shaped dose-response, Gaussian | Peak center, width and amplitude |
 
 Each parameter comes with its standard error and confidence interval. Several series are
@@ -104,6 +105,38 @@ fitted in one run, each on its own, unless they share a parameter (below).
 
 A fit that cannot converge says so in the results instead of showing numbers that do not
 hold.
+
+### Confidence intervals of the parameters
+
+New fits give 95% confidence intervals by **profile likelihood**: every value of a
+parameter that still fits the data when the other parameters are fitted again. Such an
+interval need not be symmetric, and holds the true value more reliably when the data say
+little about a parameter. Where the data give no limit at all, the results show ∞ or −∞ (or
+0, for a value such as a Kd that cannot be negative), and a note names the parameter.
+
+To get best-fit value ± t · SE instead, open **Advanced** and set **Confidence intervals**
+to **Symmetric (from the SE)**. Fits saved by an older version keep symmetric intervals.
+Standard errors, confidence bands and interpolated X values are the same with either.
+For a straight line and a polynomial the two are equal, so there is nothing to choose.
+
+Profile-likelihood intervals take longer. For many series, or a curve with two sites or
+phases, they can take some seconds. The best-fit values and the curve come first, and the
+limits read *calculating…* until they are ready; you can go on working meanwhile. After you
+edit a value, Curvis computes only the intervals of that series again. Changing an X value, or
+sharing a parameter between the series, makes it compute all of them.
+
+### Binding, two phases and inhibition
+
+- **One-site and two-site binding** fit *specific* binding: subtract the nonspecific
+  binding first. X is the concentration of free ligand.
+- **Competitive binding** gives the IC50. For Ki, fill in **Radioligand concentration** and
+  **Radioligand Kd** in the options, both in the same unit. The two count as known exactly,
+  so the interval of Ki leaves out their uncertainty.
+- **Two-site binding** and **two-phase** fits need data that show both components. When
+  they show one, the fit is ambiguous, and the results suggest the simpler model.
+- **Substrate inhibition** says so when the data do not show inhibition, and suggests
+  Michaelis-Menten.
+- **Gompertz growth** fits the size or count itself, not its logarithm.
 
 ### Sharing parameters and comparing fits
 

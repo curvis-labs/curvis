@@ -116,6 +116,20 @@ global_polish <- function(rss_of, jac_of, res_of, theta, lo, hi, y) {
     theta <- q
     rss <- rss_q
   }
+  # As polish(): where rounding hides the last decrease of the RSS, on to where the gradient
+  # is smallest.
+  at <- gradient_size(y, y - res_of(theta), jac_of(theta), theta)
+  for (i in 1:10) {
+    if (!isTRUE(at$off > at$allowed)) break
+    step <- tryCatch(qr.solve(jac_of(theta), res_of(theta)), error = function(e) NULL)
+    if (is.null(step) || any(!is.finite(step))) break
+    q <- theta + step
+    if (any(q < lo | q > hi)) break
+    at_q <- gradient_size(y, y - res_of(q), jac_of(q), q)
+    if (!isTRUE(at_q$off < at$off)) break
+    theta <- q
+    at <- at_q
+  }
   theta
 }
 
@@ -162,7 +176,7 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
     if (!is.null(model$valid)) {
       P <- expand_theta(model, setNames(unname(coef(fit)), tn), free, shared, fixed, S)
-      if (!all(vapply(seq_len(S), function(s) model$valid(P[s, ], free), logical(1)))) next
+      if (!all(vapply(seq_len(S), function(s) model$valid(P[s, ], free, pts[[s]]$x), logical(1)))) next
     }
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit
@@ -170,12 +184,11 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
   if (is.null(best)) return(no_fit(sprintf("none of the %d starts converged", length(starts))))
   theta <- setNames(unname(coef(best)), tn)
   theta <- global_polish(rss_of, jac_of, res_of, theta, lo, hi, y)
-  on_bound <- tn[on_limit(theta, lo) | on_limit(theta, hi)]
-  if (length(on_bound)) return(no_fit(paste("ended on its limit:", paste(on_bound, collapse = ", "))))
-  r <- res_of(theta)
-  rss <- sum(r^2)
   jac <- jac_of(theta)
   norms <- sqrt(colSums(jac^2))
+  on_bound <- tn[on_limit(theta, lo, y, norms) | on_limit(theta, hi, y, norms)]
+  if (length(on_bound)) return(no_fit(paste("ended on its limit:", paste(on_bound, collapse = ", "))))
+  rss <- rss_of(theta)
   if (any(norms == 0)) return(no_fit(paste("no effect on the curve:", paste(tn[norms == 0], collapse = ", "))))
   if (k > 1 && all_same) {
     return(no_fit("every Y value of every series is the same"))
@@ -187,17 +200,13 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
   if (k > 1 && max(abs(corr[upper.tri(corr)])) > 0.9999) {
     return(no_fit(sprintf("max |r| = %.6f", max(abs(corr[upper.tri(corr)])))))
   }
-  # (With df = 0 the curves go through every point and the RSS is rounding error.)
-  if (rss > 0 && n > k) {
-    cosine <- abs(crossprod(jac, r)) / (norms * sqrt(rss))
-    if (max(cosine) > 1e-7) stop(model$name, ": global fit not at the minimum (cosine ", max(cosine), ")")
+  # The checks of nl_fit(): at a minimum, allowing for rounding, and the SEs.
+  at <- gradient_size(y, value_of(theta), jac, theta)
+  if (at$off > at$allowed) {
+    stop(model$name, ": global fit not at the minimum (cosine ", signif(at$off / sqrt(rss), 3), ")")
   }
   df <- n - k
-  if (df > 0) {
-    se <- sqrt(diag(rss / df * inv))
-    se_nls <- sqrt(diag(vcov(best)))
-    stopifnot(near(unname(se), unname(se_nls), tolerance = 1e-3))
-  }
+  if (df > 0) check_se(paste0(model$name, ", global fit"), value_of, theta, jac, inv)
   # Canonical form, series by series; shared parameters must not change.
   P <- expand_theta(model, theta, free, shared, fixed, S)
   Q <- P

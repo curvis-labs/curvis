@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "analysis": "allosteric_sigmoidal",
+  "case": "noisy_06",
+  "description": "Noise SD 6% of Vmax, 2 replicate(s), 10 X values.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 6, 8, 12, 20, 40, 80],
+    "y": [
+      [-5.9943015318076078, 2.6092965748724422, 0.048403992503813054, 3.1156448945342179, 36.128652087433792, 46.684116073452202, 77.289804547716301, 88.110104762733542, 89.603621723659657, 86.397450741566104],
+      [0.60388093389310527, 1.5232081177034096, -2.3871014341280352, 8.3375466134467562, 27.059226308649244, 53.175398251209728, 76.726712098134527, 89.008442069796857, 92.766577768484026, 90.118779462034752]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 2.3999999999999999, 8, 16, 40]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [20],
+    "df": [17],
+    "vmax": [89.978285280978241],
+    "vmax_se": [1.4792019925794515],
+    "vmax_ci_lower": [86.857441874272027],
+    "vmax_ci_upper": [93.099128687684455],
+    "k_half": [7.3820254594207997],
+    "k_half_se": [0.17320077362940062],
+    "k_half_ci_lower": [7.0166037691247087],
+    "k_half_ci_upper": [7.7474471497168906],
+    "hill_slope": [3.6997910837112258],
+    "hill_slope_se": [0.30474168359208664],
+    "hill_slope_ci_lower": [3.0568423324534897],
+    "hill_slope_ci_upper": [4.3427398349689614],
+    "r_squared": [0.99352145651364354],
+    "sy_x": [3.3745850800701933],
+    "band_fit": [0, 1.3868383412602039, 51.631012783814036, 85.1133885834967, 89.805270713273259],
+    "band_lower": [0, 0.4191206013886436, 47.916870141922125, 82.42145953081527, 86.782794913939554],
+    "band_upper": [0, 2.3545560811317641, 55.345155425705947, 87.805317636178131, 92.827746512606964]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "k_half": "parameter",
+    "k_half_se": "parameter",
+    "k_half_ci_lower": "ci",
+    "k_half_ci_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_se": "parameter",
+    "hill_slope_ci_lower": "ci",
+    "hill_slope_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

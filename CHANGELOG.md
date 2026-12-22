@@ -3,10 +3,19 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
-## Unreleased
+## 1.6.0 — 2026-12-22
 
 ### New
 
+- **Nine more curve fits**: Boltzmann sigmoid; one-site and two-site saturation binding and
+  competitive binding (with Ki from the radioligand's concentration and Kd); two-phase
+  exponential association and decay; substrate inhibition; allosteric sigmoidal; and
+  Gompertz growth. Each has every option of the other built-in fits.
+- **Profile-likelihood confidence intervals** for every curve fit, the default for new
+  fits. They need not be symmetric, and hold the true value more reliably when the data say
+  little about a parameter. *Confidence intervals* under Advanced switches back to symmetric
+  ones. Best-fit values and curves come first while slow intervals are calculated, and an
+  edit calculates only the intervals of its series. Projects are saved in format 27; fits in older projects keep symmetric intervals.
 - **Interpolating unknowns from a standard curve**: a row with a Y value and no X is an
   unknown. Tick *Interpolate unknowns* in any curve fit (section *Interpolate*) to read
   its X from the fitted curve, with a 95% confidence interval. Unknowns outside the range
@@ -40,6 +49,11 @@ version opens in every later version.
   A comparison gives 1 where it is true and 0 where it is false. The logarithm of 0 or a
   negative number, the square root of a negative number and ASIN or ACOS outside −1 to 1
   give an empty cell, as division by zero does.
+
+### Fixed
+
+- A curve fit with a limit of 0 on a parameter that is very small in its units, such as a
+  Kd of 1.5e-10 M, was called ambiguous because the parameter counted as being on the limit.
 
 ## 1.5.1 — 2026-12-16
 

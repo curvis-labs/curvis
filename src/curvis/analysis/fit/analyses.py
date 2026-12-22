@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -134,6 +134,24 @@ class FitParams(Params):
     residual_normality: bool = param(False, "Normalit&y of residuals", section="diagnostics")
 
 
+INTERVAL_CHOICES = (
+    ("profile", "Profile likelihood"),
+    ("symmetric", "Symmetric (from the SE)"),
+)
+"""The values of :class:`~curvis.analysis.fit.engine.Interval`."""
+
+
+@dataclass(frozen=True)
+class CurveParams(FitParams):
+    """The options of a fit that is not linear in its parameters. (For a line or a
+    polynomial the two intervals are the same.)"""
+
+    intervals: str = param(
+        "profile", "Confidence &intervals", advanced=True, choices=INTERVAL_CHOICES
+    )
+    """Since format 27 (step 9.6)."""
+
+
 RANGE_SEPARATOR = re.compile(r"\s*(?:\bto\b|…|\.\.|;)\s*", re.IGNORECASE)
 
 
@@ -169,7 +187,7 @@ class PolynomialParams(FitParams):
 
 
 @dataclass(frozen=True)
-class Hill3Params(FitParams):
+class Hill3Params(CurveParams):
     x_is_log: bool = param(False, "X values are lo&g10(concentration)")
     fixed: str = param("", "&Fix parameters", editor="fixed")
     """Written "name = value, …"; the dialog edits it as a table of the parameters."""
@@ -252,8 +270,6 @@ class CurveFit(AnalysisType):
 
     def gather(self, table: Table, analysis: Analysis) -> AnalysisInputs:
         """As the base class, with each series' Error column."""
-        from dataclasses import replace
-
         data = super().gather(table, analysis)
         by_id = {c.id: c for c in self.selected(table, analysis.inputs)}
         series = []
@@ -700,8 +716,12 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     from curvis.analysis.fit.options import (
         extras,
         fit_each,
+        interval_notes,
         joint_values,
+        limit_cell,
         model_calls,
+        profile_each,
+        profile_run,
         read_options,
         series_fit,
         series_tables,
@@ -730,6 +750,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             )
             for points in all_points
         ]
+        profiled = profile_each(options, tables, [d.fit for d in fits])
+        fits = [replace(d, fit=f) for d, f in zip(fits, profiled, strict=True)]
     else:
         from curvis.analysis.fit.dose_response import LOGISTIC, PARAMETERS, DoseResponseFit
         from curvis.analysis.fit.engine import Constraints
@@ -746,10 +768,10 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             return [DoseResponseFit(v, three, params.x_is_log) for v in views]
 
         if sharing is None:
-            fits = wrap(fit_each(calls, options.weighting, tables))
+            fits = wrap(profile_each(options, tables, fit_each(calls, options.weighting, tables)))
         else:
             fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
-            run = _run_global(fitter, PARAMETERS, all_fixed, sharing)
+            run = profile_run(options, tables, _run_global(fitter, PARAMETERS, all_fixed, sharing))
             fits = wrap(run.as_set.series)
     curves: list[FittedCurve] = []
     warnings: list[str] = _global_warnings(run)
@@ -794,7 +816,7 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             def get(d: DoseResponseFit) -> Cell:
                 if is_fixed(name):
                     return "(fixed)"
-                return float(getattr(d.fit, attr)[d.fit.names.index(name)])
+                return limit_cell(d.fit, getattr(d.fit, attr)[d.fit.names.index(name)])
 
             return get
 
@@ -808,8 +830,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             rows.append((f"Lower 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_lower"))))
             rows.append((f"Upper 95% CI of {LOGISTIC_LABELS[n]}", cells(stat(n, "ci_upper"))))
         if "log_ec50" not in fixed:
-            rows.append(("Lower 95% CI of EC50", cells(lambda d: d.ec50_ci[0])))
-            rows.append(("Upper 95% CI of EC50", cells(lambda d: d.ec50_ci[1])))
+            rows.append(("Lower 95% CI of EC50", cells(lambda d: limit_cell(d.fit, d.ec50_ci[0]))))
+            rows.append(("Upper 95% CI of EC50", cells(lambda d: limit_cell(d.fit, d.ec50_ci[1]))))
         rows += _fit_rows(fits, lambda d: d.fit)
         return rows
 
@@ -817,7 +839,8 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     if fits[0].fit.ok:
         d = fits[0]
         low, high = d.ec50_ci
-        ci = f" (95% CI {number(low)} to {number(high)})" if d.fit.df > 0 else ""
+        known = d.fit.df > 0 and not math.isnan(low)
+        ci = f" (95% CI {number(low)} to {number(high)})" if known else ""
         direction = "rises" if d.fit.value("hill_slope") > 0 else "falls"
         one = (
             f"The curve of {names[0]} {direction} with an EC50 of {number(d.ec50)}{ci} and a "
@@ -838,6 +861,7 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
             + ", ".join(f"{LOGISTIC_LABELS[n]} = {number(v)}" for n, v in fixed.items())
             + "."
         )
+    notes += interval_notes(options, names, [d.fit for d in fits], LOGISTIC_LABELS)
     method = HILL3_METHOD if three else HILL4_METHOD
     what = "a 3PL curve" if three else "a 4PL curve"
     result = Result(
@@ -1019,34 +1043,34 @@ class Hill3(CurveFit):
 
 
 @dataclass(frozen=True)
-class TwoPhaseParams(FitParams):
+class TwoPhaseParams(CurveParams):
     x_is_log: bool = param(False, "X values are lo&g10(concentration)")
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
-class FivePLParams(FitParams):
+class FivePLParams(CurveParams):
     x_is_log: bool = param(False, "X values are lo&g10(concentration)")
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
-class AssociationParams(FitParams):
+class AssociationParams(CurveParams):
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
-class DecayParams(FitParams):
+class DecayParams(CurveParams):
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
-class MichaelisMentenParams(FitParams):
+class MichaelisMentenParams(CurveParams):
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
 @dataclass(frozen=True)
-class GaussianParams(FitParams):
+class GaussianParams(CurveParams):
     fixed: str = param("", "&Fix parameters", editor="fixed")
 
 
@@ -1095,15 +1119,19 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     from curvis.analysis.fit.options import (
         extras,
         fit_each,
+        interval_notes,
         joint_values,
+        limit_cell,
         model_calls,
+        profile_each,
+        profile_run,
         read_options,
         series_fit,
         series_tables,
         weighted_fitter,
     )  # fmt: skip
 
-    spec = kind.spec()
+    spec = kind.spec_for(params)
     x = _no_x(inputs)
     xr = x_range(params)
     fixed = kind.fixed_values(params)
@@ -1112,7 +1140,10 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     on_log = spec.log_x and not x_is_log
     names = [s.name for s in inputs.series]
     options = read_options(params)
-    tables, left_out = series_tables(inputs, x, xr, options, log_x=spec.log_x, x_is_log=x_is_log)
+    tables, left_out = series_tables(
+        inputs, x, xr, options, log_x=spec.log_x, x_is_log=x_is_log,
+        no_negative_x=spec.no_negative_x,
+    )  # fmt: skip
     all_points = [t.points for t in tables]
     run: GlobalRun | None = None
     if sharing is None and not options.weighted:
@@ -1131,7 +1162,11 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
         else:
             fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
             run = _run_global(fitter, spec.model.parameters, fixed, sharing)
+            run = profile_run(options, tables, run, spec.constraints(fixed).bounds, spec.derived)
             single = list(run.as_set.series)
+    if run is None:
+        bounds = spec.constraints(fixed).bounds
+        single = profile_each(options, tables, single, bounds, spec.derived)
 
     def series_fits(fits: Sequence[NonlinearFit]) -> list[_SeriesFit]:
         out = []
@@ -1179,14 +1214,17 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
             def get(sf: _SeriesFit) -> Cell:
                 if name in fixed:
                     return "(fixed)"
-                return float(getattr(sf.fit, attr)[sf.fit.names.index(name)])
+                return limit_cell(sf.fit, getattr(sf.fit, attr)[sf.fit.names.index(name)])
 
             return get
 
         def derived_cell(name: str, attr: str) -> Any:
             def get(sf: _SeriesFit) -> Cell:
                 dv = sf.derived.get(name)
-                return None if dv is None else float(getattr(dv, attr))
+                if dv is None:
+                    return None
+                value = float(getattr(dv, attr))
+                return limit_cell(sf.fit, value) if attr.startswith("ci_") else value
 
             return get
 
@@ -1211,13 +1249,14 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
         return rows
 
     one = kind.reading(fits[0]) if fits[0].fit.ok else ""
-    notes = list(kind.notes(x_is_log))
+    notes = [*kind.notes(x_is_log), *kind.option_notes(params)]
     if fixed:
         from curvis.analysis.compare.common import number
 
         notes.append(
             "Fixed: " + ", ".join(f"{labels[n]} = {number(v)}" for n, v in fixed.items()) + "."
         )
+    notes += interval_notes(options, names, single, labels)
     result = Result(
         kind.method,
         _summary(names, [sf.fit.ok for sf in fits], one, kind.what),
@@ -1288,8 +1327,6 @@ def _global_warnings(run: GlobalRun | None) -> list[str]:
 
 def _with_reading(result: Result) -> Result:
     """``result`` with its reading saying how many unknowns were interpolated."""
-    from dataclasses import replace
-
     from curvis.analysis.fit.options import interpolation_reading
 
     more = interpolation_reading(result)
@@ -1306,8 +1343,6 @@ def _with_global(
 ) -> Result:
     """``result`` (the fit as set) with the note on shared parameters and, with a
     comparison, the other model's best-fit values, the comparison and its reading."""
-    from dataclasses import replace
-
     from curvis.analysis.fit.global_results import (
         comparison_summary,
         comparison_table,
@@ -1372,6 +1407,10 @@ class NonlinearCurve(CurveFit):
     def spec() -> CurveSpec:
         raise NotImplementedError
 
+    def spec_for(self, params: Params) -> CurveSpec:
+        """The spec with what ``params`` adds to it (default: :meth:`spec`)."""
+        return self.spec()
+
     def fixed_values(self, params: Params) -> dict[str, float]:
         return curve_fixed(self.spec(), str(getattr(params, "fixed", "")), self.example)
 
@@ -1402,6 +1441,10 @@ class NonlinearCurve(CurveFit):
     def notes(self, x_is_log: bool) -> list[str]:
         return []
 
+    def option_notes(self, params: Params) -> list[str]:
+        """Notes on the options of this model alone."""
+        return []
+
 
 def _ec50_warnings(sf: _SeriesFit) -> list[str]:
     out = []
@@ -1429,6 +1472,7 @@ class FivePL(NonlinearCurve):
     label = "&5PL (asymmetric)"
     method = FIVE_PL_METHOD
     params_type = FivePLParams
+    weight = "heavy"  # its profile-likelihood intervals can take seconds for many series
     what = "a 5PL (asymmetric) curve"
     reports = "bottom, top, EC50, Hill slope and the asymmetry S"
     example = "bottom = 0"
@@ -1491,6 +1535,7 @@ class Biphasic(NonlinearCurve):
     label = "&Biphasic dose-response"
     method = BIPHASIC_METHOD
     params_type = TwoPhaseParams
+    weight = "heavy"  # its profile-likelihood intervals can take seconds per series
     what = "a biphasic dose-response curve"
     reports = "bottom, top, the fraction in phase 1, both EC50s and Hill slopes"
     example = "hill slope 1 = 1"
@@ -1567,6 +1612,7 @@ class BellShaped(NonlinearCurve):
     label = "B&ell-shaped dose-response"
     method = BELL_METHOD
     params_type = TwoPhaseParams
+    weight = "heavy"
     what = "a bell-shaped dose-response curve"
     reports = "both plateaus, the dip, both EC50s and Hill slopes, and the peak center, width and amplitude"  # noqa: E501
     example = "hill slope 1 = 1"

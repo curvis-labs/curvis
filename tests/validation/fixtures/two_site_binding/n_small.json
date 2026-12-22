@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "analysis": "two_site_binding",
+  "case": "n_small",
+  "description": "Five concentrations, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/binding.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.10000000000000001, 1, 5, 50, 400],
+    "y": [
+      [53.796407185628745, 213.64705882352942, 359.54545454545456, 741.02970297029697, 1102.625468164794]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 0.5, 1.5, 50, 250]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [5],
+    "df": [1],
+    "bmax_1": [312.50456618651151],
+    "bmax_1_se": [13.793869440079497],
+    "bmax_1_ci_lower": [137.23683697679803],
+    "bmax_1_ci_upper": [487.77229539622499],
+    "kd_1": [0.55787221829687839],
+    "kd_1_se": [0.076184705012387499],
+    "kd_1_ci_lower": [-0.41014624135559163],
+    "kd_1_ci_upper": [1.5258906779493484],
+    "bmax_2": [896.45361321077644],
+    "bmax_2_se": [13.995745580947155],
+    "bmax_2_ci_lower": [718.62080442384968],
+    "bmax_2_ci_upper": [1074.2864219977032],
+    "kd_2": [53.651171078427858],
+    "kd_2_se": [3.1686935639461593],
+    "kd_2_ci_lower": [13.389101908728897],
+    "kd_2_ci_upper": [93.913240248126812],
+    "r_squared": [0.99994899383082425],
+    "sy_x": [6.0680750376313286],
+    "band_fit": [0, 155.98163152815005, 252.16887094378987, 741.4940518817159, 1049.870810128655],
+    "band_lower": [0, 76.220194022959433, 194.13670768792267, 664.61792750410382, 984.98259898318963],
+    "band_upper": [0, 235.74306903334065, 310.2010341996571, 818.37017625932799, 1114.7590212741202]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax_1": "parameter",
+    "bmax_1_se": "parameter",
+    "bmax_1_ci_lower": "ci",
+    "bmax_1_ci_upper": "ci",
+    "kd_1": "parameter",
+    "kd_1_se": "parameter",
+    "kd_1_ci_lower": "ci",
+    "kd_1_ci_upper": "ci",
+    "bmax_2": "parameter",
+    "bmax_2_se": "parameter",
+    "bmax_2_ci_lower": "ci",
+    "bmax_2_ci_upper": "ci",
+    "kd_2": "parameter",
+    "kd_2_se": "parameter",
+    "kd_2_ci_lower": "ci",
+    "kd_2_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

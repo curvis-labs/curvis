@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "gaussian_narrow",
+  "description": "A peak hardly wider than the distance between two X values: SD has no lower limit above 0.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "gaussian",
+    "x": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    "y": [
+      [
+        [6.8560924609406539, 0.83823841196639037, 4.4828444419372939, 8.6938969682324689, 6.0036476310717255, 8.5590213316704702, 54.576735973018295, 1.5900301485460107, 6.0339863910322453, 9.0882053491792476, 5.2394338656210326, 3.4298402223227189, 6.4201828938428012],
+        [4.1122419135988375, 6.4104085459866678, 9.8871936412227051, 4.3218741740958357, 4.3258068702864403, 5.0216632436663753, 49.510443878248296, 3.0478865325983864, 2.0966166268127302, 5.7514230989079271, 7.6769667040350269, 4.6232227467399385, 8.120945318879361],
+        [3.3187667985335918, 3.6608570508831706, 3.0482028547400528, 4.1199815394372639, 2.1856082183292216, 5.8374529434792013, 55.979358100913835, 7.7939930973029217, 1.4109534469475129, 5.0922138410990891, -1.5083838122848379, 7.8704509031772867, 1.2152863225510941]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {
+      "center": 6
+    },
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [39],
+    "df": [36],
+    "baseline": [4.8275676435758763],
+    "baseline_lower": [3.8231915096127311],
+    "baseline_upper": [5.8068845145048575],
+    "amplitude": [48.527945073705901],
+    "amplitude_lower": [45.19680577771031],
+    "amplitude_upper": [51.859084323032391],
+    "sd": [0.32917155620952798],
+    "sd_lower": [0],
+    "sd_upper": [0.42188996814158014],
+    "fwhm": [0.77513977881622831],
+    "fwhm_lower": [0],
+    "fwhm_upper": [0.99347495377726147]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "baseline": "parameter",
+    "baseline_lower": "ci",
+    "baseline_upper": "ci",
+    "amplitude": "parameter",
+    "amplitude_lower": "ci",
+    "amplitude_upper": "ci",
+    "sd": "parameter",
+    "sd_lower": "ci",
+    "sd_upper": "ci",
+    "fwhm": "parameter",
+    "fwhm_lower": "ci",
+    "fwhm_upper": "ci"
+  }
+}

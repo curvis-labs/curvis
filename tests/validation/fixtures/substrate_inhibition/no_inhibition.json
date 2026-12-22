@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "analysis": "substrate_inhibition",
+  "case": "no_inhibition",
+  "description": "Velocities that keep rising slightly above a Michaelis-Menten curve: no inhibition (the best Ki is negative), no fit.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [9.2457692307692305, 17.172857142857143, 30.059999999999999, 48.119999999999997, 68.811428571428564, 80.359999999999999, 92.907692307692301, 105.54782608695652, 114.02790697674419, 120.46265060240964, 127.39141104294478]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 1.2000000000000002, 6, 30, 120]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [11],
+    "df": ["NaN"],
+    "vmax": ["NaN"],
+    "vmax_se": ["NaN"],
+    "vmax_ci_lower": ["NaN"],
+    "vmax_ci_upper": ["NaN"],
+    "km": ["NaN"],
+    "km_se": ["NaN"],
+    "km_ci_lower": ["NaN"],
+    "km_ci_upper": ["NaN"],
+    "ki": ["NaN"],
+    "ki_se": ["NaN"],
+    "ki_ci_lower": ["NaN"],
+    "ki_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "km": "parameter",
+    "km_se": "parameter",
+    "km_ci_lower": "ci",
+    "km_ci_upper": "ci",
+    "ki": "parameter",
+    "ki_se": "parameter",
+    "ki_ci_lower": "ci",
+    "ki_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

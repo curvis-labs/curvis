@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "michaelis_menten_nearly_exact",
+  "description": "Noise of 1e-9 of Vmax.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "michaelis_menten",
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [
+        [9.2307692087371152, 17.142856955785131, 29.99999991028098, 47.99999987886013, 68.571428842510585, 80.000000067696888, 92.30769221490219, 104.34782618543458, 111.62790685343543, 115.66265061130231, 117.7914110029589],
+        [9.2307689640218094, 17.142857238527849, 30.000000014993567, 48.000000164839378, 68.571428632832053, 79.999999923210012, 92.30769220224029, 104.34782610665501, 111.62790690058826, 115.66265062647594, 117.79141114434681]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [22],
+    "df": [20],
+    "vmax": [119.99999999454806],
+    "vmax_lower": [119.99999988305363],
+    "vmax_upper": [120.00000010604249],
+    "km": [5.9999999981231316],
+    "km_lower": [5.9999999739358554],
+    "km_upper": [6.0000000223104077]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "km": "parameter",
+    "km_lower": "ci",
+    "km_upper": "ci"
+  }
+}

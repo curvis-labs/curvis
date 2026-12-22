@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "substrate_inhibition_weak",
+  "description": "Hardly any inhibition (Ki = 4000, a scatter of 6 up and down): Ki has no upper limit, as the F test against Michaelis-Menten says.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "substrate_inhibition",
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [
+        [15.230680474226208, 23.142244919824293, 23.996250468691414, 53.980807676929231, 74.493150684931507, 73.840319361277452, 97.954022988505756, 109.44827586206897, 103.58904109589042, 117.36890951276102, 115.21501706484641],
+        [3.2306804742262081, 11.142244919824293, 35.996250468691414, 41.980807676929231, 62.493150684931507, 85.840319361277452, 85.954022988505756, 97.448275862068968, 115.58904109589042, 105.36890951276102, 103.21501706484641]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [22],
+    "df": [19],
+    "vmax": [120],
+    "vmax_lower": [110.59145983156984],
+    "vmax_upper": [131.83937638753912],
+    "km": [6],
+    "km_lower": [4.5380316771638665],
+    "km_upper": [7.9362261002307655],
+    "ki": [4000],
+    "ki_lower": [1272.8698939986543],
+    "ki_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "km": "parameter",
+    "km_lower": "ci",
+    "km_upper": "ci",
+    "ki": "parameter",
+    "ki_lower": "ci",
+    "ki_upper": "ci"
+  }
+}

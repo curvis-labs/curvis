@@ -333,6 +333,8 @@ class ParamsForm(QWidget):
             widget = double
         else:
             edit = QLineEdit()
+            if self.infos[f.name].editor == "number":
+                edit.setMaximumWidth(FIELD_WIDTH)
             edit.textChanged.connect(self.changed)
             widget = edit
         if isinstance(widget, QComboBox):
@@ -542,7 +544,8 @@ class ParamsForm(QWidget):
 
     def focus_order(self) -> list[QWidget]:
         widgets: list[QWidget] = []
-        for f, info in param_fields(self.analysis_type.params_type):
+        fields = param_fields(self.analysis_type.params_type)
+        for f, info in sorted(fields, key=lambda field: field[1].advanced):  # Advanced last
             if info.advanced and self.advanced is not None and self.advanced.toggle not in widgets:
                 widgets.append(self.advanced.toggle)
             if f.name == "x_range" and self.x_range is not None:

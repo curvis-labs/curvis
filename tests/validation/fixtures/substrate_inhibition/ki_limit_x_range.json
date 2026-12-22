@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "analysis": "substrate_inhibition",
+  "case": "ki_limit_x_range",
+  "description": "The same data fitted on X <= 160 only: Ki is above 1000 times 160, no fit.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [9.2320722322123991, 17.144573918011364, 30.002218370397756, 47.99902105335967, 68.568536915743891, 79.994527090265294, 92.298538207467757, 104.33524359736096, 111.59068442003432, 115.58960270368314, 117.63752949775194],
+      [9.2327347123420918, 17.142631949584047, 29.998400094822124, 47.999091940066926, 68.570347141963083, 79.998258118474922, 92.304553402183856, 104.33088243177166, 111.59385188469074, 115.59060379528336, 117.63646425944515],
+      [9.2307493873340896, 17.151309914118876, 30.002072794195936, 47.995839116489982, 68.567998279586661, 80.002839421848861, 92.303133715413352, 104.32973752360056, 111.59478360339273, 115.58803513038688, 117.63502813008344]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": 160,
+    "at": [0, 1.2000000000000002, 6, 30, 120]
+  },
+  "expected": {
+    "fit_ok": [false],
+    "n": [30],
+    "df": ["NaN"],
+    "vmax": ["NaN"],
+    "vmax_se": ["NaN"],
+    "vmax_ci_lower": ["NaN"],
+    "vmax_ci_upper": ["NaN"],
+    "km": ["NaN"],
+    "km_se": ["NaN"],
+    "km_ci_lower": ["NaN"],
+    "km_ci_upper": ["NaN"],
+    "ki": ["NaN"],
+    "ki_se": ["NaN"],
+    "ki_ci_lower": ["NaN"],
+    "ki_ci_upper": ["NaN"],
+    "r_squared": ["NaN"],
+    "sy_x": ["NaN"],
+    "band_fit": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_lower": ["NaN", "NaN", "NaN", "NaN", "NaN"],
+    "band_upper": ["NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "km": "parameter",
+    "km_se": "parameter",
+    "km_ci_lower": "ci",
+    "km_ci_upper": "ci",
+    "ki": "parameter",
+    "ki_se": "parameter",
+    "ki_ci_lower": "ci",
+    "ki_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

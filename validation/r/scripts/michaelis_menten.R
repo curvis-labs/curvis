@@ -30,7 +30,7 @@ model <- list(
 
 ssmicmen <- function(x, y, fixed) {
   d <- data.frame(x = x, y = y)
-  start <- getInitial(y ~ SSmicmen(x, Vm, K), data = d)
+  start <- other_method(getInitial(y ~ SSmicmen(x, Vm, K), data = d))
   cf <- tight_nls(y ~ SSmicmen(x, Vm, K), d, start)
   c(vmax = cf[["Vm"]], km = cf[["K"]])
 }

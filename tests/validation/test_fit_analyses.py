@@ -17,7 +17,7 @@ import numpy.typing as npt
 import pytest
 
 from curvis.analysis import base
-from curvis.analysis.base import AnalysisInputs, SeriesData
+from curvis.analysis.base import AnalysisError, AnalysisInputs, SeriesData
 from curvis.analysis.fit.analyses import (
     Hill3Params,
     Hill4Params,
@@ -30,7 +30,25 @@ from tests.validation.harness import Fixture, compare, fixture_paths, format_rep
 
 LINEAR = [p for p in fixture_paths() if p.parent.name == "linear_fit"]
 DOSE = [p for p in fixture_paths() if p.parent.name == "dose_response"]
-CURVES = ("biphasic", "bell_shaped", "exp_association", "exp_decay", "michaelis_menten", "gaussian")
+CURVES = (
+    "biphasic",
+    "bell_shaped",
+    "exp_association",
+    "exp_decay",
+    "michaelis_menten",
+    "gaussian",
+    "boltzmann",
+    "one_site_binding",
+    "two_site_binding",
+    "competitive_binding",
+    "two_phase_association",
+    "two_phase_decay",
+    "substrate_inhibition",
+    "allosteric_sigmoidal",
+    "gompertz_growth",
+)
+SYMMETRIC = "symmetric"
+"""The intervals of these fixtures; profile-likelihood ones have fixtures of their own."""
 NONLINEAR = [p for p in fixture_paths() if p.parent.name in CURVES]
 
 
@@ -99,6 +117,7 @@ def test_dose_response_analyses_match_r(path: Path) -> None:
     fixture = load_fixture(path)
     three = fixture.inputs["model"] == "3pl"
     common = {"x_range": range_text(fixture.inputs), "x_is_log": fixture.inputs["x_is_log"]}
+    common["intervals"] = SYMMETRIC
     if three:
         kind, params = base.get("hill_3pl"), Hill3Params(**common)
         names = {"top": "Top", "log_ec50": "LogEC50", "hill_slope": "Hill slope"}
@@ -157,10 +176,21 @@ def test_nonlinear_curve_analyses_match_r(path: Path) -> None:
     values: dict[str, Any] = {
         "x_range": range_text(fixture.inputs),
         "fixed": fixed_text(fixture.inputs["fixed"], spec.labels),
+        "intervals": SYMMETRIC,
     }
     if spec.log_x:
         values["x_is_log"] = fixture.inputs["x_is_log"]
-    result = kind.run(inputs_of(fixture), kind.params_type(**values))
+    if fixture.analysis == "competitive_binding":
+        radioligand, kd = float(fixture.inputs["radioligand"]), float(fixture.inputs["kd"])
+        values["radioligand"] = "" if math.isnan(radioligand) else repr(radioligand)
+        values["radioligand_kd"] = "" if math.isnan(kd) else repr(kd)
+        if radioligand < 0 or kd <= 0:  # R reports no Ki; the app does not run
+            with pytest.raises(AnalysisError, match="must be"):
+                kind.run(inputs_of(fixture), kind.params_type(**values))
+            return
+    params = kind.params_type(**values)
+    spec = kind.spec_for(params)
+    result = kind.run(inputs_of(fixture), params)
     r = rows(result)
     ok = r["Fit"] == "OK"
     got: dict[str, npt.ArrayLike] = {

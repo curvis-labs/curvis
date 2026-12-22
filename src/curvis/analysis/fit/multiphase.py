@@ -25,7 +25,7 @@ import math
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import FitModel
+from curvis.analysis.fit.engine import FitModel, Ordered, parameter_columns, stack_columns
 from curvis.analysis.fit.nonlinear import CurveSpec, Derived, best_linear, finite_levels, ranked
 
 type FloatArray = npt.NDArray[np.float64]
@@ -70,21 +70,31 @@ class Biphasic(FitModel):
     name = "Biphasic dose-response"
     parameters = ("bottom", "top", "frac", "log_ec50_1", "log_ec50_2", "hill_slope_1",
                   "hill_slope_2")  # fmt: skip
+    log10_parameters = ("log_ec50_1", "log_ec50_2")
+    linear_parameters = ("bottom", "top")
+    ordered = (
+        Ordered("bottom", "top", ("bottom", "top", "hill_slope_1", "hill_slope_2")),
+        Ordered(
+            "log_ec50_1",
+            "log_ec50_2",
+            ("frac", "log_ec50_1", "log_ec50_2", "hill_slope_1", "hill_slope_2"),
+        ),
+    )
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, fr, l1, l2, h1, h2 = (float(v) for v in p)
+        b, t, fr, l1, l2, h1, h2 = parameter_columns(p)
         with np.errstate(all="ignore"):
             g1, g2 = _g((l1 - x) * h1), _g((l2 - x) * h2)
             return np.asarray(b + (t - b) * (fr * g1 + (1.0 - fr) * g2), dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, fr, l1, l2, h1, h2 = (float(v) for v in p)
+        b, t, fr, l1, l2, h1, h2 = parameter_columns(p)
         span = t - b
         with np.errstate(all="ignore"):
             g1, g2 = _g((l1 - x) * h1), _g((l2 - x) * h2)
             d1, d2 = _dg(g1), _dg(g2)
             s = fr * g1 + (1.0 - fr) * g2
-            out = np.column_stack([
+            out = stack_columns([
                 1.0 - s, s, span * (g1 - g2),
                 span * fr * d1 * h1, span * (1.0 - fr) * d2 * h2,
                 span * fr * d1 * (l1 - x), span * (1.0 - fr) * d2 * (l2 - x),
@@ -128,20 +138,22 @@ class BellShaped(FitModel):
     name = "Bell-shaped dose-response"
     parameters = ("plateau_1", "dip", "plateau_2", "log_ec50_1", "log_ec50_2", "hill_slope_1",
                   "hill_slope_2")  # fmt: skip
+    log10_parameters = ("log_ec50_1", "log_ec50_2")
+    linear_parameters = ("plateau_1", "dip", "plateau_2")
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        p1, d, p2, l1, l2, h1, h2 = (float(v) for v in p)
+        p1, d, p2, l1, l2, h1, h2 = parameter_columns(p)
         with np.errstate(all="ignore"):
             g1, g2 = _g((x - l1) * h1), _g((l2 - x) * h2)
             return np.asarray(d + (p1 - d) * g1 + (p2 - d) * g2, dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        p1, d, p2, l1, l2, h1, h2 = (float(v) for v in p)
+        p1, d, p2, l1, l2, h1, h2 = parameter_columns(p)
         s1, s2 = p1 - d, p2 - d
         with np.errstate(all="ignore"):
             g1, g2 = _g((x - l1) * h1), _g((l2 - x) * h2)
             d1, d2 = _dg(g1), _dg(g2)
-            out = np.column_stack([
+            out = stack_columns([
                 g1, 1.0 - g1 - g2, g2,
                 -s1 * d1 * h1, s2 * d2 * h2,
                 s1 * d1 * (x - l1), s2 * d2 * (l2 - x),

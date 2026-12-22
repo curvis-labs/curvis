@@ -12,8 +12,11 @@
 #   canonical function(p, free): the same curve in its reported form; `free` names the
 #            parameters that are free (only those may change form)
 #   derived  list of derived values (see derived_values())
-#   valid    optional function(p, free): FALSE for a parameter vector that is not accepted
-#            as a fit; a start that ends there is passed over (the 5PL's Top >= Bottom)
+#   no_negative_x  optional TRUE: points with X < 0 are left out (a power of a negative X
+#            has no value: the allosteric model)
+#   valid    optional function(p, free, x): FALSE for a parameter vector that is not accepted
+#            as a fit; a start that ends there is passed over (the 5PL's Top >= Bottom). `x`
+#            holds the X values that are fitted, after the X range and missing values.
 #
 # Method (as dose_response.R):
 # - Points: every replicate value is its own point, paired with the X of its row; a
@@ -25,22 +28,30 @@
 #   never depends on Curvis' automatic initial values. The lowest RSS wins; Gauss-Newton
 #   steps with the analytic Jacobian finish it (polish()), and the script checks that
 #   it is a minimum: the residuals are orthogonal to every column of the Jacobian
-#   (cosine < 1e-7).
+#   (cosine < 1e-7, plus what rounding in Y, the curve and the parameters can add: at an
+#   exact fit the residuals are nothing else, and their direction means nothing).
 # - SE: asymptotic, sqrt(diag(s² (JᵀJ)⁻¹)), J the analytic Jacobian at the optimum in
-#   the free parameters, s² = RSS / df, df = n - number of free parameters. Checked
-#   against vcov() of the winning nlsLM fit (numerical Jacobian) to 1e-3.
-# - CI: estimate -/+ qt(0.975, df) * SE. R² = 1 - RSS / TSS; Sy.x = sqrt(RSS / df).
+#   the free parameters, s² = RSS / df, df = n - number of free parameters. Checked to
+#   1e-5 against the SE from a Jacobian by central differences (numeric_jacobian()). Not
+#   against vcov() of nlsLM: its forward differences step by a fraction of each parameter,
+#   which is too small a step for a parameter that ends near 0.
+# - CI: estimate -/+ qt(0.975, df) * SE. R² = 1 - RSS / TSS, NaN when every Y value is the
+#   same (TSS = 0; only possible with one free parameter, see below); Sy.x = sqrt(RSS / df).
 # - Band at `at` (units of the X column): fitted value -/+ qt(0.975, df) * sqrt(g V gᵀ),
 #   g the gradient in the free parameters (delta method).
 #
 # Bounds (user-defined fits, scripts/user_defined_fit.R): `lower` and `upper`, named
 # vectors over some free parameters, go to nlsLM, and the polish keeps every step inside
-# them. A free parameter that ends on a bound (within 1e-9 relative, as Curvis'
-# engine) makes the fit "no fit": Curvis reports it as ambiguous.
+# them. A free parameter that ends on a bound (see on_limit(), as Curvis' engine) makes the
+# fit "no fit": Curvis reports it as ambiguous.
 #
 # No fit (fit_ok = false; every output except n is NaN):
 # - Fewer points than free parameters.
-# - No start converges (nlsLM fails or reports no convergence), or the optimum does not
+# - Every Y value is the same, with more than one free parameter (docs/models.md). Checked
+#   first: at an exact fit of a flat line the RSS is rounding noise, and what nlsLM makes
+#   of it depends on the start.
+# - No start converges (nlsLM fails or reports no convergence), every start that converges
+#   ends where `valid` refuses it (the message tells the two apart), or the optimum does not
 #   determine the parameters: JᵀJ numerically singular (reciprocal condition number of
 #   the column-scaled JᵀJ < 1e-12, or a column of J is 0), or two parameters correlated
 #   with |r| > 0.9999. Cases meant to fail are marked expect_fit = FALSE and the script
@@ -73,6 +84,7 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   bounded <- any(is.finite(c(lo, hi)))
   n <- length(y)
   if (n < length(free)) return(no_fit("fewer points than free parameters"))
+  if (length(free) > 1L && all(y == y[1])) return(no_fit("every Y value is the same"))
   env <- new.env(parent = globalenv())
   env$.mv <- function(x, ...) {
     p <- full_params(model, free, c(...), fixed)
@@ -82,6 +94,7 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   d <- data.frame(x = x, y = y)
   best <- NULL
   n_ok <- 0L
+  n_refused <- 0L
   for (s in starts) {
     args <- list(formula, data = d, start = as.list(pmin(pmax(s[free], lo), hi)),
                  control = minpack.lm::nls.lm.control(ftol = 1e-15, ptol = 1e-15, maxiter = 1000))
@@ -89,19 +102,26 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
     fit <- tryCatch(suppressWarnings(do.call(minpack.lm::nlsLM, args)), error = function(e) NULL)
     if (is.null(fit) || !isTRUE(fit$convInfo$isConv)) next
     if (!is.null(model$valid) &&
-        !model$valid(full_params(model, free, coef(fit)[free], fixed), free)) next
+        !model$valid(full_params(model, free, coef(fit)[free], fixed), free, x)) {
+      n_refused <- n_refused + 1L
+      next
+    }
     n_ok <- n_ok + 1L
     if (is.null(best) || deviance(fit) < deviance(best)) best <- fit
+  }
+  if (is.null(best) && n_refused > 0L) {
+    return(no_fit(sprintf("%d of the %d starts converged, all to parameters the model does not accept",
+                          n_refused, length(starts))))
   }
   if (is.null(best)) return(no_fit(sprintf("none of the %d starts converged", length(starts))))
   p <- full_params(model, free, coef(best)[free], fixed)
   p <- polish(model, p, free, x, y, lo, hi)
-  on_bound <- free[on_limit(p[free], lo) | on_limit(p[free], hi)]
+  jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
+  norms <- sqrt(colSums(jac^2))
+  on_bound <- free[on_limit(p[free], lo, y, norms) | on_limit(p[free], hi, y, norms)]
   if (length(on_bound)) return(no_fit(paste("ended on its limit:", paste(on_bound, collapse = ", ")), p))
   r <- y - model$f(p, x)
   rss <- sum(r^2)
-  jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
-  norms <- sqrt(colSums(jac^2))
   if (any(norms == 0)) return(no_fit(paste("no effect on the curve:", paste(free[norms == 0], collapse = ", ")), p))
   js <- sweep(jac, 2, norms, "/")
   jtj_s <- crossprod(js)
@@ -111,17 +131,12 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   if (length(free) > 1 && max(abs(corr[upper.tri(corr)])) > 0.9999) {
     return(no_fit(sprintf("max |r| = %.6f", max(abs(corr[upper.tri(corr)]))), p))
   }
-  if (rss > 0) {
-    cosine <- abs(crossprod(jac, r)) / (norms * sqrt(rss))
-    if (max(cosine) > 1e-7) stop(model$name, ": not at the minimum (cosine ", max(cosine), ")")
+  at <- distance_from_minimum(model, p, free, x, y)
+  if (at$off > at$allowed) {
+    stop(model$name, ": not at the minimum (cosine ", signif(at$off / sqrt(rss), 3), ")")
   }
   df <- n - length(free)
-  # SEs agree with nlsLM's own (numerical Jacobian at its own end point).
-  if (df > 0) {
-    se <- sqrt(diag(rss / df * inv))
-    se_nls <- sqrt(diag(vcov(best)))[free]
-    stopifnot(near(unname(se), unname(se_nls), tolerance = 1e-3))
-  }
+  if (df > 0) check_se(model$name, function(v) model$f(replace(p, free, v), x), p[free], jac, inv)
   # Report the canonical form; it is the same curve, so the RSS is unchanged.
   q <- model$canonical(p, free)
   stopifnot(near(sum((y - model$f(q, x))^2), rss, tolerance = 1e-12))
@@ -130,6 +145,34 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
     inv <- scaled_inverse(jac)
   }
   list(ok = TRUE, p = q, free = free, rss = rss, df = df, inv = inv, n = n, starts_ok = n_ok)
+}
+
+# The Jacobian by central differences. Each parameter's step moves the curve by about `move`
+# times its size (from the analytic `jac`), whatever the parameter's own size: a step relative
+# to the parameter fails when it is near 0.
+numeric_jacobian <- function(curve, values, jac, move) {
+  size <- max(abs(curve(values)))
+  for (i in seq_along(values)) {
+    h <- move * size / max(abs(jac[, i]))
+    up <- lo <- values
+    up[[i]] <- values[[i]] + h
+    lo[[i]] <- values[[i]] - h
+    jac[, i] <- (curve(up) - curve(lo)) / (up[[i]] - lo[[i]])
+  }
+  jac
+}
+
+# Stops when (JᵀJ)⁻¹ disagrees with that of a numerical Jacobian (compared as SEs; s² is the
+# same). The best step depends on the curve (a large offset needs a small one), so several are
+# tried: a wrong analytic Jacobian agrees with none.
+check_se <- function(label, curve, values, jac, inv) {
+  for (move in 10^-c(6, 7, 5, 8, 9)) {
+    inv_num <- tryCatch(scaled_inverse(numeric_jacobian(curve, values, jac, move)), error = function(e) NULL)
+    if (!is.null(inv_num) && near(sqrt(diag(inv_num)), sqrt(diag(inv)), tolerance = 1e-5)) return(invisible())
+    if (is.null(inv_num)) next
+    off <- paste(colnames(jac), signif(sqrt(diag(inv_num) / diag(inv)) - 1, 3), collapse = ", ")
+  }
+  stop(label, ": the SEs disagree with a numerical Jacobian: ", off)
 }
 
 no_fit <- function(reason, p = NULL) {
@@ -154,12 +197,18 @@ full_params <- function(model, free, values, fixed) {
   p
 }
 
-# A value on a finite limit, within 1e-9 relative (as Curvis' engine).
-on_limit <- function(v, limit) is.finite(limit) & abs(v - limit) <= 1e-9 * pmax(1, abs(limit))
+# Whether values are on a finite limit: equal to it, or so near that moving there changes the
+# curve by less than 1e-9 of the size of Y (root sums of squares; `norms` are those of the
+# columns of J). A fixed distance would not do: a Kd of 1.5e-10 M is not on a limit of 0.
+on_limit <- function(v, limit, y, norms) {
+  is.finite(limit) & (v == limit | abs(v - limit) * norms <= 1e-9 * sqrt(sum(y^2)))
+}
 
 # Gauss-Newton steps with the analytic Jacobian, each halved until it lowers the RSS
 # (and stays within the bounds `lo`, `hi` of the free parameters); they stop when a step
-# no longer lowers it.
+# no longer lowers it. With little noise in large Y values the RSS is too coarse to see the
+# last steps; where the minimum check would fail for that reason, full steps go on as long
+# as they bring the gradient closer to 0.
 polish <- function(model, p, free, x, y, lo = -Inf, hi = Inf) {
   rss <- sum((y - model$f(p, x))^2)
   for (i in 1:100) {
@@ -181,7 +230,36 @@ polish <- function(model, p, free, x, y, lo = -Inf, hi = Inf) {
     p <- q
     rss <- rss_q
   }
+  at <- distance_from_minimum(model, p, free, x, y)
+  for (i in 1:10) {
+    if (!isTRUE(at$off > at$allowed)) break
+    jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
+    step <- tryCatch(qr.solve(jac, y - model$f(p, x)), error = function(e) NULL)
+    if (is.null(step) || any(!is.finite(step))) break
+    q <- p
+    q[free] <- p[free] + step
+    if (any(q[free] < lo | q[free] > hi)) break
+    at_q <- distance_from_minimum(model, q, free, x, y)
+    if (!isTRUE(at_q$off < at$off)) break
+    p <- q
+    at <- at_q
+  }
   p
+}
+
+# How far the parameters are from a minimum of the RSS: `off`, the largest |Jᵀr| / |J| over
+# the free parameters (0 at a minimum), and what is `allowed`: 1e-7 |r|, plus rounding, which
+# moves each residual by a few eps times the size of Y, of the curve and of each
+# parameter's part in it.
+distance_from_minimum <- function(model, p, free, x, y) {
+  gradient_size(y, model$f(p, x), finite_or_zero(model$grad(p, x))[, free, drop = FALSE], p[free])
+}
+
+gradient_size <- function(y, fitted, jac, values) {
+  r <- y - fitted
+  noise <- .Machine$double.eps * sqrt(sum((abs(y) + abs(fitted) + drop(abs(jac) %*% abs(values)))^2))
+  list(off = max(abs(crossprod(jac, r)) / sqrt(colSums(jac^2))),
+       allowed = 1e-7 * sqrt(sum(r^2)) + 16 * noise)
 }
 
 # Random perturbations of the true parameters, as nlsLM starts: each parameter moves by
@@ -272,17 +350,27 @@ derived_kinds <- function(entry) {
 }
 
 # Optional cross-check against another R implementation: function(x, y, fixed) that
-# returns a named vector of the parameters (any subset), NULL when it does not apply,
-# or an error when the other method fails (counted, not fatal: e.g. a self-start
-# that cannot find its own initial values).
+# returns a named vector of the parameters (any subset), or NULL when it does not apply.
+# When the other method finds no fit of its own (e.g. a self-start that cannot find its
+# initial values), the cross-check says so with could_not_run(): that is counted, and each
+# script limits how many there may be. Every other error stops the script, so a
+# disagreement or a fault in the cross-check itself can never pass as "could not run".
 .crosscheck <- new.env()
 .crosscheck$count <- 0L
 .crosscheck$failed <- 0L
 .crosscheck$reasons <- character()
 
+could_not_run <- function(...) {
+  stop(structure(class = c("could_not_run", "error", "condition"),
+                 list(message = paste0(...), call = NULL)))
+}
+
+# The value of a call to another package's fit, whose own errors mean it could not run.
+other_method <- function(expr) tryCatch(expr, error = function(e) could_not_run(conditionMessage(e)))
+
 # coef() of stats::nls from `start` with the tightest relative-offset tolerance it
 # reaches (1e-10, else 1e-9, else 1e-8: from a start already at the minimum, rounding
-# can keep it from the tightest); an error when none converges.
+# can keep it from the tightest); could_not_run() when none converges.
 tight_nls <- function(formula, data, start) {
   for (tol in c(1e-10, 1e-9, 1e-8)) {
     fit <- tryCatch(nls(formula, data = data, start = start,
@@ -290,7 +378,7 @@ tight_nls <- function(formula, data, start) {
                     error = function(e) NULL)
     if (!is.null(fit)) return(coef(fit))
   }
-  stop("nls did not converge with tol <= 1e-8")
+  could_not_run("nls did not converge with tol <= 1e-8")
 }
 
 # Writes one fixture. `truth` (named vector of every parameter) seeds the starts; it
@@ -311,6 +399,7 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
   ys <- unlist(lapply(y, as.double))
   keep <- !is.na(xs) & !is.na(ys) & xs >= x_min & xs <= x_max
   if (model$log_x && !x_is_log) keep <- keep & xs >= 0
+  if (isTRUE(model$no_negative_x)) keep <- keep & xs >= 0
   xf <- if (model$log_x && !x_is_log) log10(xs[keep]) else xs[keep]
   ys <- ys[keep]
   at_f <- if (model$log_x && !x_is_log) log10(as.double(at)) else as.double(at)
@@ -343,7 +432,8 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
   if (f$ok) {
     out$fit_ok <- TRUE
     out$df <- f$df
-    out$r_squared <- 1 - f$rss / sum((ys - mean(ys))^2)
+    # TSS = 0 exactly for equal values, whose computed mean can be off by rounding.
+    out$r_squared <- if (all(ys == ys[1])) NaN else 1 - f$rss / sum((ys - mean(ys))^2)
     fitted_at <- model$f(f$p, at_f)
     out$band_fit <- fitted_at
     se <- lower <- upper <- setNames(rep(NaN, length(free)), free)
@@ -368,7 +458,7 @@ nl_fixture <- function(model, case, description, x, y, at, truth, fixed = numeri
     d <- derived_values(model, f, se, lower, upper, q)
     for (nm in names(d)) out[[nm]] <- d[[nm]]
     if (!is.null(crosscheck)) {
-      other <- tryCatch(crosscheck(xf, ys, fixed), error = function(e) {
+      other <- tryCatch(crosscheck(xf, ys, fixed), could_not_run = function(e) {
         .crosscheck$reasons <- c(.crosscheck$reasons, paste0(case, ": ", conditionMessage(e)))
         "failed"
       })

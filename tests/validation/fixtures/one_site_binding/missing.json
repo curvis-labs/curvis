@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "analysis": "one_site_binding",
+  "case": "missing",
+  "description": "Missing X and Y values: unbalanced replicates per row.",
+  "generated_by": {
+    "script": "validation/r/scripts/binding.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.10000000000000001, 0.25, 0.5, 1, 2, 4, 8, "NaN", 32],
+    "y": [
+      [60.451176125126736, "NaN", 170.53334417222311, 219.08187303152346, 472.7191485852901, "NaN", 617.01484570242962, 696.55322547827677, 735.71619581323682],
+      [59.271284286143214, 73.254765054769265, 258.14840876165545, "NaN", 472.40931749427602, 651.2944738210183, 589.46624051776632, 807.02414967220182, 825.60433381177643]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 0.75, 1.5, 4.5, 15]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [13],
+    "df": [11],
+    "bmax": [797.27233149886979],
+    "bmax_se": [39.208317982647557],
+    "bmax_ci_lower": [710.97540546690834],
+    "bmax_ci_upper": [883.56925753083124],
+    "kd": [1.5893709750412992],
+    "kd_se": [0.2851126278430986],
+    "kd_ci_lower": [0.96184231220390903],
+    "kd_ci_upper": [2.2168996378786892],
+    "r_squared": [0.96031652050417005],
+    "sy_x": [56.796286319370481],
+    "band_fit": [0, 255.60471383278411, 387.10420564895662, 589.17834148223847, 720.88839236131901],
+    "band_lower": [0, 204.01658879415348, 331.73093397479363, 544.15207109288542, 660.17988937334997],
+    "band_upper": [0, 307.19283887141478, 442.47747732311961, 634.20461187159151, 781.59689534928805]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_se": "parameter",
+    "bmax_ci_lower": "ci",
+    "bmax_ci_upper": "ci",
+    "kd": "parameter",
+    "kd_se": "parameter",
+    "kd_ci_lower": "ci",
+    "kd_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

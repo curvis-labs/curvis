@@ -220,9 +220,21 @@ def _analyze_biphasic_fixed(ctx: Context) -> QDialog:
     dialog = AnalyzeDialog(grouped_document(), "t", recent=["hill_4pl", "linear_regression"])
     dialog.set_analysis_type("biphasic")
     form = dialog.forms["biphasic"]
-    assert form.advanced is None and form.fixed is not None
+    assert form.fixed is not None
     form.fixed.set_fixed("hill_slope_1", True)
     form.fixed.set_fixed("top", True)
+    return dialog
+
+
+def _analyze_competitive(ctx: Context) -> QDialog:
+    """Two number fields of its own (for Ki), and the choice of interval under Advanced."""
+    dialog = AnalyzeDialog(grouped_document(), "t")
+    dialog.set_analysis_type("competitive_binding")
+    form = dialog.forms["competitive_binding"]
+    form.fields["radioligand"].setText("0.5")  # type: ignore[attr-defined]
+    form.fields["radioligand_kd"].setText("1.2")  # type: ignore[attr-defined]
+    assert form.advanced is not None
+    form.advanced.set_expanded(True)
     return dialog
 
 
@@ -739,6 +751,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_linear": _analyze_linear,
     "analyze_biphasic_fixed": _analyze_biphasic_fixed,
     "analyze_bell": _analyze_bell,
+    "analyze_competitive": _analyze_competitive,
     "analyze_filtered_out": _analyze_filtered_out,
     "analyze_repeated_spherical": _analyze_repeated_spherical,
     "constants": _constants,

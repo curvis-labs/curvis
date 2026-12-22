@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "analysis": "substrate_inhibition",
+  "case": "n_small",
+  "description": "Four concentrations, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 4, 20, 160],
+    "y": [
+      [9.7248558616271623, 45.753246753246756, 74.669387755102051, 31.795950506186728]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 1.2000000000000002, 6, 30, 120]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [4],
+    "df": [1],
+    "vmax": [127.07463437391965],
+    "vmax_se": [5.4302439537967837],
+    "vmax_ci_lower": [58.076842929602961],
+    "vmax_ci_upper": [196.07242581823635],
+    "km": [6.7326012549556129],
+    "km_se": [0.56890180184869055],
+    "km_ci_lower": [-0.4959815141125361],
+    "km_ci_upper": [13.961184024023762],
+    "ki": [54.320377787443206],
+    "ki_se": [4.7209334574382664],
+    "ki_ci_lower": [-5.6647692686244682],
+    "ki_ci_upper": [114.30552484351088],
+    "r_squared": [0.999534124370272],
+    "sy_x": [1.0165225656776036],
+    "band_fit": [0, 19.159120670531884, 56.918901328764676, 71.522884038745374, 38.917624630144033],
+    "band_lower": [0, 10.362300263068736, 45.437842620173747, 58.836529491430994, 25.228081543865589],
+    "band_upper": [0, 27.955941077995032, 68.399960037355612, 84.209238586059755, 52.607167716422481]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "km": "parameter",
+    "km_se": "parameter",
+    "km_ci_lower": "ci",
+    "km_ci_upper": "ci",
+    "ki": "parameter",
+    "ki_se": "parameter",
+    "ki_ci_lower": "ci",
+    "ki_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

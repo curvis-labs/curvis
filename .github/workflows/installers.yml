@@ -2,7 +2,7 @@ name: Installers
 
 # Builds unsigned installers for Windows, macOS and Linux and checks that each one
 # starts the app (1.0 is not signed, by the project owner's decision). The Windows
-# installer and the .deb are installed over the v1.5.0 release, as the updater does, to
+# installer and the .deb are installed over the v1.5.1 release, as the updater does, to
 # check that they upgrade in place and keep the settings; on macOS the updater's script
 # replaces a Curvis.app. The installers
 # are uploaded as artifacts.
@@ -20,9 +20,9 @@ env:
   APPIMAGETOOL_VERSION: "1.9.0"
   APPIMAGETOOL_SHA256: 46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1
   # The new installers must upgrade this release in place (no uninstall first).
-  PREVIOUS_RELEASE: "https://github.com/curvis-labs/curvis/releases/download/v1.5.0"
-  PREVIOUS_SETUP_SHA256: 4a4e22d8135f8c02f6d0b88167b63d4e002f7826aa3b717b0e5c1c1deb12d389
-  PREVIOUS_DEB_SHA256: ee1694ddde35424d9a46e966e7b050223a70620d9cbfebef18e6fc42bb3fdb99
+  PREVIOUS_RELEASE: "https://github.com/curvis-labs/curvis/releases/download/v1.5.1"
+  PREVIOUS_SETUP_SHA256: a456e84e43e8681ba469bbfeacde54de3ab8043edb3442b70c23e3f3254e5204
+  PREVIOUS_DEB_SHA256: 820c2d0e9b723d331af4b2b9f851c0538bd8a0366b0c3cd803b1018e350b2a43
 
 jobs:
   linux:
@@ -75,7 +75,7 @@ jobs:
 
       - name: Install the previous release's .deb
         run: |
-          curl -sSfL -o /tmp/previous.deb "$PREVIOUS_RELEASE/curvis_1.5.0_amd64.deb"
+          curl -sSfL -o /tmp/previous.deb "$PREVIOUS_RELEASE/curvis_1.5.1_amd64.deb"
           echo "${PREVIOUS_DEB_SHA256}  /tmp/previous.deb" | sha256sum --check
           sudo apt-get install -y /tmp/previous.deb
 
@@ -217,7 +217,7 @@ jobs:
       - name: Install the previous release
         run: |
           $previous = "$env:RUNNER_TEMP\previous-setup.exe"
-          Invoke-WebRequest "$env:PREVIOUS_RELEASE/Curvis-1.5.0-setup.exe" -OutFile $previous
+          Invoke-WebRequest "$env:PREVIOUS_RELEASE/Curvis-1.5.1-setup.exe" -OutFile $previous
           $hash = (Get-FileHash $previous -Algorithm SHA256).Hash.ToLower()
           if ($hash -ne $env:PREVIOUS_SETUP_SHA256) { throw "checksum mismatch: $hash" }
           $p = Start-Process $previous -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART' -Wait -PassThru

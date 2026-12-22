@@ -46,10 +46,16 @@ def warm() -> None:
     kind.run(dose_series(), kind.default_params())
 
 
+def symmetric(type_id: str) -> Any:
+    """The default options with symmetric intervals: the time of the fits themselves. The
+    profile-likelihood intervals have benchmarks of their own, below."""
+    return replace(base.get(type_id).default_params(), intervals="symmetric")
+
+
 def fit_20_series(benchmark: Any, type_id: str) -> None:
     kind = base.get(type_id)
     data = dose_series(three=type_id == "hill_3pl")
-    result = benchmark(kind.run, data, kind.default_params())
+    result = benchmark(kind.run, data, symmetric(type_id))
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:] == ("OK",) * N_SERIES
     assert len(result.curves) == N_SERIES
@@ -92,6 +98,12 @@ def curve_series(type_id: str) -> AnalysisInputs:
         "exp_decay": (np.linspace(0, 30, 12), [100, 10, 0.15], 4.5),
         "michaelis_menten": (2.0 ** np.arange(-2, 10), [120, 6], 6),
         "gaussian": (np.linspace(0, 20, 12), [5, 50, 10, 2.5], 2.5),
+        "boltzmann": (np.linspace(-80, 40, 12), [0, 100, -20, 8], 3),
+        "one_site_binding": (np.linspace(0, 20, 12), [100, 2], 3),
+        "competitive_binding": (np.linspace(-10, -4, 12), [10, 100, -7], 3),
+        "substrate_inhibition": (np.linspace(0, 40, 12), [100, 2, 20], 1.5),
+        "allosteric_sigmoidal": (np.linspace(0, 20, 12), [100, 5, 3], 3),
+        "gompertz_growth": (np.linspace(0, 20, 12), [2, 100, 0.3], 3),
     }
     x, truth, sd = designs[type_id]
     series = []
@@ -105,7 +117,7 @@ def curve_series(type_id: str) -> AnalysisInputs:
 
 def fit_curves(benchmark: Any, type_id: str) -> None:
     kind = base.get(type_id)
-    result = benchmark(kind.run, curve_series(type_id), kind.default_params())
+    result = benchmark(kind.run, curve_series(type_id), symmetric(type_id))
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:].count("OK") >= N_SERIES - 1
     assert benchmark.stats.stats.mean < TARGET_S
@@ -154,7 +166,7 @@ def test_user_defined_4pl_12_points_by_20_series(benchmark: Any) -> None:
         ),
     )
     kind = base.get("user_fit")
-    params = UserFitParams(equation=equation_to_text(equation))
+    params = UserFitParams(equation=equation_to_text(equation), intervals="symmetric")
     result = benchmark(kind.run, data, params)
     assert len(result.curves) >= N_SERIES - 2  # one start: a few slopes of −1 may not converge
     assert benchmark.stats.stats.mean < TARGET_S
@@ -166,7 +178,7 @@ def shared_fit_20_series(benchmark: Any, compare: str = "", target: float = TARG
     import dataclasses
 
     kind = base.get("hill_4pl")
-    params = dataclasses.replace(kind.default_params(), shared="bottom, top", compare=compare)
+    params = dataclasses.replace(symmetric("hill_4pl"), shared="bottom, top", compare=compare)
     result = benchmark(kind.run, dose_series(rising=True), params)
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:] == ("OK",) * N_SERIES
@@ -202,7 +214,7 @@ def test_5pl_12_points_by_20_series(benchmark: Any) -> None:
     """The 5PL fits one more parameter from more starts than the 4PL. Twelve points at 3%
     noise often leave S undetermined, so not every fit is OK."""
     kind = base.get("five_pl")
-    result = benchmark(kind.run, dose_series(), kind.default_params())
+    result = benchmark(kind.run, dose_series(), symmetric("five_pl"))
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert len(fit_row) == N_SERIES + 1
     assert benchmark.stats.stats.mean < FIVE_PL_TARGET_S
@@ -211,7 +223,41 @@ def test_5pl_12_points_by_20_series(benchmark: Any) -> None:
 def test_interpolate_80_unknowns(benchmark: Any) -> None:
     """The 4PL fits of 20 standard curves and 4 unknowns on each, with 95% CIs."""
     kind = base.get("hill_4pl")
-    params = replace(kind.default_params(), interpolate=True)
+    params = replace(symmetric("hill_4pl"), interpolate=True)
     result = benchmark(kind.run, standard_curves(), params)
     assert sum(len(s.x) for s in result.interpolated) == 4 * N_SERIES
     assert benchmark.stats.stats.mean < INTERPOLATE_TARGET_S
+
+
+def test_4pl_profile_intervals_12_points_by_20_series(benchmark: Any) -> None:
+    """The fits as a new analysis makes them, with profile-likelihood intervals (hundreds
+    of refits per series), within the target of the 4PL."""
+    kind = base.get("hill_4pl")
+    result = benchmark(kind.run, dose_series(), kind.default_params())
+    fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
+    assert fit_row[1:] == ("OK",) * N_SERIES
+    assert benchmark.stats.stats.mean < TARGET_S
+
+
+def test_boltzmann_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "boltzmann")
+
+
+def test_one_site_binding_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "one_site_binding")
+
+
+def test_competitive_binding_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "competitive_binding")
+
+
+def test_substrate_inhibition_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "substrate_inhibition")
+
+
+def test_allosteric_sigmoidal_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "allosteric_sigmoidal")
+
+
+def test_gompertz_growth_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "gompertz_growth")

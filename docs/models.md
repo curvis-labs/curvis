@@ -18,7 +18,10 @@ These apply to every model below (and to the 4PL and 3PL,
   (X′ = −∞; the curve takes its limit there) and a negative concentration is left out.
   EC50 = 10^LogEC50.
 - **Fit.** Unweighted least squares (Levenberg-Marquardt). Every parameter is
-  unbounded unless the user fixes it.
+  unbounded unless the user fixes it. A bounded parameter (user-defined fits, S of the 5PL)
+  that ends on its bound makes the fit ambiguous. It is on its bound when moving it there
+  changes the curve by less than 1e-9 of the size of Y (root sums of squares), so a Kd of
+  1.5e-10 M is not on a bound of 0.
 - **Standard errors.** Asymptotic: SE = sqrt(diag(s² (JᵀJ)⁻¹)), with J the Jacobian of
   the model in the free parameters at the best fit, s² = RSS / df and
   df = n − number of free parameters.
@@ -27,7 +30,9 @@ These apply to every model below (and to the 4PL and 3PL,
   V = s² (JᵀJ)⁻¹, and the same ± t · SE. A value that is a monotone function of one
   parameter (EC50 = 10^LogEC50, half-life = ln 2 / K): the same function of the
   parameter's CI limits, sorted.
-- **Goodness of fit.** R² = 1 − RSS / TSS; Sy.x = sqrt(RSS / df).
+  These are the symmetric intervals. Profile-likelihood intervals are described below.
+- **Goodness of fit.** R² = 1 − RSS / TSS, not defined (shown as empty) when every Y value
+  is the same; Sy.x = sqrt(RSS / df).
 - **Confidence band.** Fitted value ± t(0.975, df) · sqrt(g V gᵀ), with g the gradient of
   the model in the free parameters at that X (the delta method).
 - **No fit.** There are fewer points than free parameters; the fit does not converge;
@@ -38,8 +43,8 @@ These apply to every model below (and to the 4PL and 3PL,
   span is ~1e-16), JᵀJ is numerically singular (reciprocal condition number of the
   column-scaled JᵀJ below 1e-12), or two parameters are correlated with |r| > 0.9999.
   Such a fit reports no parameters. (The R scripts reach the same verdicts on every
-  fixture: there, `nlsLM` does not converge on constant data or on data without a
-  minimum, or JᵀJ is singular.)
+  fixture: they have the same rule for equal Y values, and on data without a minimum
+  `nlsLM` does not converge or JᵀJ is singular.)
 - **Automatic initial values.** Every model is linear in some of its parameters once
   the others are fixed. Curvis searches a grid of the nonlinear ones (K or Km on a log
   grid; Center × SD; pairs of LogEC50s at nine quantiles of X, slopes 1), solves the
@@ -47,6 +52,71 @@ These apply to every model below (and to the 4PL and 3PL,
   OK, it tries the next best, up to five starts.
 - **df = 0** (as many points as free parameters): the curve goes through every point;
   the parameters are reported, but there is no SE, CI, Sy.x or band.
+
+## Profile-likelihood intervals
+
+The symmetric interval assumes that the curve is close to linear in the parameter within the
+interval. For a parameter that the data determine poorly it is not: the interval is then too
+narrow on one side, and can include values that mean nothing (a Kd below 0). The profile
+interval does not assume this.
+
+W(v) is the lowest RSS that is left when one parameter is held at v and the other free ones
+are fitted again. The 95% interval holds the values v around the estimate with
+
+    (W(v) − RSS) / (RSS / df) ≤ t(0.975, df)²
+
+that is, the values that the extra-sum-of-squares F test does not reject at P < 0.05. Each
+limit is the first crossing met going outward from the estimate. For a straight line and
+other curves that are linear in their parameters this is the symmetric interval exactly.
+
+- **Weighting.** RSS and W are weighted, with the weights of the best fit. **Shared
+  parameters**: all series are fitted again together; df is that of the joint fit.
+- **Sign.** Kd, Km, Khalf, Ki, SD, the Boltzmann Slope, Gompertz's Y0 and the KFast and KSlow of
+  two phases keep the sign of their estimate, also while another parameter is profiled. When
+  there is no crossing on the way to 0, the limit is 0. (With two phases, a rate of the other
+  sign lets the slow phase bend towards a single point at the end of the data. The K of one
+  phase may cross 0.)
+- **Order.** Some curves can be written in two ways, with the two phases or sites the other way
+  round. The refits stay in the form that is reported: KFast ≥ KSlow, Kd 1 ≤ Kd 2,
+  LogEC50 1 ≤ LogEC50 2 and, for the 4PL, 5PL and biphasic model, Top ≥ Bottom (when the
+  parameters involved are all fitted). The two may be equal in a refit.
+- **Lowest RSS.** A refit can have several minima; W(v) is the lowest. So the refits start from
+  several places: the last solution, the best fit, and the best fit with each other parameter
+  moved up and down in turn. When one of them finds a lower RSS at or just beyond a crossing,
+  the search goes on.
+- **No limit.** When W stays below the threshold as far as a factor 1e6 from the estimate
+  (parameters that keep their sign, and log10 of a concentration) or 100 SE (all others), the
+  data do not bound the parameter on that side: the limit is ∞ or −∞.
+- **Bounds.** A bounded parameter (S of the 5PL, user-defined fits) stays within its bounds;
+  without a crossing the limit is the bound.
+- **Derived values.** A monotone function of one parameter takes the function of its limits
+  (for ln 2 / K and 1 / K the upper limit is ∞ when K's lower limit is 0 or below). A linear
+  combination (span, width, center, amplitude) is profiled itself.
+- **df = 0**: no interval.
+- **Exact data.** When the RSS is at most (1e-8)² of the sum of the squares of Y, rounding
+  matters in W. The interval is then estimate ± t · SE, which is where the profile interval
+  tends to as the scatter goes to 0. For RSS = 0 both limits are the estimate.
+- **Close calls.** Every fit gets a result. What counts is whether W is below the threshold
+  where the search ends: if it is, there is no limit, also when it is only just below. Where W
+  passes the threshold in a jump, the limit is the place of the jump. The R script stops in
+  both situations (the first within 2% of t), so that no fixture depends on them.
+- **Ki of substrate inhibition.** An infinite upper limit means that the F test against
+  Michaelis-Menten does not reject it: this is when Curvis warns with profile intervals.
+- SEs and the confidence band are not affected.
+
+Simulated coverage of the 95% intervals (2000 data sets each, noise 5%, triplicates; two-site
+binding with Kd 0.5 and 50, one-site binding, substrate inhibition with Ki 60):
+
+| Interval | Kd 1 (two-site) | Kd 2 (two-site) | Kd (one-site; noise 10%) | Km | Ki |
+| --- | --- | --- | --- | --- | --- |
+| Symmetric | 92.0% | 94.9% | 94.2% | 94.3% | 94.5% |
+| Profile likelihood | 95.0% | 94.2% | 94.8% | 94.5% | 94.5% |
+
+The symmetric interval of Kd 1 reached 0 or below in 25% of the data sets.
+
+| Fixtures | R script | Checks |
+| --- | --- | --- |
+| `profile_likelihood/` | `profile_likelihood.R` | Every limit solves the equations that define it again by Newton steps (Venzon and Moolgavkar), and agrees with `stats::profile()` to 0.1%, where these apply (the script asserts how many do); straight lines and parabolas give the symmetric interval |
 
 ## Dose-response
 
@@ -131,6 +201,83 @@ covariance: SE = sqrt(cᵀ V c)):
 
 A derived value is reported only when every parameter it uses is free.
 
+### Boltzmann sigmoid
+
+```
+Y = Bottom + (Top − Bottom) / (1 + exp((V50 − X) / Slope))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bottom, Top | The plateaus (Y units) |
+| V50 | The X halfway between Bottom and Top (X units) |
+| Slope | X units; the larger, the shallower. Positive rises, negative falls. The curve's slope at V50 is (Top − Bottom) / (4 · Slope) |
+
+For the voltage dependence of ion channels, and other sigmoids on a linear axis: X is used
+as it is, and may be negative or 0.
+
+**Reported form.** Top ≥ Bottom: otherwise Top and Bottom are swapped and Slope is negated,
+the same curve (needs all three free).
+
+## Binding
+
+### One-site binding (saturation)
+
+```
+Y = Bmax · X / (Kd + X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bmax | The most that can bind (Y units) |
+| Kd | Dissociation constant: the ligand concentration at half of Bmax (X units) |
+
+X is the concentration of free ligand and Y the specific binding: total binding minus
+nonspecific binding, subtracted before the fit. The curve is Michaelis-Menten's with the
+names of a binding experiment. Both parameters are unbounded.
+
+### Two-site binding (saturation)
+
+```
+Y = Bmax_1 · X / (Kd_1 + X) + Bmax_2 · X / (Kd_2 + X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Bmax_1, Kd_1 | Capacity and dissociation constant of the high-affinity site |
+| Bmax_2, Kd_2 | Capacity and dissociation constant of the low-affinity site |
+
+**Reported form.** Kd_1 ≤ Kd_2: otherwise the two sites are swapped (needs all four
+parameters free). The parameters are unbounded. Data of one site do not determine the
+second: no fit.
+
+### Competitive binding (one site)
+
+```
+Y = Bottom + (Top − Bottom) / (1 + 10^(X′ − LogIC50))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Top | Binding without competitor (Y units) |
+| Bottom | Binding that no amount of competitor displaces (nonspecific) |
+| LogIC50 | log10 of the competitor concentration that displaces half of Top − Bottom |
+
+X is the concentration of the unlabelled competitor (see *Log X*); 0 gives Top. This is the
+4PL with HillSlope = −1. The slope is fixed, so Top and Bottom keep their meaning and are
+reported as fitted, also when Top is below Bottom.
+
+**Derived.**
+
+| Value | Definition | Units |
+| --- | --- | --- |
+| IC50 | 10^LogIC50, CI 10^(CI of LogIC50) | of X |
+| Ki | IC50 / (1 + L / Kd) (Cheng-Prusoff), CI the same function of the CI of the IC50 | of X |
+
+L is the concentration of the radioligand and Kd its dissociation constant, both typed in
+the fit's options in one unit of their own. They count as known exactly, so the CI of Ki
+leaves out the uncertainty of Kd. Ki is reported only with both given, L ≥ 0 and Kd > 0.
+
 ## Kinetics
 
 ### One-phase exponential association
@@ -166,6 +313,36 @@ results.
 Half-time, half-life and tau are reported only for K > 0. When the lower CI limit of K
 is ≤ 0, the upper limit of their CI is ∞.
 
+### Two-phase exponential association
+
+```
+Y = Y0 + (Plateau − Y0) · (      FracFast  · (1 − exp(−KFast · X))
+                            + (1 − FracFast) · (1 − exp(−KSlow · X)) )
+```
+
+### Two-phase exponential decay
+
+```
+Y = Plateau + (Y0 − Plateau) · (      FracFast  · exp(−KFast · X)
+                                 + (1 − FracFast) · exp(−KSlow · X) )
+```
+
+One family of curves again, as for one phase.
+
+| Parameter | Meaning |
+| --- | --- |
+| Y0, Plateau | As for one phase |
+| FracFast | The fraction of the span in the fast phase (GraphPad Prism's PercentFast is 100 times it) |
+| KFast, KSlow | Rate constants of the two phases, in 1 / (X units) |
+
+**Reported form.** KFast ≥ KSlow: otherwise the phases are swapped and FracFast becomes
+1 − FracFast (needs FracFast, KFast and KSlow free). The parameters are unbounded; a
+FracFast below 0 or above 1 is a curve whose phases go in opposite directions, and Curvis
+warns about it. Data of one phase do not determine the second: no fit.
+
+**Derived.** The span as for one phase; the half-time (association) or half-life (decay)
+and tau of each phase from its K, as for one phase.
+
 ### Michaelis-Menten
 
 ```
@@ -179,6 +356,69 @@ Y = Vmax · X / (Km + X)
 
 X is the substrate concentration and Y the initial velocity. Both parameters are
 unbounded.
+
+### Substrate inhibition
+
+```
+Y = Vmax · X / (Km + X · (1 + X / Ki))
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Vmax | The velocity the enzyme would reach without the inhibition (Y units); the curve stays below it |
+| Km | Michaelis constant (X units) |
+| Ki | Dissociation constant of the second, inhibiting substrate molecule (X units); the smaller, the stronger the inhibition |
+
+**Limit.** When Ki is free, a fit is accepted only with 0 < Ki ≤ 1000 times the largest X
+fitted (after the X range and missing values). An infinite Ki is Michaelis-Menten, and past
+it Ki is negative; at the limit the inhibition changes the velocity by less than 0.1%
+anywhere in the data. A start that ends outside is passed over; when every start does, there
+is no fit and Curvis says that the data show no substrate inhibition.
+
+**Warning** (symmetric intervals; for profile intervals see above). About half of all data without inhibition still get a fit, with a large Ki.
+When the lower limit of Ki's CI is 0 or below, Curvis warns that the data do not show
+substrate inhibition and suggests Michaelis-Menten. This is a test of 1 / Ki = 0: by the
+delta method Ki − t · SE(Ki) ≤ 0 exactly when 1 / Ki is within t · SE(1 / Ki) of 0. In
+simulated Michaelis-Menten data (11 concentrations in duplicate, noise 5%) 48% got a fit,
+and 96% of those were warned about. The extra-sum-of-squares F test against
+Michaelis-Menten gave the same verdict on 98% of them, and warned about 94%. With
+Ki = 1000, three times the highest concentration, 0.7% of fits were warned about.
+
+### Allosteric sigmoidal
+
+```
+Y = Vmax · X^HillSlope / (Khalf^HillSlope + X^HillSlope)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Vmax | Maximum velocity (Y units) |
+| Khalf | Substrate concentration at half of Vmax (X units); positive |
+| HillSlope | 1 is Michaelis-Menten; above 1 positive cooperativity (a sigmoidal curve), below 1 negative |
+
+The parameter is called HillSlope and not h, because h is a constant (Planck's) in Curvis
+formulas. A point with X < 0 is left out, since a power of a negative number has no value; at
+X = 0 the curve is 0 (HillSlope > 0). The fit uses |Khalf|, which is the same curve, and
+reports it positive, as for the Gaussian's SD. This is the 4PL on log10(X) with Bottom = 0
+and Khalf = EC50.
+
+### Gompertz growth
+
+```
+Y = YM · (Y0 / YM)^exp(−K · X)
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| Y0 | Size at X = 0 |
+| YM | The largest size: Y as X → ∞ (for K > 0) |
+| K | How fast growth slows down, in 1 / (X units). Unbounded; Curvis warns about K < 0 |
+
+GraphPad Prism's *Gompertz growth*. Growth is fastest where Y = YM / e. Y0 and YM have the
+same sign (sizes are positive): the fit uses |Y0 / YM| and reports Y0 with the sign of YM.
+The equation is for sizes or counts, not for their logarithms: ln(N / N0) starts at 0, which
+this curve cannot. `stats::SSgompertz` is the same curve, with Asym = YM,
+b2 = −ln(Y0 / YM) and b3 = exp(−K).
 
 ## Shape-based
 
@@ -232,6 +472,15 @@ its curve (step 3.8).
 | Exponential decay | Y0 100, Plateau 10, K 0.3 | 0 to 20 | line at Plateau; line at the half-life (ln 2 / K) |
 | Michaelis-Menten | Vmax 100, Km 2 | 0 to 20 | line at Vmax; line at Km (up to the curve, at Vmax / 2) |
 | Gaussian | Baseline 5, Amplitude 100, Center 0, SD 1 | −4 to 4 | line at Baseline; line at Center; "Amplitude" beside the peak |
+| Boltzmann sigmoid | Bottom 0, Top 1, V50 −20, Slope 8 | −80 to 40 | lines at Top and Bottom; line at V50 |
+| One-site binding | Bmax 100, Kd 2 | 0 to 20 | line at Bmax; line at Kd (up to the curve, at Bmax / 2) |
+| Two-site binding | Bmax 1 40, Kd 1 0.5, Bmax 2 60, Kd 2 20 | 0 to 60 | lines at Kd 1 and Kd 2 |
+| Competitive binding | Bottom 10, Top 100, LogIC50 −7 | −10 to −4 | lines at Top and Bottom; line at IC50 |
+| Two-phase association | Y0 0, Plateau 100, FracFast 0.5, KFast 1, KSlow 0.1 | 0 to 30 | line at Plateau |
+| Two-phase decay | Y0 100, Plateau 10, FracFast 0.5, KFast 1, KSlow 0.1 | 0 to 30 | line at Plateau |
+| Substrate inhibition | Vmax 100, Km 2, Ki 20 | 0 to 40 | line at Vmax |
+| Allosteric sigmoidal | Vmax 100, Khalf 5, Hill slope 3 | 0 to 20 | line at Vmax; line at Khalf (up to the curve, at Vmax / 2) |
+| Gompertz growth | Y0 2, YM 100, K 0.3 | 0 to 20 | line at YM |
 
 The example values are also what the Fix table fills in when *Fix* is ticked.
 
@@ -245,6 +494,19 @@ The example values are also what the Fix table fills in when *Fix* is ticked.
 | Exponential decay | `exp_decay/` | `exp_decay.R` | `stats::nls` with `SSasymp` |
 | Michaelis-Menten | `michaelis_menten/` | `michaelis_menten.R` | `stats::nls` with `SSmicmen`; NIST Misra1d (Vmax = b1, Km = 1 / b2) |
 | Gaussian | `gaussian/` | `gaussian.R` | — |
+| One-site binding | `one_site_binding/` | `binding.R` | `stats::nls` with `SSmicmen` |
+| Two-site binding | `two_site_binding/` | `binding.R` | `stats::nls(algorithm = "plinear")` |
+| Competitive binding | `competitive_binding/` | `binding.R` | `plinear`, and the 4PL with its slope fixed at −1 |
+| Two-phase association, decay | `two_phase_association/`, `two_phase_decay/` | `two_phase.R` | `plinear`; NIST MGH17 (y = b1 + b2·exp(−b4·x) + b3·exp(−b5·x)) |
+| Boltzmann | `boltzmann/` | `boltzmann.R` | `stats::nls` with `SSfpl`; NIST Rat42 (Bottom fixed at 0: Top = b1, V50 = b2 / b3, Slope = 1 / b3) |
+| Substrate inhibition | `substrate_inhibition/` | `enzyme_kinetics.R` | `plinear` |
+| Allosteric sigmoidal | `allosteric_sigmoidal/` | `enzyme_kinetics.R` | `plinear`, and the 4PL on log10(X) with Bottom fixed at 0 |
+| Gompertz growth | `gompertz_growth/` | `gompertz_growth.R` | `stats::nls` with `SSgompertz` |
+
+`plinear` is the Golub-Pereyra algorithm, which searches only the parameters that enter
+nonlinearly. For the models of step 9.6 (`validation/r/R/model_cases.R`) the scripts also
+check each equation as written here, typed in the formula language, and its derivatives
+against the function that is fitted.
 
 The scripts share `validation/r/R/nonlinear.R`. Each fit is started from the true
 parameters and from 24 random perturbations of them, so the reference does not depend

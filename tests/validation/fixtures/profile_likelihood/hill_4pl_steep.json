@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "hill_4pl_steep",
+  "description": "A curve that rises between two concentrations, LogEC50 fixed: no upper limit for the Hill slope.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "hill_4pl",
+    "x": [1e-10, 1.0000000000000001e-09, 1e-08, 9.9999999999999995e-08, 9.9999999999999995e-07, 1.0000000000000001e-05, 0.0001],
+    "y": [
+      [
+        [5.3985693812828321, -3.1831548295664556, 8.4173536992478244, 99.924478027016548, 99.739987886507606, 101.46429810065699, 104.74678523136855],
+        [5.7917704135120154, 14.563306406504331, 0.35798827833006452, 102.47291832821126, 99.514053443734781, 91.392283300793181, 98.110679928371894],
+        [6.4725641711157555, 5.054573301334182, 6.0410110558282728, 90.1516597768765, 100.58203051518058, 109.45311241081939, 103.83601440816992]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {
+      "log_ec50": -7.4000000000000004
+    },
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [21],
+    "df": [18],
+    "bottom": [5.2373329739605534],
+    "bottom_lower": [1.5550984805625387],
+    "bottom_upper": [8.8993979236140071],
+    "top": [100.89748970606125],
+    "top_lower": [97.327209950902869],
+    "top_upper": [104.45166492742082],
+    "hill_slope": [3.6791547368020017],
+    "hill_slope_lower": [2.4000466172655259],
+    "hill_slope_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bottom": "parameter",
+    "bottom_lower": "ci",
+    "bottom_upper": "ci",
+    "top": "parameter",
+    "top_lower": "ci",
+    "top_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci"
+  }
+}

@@ -11,6 +11,7 @@ import pytest
 
 from curvis.analysis import base
 from curvis.analysis.base import AnalysisInputs, SeriesData
+from curvis.analysis.fit.binding import COMPETITIVE_BINDING, ONE_SITE_BINDING, TWO_SITE_BINDING
 from curvis.analysis.fit.engine import (
     Constraints,
     FitModel,
@@ -19,7 +20,16 @@ from curvis.analysis.fit.engine import (
     _jacobian,
     fit_model,
 )
-from curvis.analysis.fit.kinetics import EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN
+from curvis.analysis.fit.growth import GOMPERTZ_GROWTH
+from curvis.analysis.fit.kinetics import (
+    ALLOSTERIC_SIGMOIDAL,
+    EXP_ASSOCIATION,
+    EXP_DECAY,
+    MICHAELIS_MENTEN,
+    SUBSTRATE_INHIBITION,
+    TWO_PHASE_ASSOCIATION,
+    TWO_PHASE_DECAY,
+)
 from curvis.analysis.fit.multiphase import BELL_SHAPED, BIPHASIC
 from curvis.analysis.fit.nonlinear import (
     CurveSpec,
@@ -31,12 +41,15 @@ from curvis.analysis.fit.nonlinear import (
 )
 from curvis.analysis.fit.points import Points
 from curvis.analysis.fit.shape import FWHM_FACTOR, GAUSSIAN
+from curvis.analysis.fit.sigmoid import BOLTZMANN
 from curvis.analysis.result import Result
 from curvis.data import Column, Table
 
 type FloatArray = npt.NDArray[np.float64]
 
 LOG_CONC = np.log10(10.0 ** np.arange(-10, -2.9, 0.5))
+BINDING_X = np.array([0.25, 0.5, 1, 2, 4, 8, 16, 32.0])
+TWO_PHASE_X = np.array([0, 0.25, 0.5, 1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 45.0])
 
 # (spec, X values, true parameters, noise SD): realistic designs, as in the R scripts.
 CASES: dict[str, tuple[CurveSpec, FloatArray, FloatArray, float]] = {
@@ -66,6 +79,55 @@ CASES: dict[str, tuple[CurveSpec, FloatArray, FloatArray, float]] = {
         12,
     ),
     "gaussian": (GAUSSIAN, np.repeat(np.arange(0, 21.0), 2), np.array([5, 50, 10, 2.5]), 5),
+    "boltzmann": (
+        BOLTZMANN,
+        np.repeat(np.arange(-80, 41.0, 10), 2),
+        np.array([0, 1, -20, 8.0]),
+        0.05,
+    ),
+    "one_site_binding": (ONE_SITE_BINDING, np.repeat(BINDING_X, 2), np.array([100, 2.0]), 5),
+    "two_site_binding": (
+        TWO_SITE_BINDING,
+        np.repeat(np.geomspace(0.05, 500, 16), 3),
+        np.array([40, 0.5, 60, 20.0]),
+        1,
+    ),
+    "competitive_binding": (
+        COMPETITIVE_BINDING,
+        np.repeat(LOG_CONC, 2),
+        np.array([10, 100, -7.0]),
+        5,
+    ),
+    "two_phase_association": (
+        TWO_PHASE_ASSOCIATION,
+        np.repeat(TWO_PHASE_X, 3),
+        np.array([0, 100, 0.5, 1, 0.1]),
+        1,
+    ),
+    "two_phase_decay": (
+        TWO_PHASE_DECAY,
+        np.repeat(TWO_PHASE_X, 3),
+        np.array([100, 10, 0.5, 1, 0.1]),
+        1,
+    ),
+    "substrate_inhibition": (
+        SUBSTRATE_INHIBITION,
+        np.repeat([0.25, 0.5, 1, 2, 4, 8, 16, 32, 64.0], 2),
+        np.array([100, 2, 20.0]),
+        3,
+    ),
+    "allosteric_sigmoidal": (
+        ALLOSTERIC_SIGMOIDAL,
+        np.repeat([1, 2, 3, 4, 5, 6, 8, 10, 15, 20.0], 2),
+        np.array([100, 5, 3.0]),
+        4,
+    ),
+    "gompertz_growth": (
+        GOMPERTZ_GROWTH,
+        np.repeat(np.arange(0, 21.0, 2), 2),
+        np.array([2, 100, 0.3]),
+        3,
+    ),
 }
 KEYS = list(CASES)
 

@@ -39,7 +39,7 @@ ssasymp <- function(x, y, fixed) {
   d <- data.frame(x = x, y = y)
   # The self-start's own initial fit with default settings, then nls with a tight
   # tolerance (passing it to the first call also tightens the self-start's fit).
-  start <- getInitial(y ~ SSasymp(x, Asym, R0, lrc), data = d)
+  start <- other_method(getInitial(y ~ SSasymp(x, Asym, R0, lrc), data = d))
   cf <- tight_nls(y ~ SSasymp(x, Asym, R0, lrc), d, start)
   c(y0 = cf[["R0"]], plateau = cf[["Asym"]], k = exp(cf[["lrc"]]))
 }

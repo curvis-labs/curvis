@@ -513,6 +513,12 @@ class MixedCombo(QComboBox):
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._values: list[object] = []
 
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        """At least the minimum. Qt keeps the minimum of the box while it was empty, which is
+        wider than short choices need; a layout that goes by the hint alone then makes the
+        box narrower than its minimum until it is laid out again."""
+        return super().sizeHint().expandedTo(self.minimumSizeHint())
+
     def add_choice(self, text: str, value: object, icon: QIcon | None = None) -> None:
         self._values.append(value)
         if icon is None:

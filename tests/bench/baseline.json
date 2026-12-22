@@ -988,6 +988,237 @@
       ]
     },
     {
+      "name": "test_4pl_profile_intervals_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_4pl_profile_intervals_12_points_by_20_series",
+      "stats": {
+        "min": 0.10163870700000643
+      },
+      "runs": [
+        {
+          "min": 0.10347974199999044,
+          "median": 0.10534795899998528
+        },
+        {
+          "min": 0.10441386499996952,
+          "median": 0.10949521699996012
+        },
+        {
+          "min": 0.10327338199999758,
+          "median": 0.10453065800001582
+        },
+        {
+          "min": 0.10163870700000643,
+          "median": 0.10260747099994205
+        },
+        {
+          "min": 0.10344112300003871,
+          "median": 0.1055448829999932
+        },
+        {
+          "min": 0.1055591969999341,
+          "median": 0.10719875700004877
+        }
+      ]
+    },
+    {
+      "name": "test_allosteric_sigmoidal_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_allosteric_sigmoidal_12_points_by_20_series",
+      "stats": {
+        "min": 0.04229601599996613
+      },
+      "runs": [
+        {
+          "min": 0.043062996000003295,
+          "median": 0.044124438499991925
+        },
+        {
+          "min": 0.04229601599996613,
+          "median": 0.043125000999992835
+        },
+        {
+          "min": 0.04285920500001339,
+          "median": 0.044135261000008086
+        },
+        {
+          "min": 0.042437184000050365,
+          "median": 0.04351151100001971
+        },
+        {
+          "min": 0.04260934600006294,
+          "median": 0.04425319550006179
+        },
+        {
+          "min": 0.04279439300000831,
+          "median": 0.04570142999989457
+        }
+      ]
+    },
+    {
+      "name": "test_boltzmann_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_boltzmann_12_points_by_20_series",
+      "stats": {
+        "min": 0.04443015800006833
+      },
+      "runs": [
+        {
+          "min": 0.045004271000010476,
+          "median": 0.04708721500000479
+        },
+        {
+          "min": 0.0452470349999885,
+          "median": 0.046649063500041166
+        },
+        {
+          "min": 0.04528005099996335,
+          "median": 0.046319420999992644
+        },
+        {
+          "min": 0.04443015800006833,
+          "median": 0.04545166450003535
+        },
+        {
+          "min": 0.04520597999999154,
+          "median": 0.046348507999994126
+        },
+        {
+          "min": 0.04561027199997625,
+          "median": 0.04637155399996118
+        }
+      ]
+    },
+    {
+      "name": "test_competitive_binding_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_competitive_binding_12_points_by_20_series",
+      "stats": {
+        "min": 0.03799297300008675
+      },
+      "runs": [
+        {
+          "min": 0.03842479100001128,
+          "median": 0.039587221000005
+        },
+        {
+          "min": 0.03852126700002145,
+          "median": 0.03931016600000703
+        },
+        {
+          "min": 0.03856222999996817,
+          "median": 0.039373468999997385
+        },
+        {
+          "min": 0.03799297300008675,
+          "median": 0.039433634999966216
+        },
+        {
+          "min": 0.038433879000081106,
+          "median": 0.040120409999985895
+        },
+        {
+          "min": 0.03854205900006491,
+          "median": 0.039518734000012046
+        }
+      ]
+    },
+    {
+      "name": "test_gompertz_growth_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_gompertz_growth_12_points_by_20_series",
+      "stats": {
+        "min": 0.04407863099993392
+      },
+      "runs": [
+        {
+          "min": 0.044193695999979354,
+          "median": 0.048570015000024114
+        },
+        {
+          "min": 0.04470150899999226,
+          "median": 0.04714974599994548
+        },
+        {
+          "min": 0.04523422800002663,
+          "median": 0.04609051850002288
+        },
+        {
+          "min": 0.04407863099993392,
+          "median": 0.04591862000006586
+        },
+        {
+          "min": 0.044993832000045586,
+          "median": 0.046006082500014145
+        },
+        {
+          "min": 0.044864298999982566,
+          "median": 0.04558129849999659
+        }
+      ]
+    },
+    {
+      "name": "test_one_site_binding_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_one_site_binding_12_points_by_20_series",
+      "stats": {
+        "min": 0.03109485700008463
+      },
+      "runs": [
+        {
+          "min": 0.03198560000001294,
+          "median": 0.03278819150001766
+        },
+        {
+          "min": 0.0322971079999661,
+          "median": 0.03350559900002281
+        },
+        {
+          "min": 0.031338454999968235,
+          "median": 0.03203142900002831
+        },
+        {
+          "min": 0.03109485700008463,
+          "median": 0.03184208199996874
+        },
+        {
+          "min": 0.031240530999980365,
+          "median": 0.0322011980000525
+        },
+        {
+          "min": 0.03130005000002711,
+          "median": 0.032143857999926695
+        }
+      ]
+    },
+    {
+      "name": "test_substrate_inhibition_12_points_by_20_series",
+      "fullname": "tests/bench/test_fit.py::test_substrate_inhibition_12_points_by_20_series",
+      "stats": {
+        "min": 0.04321395800002392
+      },
+      "runs": [
+        {
+          "min": 0.044194641000018464,
+          "median": 0.0480254390000141
+        },
+        {
+          "min": 0.04402858900004958,
+          "median": 0.045112793500010184
+        },
+        {
+          "min": 0.04425780400003987,
+          "median": 0.04478106600004139
+        },
+        {
+          "min": 0.04321395800002392,
+          "median": 0.04423548900001606
+        },
+        {
+          "min": 0.04372286499994971,
+          "median": 0.045374726000034116
+        },
+        {
+          "min": 0.044291940999983126,
+          "median": 0.04486205799997833
+        }
+      ]
+    },
+    {
       "name": "test_xy_redraw_after_data_edit",
       "fullname": "tests/bench/test_graph.py::test_xy_redraw_after_data_edit",
       "stats": {

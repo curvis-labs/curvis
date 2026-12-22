@@ -52,11 +52,23 @@ BUILTIN_MODULES = (
     "curvis.analysis.compare.friedman_analysis",
     "curvis.analysis.fit.analyses",
     "curvis.analysis.area_analysis",
+    "curvis.analysis.fit.model_analyses",
     "curvis.analysis.fit.user_analysis",
     "curvis.analysis.survival.kaplan_meier",
     "curvis.analysis.survival.compare_analysis",
 )
 """Modules that register the built-in analysis types when imported."""
+
+FIT_SECTIONS = (
+    "Linear",
+    "Dose-response",
+    "Binding",
+    "Kinetics",
+    "Shape-based",
+    "Area",
+    "User-defined",
+)
+"""The sections of the curve fits, in the order the Analyze dialog lists them."""
 
 
 class Family(StrEnum):
@@ -151,13 +163,14 @@ class ParamInfo:
     enabled_when: tuple[str, str | bool] | None = None
     """(other parameter, value): the field is enabled only while the other parameter has
     that value."""
-    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = ""
+    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare", "number"] = ""
     """A text parameter edited with its own widget instead of a text field: "x_range"
     (two number fields, written "low to high"), "fixed" (a table of the model's
     parameters, written "name = value, …") or "equation" (a user-defined equation with
     its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
     (the *Share* column of the parameter table, written "name, name") or "compare" (the
-    comparison of a curve fit: a parameter name, "all" or "")."""
+    comparison of a curve fit: a parameter name, "all" or "") or "number" (a short field
+    for one number, empty when it is not known)."""
     section: Literal["", "weighting", "interpolate", "diagnostics"] = ""
     """A collapsed section of its own (not advanced): "weighting" (a curve fit's
     weighting and points), "interpolate" (its unknowns) or "diagnostics" (its tests of the
@@ -177,7 +190,7 @@ def param(
     maximum: float | None = None,
     from_inputs: bool = False,
     enabled_when: tuple[str, str | bool] | None = None,
-    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = "",
+    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare", "number"] = "",
     section: Literal["", "weighting", "interpolate", "diagnostics"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
@@ -579,18 +592,19 @@ def get(type_id: str) -> AnalysisType:
 
 
 def types() -> list[AnalysisType]:
-    """All analysis types: by family, then built-in types in the order of
-    BUILTIN_MODULES (the order of SPEC.md), then others in registration order."""
+    """All analysis types: by family, curve fits by section (FIT_SECTIONS), then built-in
+    types in the order of BUILTIN_MODULES, then others in registration order."""
     load_builtin()
     families = list(Family)
     registered = list(_TYPES)
 
-    def key(t: AnalysisType) -> tuple[int, int, int]:
+    def key(t: AnalysisType) -> tuple[int, int, int, int]:
         module = type(t).__module__
         builtin = (
             BUILTIN_MODULES.index(module) if module in BUILTIN_MODULES else len(BUILTIN_MODULES)
         )
-        return families.index(t.family), builtin, registered.index(t.id)
+        section = FIT_SECTIONS.index(t.section) if t.section in FIT_SECTIONS else len(FIT_SECTIONS)
+        return families.index(t.family), section, builtin, registered.index(t.id)
 
     return sorted(_TYPES.values(), key=key)
 

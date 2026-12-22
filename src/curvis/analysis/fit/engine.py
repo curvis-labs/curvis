@@ -31,9 +31,10 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -56,11 +57,71 @@ MIN_RCOND = 1e-12
 """Smallest reciprocal condition number of the column-scaled JᵀJ."""
 
 
+@dataclass(frozen=True)
+class Ordered:
+    """Two parameters whose order is part of the reported form of a curve (``low`` <=
+    ``high``), when every parameter in ``needs`` is free (otherwise the curve is reported as
+    fitted). A refit for a profile-likelihood interval keeps the order."""
+
+    low: str
+    high: str
+    needs: tuple[str, ...]
+
+
+def parameter_columns(p: FloatArray) -> tuple[Any, ...]:
+    """Each parameter of ``p`` for use with X: numbers for one parameter vector, columns of
+    shape (sets, 1) for many (``p`` of shape (sets, parameters))."""
+    p = np.asarray(p, dtype=np.float64)
+    return tuple(p) if p.ndim == 1 else tuple(p[:, i, None] for i in range(p.shape[1]))
+
+
+def stack_columns(columns: Sequence[Any]) -> FloatArray:
+    """A Jacobian from its columns, which broadcast to (points,) or (sets, points)."""
+    shape = np.broadcast_shapes(*(np.shape(c) for c in columns))
+    out = np.empty((*shape, len(columns)))
+    for i, c in enumerate(columns):
+        out[..., i] = c
+    return out
+
+
+@dataclass(frozen=True)
+class SmoothForm:
+    """The same curve with another parameter in the place of ``replaces``, which runs off to
+    infinity where a rate passes through 0 while the curve itself changes smoothly."""
+
+    model: FitModel
+    replaces: str
+    value: Callable[[FloatArray], tuple[float, FloatArray]]
+    """The new parameter from all the old ones, and its derivatives."""
+
+
 class FitModel(ABC):
-    """A curve Y = f(X; p). Subclasses set :attr:`parameters` and implement :meth:`f`."""
+    """A curve Y = f(X; p). Subclasses set :attr:`parameters` and implement :meth:`f`.
+
+    :meth:`f` and :meth:`jacobian` also take many parameter vectors at once: ``p`` of shape
+    (sets, parameters), with X one row for all or one per set, gives (sets, points) and
+    (sets, points, parameters). The profile-likelihood intervals fit that way."""
 
     name: str = ""
     parameters: tuple[str, ...] = ()
+    keeps_sign: tuple[str, ...] = ()
+    """Parameters that mean nothing on the other side of 0 (a Kd, an SD): their
+    profile-likelihood interval ends there."""
+    log10_parameters: tuple[str, ...] = ()
+    """Parameters that are the log10 of a concentration."""
+    ordered: tuple[Ordered, ...] = ()
+    linear_parameters: tuple[str, ...] = ()
+    """Parameters the curve is linear in together, when the others are held (plateaus,
+    amplitudes): the refits for a profile-likelihood interval solve for them exactly."""
+    linear: bool = False
+    """Linear in every parameter: the profile-likelihood interval is the symmetric one."""
+    smooth: SmoothForm | None = None
+    """The form in which the other parameters are profiled."""
+
+    def identity(self) -> tuple[Any, ...]:
+        """Plain data that tells this curve from every other one (a key for its intervals).
+        A model whose curve depends on more than its class adds that here."""
+        return (type(self).__module__, type(self).__qualname__)
 
     @abstractmethod
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
@@ -83,9 +144,9 @@ class FitModel(ABC):
         the parameters that are free and unbounded, which alone may change."""
         return p
 
-    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
-        """Why ``p``, where a fit ended, is not a form of the curve that is reported ("":
-        it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
+    def rejected(self, p: FloatArray, free: tuple[bool, ...], x: FloatArray) -> str:
+        """Why ``p``, where a fit to points at ``x`` ended, is not a form of the curve that
+        is reported ("": it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
         return ""
 
 
@@ -94,6 +155,17 @@ class FitStatus(StrEnum):
     AMBIGUOUS = "ambiguous"
     NOT_CONVERGED = "not converged"
     TOO_FEW_POINTS = "too few points"
+
+
+class Interval(StrEnum):
+    """How the confidence intervals of the parameters are made."""
+
+    SYMMETRIC = "symmetric"
+    """Estimate -/+ t SE."""
+    PROFILE = "profile"
+    """Profile likelihood (:mod:`curvis.analysis.fit.profile`)."""
+    PENDING = "pending"
+    """Profile likelihood, not calculated yet: the limits are NaN."""
 
 
 @dataclass(frozen=True)
@@ -131,6 +203,9 @@ class NonlinearFit:
     cov: FloatArray
     """Covariance of the free parameters (NaN when JᵀJ is singular)."""
     max_correlation: float = math.nan
+    interval: Interval = Interval.SYMMETRIC
+    combined: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    """Profile-likelihood intervals of linear combinations of parameters, by name."""
 
     @property
     def ok(self) -> bool:
@@ -481,12 +556,17 @@ def fit_model(
                 se[var_index] = se_free
                 ci_low[var_index] = p[var_index] - qt * se_free
                 ci_high[var_index] = p[var_index] + qt * se_free
-    refused = model.rejected(p, unbounded)
+    refused = model.rejected(p, unbounded, x)
     if status is FitStatus.OK and refused:
         status = FitStatus.AMBIGUOUS
         message = f"The fit is ambiguous: {refused}."
     if status is FitStatus.OK:
-        at_bound = [shown[i] for i in var_index if _near(p[i], low[i]) or _near(p[i], high[i])]
+        y_size = math.sqrt(float(np.sum((y if sw is None else sw * y) ** 2)))
+        at_bound = [
+            shown[i]
+            for i, norm in zip(var_index, norms, strict=True)
+            if _on_limit(p[i], low[i], norm, y_size) or _on_limit(p[i], high[i], norm, y_size)
+        ]
         if at_bound:
             status = FitStatus.AMBIGUOUS
             message = f"The fit is ambiguous: {', '.join(at_bound)} ended on its limit."
@@ -514,5 +594,8 @@ def _no_effect(norms: FloatArray, values: FloatArray, y: FloatArray) -> npt.NDAr
     return np.asarray((norms <= 1e-300) | tiny, dtype=np.bool_)
 
 
-def _near(value: float, limit: float) -> bool:
-    return math.isfinite(limit) and abs(value - limit) <= 1e-9 * max(1.0, abs(limit))
+def _on_limit(value: float, limit: float, norm: float, y_size: float) -> bool:
+    """On its bound, or so near that moving there changes the curve by less than 1e-9 of
+    the size of Y (`norm`: of the parameter's Jacobian column). A fixed distance would
+    take a Kd of 1.5e-10 M for the bound 0."""
+    return math.isfinite(limit) and (value == limit or abs(value - limit) * norm <= 1e-9 * y_size)

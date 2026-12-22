@@ -33,7 +33,10 @@ from curvis.analysis.fit.engine import (
     FitModel,
     FitStatus,
     NonlinearFit,
+    Ordered,
     fit_model,
+    parameter_columns,
+    stack_columns,
 )
 from curvis.analysis.fit.points import Points, XRange, fit_points
 
@@ -54,33 +57,35 @@ class Logistic(FitModel):
 
     name = "Hill four-parameter logistic"
     parameters = PARAMETERS
+    log10_parameters = ("log_ec50",)
+    linear_parameters = ("bottom", "top")
+    ordered = (Ordered("bottom", "top", ("bottom", "top", "hill_slope")),)
 
     def f(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, lec, h = (float(v) for v in p)
+        b, t, lec, h = parameter_columns(p)
         with np.errstate(over="ignore", invalid="ignore"):
             u = np.power(10.0, (lec - x) * h)
             y = b + (t - b) / (1.0 + u)
         limit = np.isneginf(x)
         if np.any(limit):
-            y = np.where(limit, b if h > 0 else t if h < 0 else (b + t) / 2, y)
+            plateau = np.select([h > 0, h < 0], [b, t], (b + t) / 2)
+            y = np.where(limit, plateau, y)
         return np.asarray(y, dtype=np.float64)
 
     def jacobian(self, x: FloatArray, p: FloatArray) -> FloatArray:
-        b, t, lec, h = (float(v) for v in p)
+        b, t, lec, h = parameter_columns(p)
         with np.errstate(over="ignore", invalid="ignore"):
             u = np.power(10.0, (lec - x) * h)
             g = 1.0 / (1.0 + u)
             # u / (1 + u)² = g (1 - g); stays finite when u overflows.
             w = g * (1.0 - g) * LN10
-            out = np.column_stack([1.0 - g, g, -(t - b) * w * h, -(t - b) * w * (lec - x)])
+            out = stack_columns([1.0 - g, g, -(t - b) * w * h, -(t - b) * w * (lec - x)])
         limit = np.isneginf(x)
         if np.any(limit):
-            out[limit] = [
-                1.0 if h > 0 else 0.5 if h == 0 else 0.0,
-                1.0 if h < 0 else 0.5 if h == 0 else 0.0,
-                0.0,
-                0.0,
-            ]
+            at_bottom = np.where(h > 0, 1.0, np.where(h < 0, 0.0, 0.5))
+            out[..., 0] = np.where(limit, at_bottom, out[..., 0])
+            out[..., 1] = np.where(limit, 1.0 - at_bottom, out[..., 1])
+            out[..., 2:] = np.where(limit[..., None], 0.0, out[..., 2:])
         bad = ~np.isfinite(out)  # (lec - x) * w with w underflowed to 0: the limit is 0
         out[bad] = 0.0
         return out

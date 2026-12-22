@@ -31,6 +31,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QFont, QGuiApplication, QKeyEvent, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QScrollBar,
     QSizePolicy,
     QStyle,
     QTableView,
@@ -357,8 +359,22 @@ class ResultsPanel(QWidget):
         self.current_changed.emit()
 
     def _on_state_changed(self, analysis_id: str) -> None:
-        if analysis_id == self.current_id:
-            self._show()
+        if analysis_id != self.current_id:
+            return
+        # The same analysis with new numbers: stay at the rows the user is reading.
+        places = [bar.value() for bar in self._scroll_bars()]
+        self._show()
+        if any(places) and self.content is not None:
+            QApplication.sendPostedEvents(self.content)  # lays the new content out
+            for bar, place in zip(self._scroll_bars(), places, strict=False):
+                bar.setValue(place)
+
+    def _scroll_bars(self) -> list[QScrollBar]:
+        """Those of the panel and of each table in it."""
+        bars = [self.scroll_area.verticalScrollBar()]
+        for grid in self.grids:
+            bars += [grid.verticalScrollBar(), grid.horizontalScrollBar()]
+        return bars
 
     def _show(self) -> None:
         analysis_id = self.current_id

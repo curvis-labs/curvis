@@ -43,6 +43,20 @@ EQUATIONS = {
         "dip + (plateau_1 - dip)/(1 + 10^((X - log_ec50_1)*hill_slope_1)) + (plateau_2 - dip)*"
         + LOGISTIC_G.format(i=2)
     ),
+    "boltzmann": "bottom + (top - bottom)/(1 + EXP((v50 - X)/slope))",
+    "one_site_binding": "bmax*X/(kd + X)",
+    "two_site_binding": "bmax_1*X/(kd_1 + X) + bmax_2*X/(kd_2 + X)",
+    "competitive_binding": "bottom + (top - bottom)/(1 + 10^(X - log_ic50))",
+    "two_phase_association": (
+        "y0 + (plateau - y0)*(frac_fast*(1 - EXP(-k_fast*X))"
+        " + (1 - frac_fast)*(1 - EXP(-k_slow*X)))"
+    ),
+    "two_phase_decay": (
+        "plateau + (y0 - plateau)*(frac_fast*EXP(-k_fast*X) + (1 - frac_fast)*EXP(-k_slow*X))"
+    ),
+    "substrate_inhibition": "vmax*X/(km + X*(1 + X/ki))",
+    "allosteric_sigmoidal": "vmax*X^hill_slope/(k_half^hill_slope + X^hill_slope)",
+    "gompertz_growth": "ym*(y0/ym)^EXP(-k*X)",
     "dose_response": "bottom + (top - bottom)/(1 + 10^((log_ec50 - X)*hill_slope))",
 }
 
@@ -154,6 +168,12 @@ def test_builtin_model_as_user_equation(path: Any) -> None:
         values = best.values[order]
         free = tuple(p not in fixed for p in model.parameters)
         canonical = np.asarray(model.canonical(values.copy(), free), dtype=np.float64)
+        if model.rejected(canonical, np.array(free), points.x):
+            # A rule of the built-in model that an equation cannot know (a Ki far above the
+            # data is no inhibition): R gives no fit.
+            assert fixture.analysis == "substrate_inhibition"
+            assert not np.asarray(fixture.expected["fit_ok"]).any()
+            return
         if not np.array_equal(canonical, values):
             best = _fit(equation, model, points, canonical, fixed)
     log = fixture.analysis == "dose_response" or (

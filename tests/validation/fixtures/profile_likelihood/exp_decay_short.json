@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "exp_decay_short",
+  "description": "Times up to half a half-life: the plateau has no lower limit, and K may be 0 or less (half-life without upper limit).",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "exp_decay",
+    "x": [0, 0.20000000000000001, 0.40000000000000002, 0.60000000000000009, 0.80000000000000004, 1, 1.2000000000000002, 1.4000000000000001, 1.6000000000000001],
+    "y": [
+      [
+        [100.47562555149236, 97.087516134664526, 95.76908974699694, 93.207907856350033, 85.422501704787138, 81.891990151947994, 75.024335522334837, 71.928823666808441, 68.438660617674401],
+        [98.747122943810467, 92.113088550814552, 91.082085092333088, 90.43748142204818, 83.697425906387366, 79.693129669139722, 75.178617198944167, 73.80425239009152, 72.042267440711825],
+        [101.10573094824281, 98.479706405021147, 89.098315744521102, 86.867194323244462, 82.652954462154213, 80.400218490729131, 73.886627466325947, 73.702417514133529, 71.227943283050877]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [27],
+    "df": [24],
+    "y0": [100.37930148458494],
+    "y0_lower": [98.293723206494832],
+    "y0_upper": [102.51659322707171],
+    "plateau": [-74.172523750011564],
+    "plateau_lower": ["-Inf"],
+    "plateau_upper": [46.07183613544376],
+    "k": [0.12109438259624716],
+    "k_lower": [-0.25234120243359193],
+    "k_upper": [0.49802098792960198],
+    "span": [174.55182523459649],
+    "span_lower": [55.371621278630535],
+    "span_upper": ["Inf"],
+    "half_life": [5.7240242338163307],
+    "half_life_lower": [1.3918031515931322],
+    "half_life_upper": ["Inf"],
+    "tau": [8.2580213760550691],
+    "tau_lower": [2.0079475046970421],
+    "tau_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "y0": "parameter",
+    "y0_lower": "ci",
+    "y0_upper": "ci",
+    "plateau": "parameter",
+    "plateau_lower": "ci",
+    "plateau_upper": "ci",
+    "k": "parameter",
+    "k_lower": "ci",
+    "k_upper": "ci",
+    "span": "parameter",
+    "span_lower": "ci",
+    "span_upper": "ci",
+    "half_life": "parameter",
+    "half_life_lower": "ci",
+    "half_life_upper": "ci",
+    "tau": "parameter",
+    "tau_lower": "ci",
+    "tau_upper": "ci"
+  }
+}

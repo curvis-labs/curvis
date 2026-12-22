@@ -65,7 +65,14 @@ NEEDS_Y = "Needs a Y column"
 NEEDS_SURVIVAL = "Needs a Time + Event pair"
 NEEDS_TWO_WAY = "Needs a two-way ANOVA"
 
-DOSE_RESPONSE_TYPES = ("hill_4pl", "hill_3pl", "five_pl", "biphasic", "bell_shaped")
+DOSE_RESPONSE_TYPES = (
+    "hill_4pl",
+    "hill_3pl",
+    "five_pl",
+    "biphasic",
+    "bell_shaped",
+    "competitive_binding",
+)
 
 
 TWO_WAY = "two_way_anova"

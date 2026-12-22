@@ -41,7 +41,7 @@ model <- list(
 ssasymp <- function(x, y, fixed) {
   if (length(fixed)) return(NULL)
   d <- data.frame(x = x, y = y)
-  start <- getInitial(y ~ SSasymp(x, Asym, R0, lrc), data = d)
+  start <- other_method(getInitial(y ~ SSasymp(x, Asym, R0, lrc), data = d))
   cf <- tight_nls(y ~ SSasymp(x, Asym, R0, lrc), d, start)
   c(y0 = cf[["R0"]], plateau = cf[["Asym"]], k = exp(cf[["lrc"]]))
 }

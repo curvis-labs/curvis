@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "analysis": "one_site_binding",
+  "case": "n_small",
+  "description": "Three concentrations, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/binding.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 2, 16],
+    "y": [
+      [210, 442.14285714285717, 739.42857142857144]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 0.75, 1.5, 4.5, 15]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [3],
+    "df": [1],
+    "bmax": [807.82582851912207],
+    "bmax_se": [24.891742748560464],
+    "bmax_ci_lower": [491.54624891572098],
+    "bmax_ci_upper": [1124.1054081225232],
+    "kd": [1.5608962582178669],
+    "kd_se": [0.16614259124968075],
+    "kd_ci_lower": [-0.55014552159916286],
+    "kd_ci_upper": [3.6719380380348969],
+    "r_squared": [0.99757229649912016],
+    "sy_x": [18.491974912703967],
+    "band_fit": [0, 262.17939002444876, 395.87710283398775, 599.78195855227204, 731.68669369412464],
+    "band_lower": [0, 84.113303198814634, 205.42802973667722, 436.78571153041582, 504.90348874877702],
+    "band_upper": [0, 440.24547685008292, 586.32617593129828, 762.77820557412826, 958.46989863947226]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_se": "parameter",
+    "bmax_ci_lower": "ci",
+    "bmax_ci_upper": "ci",
+    "kd": "parameter",
+    "kd_se": "parameter",
+    "kd_ci_lower": "ci",
+    "kd_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}

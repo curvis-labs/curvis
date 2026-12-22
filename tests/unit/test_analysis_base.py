@@ -164,8 +164,11 @@ def test_runnable_filters_by_family_and_table() -> None:
     t = table("X", "Y")
     assert [k.id for k in runnable(t, Family.FIT)] == [
         "linear_regression", "polynomial_regression", "hill_4pl", "hill_3pl", "five_pl",
-        "biphasic",
-        "exp_association", "exp_decay", "michaelis_menten", "bell_shaped", "gaussian",
+        "biphasic", "boltzmann",
+        "one_site_binding", "two_site_binding", "competitive_binding",
+        "exp_association", "exp_decay", "michaelis_menten", "two_phase_association",
+        "two_phase_decay", "substrate_inhibition", "allosteric_sigmoidal", "gompertz_growth",
+        "bell_shaped", "gaussian",
         "area_under_curve", "user_fit", "test_fit"
     ]  # fmt: skip
     assert runnable(t, Family.SURVIVAL) == []

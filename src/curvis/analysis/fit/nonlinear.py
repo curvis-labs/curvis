@@ -29,7 +29,13 @@ from dataclasses import dataclass, field
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.fit.engine import Constraints, FitModel, NonlinearFit, fit_model
+from curvis.analysis.fit.engine import (
+    Constraints,
+    FitModel,
+    Interval,
+    NonlinearFit,
+    fit_model,
+)
 from curvis.analysis.fit.points import Points, XRange, fit_points
 
 type FloatArray = npt.NDArray[np.float64]
@@ -86,6 +92,11 @@ def derived_value(fit: NonlinearFit, d: Derived) -> DerivedValue | None:
         se = math.sqrt(max(float(cf @ fit.cov @ cf), 0.0))
         from scipy import stats  # lazy: the sketches use the models
 
+        if fit.interval is Interval.PENDING:
+            return DerivedValue(value, se, nan, nan)
+        if fit.interval is Interval.PROFILE:
+            low, high = _profiled(fit, d, c)
+            return DerivedValue(value, se, low, high)
         q = float(stats.t.ppf(0.5 + fit.confidence / 2, fit.df))
         return DerivedValue(value, se, value - q * se, value + q * se)
     assert d.transform is not None
@@ -106,6 +117,17 @@ def derived_value(fit: NonlinearFit, d: Derived) -> DerivedValue | None:
     return DerivedValue(value, nan, a, b)
 
 
+def _profiled(fit: NonlinearFit, d: Derived, c: FloatArray) -> tuple[float, float]:
+    """The profile interval of the linear combination ``c``: a multiple of one parameter
+    has the multiple of its limits, any other was profiled with the fit."""
+    used = np.flatnonzero(c)
+    if len(used) == 1:
+        i = int(used[0])
+        low, high = sorted((float(c[i] * fit.ci_lower[i]), float(c[i] * fit.ci_upper[i])))
+        return low, high
+    return fit.combined[d.name]
+
+
 @dataclass(frozen=True)
 class CurveSpec:
     """A curve-fit model as the analyses and the validation adapters use it."""
@@ -122,6 +144,8 @@ class CurveSpec:
     """More names a user may write to fix a parameter (normalised, see :func:`name_key`)."""
     bounds: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     """The limits a parameter stays within; a fit that ends on one is ambiguous."""
+    no_negative_x: bool = False
+    """Points with X < 0 are left out: the curve has no value there."""
     max_nfev: int = 500
     """Model evaluations per start (with the analytic Jacobian a fit that converges needs
     far fewer); keeps a fit that cannot converge from taking long."""
@@ -156,7 +180,11 @@ def curve_points(
         from curvis.analysis.fit.dose_response import dose_response_points
 
         return dose_response_points(x, list(columns), x_is_log, x_range)
-    return fit_points(x, list(columns), x_range)
+    points = fit_points(x, list(columns), x_range)
+    if spec.no_negative_x:
+        keep = points.x >= 0
+        return Points(points.x[keep], points.y[keep])
+    return points
 
 
 def fit_curve(

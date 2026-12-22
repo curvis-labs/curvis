@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "hill_4pl_n_small",
+  "description": "Five concentrations, one replicate: df = 1.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "hill_4pl",
+    "x": [1e-10, 3.1622776601683792e-08, 9.9999999999999995e-08, 9.9999999999999995e-07, 0.0001],
+    "y": [
+      [
+        [5.1238569285098388, 23.872200846744665, 52.700000000000003, 94.26166040523708, 100.07614307149016]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [5],
+    "df": [1],
+    "bottom": [5.0498878206465871],
+    "bottom_lower": [1.32569318189138],
+    "bottom_upper": [8.751119934579787],
+    "top": [99.958833819099098],
+    "top_lower": [96.703914943381804],
+    "top_upper": [103.40412094677231],
+    "log_ec50": [-7.0011242660136421],
+    "log_ec50_lower": [-7.0676099519616882],
+    "log_ec50_upper": [-6.9270680941192575],
+    "hill_slope": [1.208722549345806],
+    "hill_slope_lower": [1.0065086465598432],
+    "hill_slope_upper": [1.4821397416680371],
+    "ec50": [9.9741462967779732e-08],
+    "ec50_lower": [8.5583500933265302e-08],
+    "ec50_upper": [1.1828560782185191e-07]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bottom": "parameter",
+    "bottom_lower": "ci",
+    "bottom_upper": "ci",
+    "top": "parameter",
+    "top_lower": "ci",
+    "top_upper": "ci",
+    "log_ec50": "parameter",
+    "log_ec50_lower": "ci",
+    "log_ec50_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci",
+    "ec50": "parameter",
+    "ec50_lower": "ci",
+    "ec50_upper": "ci"
+  }
+}

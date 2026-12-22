@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "allosteric_sigmoidal_steep",
+  "description": "A curve that rises between two concentrations, Khalf fixed: no upper limit for the Hill slope.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "allosteric_sigmoidal",
+    "x": [1, 2, 4, 8, 16, 32, 64],
+    "y": [
+      [
+        [2.5917561084715697, 1.592336990191852, 2.1134185305814173, 7.0341476887461285, 98.899832542424903, 87.905562078275281, 86.443711365186488],
+        [7.0093071480981957, 4.9268175660951128, -0.50131028871122829, 4.587531827548176, 82.047465909388137, 90.360633138027453, 89.772533779003211],
+        [-0.092184900465793321, -11.461288340556331, -5.3745567844275941, 5.8021679333316314, 91.620587382857039, 89.620397350846261, 95.137338502968305]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {
+      "k_half": 11
+    },
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [21],
+    "df": [19],
+    "vmax": [91.032843151755984],
+    "vmax_lower": [87.378533904744529],
+    "vmax_upper": [94.712092118047636],
+    "hill_slope": [9.5421698645730455],
+    "hill_slope_lower": [6.9434548324401257],
+    "hill_slope_upper": ["Inf"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_lower": "ci",
+    "vmax_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci"
+  }
+}

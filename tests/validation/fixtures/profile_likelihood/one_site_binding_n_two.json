@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "one_site_binding_n_two",
+  "description": "Two points: an exact fit, df = 0, no intervals.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "one_site_binding",
+    "x": [0.5, 8],
+    "y": [
+      [
+        [200, 700]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [2],
+    "df": [0],
+    "bmax": [840],
+    "bmax_lower": ["NaN"],
+    "bmax_upper": ["NaN"],
+    "kd": [1.6000000000000001],
+    "kd_lower": ["NaN"],
+    "kd_upper": ["NaN"]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bmax": "parameter",
+    "bmax_lower": "ci",
+    "bmax_upper": "ci",
+    "kd": "parameter",
+    "kd_lower": "ci",
+    "kd_upper": "ci"
+  }
+}

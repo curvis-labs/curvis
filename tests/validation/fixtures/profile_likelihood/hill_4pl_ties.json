@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "analysis": "profile_likelihood",
+  "case": "hill_4pl_ties",
+  "description": "Responses rounded to multiples of 10: many tied values.",
+  "generated_by": {
+    "script": "validation/r/scripts/profile_likelihood.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "hill_4pl",
+    "x": [1e-10, 3.1622776601683795e-10, 1.0000000000000001e-09, 3.1622776601683795e-09, 1e-08, 3.1622776601683792e-08, 9.9999999999999995e-08, 3.1622776601683792e-07, 9.9999999999999995e-07, 3.1622776601683792e-06, 1.0000000000000001e-05, 3.1622776601683795e-05, 0.0001],
+    "y": [
+      [
+        [10, 0, 0, 10, 10, 20, 50, 80, 90, 110, 110, 110, 90],
+        [10, 0, -0, 10, 10, 20, 60, 80, 90, 90, 100, 100, 90],
+        [0, 10, 10, 10, 0, 10, 50, 90, 100, 100, 90, 100, 110]
+      ]
+    ],
+    "weighting": "none",
+    "shared": [],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf"
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [39],
+    "df": [35],
+    "bottom": [5.0699034483973318],
+    "bottom_lower": [1.3621469776006729],
+    "bottom_upper": [8.6556534889210557],
+    "top": [99.411651099949182],
+    "top_lower": [95.706690148877541],
+    "top_upper": [103.2636699430761],
+    "log_ec50": [-6.9869495017926564],
+    "log_ec50_lower": [-7.0751488657771606],
+    "log_ec50_upper": [-6.8962662986089791],
+    "hill_slope": [1.4842530353159153],
+    "hill_slope_lower": [1.1408519063394418],
+    "hill_slope_upper": [2.0241557923125408],
+    "ec50": [1.0305059370161406e-07],
+    "ec50_lower": [8.4110678090811515e-08],
+    "ec50_upper": [1.2697952594770137e-07]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "bottom": "parameter",
+    "bottom_lower": "ci",
+    "bottom_upper": "ci",
+    "top": "parameter",
+    "top_lower": "ci",
+    "top_upper": "ci",
+    "log_ec50": "parameter",
+    "log_ec50_lower": "ci",
+    "log_ec50_upper": "ci",
+    "hill_slope": "parameter",
+    "hill_slope_lower": "ci",
+    "hill_slope_upper": "ci",
+    "ec50": "parameter",
+    "ec50_lower": "ci",
+    "ec50_upper": "ci"
+  }
+}

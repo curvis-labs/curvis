@@ -179,6 +179,20 @@ def test_fixed_and_bounded() -> None:
     assert not f.free[0]
 
 
+def test_a_small_value_is_not_on_a_bound_of_0() -> None:
+    """Kd = 1.5e-10 M with Kd >= 0: near 0 only in these units."""
+    x = np.array([0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32]) * 1e-10
+    y = 800 * x / (1.5e-10 + x) + np.array([5.0, -8, 6, -4, 9, -7, 3, -5, 4])
+    e = UserEquation(
+        "molar",
+        "Bmax*X/(Kd + X)",
+        (ParameterSetting("Bmax", value=700.0), ParameterSetting("Kd", value=2e-10, lower=0.0)),
+    )
+    f = fit_user_equation(e, Points(x, y))
+    assert f.status is FitStatus.OK, f.message
+    assert f.value("Kd") == pytest.approx(1.5e-10, rel=0.1)
+
+
 def test_no_value_at_the_initial_values_says_where() -> None:
     e = UserEquation("log", "A*LN(X) + B", (ParameterSetting("A"), ParameterSetting("B")))
     f = fit_user_equation(e, Points(np.array([0.0, 1.0, 3.0, 4.0]), np.array([0.0, 1, 2, 3])))

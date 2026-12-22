@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "analysis": "substrate_inhibition",
+  "case": "ties",
+  "description": "Velocities rounded to multiples of 10: many tied values.",
+  "generated_by": {
+    "script": "validation/r/scripts/enzyme_kinetics.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0.5, 1, 2, 4, 8, 12, 20, 40, 80, 160, 320],
+    "y": [
+      [10, 20, 30, 50, 60, 70, 70, 70, 50, 30, 30],
+      [10, 20, 30, 50, 70, 70, 70, 70, 50, 30, 20],
+      [10, 20, 30, 50, 60, 70, 70, 70, 50, 40, 20]
+    ],
+    "fixed": {},
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [0, 1.2000000000000002, 6, 30, 120]
+  },
+  "expected": {
+    "fit_ok": [true],
+    "n": [33],
+    "df": [30],
+    "vmax": [107.94725576799874],
+    "vmax_se": [4.450646899592698],
+    "vmax_ci_lower": [98.857822192238075],
+    "vmax_ci_upper": [117.03668934375941],
+    "km": [4.7275529601114448],
+    "km_se": [0.44814697170337936],
+    "km_ci_lower": [3.812314743426823],
+    "km_ci_upper": [5.6427911767960666],
+    "ki": [78.186177497888949],
+    "ki_se": [7.4818300648199978],
+    "ki_ci_lower": [62.906242033780565],
+    "ki_ci_upper": [93.466112961997339],
+    "r_squared": [0.97890744674192876],
+    "sy_x": [3.2494707253099833],
+    "band_fit": [0, 21.78562878803568, 57.890952307115576, 70.037197130539198, 41.934383449943454],
+    "band_lower": [0, 19.935102948398246, 55.972606000871714, 67.891164783248797, 39.597387660984936],
+    "band_upper": [0, 23.636154627673115, 59.809298613359438, 72.183229477829599, 44.271379238901972]
+  },
+  "kinds": {
+    "fit_ok": "exact",
+    "n": "exact",
+    "df": "exact",
+    "vmax": "parameter",
+    "vmax_se": "parameter",
+    "vmax_ci_lower": "ci",
+    "vmax_ci_upper": "ci",
+    "km": "parameter",
+    "km_se": "parameter",
+    "km_ci_lower": "ci",
+    "km_ci_upper": "ci",
+    "ki": "parameter",
+    "ki_se": "parameter",
+    "ki_ci_lower": "ci",
+    "ki_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci"
+  }
+}
