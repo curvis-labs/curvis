@@ -158,9 +158,9 @@ class ParamInfo:
     its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
     (the *Share* column of the parameter table, written "name, name") or "compare" (the
     comparison of a curve fit: a parameter name, "all" or "")."""
-    section: Literal["", "diagnostics"] = ""
-    """A collapsed section of its own (not advanced): "diagnostics" (a curve fit's
-    tests of its residuals)."""
+    section: Literal["", "weighting", "diagnostics"] = ""
+    """A collapsed section of its own (not advanced): "weighting" (a curve fit's
+    weighting and points) or "diagnostics" (its tests of the residuals)."""
 
 
 PARAM_INFO = "curvis.param"
@@ -177,7 +177,7 @@ def param(
     from_inputs: bool = False,
     enabled_when: tuple[str, str] | None = None,
     editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = "",
-    section: Literal["", "diagnostics"] = "",
+    section: Literal["", "weighting", "diagnostics"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
     if from_inputs and (not isinstance(default, str) or choices):

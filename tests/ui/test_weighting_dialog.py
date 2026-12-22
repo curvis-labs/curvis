@@ -45,9 +45,12 @@ def test_one_click_is_unweighted_with_no_diagnostics(dialog: AnalyzeDialog) -> N
     assert not any(getattr(params, t) for t in TESTS)
 
 
-def test_weighting_and_means_are_advanced(dialog: AnalyzeDialog) -> None:
+def test_weighting_and_means_are_a_closed_section(dialog: AnalyzeDialog) -> None:
     hill = form(dialog)
-    assert hill.advanced is not None and not hill.advanced.expanded
+    assert hill.advanced is None  # a fit has no Advanced section (Analyze redesign)
+    section = hill.weighting
+    assert section is not None and not section.expanded
+    assert section.toggle.text().replace("&", "") == "Weighting"
     combo = hill.fields["weighting"]
     assert isinstance(combo, QComboBox)
     assert [combo.itemData(i) for i in range(combo.count())] == [v for v, _ in WEIGHTING_CHOICES]
@@ -60,16 +63,24 @@ def test_weighting_and_means_are_advanced(dialog: AnalyzeDialog) -> None:
     assert (params.weighting, params.means) == ("1/sd2", True)  # type: ignore[attr-defined]
 
 
-def test_diagnostics_is_a_closed_section_before_advanced(dialog: AnalyzeDialog) -> None:
+def test_sections_come_last_in_order(dialog: AnalyzeDialog) -> None:
     hill = form(dialog)
-    section = hill.diagnostics
-    assert section is not None and not section.expanded
-    assert section.toggle.text().replace("&", "") == "Diagnostics"
+    weighting, diagnostics = hill.weighting, hill.diagnostics
+    assert weighting is not None and diagnostics is not None
+    assert not diagnostics.expanded
+    assert diagnostics.toggle.text().replace("&", "") == "Diagnostics"
     order = hill.focus_order()
-    assert hill.advanced is not None
-    at = order.index(section.toggle)
-    assert order[at + 1 : at + 4] == [hill.fields[t] for t in TESTS]
-    assert order.index(hill.advanced.toggle) == at + 4
+    assert order[-7:] == [
+        weighting.toggle,
+        hill.fields["weighting"],
+        hill.fields["means"],
+        diagnostics.toggle,
+        *[hill.fields[t] for t in TESTS],
+    ]
+    dialog.show()
+    assert hill.compare is not None
+    y = [s.mapTo(hill, s.rect().topLeft()).y() for s in (hill.compare, weighting, diagnostics)]
+    assert y == sorted(y)
     box = hill.fields["runs_test"]
     assert isinstance(box, QCheckBox)
     box.setChecked(True)
@@ -86,6 +97,7 @@ def test_saved_options_open_unchanged_with_diagnostics_open(qtbot: QtBot) -> Non
     dialog = AnalyzeDialog(doc, "t", analysis=stored)
     qtbot.addWidget(dialog)
     hill = form(dialog)
+    assert hill.weighting is not None and hill.weighting.expanded
     assert hill.diagnostics is not None and hill.diagnostics.expanded
     assert dialog.analysis() == stored
 

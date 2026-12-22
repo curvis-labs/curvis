@@ -113,9 +113,9 @@ class FitParams(Params):
     """"" (no comparison), a parameter name ("is it different between the series?") or
     "all" ("does one curve fit all the series?") (since format 24)."""
     compare_method: str = param("f_test", "Met&hod", choices=COMPARE_METHODS)
-    weighting: str = param("none", "&Weighting", advanced=True, choices=WEIGHTING_CHOICES)
+    weighting: str = param("none", "Weight &by", section="weighting", choices=WEIGHTING_CHOICES)
     """Since format 25 (step 9.4), as the other options below."""
-    means: bool = param(False, "Fit the &mean of each row", advanced=True)
+    means: bool = param(False, "Fit the mean of &each row", section="weighting")
     runs_test: bool = param(False, "R&uns test", section="diagnostics")
     replicates_test: bool = param(False, "Re&plicates test (lack of fit)", section="diagnostics")
     residual_normality: bool = param(False, "Normalit&y of residuals", section="diagnostics")

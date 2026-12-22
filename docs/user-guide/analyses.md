@@ -128,6 +128,32 @@ it, for example "The EC50 differs between the series (F = 330.1, DFn = 2, DFd = 
 0.0001): the model with a separate EC50 for each series is preferred." Both fits are
 shown, with the comparison table; the graph draws the fit as you set it.
 
+### Weighting and checking a fit
+
+By default every replicate value is a point and every point counts the same. Two options
+in the closed **Weighting** section, under the parameters, change that:
+
+- **Weighting** gives each point a weight in the fit: **1/Y** or **1/Y²** (relative
+  weighting, for scatter that grows with Y), **1/X** or **1/X²**, or **1/SD²** (the SD
+  of the point's row, from its replicates or from the series' Error column). 1/Y and 1/Y²
+  use the Y of the fitted curve, not the measured Y, as GraphPad Prism does. A point that
+  cannot be weighted (X = 0 for 1/X, a row without an SD for 1/SD²) is left out, and the
+  notes say how many. R², Sy.x and the sums of squares are then weighted.
+- **Fit the mean of each row** fits one point per row, the mean of its replicates.
+
+**Diagnostics** (a closed section) offers three checks of the residuals, each with a
+warning when P < 0.05:
+
+- the **runs test**: do the points lie above or below the curve in long stretches?
+- the **replicates test** (lack of fit): do the means scatter about the curve more than
+  the replicates scatter about their means? It needs replicates.
+- **normality of residuals**: the four normality tests on the (weighted) residuals.
+
+**Plot residuals** (Analyze menu, the Results panel's toolbar or Ctrl+K) makes a graph of
+the fit's residuals against X, with a line at 0. For a weighted fit it plots the weighted
+residuals, so a good weighting shows an even band of points. It redraws when the fit
+changes, and deleting the fit deletes it.
+
 ### Your own equation
 
 When no built-in model fits, type your own equation (section *User-defined*). Click

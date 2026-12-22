@@ -261,6 +261,30 @@ null because of a start.
 | --- | --- | --- |
 | `tests/validation/fixtures/global_fit/` | `global_fit.R` | 32 cases with `minpack.lm::nlsLM` on the stacked model (4PL, exponential decay, linear, quadratic and user-defined equations; shared parameters, both questions, both methods; a 0 control, identical series, constant data, n = k, a fit that cannot converge). The F test is checked against `stats::anova`, AICc's AIC part against `stats::AIC`, linear fits against `lm`, 4PL fits against `drc::drm` and `drc::compParm` |
 
+## Weighting and fit diagnostics
+
+Weights enter the engine as an unweighted problem in √w·Y and √w·f, so wSS = Σw(Y − f)²,
+the covariance is s²(JᵀWJ)⁻¹ with s² = wSS/df, and R² = 1 − wSS/Σw(Y − ȳ_w)²
+(`curvis.analysis.fit.weighting`, `curvis.analysis.fit.options`). Fixed weights (1/X,
+1/X², 1/SD²) are one fit. 1/Y and 1/Y² come from the fitted curve: an unweighted fit,
+then refits with the last curve's weights until no free parameter moves by more than
+1e-10·max(|value|, SE), at most 100 rounds; the result is a fixed point of that
+iteration (not the minimum of Σ((Y − f)/f)², and not a likelihood fit such as
+`nlme::gnls`).
+
+- Runs test: one value per distinct X (the weighted mean residual there); a value whose
+  |m|·√w̄ is at most 1e-9 of the RMS weighted residual is on the curve and left out; the
+  exact Wald-Wolfowitz distribution gives P(R ≤ observed).
+- Replicates test: groups by series and X; SS_rep = Σw(Y − weighted group mean)²,
+  df_rep = n − groups; SS_lof = wSS − SS_rep, df_lof = groups − fitted values; F and its
+  upper-tail P.
+- Normality: the four tests of *Normality tests* on the weighted residuals.
+
+| Fixtures | R script | Checks |
+| --- | --- | --- |
+| `tests/validation/fixtures/weighted_fit/` | `weighted_fit.R` | 40 cases: every weighting on 4PL, exponential decay, lines, quadratics and a user-defined Hill equation; row means; 1/SD² from replicates and from an Error column; shared parameters with the F test and AICc; points that cannot be weighted, n = 2, constant data and a fit that cannot converge. Fixed weights are checked against `nlsLM(weights = )` and `lm(weights = )`, 1/Y and 1/Y² against repeated `nlsLM(weights = )` fits. Each point's fitted value is checked at the parameter tolerance |
+| `tests/validation/fixtures/fit_diagnostics/` | `weighted_fit.R` | One per case, from R's points, weights and fitted values: residuals, weighted residuals, the runs test (checked by enumerating every order), the replicates test (pure error checked with `lm` on the X groups) and the normality tests, all at 1e-8 |
+
 ## User-defined equations
 
 A user-defined fit (`curvis.analysis.fit.user`) fits an equation typed in the formula
