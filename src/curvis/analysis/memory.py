@@ -44,13 +44,13 @@ class Memory:
 
     def check_time(self) -> None:
         """Raise :class:`OutOfTime` when the budget is spent."""
-        if self.ends is not None and time.monotonic() > self.ends:
+        if self.ends is not None and time.perf_counter() >= self.ends:
             raise OutOfTime
 
     def start(self) -> None:
         """A slow part begins: the budget counts from the first one."""
         if self.budget is not None and self.ends is None:
-            self.ends = time.monotonic() + self.budget
+            self.ends = time.perf_counter() + self.budget
 
     def get(self, key: bytes) -> Any | None:
         value = self.known.get(key)
