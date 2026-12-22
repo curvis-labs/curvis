@@ -148,7 +148,7 @@ class ParamInfo:
     from_inputs: bool = False
     """A text parameter picked from the ticked inputs (e.g. a control group): the value
     is an input id, and "" means the first ticked input."""
-    enabled_when: tuple[str, str] | None = None
+    enabled_when: tuple[str, str | bool] | None = None
     """(other parameter, value): the field is enabled only while the other parameter has
     that value."""
     editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = ""
@@ -158,9 +158,10 @@ class ParamInfo:
     its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
     (the *Share* column of the parameter table, written "name, name") or "compare" (the
     comparison of a curve fit: a parameter name, "all" or "")."""
-    section: Literal["", "weighting", "diagnostics"] = ""
+    section: Literal["", "weighting", "interpolate", "diagnostics"] = ""
     """A collapsed section of its own (not advanced): "weighting" (a curve fit's
-    weighting and points) or "diagnostics" (its tests of the residuals)."""
+    weighting and points), "interpolate" (its unknowns) or "diagnostics" (its tests of the
+    residuals)."""
 
 
 PARAM_INFO = "curvis.param"
@@ -175,9 +176,9 @@ def param(
     minimum: float | None = None,
     maximum: float | None = None,
     from_inputs: bool = False,
-    enabled_when: tuple[str, str] | None = None,
+    enabled_when: tuple[str, str | bool] | None = None,
     editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = "",
-    section: Literal["", "weighting", "diagnostics"] = "",
+    section: Literal["", "weighting", "interpolate", "diagnostics"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
     if from_inputs and (not isinstance(default, str) or choices):
@@ -349,6 +350,8 @@ class AnalysisInputs:
     constants: Mapping[str, float] = field(default_factory=dict)
     """The project's and global constants by name, for analyses that use them
     (:attr:`AnalysisType.uses_constants`)."""
+    x_excluded: tuple[int, ...] = ()
+    """Rows whose X value is excluded: missing in :attr:`x`, but not empty in the table."""
 
 
 def series_choices(table: Table) -> list[InputChoice]:

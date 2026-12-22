@@ -32,6 +32,7 @@ from curvis.analysis.fit.analyses import (
     _summary,
     _table,
     _with_global,
+    _with_reading,
     fit_points,
     x_range,
 )
@@ -370,8 +371,7 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
 
     more = extras(
         options, tables, left_out, [series_fit(f) for f in single],
-        [s.id for s in inputs.series], names,
-        None if run is None else joint_values(run.as_set),
+        inputs, None if run is None else joint_values(run.as_set),
     )  # fmt: skip
     labels = {st.name: st.shown for st in settings}
 
@@ -422,9 +422,10 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
         notes=(*notes, *more.notes),
         curves=tuple(curves),
         residuals=more.residuals,
+        interpolated=more.interpolated,
     )
     if run is None or sharing is None:
-        return result
+        return _with_reading(result)
     other = None
     if run.other is not None:
         other = layout(list(zip(names, run.other.series, strict=True)))

@@ -22,7 +22,8 @@ steps, so these are judged by their length.
 
 A fit is **ambiguous** when it converged but the data do not determine the parameters:
 a parameter has no effect on the curve, JᵀJ is numerically singular, two parameters
-are correlated with |r| > 0.9999, or a parameter ended on one of its bounds. Its
+are correlated with |r| > 0.9999, a parameter ended on one of its bounds, or the model
+does not accept where it ended (:meth:`FitModel.rejected`). Its
 numbers are kept (for diagnostics and the NIST tests) but are not reported as results.
 """
 
@@ -81,6 +82,11 @@ class FitModel(ABC):
         """The same curve in its reported form (default: ``p`` itself). ``free`` marks
         the parameters that are free and unbounded, which alone may change."""
         return p
+
+    def rejected(self, p: FloatArray, free: tuple[bool, ...]) -> str:
+        """Why ``p``, where a fit ended, is not a form of the curve that is reported ("":
+        it is). Such a fit is ambiguous. ``free`` as in :meth:`canonical`."""
+        return ""
 
 
 class FitStatus(StrEnum):
@@ -144,6 +150,14 @@ class NonlinearFit:
             return np.full(x.shape, np.nan)
         return self.model.f(x, self.values)
 
+    def variance(self, at: npt.ArrayLike) -> FloatArray:
+        """The variance of the fitted value at ``at`` (the delta method); NaN without df."""
+        x = np.asarray(at, dtype=np.float64)
+        if self.df <= 0 or not np.all(np.isfinite(self.cov)) or not self.converged:
+            return np.full(x.shape, np.nan)
+        g = _jacobian(self.model, x, self.values)[:, np.array(self.free)]
+        return np.asarray(np.maximum(np.sum((g @ self.cov) * g, axis=1), 0.0), dtype=np.float64)
+
     def band(self, at: npt.ArrayLike) -> tuple[FloatArray, FloatArray, FloatArray]:
         """The fitted curve and the limits of its confidence band at ``at``."""
         x = np.asarray(at, dtype=np.float64)
@@ -151,8 +165,7 @@ class NonlinearFit:
         if self.df <= 0 or not np.all(np.isfinite(self.cov)) or not self.converged:
             nan = np.full(x.shape, np.nan)
             return fit, nan, nan.copy()
-        g = _jacobian(self.model, x, self.values)[:, np.array(self.free)]
-        se_fit = np.sqrt(np.maximum(np.sum((g @ self.cov) * g, axis=1), 0.0))
+        se_fit = np.sqrt(self.variance(x))
         from scipy import stats  # lazy: the sketches use the models
 
         q = float(stats.t.ppf(0.5 + self.confidence / 2, self.df))
@@ -465,6 +478,10 @@ def fit_model(
                 se[var_index] = se_free
                 ci_low[var_index] = p[var_index] - qt * se_free
                 ci_high[var_index] = p[var_index] + qt * se_free
+    refused = model.rejected(p, unbounded)
+    if status is FitStatus.OK and refused:
+        status = FitStatus.AMBIGUOUS
+        message = f"The fit is ambiguous: {refused}."
     if status is FitStatus.OK:
         at_bound = [shown[i] for i in var_index if _near(p[i], low[i]) or _near(p[i], high[i])]
         if at_bound:

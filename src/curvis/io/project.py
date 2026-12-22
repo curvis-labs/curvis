@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -453,6 +453,16 @@ def _weighting_and_residual_plots(data: dict[str, Any]) -> dict[str, Any]:
     A format-24 fit has none of these parameters, which reads as unweighted, every
     replicate a point and no diagnostics, so nothing changes; the new number keeps an
     older Curvis from opening a file whose fits it would run differently."""
+    return data
+
+
+@register_migration(25)
+def _interpolated_unknowns(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 26 lets a curve fit interpolate unknowns (the fit's ``interpolate``,
+    ``interpolation_ci`` and ``extrapolate`` parameters) and adds the 5PL. A format-25 fit
+    has none of these parameters, which reads as no interpolation, so nothing changes; the
+    new number keeps an older Curvis from opening a file whose fits it would run
+    differently."""
     return data
 
 

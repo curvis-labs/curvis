@@ -751,11 +751,13 @@ def dose_response(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
 
 
 def _curve_spec(key: str) -> Any:
+    from curvis.analysis.fit.five_pl import FIVE_PL
     from curvis.analysis.fit.kinetics import EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN
     from curvis.analysis.fit.multiphase import BELL_SHAPED, BIPHASIC
     from curvis.analysis.fit.shape import GAUSSIAN
 
-    specs = (BIPHASIC, BELL_SHAPED, EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN, GAUSSIAN)
+    specs = (BIPHASIC, BELL_SHAPED, EXP_ASSOCIATION, EXP_DECAY, MICHAELIS_MENTEN, GAUSSIAN,
+             FIVE_PL)  # fmt: skip
     return next(s for s in specs if s.key == key)
 
 
@@ -808,7 +810,7 @@ def _nonlinear_curve(key: str, inputs: Mapping[str, Any]) -> Mapping[str, npt.Ar
 
 
 for _key in ("biphasic", "bell_shaped", "exp_association", "exp_decay", "michaelis_menten",
-             "gaussian"):  # fmt: skip
+             "gaussian", "five_pl"):  # fmt: skip
     adapter(_key)(lambda inputs, key=_key: _nonlinear_curve(key, inputs))
 
 
@@ -1479,7 +1481,7 @@ def _weighted_setup(inputs: Mapping[str, Any]) -> tuple[Any, list[Any], Any, Any
     means = bool(inputs["means"])
     weighting = Weighting(inputs["weighting"])
     at = np.asarray(inputs["at"], dtype=np.float64)
-    log = kind == "4pl"
+    log = kind in ("4pl", "five_pl")
     tables = []
     left_out = []
     for i, s in enumerate(series):
@@ -1490,6 +1492,7 @@ def _weighted_setup(inputs: Mapping[str, Any]) -> tuple[Any, list[Any], Any, Any
         left_out.append(dropped)
     points = [t.points for t in tables]
     derived: Any = ()
+    constraints = Constraints(fixed)
     if kind == "user":
         from dataclasses import replace
 
@@ -1524,10 +1527,13 @@ def _weighted_setup(inputs: Mapping[str, Any]) -> tuple[Any, list[Any], Any, Any
             return f.values if f.converged else None
 
         derived = ("ec50",)
-    elif kind == "exp_decay":
-        spec = _curve_spec("exp_decay")
+    elif kind in ("exp_decay", "gaussian", "five_pl"):
+        spec = _curve_spec(kind)
+        if spec.log_x:
+            at = log_x(at, x_is_log)
         model = spec.model
         flabels = spec.labels
+        constraints = spec.constraints(fixed)
 
         def single(p: Any) -> Any:
             f = fit_curve(spec, p, fixed)
@@ -1546,7 +1552,7 @@ def _weighted_setup(inputs: Mapping[str, Any]) -> tuple[Any, list[Any], Any, Any
     starts = automatic_starts(model, points, single) if all(p.n for p in points) else []
 
     def fitter(shared: Any, weights: Any, extra: Any) -> Any:
-        return fit_global(model, points, shared, Constraints(fixed),
+        return fit_global(model, points, shared, constraints,
                           list(extra) if extra else starts, labels=flabels,
                           weights=weights)  # fmt: skip
 
@@ -1656,3 +1662,45 @@ def weighted_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
         probability_alt=[c.probability_alt], prefer_alt_aicc=[flag(c.prefer_alt_aicc)],
     )  # fmt: skip
     return out
+
+
+@adapter("interpolation")
+def interpolation(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/interpolation.R: the X of the unknowns (rows with a Y and no X)
+    read from the fitted curve of each series, with its 95% CI and status."""
+    import numpy as np
+
+    from curvis.analysis.fit.interpolate import Interpolator, unknown_rows
+    from curvis.analysis.fit.weighting import Weighting, fit_weighted
+
+    log = inputs["model"] in ("4pl", "five_pl")
+    weighting = Weighting(inputs["weighting"])
+    shared = list(inputs["shared"])
+    errors = inputs.get("error")
+    # Each series is fitted on its own unless they share parameters, as in the app.
+    count = len(inputs["y"])
+    tables, views = [], []
+    for g in [range(count)] if shared else [[s] for s in range(count)]:
+        part = {**inputs, "at": [], "y": [inputs["y"][s] for s in g]}
+        if errors is not None:
+            part["error"] = [errors[s] for s in g]
+        fitter, own, _model, _at, _extra = _weighted_setup(part)
+        fit = fit_weighted(lambda w, s, f=fitter: f(shared, w, s), weighting, own).fit
+        tables += own
+        views += fit.series
+    keys = ("series", "row", "n", "y", "status", "x", "x_ci_lower", "x_ci_upper",
+            "n_solutions", "solutions")  # fmt: skip
+    out: dict[str, list[float]] = {k: [] for k in keys}
+    for i, (columns, table, view) in enumerate(zip(inputs["y"], tables, views, strict=True)):
+        read = Interpolator(
+            view if view.ok else None, table, log, bool(inputs.get("x_is_log", False)),
+            weighting, bool(inputs["means"]), bool(inputs["extrapolate"]),
+        )  # fmt: skip
+        error = None if errors is None else np.asarray(errors[i], dtype=np.float64)
+        for u in unknown_rows(inputs["x"], columns, error):
+            r = read(u)
+            row = (i, u.row, u.n, u.y, int(r.status), r.x, r.lower, r.upper, len(r.solutions))
+            for key, value in zip(keys, row, strict=False):
+                out[key].append(float(value))
+            out["solutions"] += r.solutions
+    return {k: np.asarray(v, dtype=np.float64) for k, v in out.items()}

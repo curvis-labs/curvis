@@ -23,6 +23,7 @@ from tests.ui.test_graph_panel import chart_of
 from tests.ui.test_interaction_graph import settle_all
 from tests.unit.charts_tables import dose_response_table
 
+INTERPOLATE = ("interpolate", "interpolation_ci", "extrapolate")
 TESTS = ("runs_test", "replicates_test", "residual_normality")
 
 
@@ -70,10 +71,12 @@ def test_sections_come_last_in_order(dialog: AnalyzeDialog) -> None:
     assert not diagnostics.expanded
     assert diagnostics.toggle.text().replace("&", "") == "Diagnostics"
     order = hill.focus_order()
-    assert order[-7:] == [
+    assert order[-11:] == [
         weighting.toggle,
         hill.fields["weighting"],
         hill.fields["means"],
+        hill.sections["interpolate"].toggle,
+        *[hill.fields[p] for p in INTERPOLATE],
         diagnostics.toggle,
         *[hill.fields[t] for t in TESTS],
     ]

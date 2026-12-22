@@ -8,6 +8,7 @@ from curvis.core.analysis_commands import (
     edit_analysis,
     overlaid_on,
     remove_analysis,
+    write_interpolated,
 )
 from curvis.core.calculation_commands import (
     AddConstant,
@@ -147,4 +148,5 @@ __all__ = [
     "rename_style",
     "save_style",
     "set_series_visible",
+    "write_interpolated",
 ]

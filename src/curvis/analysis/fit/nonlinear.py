@@ -120,9 +120,15 @@ class CurveSpec:
     """Written on X' = log10(concentration) unless the X values are logs already."""
     aliases: Mapping[str, str] = field(default_factory=dict)
     """More names a user may write to fix a parameter (normalised, see :func:`name_key`)."""
+    bounds: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    """The limits a parameter stays within; a fit that ends on one is ambiguous."""
     max_nfev: int = 500
     """Model evaluations per start (with the analytic Jacobian a fit that converges needs
     far fewer); keeps a fit that cannot converge from taking long."""
+
+    def constraints(self, fixed: Mapping[str, float]) -> Constraints:
+        """The model's limits and the ``fixed`` values (which have no limits)."""
+        return Constraints(dict(fixed), {k: v for k, v in self.bounds.items() if k not in fixed})
 
     def names(self) -> dict[str, str]:
         """Every accepted name (normalised) of each parameter."""
@@ -162,7 +168,7 @@ def fit_curve(
     """Fit ``spec`` from its automatic starts: the best one first, and when that fit is
     not OK, up to :data:`TRIES` in all. The result is the OK fit with the lowest RSS, or
     else the converged one with the lowest RSS, or else the first."""
-    constraints = Constraints(dict(fixed or {}))
+    constraints = spec.constraints(fixed or {})
     model = spec.model
     k = len(model.parameters) - len(constraints.fixed)
     if points.n < max(k, 1):

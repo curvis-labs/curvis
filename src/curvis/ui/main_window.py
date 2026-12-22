@@ -40,7 +40,7 @@ from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
 from curvis.settings import Settings
 from curvis.ui.actions import ActionRegistry
-from curvis.ui.document_tab import DocumentTab
+from curvis.ui.document_tab import NOT_INTERPOLATED, DocumentTab, interpolation_problem
 from curvis.ui.launcher import SAMPLE_NAMES, LauncherWidget
 from curvis.ui.table import TableView
 from curvis.ui.table.view import EXCLUDE_SHORTCUT
@@ -142,6 +142,7 @@ NO_ANALYSIS = {
     "analyze.edit": "There is no analysis to edit",
     "analyze.delete": "There is no analysis to delete",
     "analyze.residuals": "There is no curve fit to plot",
+    "analyze.write_interpolated": NOT_INTERPOLATED,
 }
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
@@ -677,6 +678,12 @@ class MainWindow(QMainWindow):
             category="Analyze",
         )
         r.register(
+            "analyze.write_interpolated",
+            "&Write interpolated X to the table",
+            self._tab_call(DocumentTab.write_interpolated),
+            category="Analyze",
+        )
+        r.register(
             "table.new",
             "New &table",
             self._tab_call(DocumentTab.new_table),
@@ -767,7 +774,14 @@ class MainWindow(QMainWindow):
         self.menuBar().insertMenu(self._view_menu.menuAction(), analyze_menu)
         analyze_menu.addAction(a("analyze.analyze"))
         analyze_menu.addSeparator()
-        analyze_menu.addActions([a("analyze.edit"), a("analyze.residuals"), a("analyze.delete")])
+        analyze_menu.addActions(
+            [
+                a("analyze.edit"),
+                a("analyze.residuals"),
+                a("analyze.write_interpolated"),
+                a("analyze.delete"),
+            ]
+        )
         graph_menu = QMenu("&Graph", self)
         self.menuBar().insertMenu(self._view_menu.menuAction(), graph_menu)
         graph_menu.addAction(a("graph.plot"))
@@ -1544,7 +1558,7 @@ class MainWindow(QMainWindow):
         for action_id in ANALYSIS_ACTIONS:
             a(action_id).setEnabled(bool(has_analysis))
             reasons[action_id] = NO_ANALYSIS[action_id]
-        self._update_residuals_action(tab if has_analysis else None, reasons)
+        self._update_fit_actions(tab if has_analysis else None, reasons)
         has_graph = view is not None and tab is not None and tab.current_graph_id is not None
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),
@@ -1586,18 +1600,23 @@ class MainWindow(QMainWindow):
             action.setText(label if problem is None else f"{label}\t{problem}")
             reasons[action_id] = problem or ""
 
-    def _update_residuals_action(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
-        """*Plot residuals* needs a curve fit shown in the Results panel."""
+    def _update_fit_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
+        """*Plot residuals* needs a curve fit shown in the Results panel, and *Write
+        interpolated X to the table* one that interpolates unknowns."""
         from curvis.charts.builder import residual_problem
 
         problem = NO_ANALYSIS["analyze.residuals"]
+        unwritable = NO_ANALYSIS["analyze.write_interpolated"]
         if tab is not None and tab.current_analysis_id is not None:
             found = next(
                 (x for x in tab.document.analyses if x.id == tab.current_analysis_id), None
             )
             problem = residual_problem(found) or ""
+            unwritable = interpolation_problem(found) or ""
         self.registry.action("analyze.residuals").setEnabled(not problem)
         reasons["analyze.residuals"] = problem
+        self.registry.action("analyze.write_interpolated").setEnabled(not unwritable)
+        reasons["analyze.write_interpolated"] = unwritable
 
     def _update_comparisons_action(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """*Show comparisons* needs an ungrouped bar, box, violin or column scatter graph."""

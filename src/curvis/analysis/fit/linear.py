@@ -75,6 +75,14 @@ class PolynomialFit:
         v = _vander((x - self._center) / self._scale, self.n_coefficients)
         return np.asarray(v @ self._coef_z, dtype=np.float64)
 
+    def variance(self, at: npt.ArrayLike) -> FloatArray:
+        """The variance of the fitted value at ``at``; NaN without degrees of freedom."""
+        x = np.asarray(at, dtype=np.float64)
+        if not self.ok or self.df <= 0:
+            return np.full(x.shape, np.nan)
+        v = _vander((x - self._center) / self._scale, self.n_coefficients)
+        return np.asarray(np.sum((v @ self._rinv) ** 2, axis=1) * self._s2, dtype=np.float64)
+
     def band(self, at: npt.ArrayLike) -> tuple[FloatArray, FloatArray, FloatArray]:
         """The fitted curve and the limits of its confidence band at ``at``."""
         x = np.asarray(at, dtype=np.float64)
@@ -82,8 +90,7 @@ class PolynomialFit:
         if not self.ok or self.df <= 0:
             nan = np.full(x.shape, np.nan)
             return fit, nan, nan.copy()
-        v = _vander((x - self._center) / self._scale, self.n_coefficients)
-        se_fit = np.sqrt(np.sum((v @ self._rinv) ** 2, axis=1) * self._s2)
+        se_fit = np.sqrt(self.variance(x))
         q = float(stats.t.ppf(0.5 + self.confidence / 2, self.df))
         return fit, fit - q * se_fit, fit + q * se_fit
 

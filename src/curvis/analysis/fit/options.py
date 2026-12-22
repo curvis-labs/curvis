@@ -1,9 +1,11 @@
-"""Weighting, fitting row means and fit diagnostics in the curve-fit analyses (step 9.4).
+"""Weighting, fitting row means, fit diagnostics (step 9.4) and interpolating unknowns
+(step 9.5) in the curve-fit analyses.
 
 Every curve fit with parameters has, in the advanced part of its options:
 
 - ``weighting`` (:class:`~curvis.analysis.fit.weighting.Weighting`, default none);
 - ``means``: fit the mean of each row instead of each replicate;
+- ``interpolate``, ``interpolation_ci``, ``extrapolate``: reading unknowns from the curve;
 - ``runs_test``, ``replicates_test``, ``residual_normality``: the diagnostics to report.
 
 This module reads them, makes the points of each series, wraps the fits so that they
@@ -12,6 +14,7 @@ are weighted, and lays out the residuals and diagnostics.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -21,6 +24,13 @@ import numpy.typing as npt
 from curvis.analysis.base import AnalysisError, AnalysisInputs, Params
 from curvis.analysis.fit.engine import Constraints, FitModel, NonlinearFit
 from curvis.analysis.fit.global_fit import Fitter, GlobalFit, automatic_starts, fit_global
+from curvis.analysis.fit.interpolate import (
+    Curve,
+    Interpolated,
+    Interpolator,
+    Status,
+    unknown_rows,
+)
 from curvis.analysis.fit.points import Points, XRange
 from curvis.analysis.fit.weighting import (
     Diagnostics,
@@ -33,7 +43,15 @@ from curvis.analysis.fit.weighting import (
     table_points,
     weighable,
 )
-from curvis.analysis.result import Cell, Kind, ResultColumn, ResultTable, SeriesResiduals
+from curvis.analysis.result import (
+    Cell,
+    InterpolatedSeries,
+    Kind,
+    Result,
+    ResultColumn,
+    ResultTable,
+    SeriesResiduals,
+)
 
 type FloatArray = npt.NDArray[np.float64]
 
@@ -48,6 +66,9 @@ class FitOptions:
     runs: bool = False
     replicates: bool = False
     normality: bool = False
+    interpolate: bool = False
+    intervals: bool = True
+    extrapolate: bool = False
 
     @property
     def weighted(self) -> bool:
@@ -70,6 +91,9 @@ def read_options(params: Params) -> FitOptions:
         bool(getattr(params, "runs_test", False)),
         bool(getattr(params, "replicates_test", False)),
         bool(getattr(params, "residual_normality", False)),
+        bool(getattr(params, "interpolate", False)),
+        bool(getattr(params, "interpolation_ci", True)),
+        bool(getattr(params, "extrapolate", False)),
     )
 
 
@@ -136,15 +160,19 @@ type Predict = Callable[[FloatArray], FloatArray]
 
 @dataclass(frozen=True)
 class SeriesFit:
-    """What the residuals and diagnostics need of one series' fit: its curve (None
-    without a fit) and the number of values it estimated."""
+    """What the residuals, diagnostics and interpolation need of one series' fit: its
+    curve (None without a fit) and the number of values it estimated."""
 
-    predict: Predict | None
+    curve: Curve | None
     fitted_values: int
+
+    @property
+    def predict(self) -> Predict | None:
+        return None if self.curve is None else self.curve.predict
 
 
 def series_fit(fit: NonlinearFit) -> SeriesFit:
-    return SeriesFit(fit.predict if fit.ok else None, int(sum(fit.free)))
+    return SeriesFit(fit if fit.ok else None, int(sum(fit.free)))
 
 
 def final_weights(
@@ -373,6 +401,126 @@ def _not_run(status: int, min_n: int, max_n: int | None, n: int) -> str:
     return "Every residual is the same."
 
 
+# --- interpolating unknowns -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class InterpolationLayout:
+    tables: tuple[ResultTable, ...] = ()
+    notes: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    series: tuple[InterpolatedSeries, ...] = ()
+
+
+NO_UNKNOWNS = InterpolationLayout()
+NO_UNKNOWNS_WARNING = (
+    "There are no unknowns to interpolate. Type their Y values in rows without an X value, "
+    "for example below the standards."
+)
+WIDER_NOTE = (
+    "The 95% CI of an interpolated X includes the scatter of the unknown's own readings, so "
+    "it is wider than Prism's."
+)
+OWN_SD_NOTE = (
+    "Weighted by 1/SD² with the SD of the unknown's own readings, the interval is somewhat "
+    "too narrow when these are few (with 2 readings it holds the true X about 88% of the time)."
+)
+OPEN_NOTE = "A limit is left empty where the data do not bound X on that side."
+
+
+def interpolation(
+    options: FitOptions,
+    tables: Sequence[PointTable],
+    fits: Sequence[SeriesFit],
+    inputs: AnalysisInputs,
+    log_model: bool,
+    x_is_log: bool,
+) -> InterpolationLayout:
+    """The table of interpolated unknowns, one row per unknown, with its notes."""
+    assert inputs.x is not None
+    rows: list[tuple[Cell, ...]] = []
+    series = []
+    results: list[Interpolated] = []
+    for s, t, f in zip(inputs.series, tables, fits, strict=True):
+        unknowns = unknown_rows(inputs.x, s.columns, s.error, inputs.x_excluded)
+        read = Interpolator(
+            f.curve, t, log_model, x_is_log, options.weighting, options.means,
+            options.extrapolate, options.intervals,
+        )  # fmt: skip
+        found = [read(u) for u in unknowns]
+        results += found
+        for r in found:
+            u = r.unknown
+            limits = (r.lower, r.upper) if options.intervals else ()
+            rows.append((s.name, u.row + 1, u.y, u.n, r.x, *limits, _remark(r, options)))
+        if found:
+            at = tuple(r.unknown.row for r in found)
+            series.append(InterpolatedSeries(s.id, s.name, at, tuple(r.x for r in found)))
+    if not rows:
+        return InterpolationLayout(warnings=(NO_UNKNOWNS_WARNING,))
+    columns = [
+        ResultColumn("Series", Kind.TEXT),
+        ResultColumn("Row", Kind.INTEGER),
+        ResultColumn("Y"),
+        ResultColumn("n", Kind.INTEGER),
+        ResultColumn("Interpolated X"),
+    ]
+    if options.intervals:
+        columns += [ResultColumn("Lower 95% CI"), ResultColumn("Upper 95% CI")]
+    columns.append(ResultColumn("Remark", Kind.TEXT))
+    notes = []
+    with_x = [r for r in results if not math.isnan(r.x)]
+    if options.intervals:
+        if any(not math.isnan(r.lower) or not math.isnan(r.upper) for r in with_x):
+            notes.append(WIDER_NOTE)
+        if options.weighting is Weighting.SD2 and any(
+            math.isfinite(r.unknown.sd_df) and r.unknown.n > 1 for r in with_x
+        ):
+            notes.append(OWN_SD_NOTE)
+        if any(math.isnan(r.lower) or math.isnan(r.upper) for r in with_x):
+            notes.append(OPEN_NOTE)
+    table = ResultTable("Interpolated unknowns", tuple(columns), tuple(rows))
+    return InterpolationLayout((table,), tuple(notes), (), tuple(series))
+
+
+def _remark(r: Interpolated, options: FitOptions) -> str:
+    """What the results say about an unknown, "" for a plain interpolated X."""
+    if r.status is Status.SEVERAL:
+        from curvis.analysis.compare.common import number
+
+        found = ", ".join(number(x) for x in r.solutions)
+        return f"More than one X: {found}. Limit the X range to choose one."
+    if r.status in (Status.BELOW, Status.ABOVE):
+        where = "below the lowest" if r.status is Status.BELOW else "above the highest"
+        if not math.isnan(r.x):
+            return f"Extrapolated {where} standard"
+        text = f"{where[0].upper()}{where[1:]} standard"
+        return f"{text}: X would be negative" if options.extrapolate else text
+    if r.status is Status.OK and options.intervals and math.isnan(r.lower + r.upper):
+        if options.weighting is Weighting.SD2 and not r.unknown.sd > 0:
+            return "No SD, so no interval"
+        return ""
+    return {
+        Status.BOTH_SIDES: "On both sides of the standards",
+        Status.NOT_REACHED: "The curve does not reach this Y",
+        Status.NO_FIT: "No fit",
+    }.get(r.status, "")
+
+
+def interpolation_reading(result: Result) -> str:
+    """The sentence that a fit's one-line reading ends with when it interpolates."""
+    x = [v for s in result.interpolated for v in s.x]
+    if not x:
+        return ""
+    given = sum(not math.isnan(v) for v in x)
+    unknowns = "unknown" if len(x) == 1 else "unknowns"
+    if given == len(x):
+        return f" X was read from the curve for {len(x)} {unknowns}."
+    if given == 0:
+        return f" No X could be given for the {unknowns}: see the remarks."
+    return f" X was read from the curve for {given} of {len(x)} unknowns: see the remarks."
+
+
 # --- building the fits --------------------------------------------------------------------
 
 
@@ -412,12 +560,14 @@ def model_calls(
 
 @dataclass(frozen=True)
 class Extras:
-    """What weighting, row means and diagnostics add to a curve fit's result."""
+    """What weighting, row means, interpolation and diagnostics add to a curve fit's
+    result."""
 
     notes: tuple[str, ...]
     warnings: tuple[str, ...]
     tables: tuple[ResultTable, ...]
     residuals: tuple[SeriesResiduals, ...]
+    interpolated: tuple[InterpolatedSeries, ...] = ()
 
 
 def extras(
@@ -425,19 +575,28 @@ def extras(
     tables: Sequence[PointTable],
     left_out: Sequence[int],
     fits: Sequence[SeriesFit],
-    ids: Sequence[str],
-    names: Sequence[str],
+    inputs: AnalysisInputs,
     joint: int | None = None,
+    *,
+    log_model: bool = False,
+    x_is_log: bool = False,
 ) -> Extras:
-    """The notes, diagnostics and residuals of the fits of ``tables`` (``joint``: see
-    :func:`diagnostics`)."""
+    """The notes, interpolated unknowns, diagnostics and residuals of the fits of
+    ``tables`` (``joint``: see :func:`diagnostics`; ``log_model``: the model is written on
+    log10 X)."""
+    ids = [s.id for s in inputs.series]
+    names = [s.name for s in inputs.series]
     weights = final_weights(options.weighting, tables, fits)
     d = diagnostics(options, tables, fits, weights, names, joint)
+    found = NO_UNKNOWNS
+    if options.interpolate:
+        found = interpolation(options, tables, fits, inputs, log_model, x_is_log)
     return Extras(
-        tuple(notes(options, left_out, names)),
-        d.warnings,
-        d.tables,
+        (*notes(options, left_out, names), *found.notes),
+        (*found.warnings, *d.warnings),
+        (*found.tables, *d.tables),
         residuals(tables, fits, weights, ids, names, options.weighted),
+        found.series,
     )
 
 
