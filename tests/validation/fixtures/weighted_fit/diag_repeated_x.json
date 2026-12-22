@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "analysis": "weighted_fit",
+  "case": "diag_repeated_x",
+  "description": "Rows that repeat an X value: the replicates test groups them by X.",
+  "generated_by": {
+    "script": "validation/r/scripts/weighted_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "fBasics": "4052.98",
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "nortest": "1.0.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [1, 2, 2, 3, 4, 4, 5, 6],
+    "y": [
+      [
+        [2.1000000000000001, 4.2999999999999998, 3.7000000000000002, 6.2000000000000002, 7.9000000000000004, 8.4000000000000004, 9.8000000000000007, 12.300000000000001]
+      ]
+    ],
+    "weighting": "none",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "compare": "",
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [1, 2.25, 3.5, 4.75, 6]
+  },
+  "expected": {
+    "left_out": [0],
+    "fit_ok": [true],
+    "n": [8],
+    "n_series": [8],
+    "df": [6],
+    "rss": [0.46301886792452801],
+    "b0": [0.030188679245282461],
+    "b0_se": [0.23210614922259593],
+    "b0_ci_lower": [-0.53775460801111008],
+    "b0_ci_upper": [0.59813196650167499],
+    "b1": [2.0169811320754718],
+    "b1_se": [0.062311779001262065],
+    "b1_ci_lower": [1.8645097015713574],
+    "b1_ci_upper": [2.1694525625795862],
+    "r_squared": [0.99430612413589081],
+    "sy_x": [0.27779454875996878],
+    "band_fit": [
+      [2.0471698113207544, 4.5683962264150937, 7.0896226415094334, 9.6108490566037741, 12.132075471698114]
+    ],
+    "band_lower": [
+      [1.6125593660944988, 4.2731365708576652, 6.848544142260895, 9.2919321788756228, 11.665228965338981]
+    ],
+    "band_upper": [
+      [2.48178025654701, 4.8636558819725222, 7.3307011407579719, 9.9297659343319253, 12.598921978057247]
+    ],
+    "point_x": [
+      [1, 2, 2, 3, 4, 4, 5, 6]
+    ],
+    "point_y": [
+      [2.1000000000000001, 4.2999999999999998, 3.7000000000000002, 6.2000000000000002, 7.9000000000000004, 8.4000000000000004, 9.8000000000000007, 12.300000000000001]
+    ],
+    "weights": [
+      [1, 1, 1, 1, 1, 1, 1, 1]
+    ],
+    "residuals": [
+      [0.052830188679245715, 0.23584905660377409, -0.36415094339622556, 0.11886792452830264, -0.19811320754716988, 0.30188679245283012, -0.31509433962264133, 0.16792452830188687]
+    ],
+    "weighted_residuals": [
+      [0.052830188679245715, 0.23584905660377409, -0.36415094339622556, 0.11886792452830264, -0.19811320754716988, 0.30188679245283012, -0.31509433962264133, 0.16792452830188687]
+    ],
+    "runs_n_above": [4],
+    "runs_n_below": [2],
+    "runs": [5],
+    "runs_expected": [3.6666666666666665],
+    "runs_p": [1],
+    "sd_replicates": [0.3905124837953326],
+    "df_replicates": [2],
+    "sd_lack_of_fit": [0.1987579356431638],
+    "df_lack_of_fit": [4],
+    "lof_f": [0.2590473244664398],
+    "lof_p": [0.88352827311861815],
+    "sw_status": [0],
+    "sw_w": [0.89874277491913412],
+    "sw_p": [0.28151020664513826],
+    "dp_status": [1],
+    "dp_k2": ["NaN"],
+    "dp_p": ["NaN"],
+    "ad_status": [0],
+    "ad_a": [0.3865778957301913],
+    "ad_p": [0.29744510544271352],
+    "ks_status": [0],
+    "ks_d": [0.20637599060004119],
+    "ks_p": [0.40274845802617332]
+  },
+  "kinds": {
+    "left_out": "exact",
+    "fit_ok": "exact",
+    "n": "exact",
+    "n_series": "exact",
+    "df": "exact",
+    "rss": "statistic",
+    "b0": "parameter",
+    "b0_se": "parameter",
+    "b0_ci_lower": "ci",
+    "b0_ci_upper": "ci",
+    "b1": "parameter",
+    "b1_se": "parameter",
+    "b1_ci_lower": "ci",
+    "b1_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "point_x": "exact",
+    "point_y": "exact",
+    "weights": "parameter",
+    "residuals": "parameter",
+    "weighted_residuals": "parameter",
+    "runs_n_above": "exact",
+    "runs_n_below": "exact",
+    "runs": "exact",
+    "runs_expected": "statistic",
+    "runs_p": "p_value",
+    "sd_replicates": "statistic",
+    "df_replicates": "exact",
+    "sd_lack_of_fit": "statistic",
+    "df_lack_of_fit": "exact",
+    "lof_f": "statistic",
+    "lof_p": "p_value",
+    "sw_status": "exact",
+    "sw_w": "statistic",
+    "sw_p": "p_value",
+    "dp_status": "exact",
+    "dp_k2": "statistic",
+    "dp_p": "p_value",
+    "ad_status": "exact",
+    "ad_a": "statistic",
+    "ad_p": "p_value",
+    "ks_status": "exact",
+    "ks_d": "statistic",
+    "ks_p": "p_value"
+  }
+}
