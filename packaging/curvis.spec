@@ -94,6 +94,11 @@ a = Analysis(  # noqa: F821
         (str(ROOT / "src" / "curvis" / "ui" / "icons"), "curvis/ui/icons"),
         # The bundled chart fonts with their licences (curvis.charts.fonts).
         (str(ROOT / "src" / "curvis" / "charts" / "font_files"), "curvis/charts/font_files"),
+        # The print profile of a CMYK TIFF.
+        (
+            str(ROOT / "src" / "curvis" / "charts" / "print_profiles"),
+            "curvis/charts/print_profiles",
+        ),
     ],
     hiddenimports=HIDDEN_IMPORTS,
     excludes=EXCLUDES,

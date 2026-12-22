@@ -127,6 +127,7 @@ SELECT_TO_GROUP = "Select columns to group"
 SELECT_FOR_CATEGORY = "Select columns to set their category"
 NO_GRAPH = "There is no graph to delete"
 NO_GRAPH_TO_FORMAT = "There is no graph to format"
+NO_GRAPH_TO_COPY = "There is no graph to copy"
 NO_GRAPH_TO_EXPORT = "There is no graph to export"
 NO_GRAPH_TO_CHANGE = "There is no graph to change"
 NO_GRAPH_TO_RENAME = "There is no graph to rename"
@@ -599,6 +600,13 @@ class MainWindow(QMainWindow):
             category="Graph",
         )
         r.register(
+            "graph.copy",
+            "Cop&y graph",
+            self._tab_call(DocumentTab.copy_graph),
+            category="Graph",
+            shortcut="Ctrl+Shift+C",
+        )
+        r.register(
             "graph.export",
             "&Export graph…",
             self._tab_call(DocumentTab.export_graph),
@@ -793,6 +801,7 @@ class MainWindow(QMainWindow):
                 a("graph.rename"),
                 a("graph.format"),
                 a("graph.match_style"),
+                a("graph.copy"),
                 a("graph.export"),
             ]
         )
@@ -1563,6 +1572,7 @@ class MainWindow(QMainWindow):
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),
             ("graph.format", NO_GRAPH_TO_FORMAT),
+            ("graph.copy", NO_GRAPH_TO_COPY),
             ("graph.export", NO_GRAPH_TO_EXPORT),
             ("graph.type", NO_GRAPH_TO_CHANGE),
             ("graph.rename", NO_GRAPH_TO_RENAME),

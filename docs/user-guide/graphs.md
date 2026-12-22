@@ -19,7 +19,7 @@ draws the whole group. With no whole column selected, every series of the table 
 
 The graph appears in the **Graph** panel next to the table (**View › Graph panel**). Pick
 the graph to show at the top. Its small toolbar changes the graph type, shows comparisons,
-formats, deletes and exports the graph shown. Deleting a graph asks first; Undo brings it
+formats, deletes, copies and exports the graph shown. Deleting a graph asks first; Undo brings it
 back.
 
 Graphs are named after their type ("Bar graph", "Bar graph 2") until you rename them. To
@@ -172,14 +172,21 @@ projects (Settings). **Edit…** opens a saved style in the Format dialog, previ
 graph of your choice. Saved styles can be renamed (F2), deleted, exported to a `.cvstyle`
 file to share, and imported again (**Graph › Styles**).
 
-## Exporting
+## Copying and exporting
+
+**Copy graph** (Ctrl+Shift+C) puts the graph shown on the clipboard. Paste it into a document
+or slides: it has the graph's page size, and arrives as a drawing or as a 300 dpi image,
+whichever the program prefers. *Paste special*, where a program has it, lets you choose.
 
 **Export graph…** (Ctrl+Shift+X) saves the graph shown at its page size:
 
 - **PNG** for slides and documents, at the resolution you choose (300 dpi by default).
+- **TIFF** for journals that ask for it, at the resolution you choose: RGB, LZW compression,
+  no transparency. Choose **CMYK** under *Colors* only when a journal asks for it: the
+  colors are converted for coated paper (FOGRA39) and look duller.
 - **PDF** for print and journals, with its font embedded.
 - **SVG** to edit the drawing in a vector program.
 
 ![Export graph](images/export-graph.png)
 
-The default format and PNG resolution come from Settings.
+The default format and image resolution come from Settings.

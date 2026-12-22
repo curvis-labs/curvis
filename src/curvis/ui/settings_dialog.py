@@ -4,7 +4,7 @@ A simple dialog (docs/DESIGN.md §1) with its settings in three tabs, as SPEC.md
 them: **General** (theme, decimal places, the import decimal mark, recent projects, how
 often to autosave, the crash log, update checks), **New graphs** (palette, size, font,
 text size and style that new graphs copy) and **Results and export** (how P values are
-shown, the Export dialog's starting format and PNG resolution).
+shown, the Export dialog's starting format and image resolution).
 
 *Clear recent projects…* and *Reset to defaults…* ask first and act at once. Reset
 restores every setting here; recent projects, global constants and recovery copies are
@@ -85,7 +85,12 @@ DELETE_PALETTE_QUESTION = "Delete the palette “{name}”? Graphs that use its 
 AUTOSAVE_NOTE = (
     "Curvis keeps a copy of unsaved changes, so you can recover them if it closes unexpectedly."
 )
-EXPORT_LABELS = {"png": "PNG image", "svg": "SVG drawing", "pdf": "PDF document"}
+EXPORT_LABELS = {
+    "png": "PNG image",
+    "tiff": "TIFF image",
+    "svg": "SVG drawing",
+    "pdf": "PDF document",
+}
 
 
 class SettingsDialog(QDialog):
@@ -252,7 +257,7 @@ class SettingsDialog(QDialog):
         self.png_dpi.setSingleStep(50)
         self.png_dpi.setSuffix(" dpi")
         self.png_dpi.setMaximumWidth(FIELD_WIDTH)
-        form.addRow(buddy_label("PNG &resolution", self.png_dpi), self.png_dpi)
+        form.addRow(buddy_label("Image &resolution", self.png_dpi), self.png_dpi)
         layout.addLayout(form)
         layout.addWidget(secondary_label(P_NOTE, page))
         layout.addStretch(1)

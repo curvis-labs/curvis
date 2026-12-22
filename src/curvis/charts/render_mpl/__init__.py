@@ -1,1 +1,1 @@
-"""Export chart renderer (Matplotlib): PNG, SVG and PDF."""
+"""Export chart renderer (Matplotlib): PNG, TIFF, SVG and PDF."""
