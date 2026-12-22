@@ -270,6 +270,8 @@ R references: `minpack.lm::nlsLM(weights = ...)`; runs and replicates tests comp
 - Fit each replicate as its own point, or the means? (Prism fits each replicate by default.)
 - Which weighting choices to offer?
 
+**Decision (Dec 21, 2026):** each replicate stays a point by default, with an option to fit the mean of each row. Weighting offers none, 1/Y, 1/Y², 1/X, 1/X² and 1/SD² (from replicates or an Error column). 1/Y and 1/Y² use the Y of the fitted curve, as GraphPad Prism does: an unweighted fit, then weighted fits with the weights of the last curve until the parameters stop changing (reference: repeated `nlsLM(weights = )` fits to the fixed point).
+
 ### Step 9.5 — Interpolating unknowns from a standard curve
 
 For ELISA, BCA and qPCR standard curves.

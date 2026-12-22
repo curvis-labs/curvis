@@ -175,3 +175,20 @@ def spectra_table(names: tuple[str, ...] = SPECTRA_NAMES) -> Table:
         peak = height * np.exp(-(((wavelengths - 505.0) / 10.0) ** 2))
         columns.append(Column.new(name, ColumnRole.Y, peak))
     return Table("Data 1", columns)
+
+
+def dose_response_table(seed: int = 3) -> Table:
+    """Dose (M) and two replicate groups of three columns of noisy 4PL responses (5% CV),
+    with EC50s 30 nM (Control) and 300 nM (Drug)."""
+    rng = np.random.default_rng(seed)
+    doses = np.array([1e-9, 3e-9, 1e-8, 3e-8, 1e-7, 3e-7, 1e-6, 3e-6, 1e-5])
+    control, drug = ReplicateGroup("Control"), ReplicateGroup("Drug")
+    columns = [Column.new("Dose", ColumnRole.X, doses.tolist(), unit="M")]
+    for group, ec50 in ((control, 3e-8), (drug, 3e-7)):
+        y = 5 + 95 / (1 + ec50 / doses)
+        for i in range(3):
+            values = (y * (1 + rng.normal(0, 0.05, len(doses)))).tolist()
+            columns.append(
+                Column.new(f"{group.name} {i + 1}", ColumnRole.Y, values, group_id=group.id)
+            )
+    return Table("Assay", columns, [control, drug])

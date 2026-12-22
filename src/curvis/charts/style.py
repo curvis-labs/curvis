@@ -256,6 +256,8 @@ def log_allowed(spec: ChartSpec, role: str) -> bool:
         return False
     if spec.variant in DISTRIBUTION_VARIANTS:
         return False
+    if spec.variant is ChartVariant.RESIDUALS and role == Y:
+        return False  # residuals are above and below 0
     return spec.variant not in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR)
 
 

@@ -141,6 +141,7 @@ HIDE_COMPARISONS = "&Hide comparisons"
 NO_ANALYSIS = {
     "analyze.edit": "There is no analysis to edit",
     "analyze.delete": "There is no analysis to delete",
+    "analyze.residuals": "There is no curve fit to plot",
 }
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
@@ -670,6 +671,12 @@ class MainWindow(QMainWindow):
             category="Analyze",
         )
         r.register(
+            "analyze.residuals",
+            "Plot &residuals",
+            self._tab_call(DocumentTab.plot_residuals),
+            category="Analyze",
+        )
+        r.register(
             "table.new",
             "New &table",
             self._tab_call(DocumentTab.new_table),
@@ -760,7 +767,7 @@ class MainWindow(QMainWindow):
         self.menuBar().insertMenu(self._view_menu.menuAction(), analyze_menu)
         analyze_menu.addAction(a("analyze.analyze"))
         analyze_menu.addSeparator()
-        analyze_menu.addActions([a("analyze.edit"), a("analyze.delete")])
+        analyze_menu.addActions([a("analyze.edit"), a("analyze.residuals"), a("analyze.delete")])
         graph_menu = QMenu("&Graph", self)
         self.menuBar().insertMenu(self._view_menu.menuAction(), graph_menu)
         graph_menu.addAction(a("graph.plot"))
@@ -1537,6 +1544,7 @@ class MainWindow(QMainWindow):
         for action_id in ANALYSIS_ACTIONS:
             a(action_id).setEnabled(bool(has_analysis))
             reasons[action_id] = NO_ANALYSIS[action_id]
+        self._update_residuals_action(tab if has_analysis else None, reasons)
         has_graph = view is not None and tab is not None and tab.current_graph_id is not None
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),
@@ -1577,6 +1585,19 @@ class MainWindow(QMainWindow):
             label = f"&{family.label}"
             action.setText(label if problem is None else f"{label}\t{problem}")
             reasons[action_id] = problem or ""
+
+    def _update_residuals_action(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
+        """*Plot residuals* needs a curve fit shown in the Results panel."""
+        from curvis.charts.builder import residual_problem
+
+        problem = NO_ANALYSIS["analyze.residuals"]
+        if tab is not None and tab.current_analysis_id is not None:
+            found = next(
+                (x for x in tab.document.analyses if x.id == tab.current_analysis_id), None
+            )
+            problem = residual_problem(found) or ""
+        self.registry.action("analyze.residuals").setEnabled(not problem)
+        reasons["analyze.residuals"] = problem
 
     def _update_comparisons_action(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """*Show comparisons* needs an ungrouped bar, box, violin or column scatter graph."""

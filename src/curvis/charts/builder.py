@@ -70,6 +70,7 @@ DOSE_RESPONSE_TYPES = ("hill_4pl", "hill_3pl", "biphasic", "bell_shaped")
 
 TWO_WAY = "two_way_anova"
 INTERACTION_ONLY = "An interaction graph keeps its type"
+RESIDUALS_ONLY = "A residual plot keeps its type"
 SURVIVAL_ONLY = "A survival graph keeps its type"
 SURVIVAL_Y_TITLE = "Survival probability"
 HISTOGRAM_Y_TITLE = "Number of values"
@@ -245,6 +246,75 @@ def graph_series_names(table: Table, spec: ChartSpec) -> dict[str, str]:
     if spec.family is ChartFamily.SURVIVAL:
         return {p.source: p.name for p in survival_pairs(table)}
     return {series_source(s): s.name for s in series(table)}
+
+
+RESIDUAL_Y_TITLE = "Residual"
+WEIGHTED_RESIDUAL_Y_TITLE = "Weighted residual"
+NOT_A_FIT = "Residual plots are for curve fits"
+
+
+def residual_problem(analysis: Analysis | None) -> str | None:
+    """Why ``analysis`` has no residual plot (no full stop), or None."""
+    if analysis is None or not is_fit(analysis):
+        return NOT_A_FIT
+    return None
+
+
+def residual_series(
+    table: Table, analysis: Analysis, *, palette: ColorScheme = CURVIS
+) -> tuple[SeriesSpec, ...]:
+    """A styled set of symbols for each series of the fit ``analysis``, in the colours
+    and symbols the series have on a new XY graph of ``table``."""
+    fitted = {c.id for c in analysis.analysis_type.selected(table, analysis.inputs)}
+    out = []
+    for i, s in enumerate(series(table)):
+        source = series_source(s)
+        if source not in fitted:
+            continue
+        out.append(
+            SeriesSpec(
+                source=source,
+                color=palette.series_color(i),
+                symbol=SYMBOL_CYCLE[i % len(SYMBOL_CYCLE)],
+                line_style=LineStyle.NONE,
+                error_bars=ErrorBars.NONE,
+            )
+        )
+    return tuple(out)
+
+
+def residual_spec(
+    table: Table, analysis: Analysis, defaults: GraphDefaults | None = None
+) -> ChartSpec:
+    """A residual plot of the curve fit ``analysis`` of ``table``: each point's residual
+    (weighted, for a weighted fit) against X, with a line at 0.
+
+    Raises ``ValueError`` with :func:`residual_problem`'s reason if it is not a fit."""
+    problem = residual_problem(analysis)
+    if problem is not None:
+        raise ValueError(f"{problem}.")
+    d = defaults if defaults is not None else GraphDefaults()
+    x_id = x_column_id(table)
+    weighted = getattr(analysis.params, "weighting", "none") != "none"
+    return ChartSpec(
+        table_id=table.id,
+        family=ChartFamily.XY,
+        variant=ChartVariant.RESIDUALS,
+        series=residual_series(table, analysis, palette=d.palette),
+        x_axis=AxisSpec(
+            title=column_title(table.column(x_id)) if x_id is not None else "X",
+            scale=Scale.LOG if fits_on_log_x(analysis) else Scale.LINEAR,
+        ),
+        y_axis=AxisSpec(title=WEIGHTED_RESIDUAL_Y_TITLE if weighted else RESIDUAL_Y_TITLE),
+        title=f"Residuals of {analysis.title}",
+        aspect_ratio=d.aspect_ratio,
+        custom_size=d.custom_size,
+        palette=d.palette,
+        font=d.font,
+        text_size=d.text_size,
+        show_legend=True,
+        analysis_id=analysis.id,
+    )
 
 
 def default_series_of(table: Table, spec: ChartSpec) -> tuple[SeriesSpec, ...]:
@@ -461,6 +531,8 @@ def variant_problem(
     ``variant`` (no full stop), or None."""
     if current is not None and current.family is ChartFamily.INTERACTION:
         return INTERACTION_ONLY
+    if current is not None and current.variant is ChartVariant.RESIDUALS:
+        return RESIDUALS_ONLY
     if current is not None and current.family is ChartFamily.SURVIVAL:
         return SURVIVAL_ONLY
     if variant not in GRAPH_TYPES:

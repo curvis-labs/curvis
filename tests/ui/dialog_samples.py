@@ -197,6 +197,16 @@ def _analyze_fit(ctx: Context) -> QDialog:
     return dialog
 
 
+def _analyze_fit_weighted(ctx: Context) -> QDialog:
+    """A fit with its Weighting and Diagnostics sections open (step 9.4)."""
+    dialog = AnalyzeDialog(grouped_document(), "t")
+    dialog.set_analysis_type("hill_4pl")
+    form = dialog.forms["hill_4pl"]
+    for section in form.sections.values():
+        section.set_expanded(True)
+    return dialog
+
+
 def _analyze_linear(ctx: Context) -> QDialog:
     """A fit without a Fix table: its parameters, read only."""
     dialog = AnalyzeDialog(grouped_document(), "t")
@@ -724,6 +734,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_two_way": _analyze_two_way,
     "format_interaction_series": _format_interaction_series,
     "analyze_fit": _analyze_fit,
+    "analyze_fit_weighted": _analyze_fit_weighted,
     "analyze_linear": _analyze_linear,
     "analyze_biphasic_fixed": _analyze_biphasic_fixed,
     "analyze_bell": _analyze_bell,

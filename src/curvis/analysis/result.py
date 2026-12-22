@@ -255,6 +255,26 @@ class FittedCurve:
 
 
 @dataclass(frozen=True)
+class SeriesResiduals:
+    """The residuals of one series' fit, one per point, for the residual plot and the
+    residuals table: X in the units of the X column, Y, the curve's value there, Y minus
+    it, and that times the square root of the point's weight (the residual itself
+    without weighting)."""
+
+    series_id: str
+    name: str
+    x: tuple[float, ...]
+    y: tuple[float, ...]
+    fitted: tuple[float, ...]
+    residual: tuple[float, ...]
+    weighted: tuple[float, ...]
+    rows: tuple[int, ...] = ()
+    """The table row (0-based) of each point."""
+    weighted_fit: bool = False
+    """The fit was weighted (``weighted`` then differs from ``residual``)."""
+
+
+@dataclass(frozen=True)
 class CellMeans:
     """The cells of a two-way design, for the interaction chart: per level of factor A
     (``a``) and factor B (``b``), the n, mean, SD and SEM of the cell's values."""
@@ -306,6 +326,8 @@ class Result:
     """Extra secondary sentences shown under the results."""
     curves: tuple[FittedCurve, ...] = ()
     """Fitted curves, for graphs (curve fits only)."""
+    residuals: tuple[SeriesResiduals, ...] = ()
+    """The residuals of each fitted series, for residual plots (curve fits only)."""
     cells: CellMeans | None = None
     """The cells of a two-way design, for the interaction chart (two-way ANOVA only)."""
     pairs: tuple[PairP, ...] = ()

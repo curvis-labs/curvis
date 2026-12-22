@@ -1536,6 +1536,12 @@ class ChartView(QWidget):
         styles = {s.source: s for s in spec.series}
         assert self.layout_ is not None
         parts = _XYParts(_xy_key(spec, data), [], [], broken=has_break(self.layout_))
+        if data.zero_line:
+            zero = pg.InfiniteLine(
+                pos=0.0, angle=0, pen=pg.mkPen(QColor(colors.ink), width=self._px(AXIS_WIDTH_PT))
+            )
+            zero.setZValue(-0.5)
+            plot.addItem(zero)
         for curve in data.curves:
             style = styles.get(curve.series_source)
             if style is None:

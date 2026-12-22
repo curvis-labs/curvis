@@ -118,6 +118,11 @@ def _children(item: QTreeWidgetItem) -> list[QTreeWidgetItem]:
     return [c for c in children if c is not None]
 
 
+SECTIONS = {"weighting": "&Weighting", "diagnostics": "Dia&gnostics"}
+"""The collapsed sections of a curve fit's options (ParamInfo.section), in order, under
+its parameters: their titles."""
+
+
 class ParamsForm(QWidget):
     """The options of one analysis type: a form generated from its parameters dataclass.
 
@@ -142,6 +147,8 @@ class ParamsForm(QWidget):
         self.fixed: FixedTable | None = None
         self.equation: EquationPanel | None = None
         self.compare: CollapsibleSection | None = None
+        self.sections: dict[str, CollapsibleSection] = {}
+        """The collapsed sections of their own (ParamInfo.section), by name."""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         main = form_layout()
@@ -149,6 +156,7 @@ class ParamsForm(QWidget):
         self.advanced: CollapsibleSection | None = None
         advanced_form = form_layout()
         compare_form = form_layout()
+        section_forms = {name: form_layout() for name in SECTIONS}
         defaults = analysis_type.default_params()
         for f, info in param_fields(analysis_type.params_type):
             if info.editor == "shared":
@@ -192,6 +200,8 @@ class ParamsForm(QWidget):
             form = advanced_form if info.advanced else main
             if f.name == "compare_method":
                 form = compare_form
+            if info.section:
+                form = section_forms[info.section]
             if isinstance(widget, QCheckBox):
                 form.addRow(widget)
             else:
@@ -231,12 +241,42 @@ class ParamsForm(QWidget):
         self._fill_compare()
         self._update_enabled()
         self.show_parameters()
+        for name, title in SECTIONS.items():
+            if not section_forms[name].rowCount():
+                continue
+            section = CollapsibleSection(title, parent=self)
+            section.setObjectName(f"{name}_section")
+            section.content_layout.addLayout(section_forms[name])
+            layout.addWidget(section)
+            self.sections[name] = section
+        self._expand_sections(defaults)
         if advanced_form.rowCount():
             self.advanced = CollapsibleSection(parent=self)
             self.advanced.content_layout.addLayout(advanced_form)
             layout.addWidget(self.advanced)
         if not main.rowCount() and self.advanced is None:
             main.addRow(secondary_label("This analysis has no options."))
+
+    @property
+    def weighting(self) -> CollapsibleSection | None:
+        return self.sections.get("weighting")
+
+    @property
+    def diagnostics(self) -> CollapsibleSection | None:
+        return self.sections.get("diagnostics")
+
+    def _expand_sections(self, params: Params) -> None:
+        """Open each section whose fields in ``params`` differ from their defaults (a
+        saved fit that weights its points, or runs a test, opens with it shown)."""
+        defaults = self.analysis_type.default_params()
+        for name, section in self.sections.items():
+            changed = any(
+                getattr(params, f.name) != getattr(defaults, f.name)
+                for f, info in param_fields(self.analysis_type.params_type)
+                if info.section == name
+            )
+            if changed:
+                section.set_expanded(True)
 
     def _fixed_table(self, defaults: Params) -> FixedTable:
         fit = _curve_fit(self.analysis_type)
@@ -452,6 +492,7 @@ class ParamsForm(QWidget):
         self._fill_compare()
         self._update_enabled()
         self.show_parameters()
+        self._expand_sections(params)
 
     def parameter_rows(self) -> list[list[str]]:
         """The rows of *Parameters*: each parameter the fit reports; for a user-defined
@@ -509,6 +550,8 @@ class ParamsForm(QWidget):
                 continue
             if f.name in ("shared", "compare", "compare_method"):
                 continue  # the parameter table, and the Compare section after it
+            if info.section:
+                continue  # its own section, before Advanced
             widgets.append(self.fields[f.name])
         if self.x_range is not None:
             position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
@@ -526,6 +569,14 @@ class ParamsForm(QWidget):
                 self.fields["compare"],
                 self.fields["compare_method"],
             ]
+        for name, section in self.sections.items():
+            position = widgets.index(self.advanced.toggle) if self.advanced else len(widgets)
+            inside = [
+                self.fields[f.name]
+                for f, info in param_fields(self.analysis_type.params_type)
+                if info.section == name
+            ]
+            widgets[position:position] = [section.toggle, *inside]
         return widgets
 
 

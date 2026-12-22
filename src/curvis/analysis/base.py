@@ -158,6 +158,9 @@ class ParamInfo:
     its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
     (the *Share* column of the parameter table, written "name, name") or "compare" (the
     comparison of a curve fit: a parameter name, "all" or "")."""
+    section: Literal["", "weighting", "diagnostics"] = ""
+    """A collapsed section of its own (not advanced): "weighting" (a curve fit's
+    weighting and points) or "diagnostics" (its tests of the residuals)."""
 
 
 PARAM_INFO = "curvis.param"
@@ -174,14 +177,25 @@ def param(
     from_inputs: bool = False,
     enabled_when: tuple[str, str] | None = None,
     editor: Literal["", "x_range", "fixed", "equation", "shared", "compare"] = "",
+    section: Literal["", "weighting", "diagnostics"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
     if from_inputs and (not isinstance(default, str) or choices):
         raise TypeError("a parameter picked from the inputs is text without fixed choices")
     if editor and not isinstance(default, str):
         raise TypeError("a parameter with its own editor is text")
+    if section and advanced:
+        raise TypeError("a parameter in a section of its own is not advanced")
     info = ParamInfo(
-        label, advanced, tuple(choices), minimum, maximum, from_inputs, enabled_when, editor
+        label,
+        advanced,
+        tuple(choices),
+        minimum,
+        maximum,
+        from_inputs,
+        enabled_when,
+        editor,
+        section,
     )
     return field(default=default, metadata={PARAM_INFO: info})
 
@@ -314,6 +328,9 @@ class SeriesData:
     """One array per replicate column, all of the table's length."""
     category: str = ""
     """The name of the series' category group (two-way ANOVA), or ""."""
+    error: FloatArray | None = None
+    """The series' Error column (an ungrouped Y column's column to the right with role
+    Error), for curve fits weighted by 1/SD²; None when it has none."""
 
 
 @dataclass(frozen=True)

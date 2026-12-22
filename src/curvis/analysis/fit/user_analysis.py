@@ -305,7 +305,16 @@ def _stored_constants(params: Params) -> dict[str, float]:
 def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     """Fit the equation in ``params`` to every series and lay out the results."""
     from curvis.analysis.compare.common import number
-    from curvis.analysis.fit.user import fit_user_equation
+    from curvis.analysis.fit.options import (
+        extras,
+        fit_each,
+        joint_values,
+        read_options,
+        series_fit,
+        series_tables,
+        weighted_fitter,
+    )  # fmt: skip
+    from curvis.analysis.fit.user import fit_user_equation, fit_user_global
 
     equation, parsed = _parsed(params, list(inputs.constants))
     stored = {s.name for s in equation.parameters}
@@ -321,18 +330,26 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     fixed = equation.fixed()
     sharing = _global_setup(USER_FIT_TYPE, params, inputs)
     names = [s.name for s in inputs.series]
-    all_points = [fit_points(x, s.columns, xr) for s in inputs.series]
+    options = read_options(params)
+    tables, left_out = series_tables(inputs, x, xr, options)
+    all_points = [t.points for t in tables]
     run: GlobalRun | None = None
-    if sharing is None:
-        single = [fit_user_equation(equation, p, inputs.constants, CONFIDENCE) for p in all_points]
-    else:
-        from curvis.analysis.fit.user import fit_user_global
 
-        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
+    def calls(series: Sequence[int]) -> Any:
+        def call(shared: Sequence[str], starts: Any, weights: Any, only: bool) -> Any:
             return fit_user_global(
-                equation, all_points, shared, inputs.constants, CONFIDENCE, extra, names
-            )
+                equation, [all_points[i] for i in series], shared, inputs.constants,
+                CONFIDENCE, starts, [names[i] for i in series], weights, only,
+            )  # fmt: skip
 
+        return call
+
+    if sharing is None and not options.weighted:
+        single = [fit_user_equation(equation, p, inputs.constants, CONFIDENCE) for p in all_points]
+    elif sharing is None:
+        single = fit_each(calls, options.weighting, tables)
+    else:
+        fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
         run = _run_global(fitter, parsed.parameters, fixed, sharing)
         single = list(run.as_set.series)
     fits: list[tuple[str, NonlinearFit]] = list(zip(names, single, strict=True))
@@ -351,6 +368,11 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
                 "left), so there are no standard errors or confidence intervals."
             )
 
+    more = extras(
+        options, tables, left_out, [series_fit(f) for f in single],
+        [s.id for s in inputs.series], names,
+        None if run is None else joint_values(run.as_set),
+    )  # fmt: skip
     labels = {st.name: st.shown for st in settings}
 
     def layout(fits: Sequence[tuple[str, NonlinearFit]]) -> list[tuple[str, Sequence[Cell]]]:
@@ -395,10 +417,11 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     result = Result(
         METHOD,
         _summary(names, [f.ok for _, f in fits], one, "the equation"),
-        tuple(warnings),
-        tables=(_table("Best-fit values", names, layout(fits)),),
-        notes=tuple(notes),
+        (*warnings, *more.warnings),
+        tables=(_table("Best-fit values", names, layout(fits)), *more.tables),
+        notes=(*notes, *more.notes),
         curves=tuple(curves),
+        residuals=more.residuals,
     )
     if run is None or sharing is None:
         return result

@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -442,6 +442,17 @@ def _shared_parameters(data: dict[str, Any]) -> dict[str, Any]:
     fit has none of them, which reads as nothing shared and no comparison, so nothing
     changes; the new number keeps an older Curvis from opening a file whose fits it
     would run differently."""
+    return data
+
+
+@register_migration(24)
+def _weighting_and_residual_plots(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 25 lets a curve fit weight its points, fit row means and run diagnostics
+    (the fit's ``weighting``, ``means``, ``runs_test``, ``replicates_test`` and
+    ``residual_normality`` parameters), and adds the residual plot of a fit as a graph.
+    A format-24 fit has none of these parameters, which reads as unweighted, every
+    replicate a point and no diagnostics, so nothing changes; the new number keeps an
+    older Curvis from opening a file whose fits it would run differently."""
     return data
 
 

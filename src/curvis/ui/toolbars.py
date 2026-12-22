@@ -75,6 +75,7 @@ GRAPH_BUTTONS: tuple[Button, ...] = (
 """The Graph panel's toolbar (docs/mockups/graph-panel.html)."""
 RESULTS_BUTTONS: tuple[Button, ...] = (
     Button("analyze.edit", "edit_analysis", "Edit analysis"),
+    Button("analyze.residuals", "chart_residuals", "Plot residuals"),
     Button("analyze.delete", "delete_graph", "Delete analysis"),
 )
 """The Results panel's toolbar: icon-only, like the Graph panel's."""

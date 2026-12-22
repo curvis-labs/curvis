@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "analysis": "weighted_fit",
+  "case": "line_n2_relative",
+  "description": "Two points and a line weighted by 1/Y²: df = 0, the line goes through both.",
+  "generated_by": {
+    "script": "validation/r/scripts/weighted_fit.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "model": "linear",
+    "x": [1, 3],
+    "y": [
+      [
+        [5, 11]
+      ]
+    ],
+    "weighting": "1/y2",
+    "means": false,
+    "fixed": {},
+    "shared": [],
+    "compare": "",
+    "x_min": "-Inf",
+    "x_max": "Inf",
+    "at": [1, 1.5, 2, 2.5, 3]
+  },
+  "expected": {
+    "left_out": [0],
+    "fit_ok": [true],
+    "n": [2],
+    "n_series": [2],
+    "df": [0],
+    "rss": [0],
+    "b0": [2.0000000000000004],
+    "b0_se": ["NaN"],
+    "b0_ci_lower": ["NaN"],
+    "b0_ci_upper": ["NaN"],
+    "b1": [3],
+    "b1_se": ["NaN"],
+    "b1_ci_lower": ["NaN"],
+    "b1_ci_upper": ["NaN"],
+    "r_squared": [1],
+    "sy_x": ["NaN"],
+    "band_fit": [
+      [5, 6.5, 8, 9.5, 11]
+    ],
+    "band_lower": [
+      ["NaN", "NaN", "NaN", "NaN", "NaN"]
+    ],
+    "band_upper": [
+      ["NaN", "NaN", "NaN", "NaN", "NaN"]
+    ],
+    "point_x": [
+      [1, 3]
+    ],
+    "point_y": [
+      [5, 11]
+    ],
+    "weights": [
+      [0.040000000000000001, 0.0082644628099173556]
+    ],
+    "fitted": [
+      [5, 11]
+    ]
+  },
+  "kinds": {
+    "left_out": "exact",
+    "fit_ok": "exact",
+    "n": "exact",
+    "n_series": "exact",
+    "df": "exact",
+    "rss": "statistic",
+    "b0": "parameter",
+    "b0_se": "parameter",
+    "b0_ci_lower": "ci",
+    "b0_ci_upper": "ci",
+    "b1": "parameter",
+    "b1_se": "parameter",
+    "b1_ci_lower": "ci",
+    "b1_ci_upper": "ci",
+    "r_squared": "statistic",
+    "sy_x": "parameter",
+    "band_fit": "parameter",
+    "band_lower": "ci",
+    "band_upper": "ci",
+    "point_x": "exact",
+    "point_y": "exact",
+    "weights": "parameter",
+    "fitted": "parameter"
+  }
+}

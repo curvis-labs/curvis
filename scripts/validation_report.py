@@ -242,6 +242,21 @@ REFERENCES: dict[str, Reference] = {
         "minpack.lm::nlsLM; stats::anova and stats::AIC; drc::drm and drc::compParm; lm",
         "Fit a curve",
     ),
+    "weighted_fit": Reference(
+        "Weighted curve fits (1/Y, 1/Y², 1/X, 1/X², 1/SD² from replicates or an Error "
+        "column; row means; shared parameters with the F test and AICc)",
+        "minpack.lm::nlsLM (fixed weights, and repeated weighted fits to the fixed point "
+        "for 1/Y and 1/Y²), checked against nlsLM(weights = ) and lm(weights = )",
+        "Fit a curve",
+    ),
+    "fit_diagnostics": Reference(
+        "Fit diagnostics (residuals and weighted residuals, runs test, replicates test "
+        "for lack of fit, normality tests of the weighted residuals)",
+        "exact runs distribution checked by enumeration; pure error checked with lm on the "
+        "X groups; Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling and Lilliefors as in "
+        "the normality fixtures",
+        "Fit a curve",
+    ),
     "area_under_curve": Reference(
         "Area under the curve (trapezoid rule; peaks; Bailer SE and 95% CI)",
         "trapezoid rule in base R, checked against DescTools::AUC and "

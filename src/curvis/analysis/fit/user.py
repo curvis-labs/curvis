@@ -445,9 +445,13 @@ def fit_user_global(
     confidence: float = 0.95,
     extra_starts: Sequence[FloatArray] = (),
     series_labels: Sequence[str] = (),
+    weights: Sequence[FloatArray] | None = None,
+    only_extra: bool = False,
 ) -> GlobalFit:
     """Fit ``equation`` to several series at once from its initial values (then from
-    ``extra_starts``), the parameters in ``shared`` shared."""
+    ``extra_starts``), the parameters in ``shared`` shared. ``only_extra``: start from
+    ``extra_starts`` alone (the rounds of a weighted fit). ``weights``: see
+    :func:`~curvis.analysis.fit.global_fit.fit_global`."""
     compiled = compile_equation(equation.equation, constants)
     settings = equation.settings(compiled.equation)
     fixed = {s.name: s.fixed for s in settings if s.fixed is not None}
@@ -461,6 +465,7 @@ def fit_user_global(
     labels = {s.name: s.shown for s in settings}
     model = UserModel(compiled, equation.name)
     return fit_global(
-        model, points, shared, Constraints(fixed, bounds), [start, *extra_starts], confidence,
-        labels=labels, series_labels=series_labels,
+        model, points, shared, Constraints(fixed, bounds),
+        list(extra_starts) if only_extra and extra_starts else [start, *extra_starts],
+        confidence, labels=labels, series_labels=series_labels, weights=weights,
     )  # fmt: skip

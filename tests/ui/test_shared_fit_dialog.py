@@ -135,12 +135,13 @@ def test_compare_is_a_closed_section_under_the_parameters(dialog: AnalyzeDialog)
         > table.mapTo(hill, table.rect().topLeft()).y()
     )
     order = hill.focus_order()
-    assert order[-4:] == [
+    start = order.index(table)
+    assert order[start : start + 4] == [
         table,
         hill.compare.toggle,
         hill.fields["compare"],
         hill.fields["compare_method"],
-    ]
+    ]  # then Diagnostics and Advanced (step 9.4)
 
 
 def test_compare_asks_about_each_parameter_or_one_curve(dialog: AnalyzeDialog) -> None:

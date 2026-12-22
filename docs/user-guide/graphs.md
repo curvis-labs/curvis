@@ -10,7 +10,7 @@ draws the whole group. With no whole column selected, every series of the table 
 
 | Family | Graph types |
 | --- | --- |
-| **XY** | Scatter and line, with SD or SEM error bars, and fitted curves drawn over the points |
+| **XY** | Scatter and line, with SD or SEM error bars, and fitted curves drawn over the points; the residual plot of a fit (Plot residuals, in the Analyze menu) |
 | **Bar** | Bar, horizontal bar, box, violin, column scatter, histogram and QQ plot; grouped bar, horizontal bar, box and violin for categories |
 | **Survival** | Kaplan-Meier step curves with confidence bands and censor marks |
 | **Interaction** | A plot of the means of a two-way ANOVA |

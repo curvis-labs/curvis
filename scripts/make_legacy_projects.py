@@ -51,6 +51,7 @@ FORMAT_COMMITS = {
     21: "98cbbea",
     22: "ba4baf3",
     23: "6938056",
+    24: "2f65feb",
 }
 
 RUN = """

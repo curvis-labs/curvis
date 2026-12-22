@@ -1445,3 +1445,214 @@ def global_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
             equation.settings(parsed), points, main.model.shared
         )
     return out
+
+
+# --- weighting and fit diagnostics -----------------------------------------------------
+
+# Initial values a user would give the fixtures' user-defined equations (the R
+# reference starts from the true values; both must reach the same minimum).
+_USER_INITIAL = {
+    "Bmax": ("y_max", 1.0),
+    "nH": (None, 1.0),
+    "Kd": ("x_mid", 1.0),
+}
+
+
+def _weighted_setup(inputs: Mapping[str, Any]) -> tuple[Any, list[Any], Any, Any, Any]:
+    """(fitter with weights, point tables, the model, `at` on the model's scale, derived
+    values) for a weighted_fit fixture."""
+    import numpy as np
+
+    from curvis.analysis.fit.dose_response import LABELS, LOGISTIC, fit_dose_response, log_x
+    from curvis.analysis.fit.engine import Constraints
+    from curvis.analysis.fit.global_fit import automatic_starts, fit_global, polynomial_model
+    from curvis.analysis.fit.linear import fit_polynomial
+    from curvis.analysis.fit.nonlinear import fit_curve
+    from curvis.analysis.fit.weighting import Weighting, table_points, weighable
+
+    kind = inputs["model"]
+    fixed = {k: float(v) for k, v in inputs["fixed"].items()}
+    xr = _x_range(inputs)
+    x_is_log = bool(inputs.get("x_is_log", False))
+    series = [[np.asarray(c, dtype=np.float64) for c in s] for s in inputs["y"]]
+    errors = inputs.get("error")
+    means = bool(inputs["means"])
+    weighting = Weighting(inputs["weighting"])
+    at = np.asarray(inputs["at"], dtype=np.float64)
+    log = kind == "4pl"
+    tables = []
+    left_out = []
+    for i, s in enumerate(series):
+        t = table_points(inputs["x"], s, xr, error=None if errors is None else errors[i],
+                         means=means, log_x=log, x_is_log=x_is_log)  # fmt: skip
+        t, dropped = weighable(weighting, t)
+        tables.append(t)
+        left_out.append(dropped)
+    points = [t.points for t in tables]
+    derived: Any = ()
+    if kind == "user":
+        from dataclasses import replace
+
+        from curvis.analysis.fit.user import ParameterSetting, Rule, UserEquation, fit_user_global
+
+        settings = []
+        for name in inputs["parameters"]:
+            if name in fixed:
+                settings.append(ParameterSetting(name, fixed=fixed[name]))
+                continue
+            rule, value = _USER_INITIAL[name]
+            setting = (
+                ParameterSetting(name, rule=Rule(rule), factor=value)
+                if rule
+                else ParameterSetting(name, value=value)
+            )
+            settings.append(replace(setting))
+        equation = UserEquation("fixture", inputs["equation"], tuple(settings))
+
+        def ufitter(shared: Any, weights: Any, starts: Any) -> Any:
+            return fit_user_global(equation, points, shared, extra_starts=starts,
+                                   weights=weights, only_extra=bool(starts))  # fmt: skip
+
+        return ufitter, tables, None, at, left_out
+    if kind == "4pl":
+        model = LOGISTIC
+        at = log_x(at, x_is_log)
+        flabels = LABELS
+
+        def single(p: Any) -> Any:
+            f = fit_dose_response(p, fixed=fixed).fit
+            return f.values if f.converged else None
+
+        derived = ("ec50",)
+    elif kind == "exp_decay":
+        spec = _curve_spec("exp_decay")
+        model = spec.model
+        flabels = spec.labels
+
+        def single(p: Any) -> Any:
+            f = fit_curve(spec, p, fixed)
+            return f.values if f.converged else None
+
+        derived = spec.derived
+    else:
+        degree = 1 if kind == "linear" else int(kind.rsplit("_", 1)[1])
+        model = polynomial_model(degree)
+        flabels = {}
+
+        def single(p: Any) -> Any:
+            f = fit_polynomial(p, degree)
+            return f.coefficients if f.ok else None
+
+    starts = automatic_starts(model, points, single) if all(p.n for p in points) else []
+
+    def fitter(shared: Any, weights: Any, extra: Any) -> Any:
+        return fit_global(model, points, shared, Constraints(fixed),
+                          list(extra) if extra else starts, labels=flabels,
+                          weights=weights)  # fmt: skip
+
+    return fitter, tables, model, at, (derived, left_out)
+
+
+def _points_and_fits(wf: Any, tables: Any) -> dict[str, Any]:
+    import math
+
+    import numpy as np
+
+    ok = wf.fit.ok
+    nan = math.nan
+    pairs = list(zip(tables, wf.weights, wf.fit.series, strict=True))
+    return {
+        "point_x": [t.x_column for t in tables],
+        "point_y": [t.points.y for t in tables],
+        "weights": [w if ok else np.full(t.n, nan) for t, w, _ in pairs],
+        "fitted": [v.predict(t.points.x) if ok else np.full(t.n, nan) for t, _, v in pairs],
+    }
+
+
+@adapter("fit_diagnostics")
+def fit_diagnostics(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/weighted_fit.R: residuals, runs test, replicates test and
+    normality tests of the weighted residuals, from R's points, weights and fitted
+    values."""
+    import numpy as np
+
+    from curvis.analysis.fit.weighting import fit_diagnostics as run
+
+    xs = [np.asarray(v, dtype=np.float64) for v in inputs["x"]]
+    ys = [np.asarray(v, dtype=np.float64) for v in inputs["y"]]
+    fitted = [np.asarray(v, dtype=np.float64) for v in inputs["fitted"]]
+    weights = [np.asarray(v, dtype=np.float64) for v in inputs["weights"]]
+    d = run(xs, ys, fitted, weights, int(inputs["fitted_values"]))
+    out: dict[str, Any] = {
+        "residuals": list(d.residuals),
+        "weighted_residuals": list(d.weighted_residuals),
+        "runs_n_above": [float(r.n_above) for r in d.runs],
+        "runs_n_below": [float(r.n_below) for r in d.runs],
+        "runs": [r.runs for r in d.runs],
+        "runs_expected": [r.expected for r in d.runs],
+        "runs_p": [r.p_value for r in d.runs],
+    }
+    lof = d.replicates
+    out.update(sd_replicates=[lof.sd_replicates], df_replicates=[float(lof.df_replicates)],
+               sd_lack_of_fit=[lof.sd_lack_of_fit], df_lack_of_fit=[float(lof.df_lack_of_fit)],
+               lof_f=[lof.f], lof_p=[lof.p_value])  # fmt: skip
+    sw, dp, ad, ks = d.normality.tests
+    for key, stat, t in (("sw", "sw_w", sw), ("dp", "dp_k2", dp), ("ad", "ad_a", ad),
+                         ("ks", "ks_d", ks)):  # fmt: skip
+        out[f"{key}_status"] = [float(int(t.status))]
+        out[stat] = [t.statistic]
+        out[f"{key}_p"] = [t.p_value]
+    return out
+
+
+@adapter("weighted_fit")
+def weighted_fit(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/weighted_fit.R: weighted fits (fixed weights, and 1/Y and
+    1/Y² from the curve), residuals, the runs and replicates tests and the normality
+    of the residuals."""
+    import math
+
+    from curvis.analysis.fit.global_fit import compare_fits, nested_shared
+    from curvis.analysis.fit.weighting import Weighting, fit_weighted
+
+    fitter, tables, model, at, extra = _weighted_setup(inputs)
+    if model is None:
+        derived, left_out = (), extra
+    else:
+        derived, left_out = extra
+    weighting = Weighting(inputs["weighting"])
+    shared = list(inputs["shared"])
+    compare = inputs["compare"]
+    fixed = set(inputs["fixed"])
+    out: dict[str, Any] = {"left_out": left_out}
+
+    def run(sh: Any) -> Any:
+        return fit_weighted(lambda w, s: fitter(sh, w, s), weighting, tables)
+
+    if not compare:
+        wf = run(shared)
+        out.update(_global_outputs(wf.fit, at, derived, ""))
+        out.update(_points_and_fits(wf, tables))
+        return out
+    names = model.parameters if model is not None else list(inputs["parameters"])
+    free = [p for p in names if p not in fixed]
+    s0, s1 = nested_shared(free, shared, compare)
+    alt, null = run(s1).fit, run(s0).fit
+    c = compare_fits(null, alt)
+    out.update(_global_outputs(null, at, derived, "null_"))
+    out.update(_global_outputs(alt, at, derived, "alt_"))
+    nan = math.nan
+    has = null.ok and alt.ok
+
+    def flag(v: Any) -> float:
+        return nan if v is None else float(v)
+
+    out.update(
+        rss_null=[c.rss_null], df_null=[c.df_null if has else nan], rss_alt=[c.rss_alt],
+        df_alt=[c.df_alt if has else nan], f=[c.f], dfn=[c.dfn if c.has_f else nan],
+        dfd=[c.dfd if c.has_f else nan], p_value=[c.p_value],
+        prefer_alt_f=[flag(c.prefer_alt_f)], aicc_null=[c.aicc_null],
+        aicc_alt=[c.aicc_alt], aicc_difference=[c.aicc_difference],
+        probability_alt=[c.probability_alt], prefer_alt_aicc=[flag(c.prefer_alt_aicc)],
+    )  # fmt: skip
+    return out

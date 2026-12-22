@@ -21,6 +21,14 @@ from tests.ui.dialog_samples import grouped_document
 
 NOTHING_SHARED = {"shared": "", "compare": "", "compare_method": "f_test"}
 """What format 24 adds to the parameters of a curve fit saved before it."""
+UNWEIGHTED = {
+    "weighting": "none",
+    "means": False,
+    "runs_test": False,
+    "replicates_test": False,
+    "residual_normality": False,
+}
+"""What format 25 adds to the parameters of a curve fit saved before it."""
 BEFORE = Path(__file__).parents[1] / "data" / "projects" / "before_analyze_redesign.cvp"
 
 
@@ -307,6 +315,7 @@ def test_a_project_saved_before_the_redesign_edits_unchanged(qtbot: QtBot, tmp_p
             stored["params"] = {
                 "x_range": stored["params"].pop("x_range"),
                 **NOTHING_SHARED,
+                **UNWEIGHTED,
                 **stored["params"],
             }
     assert after["document"]["analyses"] == expected
@@ -374,4 +383,5 @@ def test_the_x_options_come_together_above_the_parameters(
     order = form.focus_order()
     if form.fixed is not None:  # the last option, then the Compare section (step 9.3)
         assert form.compare is not None
-        assert order[-4:-2] == [form.fixed, form.compare.toggle]
+        at = order.index(form.fixed)
+        assert order[at : at + 2] == [form.fixed, form.compare.toggle]

@@ -121,8 +121,11 @@ global_polish <- function(rss_of, jac_of, res_of, theta, lo, hi, y) {
 
 # The fit: list(ok = FALSE, reason) or list(ok = TRUE, theta, P, ...).
 # `starts`: list of S x params matrices (or named vectors, the same for every series).
+# `all_same`: whether every Y value of every series is the same (default: from `pts`;
+# a weighted fit passes it for the data before weighting).
 global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = numeric(),
-                       upper = numeric(), keep_nls = FALSE) {
+                       upper = numeric(), keep_nls = FALSE,
+                       all_same = all(vapply(pts, function(p) length(unique(p$y)) <= 1L, logical(1)))) {
   S <- length(pts)
   free <- setdiff(model$params, names(fixed))
   stopifnot(all(shared %in% free))
@@ -170,7 +173,7 @@ global_fit <- function(model, pts, shared, fixed = numeric(), starts, lower = nu
   jac <- jac_of(theta)
   norms <- sqrt(colSums(jac^2))
   if (any(norms == 0)) return(no_fit(paste("no effect on the curve:", paste(tn[norms == 0], collapse = ", "))))
-  if (k > 1 && all(vapply(pts, function(p) length(unique(p$y)) <= 1L, logical(1)))) {
+  if (k > 1 && all_same) {
     return(no_fit("every Y value of every series is the same"))
   }
   js <- sweep(jac, 2, norms, "/")
