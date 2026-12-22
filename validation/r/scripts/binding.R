@@ -322,4 +322,4 @@ run_comp("constant", "Every count is 42: the IC50 is not determined.", conc, lis
 run_comp("no_converge", "An exact exponential rise in log(concentration), the left end of a curve without its top: no minimum (LogIC50 -> Inf).",
          conc, list(100 + 10^(log10(conc) + 5)), c(bottom = 1e4, top = 100, log_ic50 = -2),
          expect_fit = FALSE, radioligand = 1, kd = 2)
-finish_model(competitive(), 20L)
+finish_model(competitive(), 27L)

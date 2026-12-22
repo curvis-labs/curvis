@@ -18,7 +18,10 @@ These apply to every model below (and to the 4PL and 3PL,
   (X′ = −∞; the curve takes its limit there) and a negative concentration is left out.
   EC50 = 10^LogEC50.
 - **Fit.** Unweighted least squares (Levenberg-Marquardt). Every parameter is
-  unbounded unless the user fixes it.
+  unbounded unless the user fixes it. A bounded parameter (user-defined fits, S of the 5PL)
+  that ends on its bound makes the fit ambiguous. It is on its bound when moving it there
+  changes the curve by less than 1e-9 of the size of Y (root sums of squares), so a Kd of
+  1.5e-10 M is not on a bound of 0.
 - **Standard errors.** Asymptotic: SE = sqrt(diag(s² (JᵀJ)⁻¹)), with J the Jacobian of
   the model in the free parameters at the best fit, s² = RSS / df and
   df = n − number of free parameters.
@@ -68,9 +71,19 @@ other curves that are linear in their parameters this is the symmetric interval 
 
 - **Weighting.** RSS and W are weighted, with the weights of the best fit. **Shared
   parameters**: all series are fitted again together; df is that of the joint fit.
-- **Sign.** Kd, Km, Khalf, Ki, SD, the Boltzmann Slope and Gompertz's Y0 keep the sign of
-  their estimate, also while another parameter is profiled. When there is no crossing on the
-  way to 0, the limit is 0.
+- **Sign.** Kd, Km, Khalf, Ki, SD, the Boltzmann Slope, Gompertz's Y0 and the KFast and KSlow of
+  two phases keep the sign of their estimate, also while another parameter is profiled. When
+  there is no crossing on the way to 0, the limit is 0. (With two phases, a rate of the other
+  sign lets the slow phase bend towards a single point at the end of the data. The K of one
+  phase may cross 0.)
+- **Order.** Some curves can be written in two ways, with the two phases or sites the other way
+  round. The refits stay in the form that is reported: KFast ≥ KSlow, Kd 1 ≤ Kd 2,
+  LogEC50 1 ≤ LogEC50 2 and, for the 4PL, 5PL and biphasic model, Top ≥ Bottom (when the
+  parameters involved are all fitted). The two may be equal in a refit.
+- **Lowest RSS.** A refit can have several minima; W(v) is the lowest. So the refits start from
+  several places: the last solution, the best fit, and the best fit with each other parameter
+  moved up and down in turn. When one of them finds a lower RSS at or just beyond a crossing,
+  the search goes on.
 - **No limit.** When W stays below the threshold as far as a factor 1e6 from the estimate
   (parameters that keep their sign, and log10 of a concentration) or 100 SE (all others), the
   data do not bound the parameter on that side: the limit is ∞ or −∞.
@@ -80,6 +93,13 @@ other curves that are linear in their parameters this is the symmetric interval 
   (for ln 2 / K and 1 / K the upper limit is ∞ when K's lower limit is 0 or below). A linear
   combination (span, width, center, amplitude) is profiled itself.
 - **df = 0**: no interval.
+- **Exact data.** When the RSS is at most (1e-8)² of the sum of the squares of Y, rounding
+  matters in W. The interval is then estimate ± t · SE, which is where the profile interval
+  tends to as the scatter goes to 0. For RSS = 0 both limits are the estimate.
+- **Close calls.** Every fit gets a result. What counts is whether W is below the threshold
+  where the search ends: if it is, there is no limit, also when it is only just below. Where W
+  passes the threshold in a jump, the limit is the place of the jump. The R script stops in
+  both situations (the first within 2% of t), so that no fixture depends on them.
 - **Ki of substrate inhibition.** An infinite upper limit means that the F test against
   Michaelis-Menten does not reject it: this is when Curvis warns with profile intervals.
 - SEs and the confidence band are not affected.
@@ -96,7 +116,7 @@ The symmetric interval of Kd 1 reached 0 or below in 25% of the data sets.
 
 | Fixtures | R script | Checks |
 | --- | --- | --- |
-| `profile_likelihood/` | `profile_likelihood.R` | Every limit solves the equations that define it again by Newton steps (Venzon and Moolgavkar), and agrees with `stats::profile()` to 0.1%, where these apply; straight lines and parabolas give the symmetric interval |
+| `profile_likelihood/` | `profile_likelihood.R` | Every limit solves the equations that define it again by Newton steps (Venzon and Moolgavkar), and agrees with `stats::profile()` to 0.1%, where these apply (the script asserts how many do); straight lines and parabolas give the symmetric interval |
 
 ## Dose-response
 

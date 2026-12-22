@@ -486,7 +486,12 @@ def fit_model(
         status = FitStatus.AMBIGUOUS
         message = f"The fit is ambiguous: {refused}."
     if status is FitStatus.OK:
-        at_bound = [shown[i] for i in var_index if _near(p[i], low[i]) or _near(p[i], high[i])]
+        y_size = math.sqrt(float(np.sum((y if sw is None else sw * y) ** 2)))
+        at_bound = [
+            shown[i]
+            for i, norm in zip(var_index, norms, strict=True)
+            if _on_limit(p[i], low[i], norm, y_size) or _on_limit(p[i], high[i], norm, y_size)
+        ]
         if at_bound:
             status = FitStatus.AMBIGUOUS
             message = f"The fit is ambiguous: {', '.join(at_bound)} ended on its limit."
@@ -514,5 +519,8 @@ def _no_effect(norms: FloatArray, values: FloatArray, y: FloatArray) -> npt.NDAr
     return np.asarray((norms <= 1e-300) | tiny, dtype=np.bool_)
 
 
-def _near(value: float, limit: float) -> bool:
-    return math.isfinite(limit) and abs(value - limit) <= 1e-9 * max(1.0, abs(limit))
+def _on_limit(value: float, limit: float, norm: float, y_size: float) -> bool:
+    """On its bound, or so near that moving there changes the curve by less than 1e-9 of
+    the size of Y (`norm`: of the parameter's Jacobian column). A fixed distance would
+    take a Kd of 1.5e-10 M for the bound 0."""
+    return math.isfinite(limit) and (value == limit or abs(value - limit) * norm <= 1e-9 * y_size)

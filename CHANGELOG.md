@@ -41,6 +41,11 @@ version opens in every later version.
   negative number, the square root of a negative number and ASIN or ACOS outside −1 to 1
   give an empty cell, as division by zero does.
 
+### Fixed
+
+- A curve fit with a limit of 0 on a parameter that is very small in its units, such as a
+  Kd of 1.5e-10 M, was called ambiguous because the parameter counted as being on the limit.
+
 ## 1.5.1 — 2026-12-16
 
 ### New

@@ -42,8 +42,8 @@
 #
 # Bounds (user-defined fits, scripts/user_defined_fit.R): `lower` and `upper`, named
 # vectors over some free parameters, go to nlsLM, and the polish keeps every step inside
-# them. A free parameter that ends on a bound (within 1e-9 relative, as Curvis'
-# engine) makes the fit "no fit": Curvis reports it as ambiguous.
+# them. A free parameter that ends on a bound (see on_limit(), as Curvis' engine) makes the
+# fit "no fit": Curvis reports it as ambiguous.
 #
 # No fit (fit_ok = false; every output except n is NaN):
 # - Fewer points than free parameters.
@@ -116,12 +116,12 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   if (is.null(best)) return(no_fit(sprintf("none of the %d starts converged", length(starts))))
   p <- full_params(model, free, coef(best)[free], fixed)
   p <- polish(model, p, free, x, y, lo, hi)
-  on_bound <- free[on_limit(p[free], lo) | on_limit(p[free], hi)]
+  jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
+  norms <- sqrt(colSums(jac^2))
+  on_bound <- free[on_limit(p[free], lo, y, norms) | on_limit(p[free], hi, y, norms)]
   if (length(on_bound)) return(no_fit(paste("ended on its limit:", paste(on_bound, collapse = ", ")), p))
   r <- y - model$f(p, x)
   rss <- sum(r^2)
-  jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
-  norms <- sqrt(colSums(jac^2))
   if (any(norms == 0)) return(no_fit(paste("no effect on the curve:", paste(free[norms == 0], collapse = ", ")), p))
   js <- sweep(jac, 2, norms, "/")
   jtj_s <- crossprod(js)
@@ -136,14 +136,7 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
     stop(model$name, ": not at the minimum (cosine ", signif(at$off / sqrt(rss), 3), ")")
   }
   df <- n - length(free)
-  # (JᵀJ)⁻¹ agrees with that of a numerical Jacobian (compared as SEs; s² is the same).
-  if (df > 0) {
-    inv_num <- scaled_inverse(numeric_jacobian(model, p, free, x, jac))
-    if (!near(sqrt(diag(inv_num)), sqrt(diag(inv)), tolerance = 1e-5)) {
-      stop(model$name, ": the SEs disagree with a numerical Jacobian: ",
-           paste(free, signif(sqrt(diag(inv_num) / diag(inv)) - 1, 3), collapse = ", "))
-    }
-  }
+  if (df > 0) check_se(model$name, function(v) model$f(replace(p, free, v), x), p[free], jac, inv)
   # Report the canonical form; it is the same curve, so the RSS is unchanged.
   q <- model$canonical(p, free)
   stopifnot(near(sum((y - model$f(q, x))^2), rss, tolerance = 1e-12))
@@ -154,19 +147,32 @@ nl_fit <- function(model, x, y, starts, fixed = numeric(), lower = numeric(),
   list(ok = TRUE, p = q, free = free, rss = rss, df = df, inv = inv, n = n, starts_ok = n_ok)
 }
 
-# The Jacobian by central differences. Each parameter's step moves the curve by about 1e-6 of
-# its size (from the analytic `jac`), whatever the parameter's own size: a step relative to
-# the parameter fails when it is near 0.
-numeric_jacobian <- function(model, p, free, x, jac) {
-  size <- max(abs(model$f(p, x)))
-  for (nm in free) {
-    h <- 1e-6 * size / max(abs(jac[, nm]))
-    up <- lo <- p
-    up[[nm]] <- p[[nm]] + h
-    lo[[nm]] <- p[[nm]] - h
-    jac[, nm] <- (model$f(up, x) - model$f(lo, x)) / (up[[nm]] - lo[[nm]])
+# The Jacobian by central differences. Each parameter's step moves the curve by about `move`
+# times its size (from the analytic `jac`), whatever the parameter's own size: a step relative
+# to the parameter fails when it is near 0.
+numeric_jacobian <- function(curve, values, jac, move) {
+  size <- max(abs(curve(values)))
+  for (i in seq_along(values)) {
+    h <- move * size / max(abs(jac[, i]))
+    up <- lo <- values
+    up[[i]] <- values[[i]] + h
+    lo[[i]] <- values[[i]] - h
+    jac[, i] <- (curve(up) - curve(lo)) / (up[[i]] - lo[[i]])
   }
   jac
+}
+
+# Stops when (JᵀJ)⁻¹ disagrees with that of a numerical Jacobian (compared as SEs; s² is the
+# same). The best step depends on the curve (a large offset needs a small one), so several are
+# tried: a wrong analytic Jacobian agrees with none.
+check_se <- function(label, curve, values, jac, inv) {
+  for (move in 10^-c(6, 7, 5, 8, 9)) {
+    inv_num <- tryCatch(scaled_inverse(numeric_jacobian(curve, values, jac, move)), error = function(e) NULL)
+    if (!is.null(inv_num) && near(sqrt(diag(inv_num)), sqrt(diag(inv)), tolerance = 1e-5)) return(invisible())
+    if (is.null(inv_num)) next
+    off <- paste(colnames(jac), signif(sqrt(diag(inv_num) / diag(inv)) - 1, 3), collapse = ", ")
+  }
+  stop(label, ": the SEs disagree with a numerical Jacobian: ", off)
 }
 
 no_fit <- function(reason, p = NULL) {
@@ -191,8 +197,12 @@ full_params <- function(model, free, values, fixed) {
   p
 }
 
-# A value on a finite limit, within 1e-9 relative (as Curvis' engine).
-on_limit <- function(v, limit) is.finite(limit) & abs(v - limit) <= 1e-9 * pmax(1, abs(limit))
+# Whether values are on a finite limit: equal to it, or so near that moving there changes the
+# curve by less than 1e-9 of the size of Y (root sums of squares; `norms` are those of the
+# columns of J). A fixed distance would not do: a Kd of 1.5e-10 M is not on a limit of 0.
+on_limit <- function(v, limit, y, norms) {
+  is.finite(limit) & (v == limit | abs(v - limit) * norms <= 1e-9 * sqrt(sum(y^2)))
+}
 
 # Gauss-Newton steps with the analytic Jacobian, each halved until it lowers the RSS
 # (and stays within the bounds `lo`, `hi` of the free parameters); they stop when a step
@@ -242,10 +252,12 @@ polish <- function(model, p, free, x, y, lo = -Inf, hi = Inf) {
 # moves each residual by a few eps times the size of Y, of the curve and of each
 # parameter's part in it.
 distance_from_minimum <- function(model, p, free, x, y) {
-  fitted <- model$f(p, x)
+  gradient_size(y, model$f(p, x), finite_or_zero(model$grad(p, x))[, free, drop = FALSE], p[free])
+}
+
+gradient_size <- function(y, fitted, jac, values) {
   r <- y - fitted
-  jac <- finite_or_zero(model$grad(p, x))[, free, drop = FALSE]
-  noise <- .Machine$double.eps * sqrt(sum((abs(y) + abs(fitted) + drop(abs(jac) %*% abs(p[free])))^2))
+  noise <- .Machine$double.eps * sqrt(sum((abs(y) + abs(fitted) + drop(abs(jac) %*% abs(values)))^2))
   list(off = max(abs(crossprod(jac, r)) / sqrt(colSums(jac^2))),
        allowed = 1e-7 * sqrt(sum(r^2)) + 16 * noise)
 }
