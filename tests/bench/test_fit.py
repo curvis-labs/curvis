@@ -239,16 +239,25 @@ def test_4pl_profile_intervals_12_points_by_20_series(benchmark: Any) -> None:
     assert benchmark.stats.stats.mean < TARGET_S
 
 
-@pytest.mark.parametrize(
-    "type_id",
-    [
-        "boltzmann",
-        "one_site_binding",
-        "competitive_binding",
-        "substrate_inhibition",
-        "allosteric_sigmoidal",
-        "gompertz_growth",
-    ],
-)
-def test_new_curves_12_points_by_20_series(benchmark: Any, type_id: str) -> None:
-    fit_curves(benchmark, type_id)
+def test_boltzmann_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "boltzmann")
+
+
+def test_one_site_binding_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "one_site_binding")
+
+
+def test_competitive_binding_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "competitive_binding")
+
+
+def test_substrate_inhibition_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "substrate_inhibition")
+
+
+def test_allosteric_sigmoidal_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "allosteric_sigmoidal")
+
+
+def test_gompertz_growth_12_points_by_20_series(benchmark: Any) -> None:
+    fit_curves(benchmark, "gompertz_growth")
