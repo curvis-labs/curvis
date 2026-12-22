@@ -48,7 +48,6 @@ def test_one_click_is_unweighted_with_no_diagnostics(dialog: AnalyzeDialog) -> N
 
 def test_weighting_and_means_are_a_closed_section(dialog: AnalyzeDialog) -> None:
     hill = form(dialog)
-    assert hill.advanced is None  # a fit has no Advanced section (Analyze redesign)
     section = hill.weighting
     assert section is not None and not section.expanded
     assert section.toggle.text().replace("&", "") == "Weighting"
@@ -71,7 +70,8 @@ def test_sections_come_last_in_order(dialog: AnalyzeDialog) -> None:
     assert not diagnostics.expanded
     assert diagnostics.toggle.text().replace("&", "") == "Diagnostics"
     order = hill.focus_order()
-    assert order[-11:] == [
+    assert hill.advanced is not None
+    assert order[-13:] == [
         weighting.toggle,
         hill.fields["weighting"],
         hill.fields["means"],
@@ -79,6 +79,8 @@ def test_sections_come_last_in_order(dialog: AnalyzeDialog) -> None:
         *[hill.fields[p] for p in INTERPOLATE],
         diagnostics.toggle,
         *[hill.fields[t] for t in TESTS],
+        hill.advanced.toggle,
+        hill.fields["intervals"],
     ]
     dialog.show()
     assert hill.compare is not None

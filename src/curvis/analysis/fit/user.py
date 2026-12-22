@@ -194,6 +194,15 @@ class UserEquation:
         return {s.name: s.fixed for s in self.parameters if s.fixed is not None}
 
 
+def bounds_of(settings: Sequence[ParameterSetting]) -> dict[str, tuple[float, float]]:
+    """The limits of the free parameters that have any."""
+    return {
+        s.name: (s.lower, s.upper)
+        for s in settings
+        if s.fixed is None and (math.isfinite(s.lower) or math.isfinite(s.upper))
+    }
+
+
 def clean_name(name: str) -> str:
     """``name`` with runs of white space made one space, trimmed."""
     return " ".join(name.split())
@@ -389,11 +398,7 @@ def fit_user_equation(
     compiled = compile_equation(equation.equation, constants)
     settings = equation.settings(compiled.equation)
     fixed = {s.name: s.fixed for s in settings if s.fixed is not None}
-    bounds = {
-        s.name: (s.lower, s.upper)
-        for s in settings
-        if s.fixed is None and (math.isfinite(s.lower) or math.isfinite(s.upper))
-    }
+    bounds = bounds_of(settings)
     start = initial_values(settings, points)
     start = np.where(np.isfinite(start), start, DEFAULT_INITIAL)
     labels = {s.name: s.shown for s in settings}
@@ -455,11 +460,7 @@ def fit_user_global(
     compiled = compile_equation(equation.equation, constants)
     settings = equation.settings(compiled.equation)
     fixed = {s.name: s.fixed for s in settings if s.fixed is not None}
-    bounds = {
-        s.name: (s.lower, s.upper)
-        for s in settings
-        if s.fixed is None and (math.isfinite(s.lower) or math.isfinite(s.upper))
-    }
+    bounds = bounds_of(settings)
     start = global_initial_values(settings, points, shared)
     start = np.where(np.isfinite(start), start, DEFAULT_INITIAL)
     labels = {s.name: s.shown for s in settings}

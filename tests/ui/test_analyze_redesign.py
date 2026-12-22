@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.analysis.fit.analyses import Hill4Params
-from curvis.io.project import PROJECT_JSON, SCHEMA_VERSION, load, save
+from curvis.io.project import PROJECT_JSON, SCHEMA_VERSION, SYMMETRIC_UNTIL_26, load, save
 from curvis.ui.analyze_dialog import AnalyzeDialog
 from curvis.ui.analyze_options import FixedTable, XRangeEditor
 from tests.ui.dialog_samples import grouped_document
@@ -69,6 +69,7 @@ def test_fits_are_grouped_in_the_sections_of_their_types(fit_dialog: AnalyzeDial
         "Recent",
         "Linear",
         "Dose-response",
+        "Binding",
         "Kinetics",
         "Shape-based",
         "Area",
@@ -103,13 +104,13 @@ def test_the_filter_matches_names_and_what_they_report(
         "hill_4pl", "hill_3pl", "five_pl", "biphasic", "bell_shaped"
     ]  # fmt: skip
     type_into(qtbot, fit_dialog.filter_edit, "Decay")
-    assert fit_dialog.visible_types() == ["exp_decay"]
+    assert fit_dialog.visible_types() == ["exp_decay", "two_phase_decay"]
     assert fit_dialog.analysis_type is not None and fit_dialog.analysis_type.id == "exp_decay"
     assert not fit_dialog.no_match.isVisibleTo(fit_dialog)
-    type_into(qtbot, fit_dialog.filter_edit, "zzz")
+    type_into(qtbot, fit_dialog.filter_edit, "qqq")
     assert fit_dialog.visible_types() == []
     assert fit_dialog.no_match.isVisibleTo(fit_dialog)
-    assert fit_dialog.no_match.text() == "No analysis matches “zzz”."
+    assert fit_dialog.no_match.text() == "No analysis matches “qqq”."
     assert fit_dialog.analysis_type is not None and fit_dialog.analysis_type.id == "exp_decay"
     fit_dialog.filter_edit.clear()
     assert "gaussian" in fit_dialog.recent_types()
@@ -315,6 +316,8 @@ def test_a_project_saved_before_the_redesign_edits_unchanged(qtbot: QtBot, tmp_p
     assert after["schema_version"] == SCHEMA_VERSION  # saved in the current format
     expected = before["document"]["analyses"]
     for stored in expected:
+        if stored["type"] in SYMMETRIC_UNTIL_26:
+            stored["params"]["intervals"] = "symmetric"
         if "x_range" in stored["params"]:  # a curve fit: format 24 adds sharing, all off
             stored["params"] = {
                 "x_range": stored["params"].pop("x_range"),
@@ -335,11 +338,13 @@ def test_editing_a_saved_fit_rewrites_only_what_changed(qtbot: QtBot) -> None:
     assert table.is_fixed("top") and table.is_fixed("hill_slope")
     table.set_fixed("hill_slope", False)
     edited = dialog.analysis()
-    assert edited.params == Hill4Params(x_range="1e-9 … 1e-5", fixed="Top = 100")
+    assert edited.params == Hill4Params(
+        x_range="1e-9 … 1e-5", fixed="Top = 100", intervals="symmetric"
+    )
     assert edited.id == analysis.id
 
 
-def test_every_fit_shows_its_parameters_in_a_table_without_advanced(
+def test_every_fit_shows_its_parameters_in_a_table_outside_advanced(
     fit_dialog: AnalyzeDialog,
 ) -> None:
     from curvis.analysis.base import Family
@@ -348,9 +353,14 @@ def test_every_fit_shows_its_parameters_in_a_table_without_advanced(
         if kind.id in ("area_under_curve", "user_fit"):
             continue
         form = fit_dialog.forms[kind.id]
-        assert form.advanced is None, kind.id
         table = form.fixed or form.parameter_table
         assert table is not None and table.rowCount() > 0, kind.id
+        if kind.id in ("linear_regression", "polynomial_regression"):
+            assert form.advanced is None, kind.id  # their exact intervals are symmetric
+        else:
+            assert form.advanced is not None and not form.advanced.expanded, kind.id
+            assert not form.advanced.isAncestorOf(table), kind.id
+            assert form.advanced.isAncestorOf(form.fields["intervals"]), kind.id
         assert not (form.fixed is not None and form.parameter_table is not None)
     assert fit_dialog.forms["area_under_curve"].parameter_table is None
     assert fit_dialog.forms["area_under_curve"].advanced is not None

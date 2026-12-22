@@ -130,7 +130,7 @@ def test_the_filter_finds_equations_by_name(
     dialog = open_dialog(qtbot, doc, settings)
     dialog.filter_edit.setText("deca")
     shown = [i.text(0) for i in dialog._analysis_items() if not i.isHidden()]
-    assert shown == ["Exponential decay", "Decay"]
+    assert shown == ["Exponential decay", "Two-phase decay", "Decay"]
 
 
 def test_without_saved_equations_there_is_only_the_new_button(

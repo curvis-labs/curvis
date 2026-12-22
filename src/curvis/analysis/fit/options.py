@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
 from curvis.analysis.base import AnalysisError, AnalysisInputs, Params
-from curvis.analysis.fit.engine import Constraints, FitModel, NonlinearFit
+from curvis.analysis.fit.engine import Constraints, FitModel, Interval, NonlinearFit
 from curvis.analysis.fit.global_fit import Fitter, GlobalFit, automatic_starts, fit_global
 from curvis.analysis.fit.interpolate import (
     Curve,
@@ -53,6 +54,11 @@ from curvis.analysis.result import (
     SeriesResiduals,
 )
 
+if TYPE_CHECKING:
+    from curvis.analysis.fit.global_results import GlobalRun
+    from curvis.analysis.fit.nonlinear import Derived
+    from curvis.analysis.fit.profile import Combination
+
 type FloatArray = npt.NDArray[np.float64]
 
 WEIGHTING_CHOICES = tuple((w.value, w.label) for w in Weighting)
@@ -69,6 +75,7 @@ class FitOptions:
     interpolate: bool = False
     intervals: bool = True
     extrapolate: bool = False
+    profile: bool = False
 
     @property
     def weighted(self) -> bool:
@@ -94,6 +101,7 @@ def read_options(params: Params) -> FitOptions:
         bool(getattr(params, "interpolate", False)),
         bool(getattr(params, "interpolation_ci", True)),
         bool(getattr(params, "extrapolate", False)),
+        getattr(params, "intervals", "") == Interval.PROFILE.value,
     )
 
 
@@ -189,6 +197,107 @@ def final_weights(
         else:
             out.append(fixed_weights(weighting, t))
     return out
+
+
+# --- profile-likelihood intervals ------------------------------------------------------------
+
+
+type Bounds = Mapping[str, tuple[float, float]]
+
+
+def _combinations(derived: Sequence[Derived]) -> list[Combination]:
+    from curvis.analysis.fit.profile import Combination
+
+    return [Combination(d.name, d.linear) for d in derived if d.linear is not None]
+
+
+def _weights_of(
+    options: FitOptions, tables: Sequence[PointTable], fits: Sequence[NonlinearFit]
+) -> list[FloatArray] | None:
+    if not options.weighted:
+        return None
+    return final_weights(options.weighting, tables, [series_fit(f) for f in fits])
+
+
+def profile_each(
+    options: FitOptions,
+    tables: Sequence[PointTable],
+    fits: Sequence[NonlinearFit],
+    bounds: Bounds | None = None,
+    derived: Sequence[Derived] = (),
+) -> list[NonlinearFit]:
+    """The series' own ``fits`` with the intervals the options ask for."""
+    if not options.profile:
+        return list(fits)
+    from curvis.analysis.fit.profile import profile_fits
+
+    points = [t.points for t in tables]
+    weights = _weights_of(options, tables, fits)
+    return profile_fits(fits, points, weights, bounds, _combinations(derived))
+
+
+def profile_run(
+    options: FitOptions,
+    tables: Sequence[PointTable],
+    run: GlobalRun,
+    bounds: Bounds | None = None,
+    derived: Sequence[Derived] = (),
+) -> GlobalRun:
+    """The series fitted together (and the other model of a comparison) with the intervals
+    the options ask for."""
+    if not options.profile:
+        return run
+    from curvis.analysis.fit.profile import profile_global
+
+    points = [t.points for t in tables]
+
+    def profiled(g: GlobalFit) -> GlobalFit:
+        weights = _weights_of(options, tables, g.series)
+        return profile_global(g, points, weights, bounds, _combinations(derived))
+
+    other = None if run.other is None else profiled(run.other)
+    return replace(run, as_set=profiled(run.as_set), other=other)
+
+
+PROFILE_NOTE = (
+    "The 95% CIs are by profile likelihood, so they need not be symmetric about the best-fit value."
+)
+SYMMETRIC_NOTE = "The 95% CIs are symmetric: best-fit value ± t · SE."
+
+
+def interval_notes(
+    options: FitOptions,
+    names: Sequence[str],
+    fits: Sequence[NonlinearFit],
+    labels: Mapping[str, str],
+) -> list[str]:
+    """How the intervals were made, and which parameters the data leave open."""
+    with_ci = [f for f in fits if f.ok and f.df > 0]
+    if not with_ci:
+        return []
+    if not options.profile:
+        return [SYMMETRIC_NOTE]
+    out = [PROFILE_NOTE]
+    for name, f in zip(names, fits, strict=True):
+        if not f.ok or f.df <= 0:
+            continue
+        keeps_sign = f.model.keeps_sign
+        sides = []
+        for side, limits in (("lower", f.ci_lower), ("upper", f.ci_upper)):
+            nearest = [
+                labels.get(p, p)
+                for p, free, v in zip(f.names, f.free, limits, strict=True)
+                if free and (math.isinf(v) or (v == 0 and p in keeps_sign))
+            ]
+            if nearest:
+                sides.append(f"no {side} limit for {_listed(nearest)}")
+        if sides:
+            out.append(f"{name}: the data give {' and '.join(sides)}.")
+    return out
+
+
+def _listed(items: Sequence[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def notes(options: FitOptions, left_out: Sequence[int], names: Sequence[str]) -> list[str]:

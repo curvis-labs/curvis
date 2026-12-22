@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 26
+    assert data["schema_version"] == SCHEMA_VERSION == 27
     assert set(data["document"]) == {
         "id",
         "name",
@@ -397,7 +397,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 26
+    assert SCHEMA_VERSION == 27
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1333,3 +1333,40 @@ def test_interpolation_round_trips_and_version_25_has_none(tmp_path: Path) -> No
 
     _rewrite(path, to_v25)
     assert load(path).analyses[-1].params == Hill4Params()
+
+
+def test_intervals_round_trip_and_version_26_fits_stay_symmetric(tmp_path: Path) -> None:
+    """Format 27 stores how a curve fit makes its confidence intervals; the fits of an
+    older file keep the symmetric ones they had, and other analyses are left alone."""
+    from curvis.analysis.base import Analysis
+    from curvis.analysis.fit.analyses import FivePLParams, Hill4Params, LinearParams
+    from curvis.analysis.fit.model_analyses import CompetitiveParams
+
+    path = tmp_path / "v26.cvp"
+    document = _graph_document()
+    table = document.tables[0]
+    binding = CompetitiveParams(radioligand="2", radioligand_kd="0.5", fixed="Bottom = 0")
+    saved = [
+        Analysis("competitive_binding", table.id, (), binding),
+        Analysis("linear_regression", table.id, (), LinearParams()),
+        Analysis("five_pl", table.id, (), FivePLParams(intervals="symmetric")),
+        Analysis("hill_4pl", table.id, (), Hill4Params()),
+    ]
+    document.analyses.extend(saved)
+    save(document, path)
+    assert [a.params for a in load(path).analyses[-4:]] == [a.params for a in saved]
+    assert Hill4Params().intervals == "profile"
+
+    def to_v26(data: dict[str, Any]) -> None:
+        data["schema_version"] = 26
+        analyses = data["document"]["analyses"]
+        del analyses[-4]  # format 26 has no competitive binding
+        for a in analyses:
+            a["params"].pop("intervals", None)
+
+    _rewrite(path, to_v26)
+    assert [a.params for a in load(path).analyses[-3:]] == [
+        LinearParams(),
+        FivePLParams(intervals="symmetric"),
+        Hill4Params(intervals="symmetric"),
+    ]

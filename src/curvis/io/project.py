@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -463,6 +463,37 @@ def _interpolated_unknowns(data: dict[str, Any]) -> dict[str, Any]:
     has none of these parameters, which reads as no interpolation, so nothing changes; the
     new number keeps an older Curvis from opening a file whose fits it would run
     differently."""
+    return data
+
+
+SYMMETRIC_UNTIL_26 = (
+    "hill_4pl",
+    "hill_3pl",
+    "five_pl",
+    "biphasic",
+    "bell_shaped",
+    "exp_association",
+    "exp_decay",
+    "michaelis_menten",
+    "gaussian",
+    "user_fit",
+)
+
+
+@register_migration(26)
+def _profile_intervals(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 27 stores how a curve fit makes its confidence intervals (``intervals``):
+    by profile likelihood, the default for new fits, or symmetric, as every fit before.
+    It also adds the models of step 9.6, with the radioligand's concentration and Kd of a
+    competitive binding fit."""
+    document = data.get("document")
+    analyses = document.get("analyses") if isinstance(document, dict) else None
+    for analysis in analyses if isinstance(analyses, list) else []:
+        if not isinstance(analysis, dict) or analysis.get("type") not in SYMMETRIC_UNTIL_26:
+            continue
+        params = analysis.get("params")
+        if isinstance(params, dict):
+            params.setdefault("intervals", "symmetric")
     return data
 
 

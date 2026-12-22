@@ -220,7 +220,7 @@ def _analyze_biphasic_fixed(ctx: Context) -> QDialog:
     dialog = AnalyzeDialog(grouped_document(), "t", recent=["hill_4pl", "linear_regression"])
     dialog.set_analysis_type("biphasic")
     form = dialog.forms["biphasic"]
-    assert form.advanced is None and form.fixed is not None
+    assert form.fixed is not None
     form.fixed.set_fixed("hill_slope_1", True)
     form.fixed.set_fixed("top", True)
     return dialog

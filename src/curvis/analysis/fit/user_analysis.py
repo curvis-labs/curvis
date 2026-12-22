@@ -20,6 +20,7 @@ from curvis.analysis.base import About, AnalysisError, AnalysisInputs, Params, p
 from curvis.analysis.fit.analyses import (
     CONFIDENCE,
     CurveFit,
+    CurveParams,
     FitParams,
     _curve,
     _fit_rows,
@@ -53,7 +54,7 @@ SKETCH_RANGE = (0.0, 10.0)
 
 
 @dataclass(frozen=True)
-class UserFitParams(FitParams):
+class UserFitParams(CurveParams):
     equation: str = param("", "&Equation", editor="equation")
     """The equation with its parameter settings, as JSON (:func:`equation_to_text`)."""
 
@@ -309,13 +310,16 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     from curvis.analysis.fit.options import (
         extras,
         fit_each,
+        interval_notes,
         joint_values,
+        profile_each,
+        profile_run,
         read_options,
         series_fit,
         series_tables,
         weighted_fitter,
     )  # fmt: skip
-    from curvis.analysis.fit.user import fit_user_equation, fit_user_global
+    from curvis.analysis.fit.user import bounds_of, fit_user_equation, fit_user_global
 
     equation, parsed = _parsed(params, list(inputs.constants))
     stored = {s.name for s in equation.parameters}
@@ -352,7 +356,10 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
     else:
         fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
         run = _run_global(fitter, parsed.parameters, fixed, sharing)
+        run = profile_run(options, tables, run, bounds_of(settings))
         single = list(run.as_set.series)
+    if run is None:
+        single = profile_each(options, tables, single, bounds_of(settings))
     fits: list[tuple[str, NonlinearFit]] = list(zip(names, single, strict=True))
     curves: list[FittedCurve] = []
     warnings: list[str] = _global_warnings(run)
@@ -414,6 +421,7 @@ def run_user_fit(inputs: AnalysisInputs, params: UserFitParams) -> Result:
         notes.append(
             "Fixed: " + ", ".join(f"{labels[n]} = {number(v)}" for n, v in fixed.items()) + "."
         )
+    notes += interval_notes(options, names, single, labels)
     result = Result(
         METHOD,
         _summary(names, [f.ok for _, f in fits], one, "the equation"),
