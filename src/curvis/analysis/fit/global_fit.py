@@ -315,11 +315,7 @@ def _views(
         rss = r2 = math.nan
         if f.converged and pts.n:
             r = pts.y - gm.base.f(pts.x, params[s])
-            w = (
-                np.ones(pts.n)
-                if weights is None
-                else np.asarray(weights[s], dtype=np.float64)
-            )
+            w = np.ones(pts.n) if weights is None else np.asarray(weights[s], dtype=np.float64)
             rss = float(np.dot(w * r, r))
             mean = float(np.dot(w, pts.y) / np.sum(w))
             tss = float(np.dot(w, (pts.y - mean) ** 2))

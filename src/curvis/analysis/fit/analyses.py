@@ -24,6 +24,7 @@ import numpy as np
 
 from curvis.analysis.base import (
     About,
+    Analysis,
     AnalysisError,
     AnalysisInputs,
     AnalysisType,
@@ -90,6 +91,16 @@ def parse_number(text: str, what: str) -> float | None:
 
 
 COMPARE_METHODS = (("f_test", "Extra sum-of-squares F test"), ("aicc", "AICc"))
+WEIGHTING_CHOICES = (
+    ("none", "No weighting"),
+    ("1/y", "1/Y"),
+    ("1/y2", "1/Y² (relative weighting)"),
+    ("1/x", "1/X"),
+    ("1/x2", "1/X²"),
+    ("1/sd2", "1/SD²"),
+)
+"""The values of :class:`~curvis.analysis.fit.weighting.Weighting` (kept here so that
+listing the analyses does not import it)."""
 
 
 @dataclass(frozen=True)
@@ -102,6 +113,12 @@ class FitParams(Params):
     """"" (no comparison), a parameter name ("is it different between the series?") or
     "all" ("does one curve fit all the series?") (since format 24)."""
     compare_method: str = param("f_test", "Met&hod", choices=COMPARE_METHODS)
+    weighting: str = param("none", "&Weighting", advanced=True, choices=WEIGHTING_CHOICES)
+    """Since format 25 (step 9.4), as the other options below."""
+    means: bool = param(False, "Fit the &mean of each row", advanced=True)
+    runs_test: bool = param(False, "R&uns test", advanced=True)
+    replicates_test: bool = param(False, "Re&plicates test (lack of fit)", advanced=True)
+    residual_normality: bool = param(False, "Normalit&y of residuals", advanced=True)
 
 
 RANGE_SEPARATOR = re.compile(r"\s*(?:\bto\b|…|\.\.|;)\s*", re.IGNORECASE)
@@ -210,6 +227,31 @@ class CurveFit(AnalysisType):
     def fixed_values(self, params: Params) -> dict[str, float]:
         return {}
 
+    def reads(self, table: Table, analysis: Analysis) -> list[str]:
+        """The series' columns and the X column, and each series' Error column (1/SD²
+        weighting can use it)."""
+        reads = super().reads(table, analysis)
+        for choice in self.selected(table, analysis.inputs):
+            error = _error_column(table, choice.column_ids)
+            if error is not None:
+                reads.append(error)
+        return list(dict.fromkeys(reads))
+
+    def gather(self, table: Table, analysis: Analysis) -> AnalysisInputs:
+        """As the base class, with each series' Error column."""
+        from dataclasses import replace
+
+        data = super().gather(table, analysis)
+        by_id = {c.id: c for c in self.selected(table, analysis.inputs)}
+        series = []
+        for s in data.series:
+            error = _error_column(table, by_id[s.id].column_ids)
+            values = (
+                None if error is None else np.array(table.column(error).values, dtype=np.float64)
+            )
+            series.append(replace(s, error=values))
+        return replace(data, series=tuple(series))
+
     def shareable(self, params: Params) -> list[tuple[str, str]]:
         """The parameters that can be shared or compared, as (name, display name), in
         the order of the model's parameters (default: :meth:`fitted_parameters`)."""
@@ -304,6 +346,22 @@ class CurveFit(AnalysisType):
         return f"Fits {self.what} to {name_list(names)}{limited}: {self.reports} with 95% CIs."
 
     reports: ClassVar[str] = ""
+
+
+def _error_column(table: Table, column_ids: Sequence[str]) -> str | None:
+    """The Error column of a series of one ungrouped Y column (the column to its right,
+    if its role is Error), or None."""
+    from curvis.data import ColumnRole
+
+    if len(column_ids) != 1:
+        return None
+    index = table.column_index(column_ids[0])
+    column = table.columns[index]
+    if column.role is not ColumnRole.Y or column.group_id is not None:
+        return None
+    if index + 1 < len(table.columns) and table.columns[index + 1].role is ColumnRole.ERROR:
+        return table.columns[index + 1].id
+    return None
 
 
 def _no_x(inputs: AnalysisInputs) -> np.ndarray[Any, np.dtype[np.float64]]:
@@ -421,11 +479,23 @@ class _PolynomialView:
     def band(self, at: Any) -> Any:
         return self.fit.band(at)
 
+    def predict(self, at: Any) -> Any:
+        return self.fit.predict(at)
+
 
 def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Result:
     from curvis.analysis.compare.common import number
     from curvis.analysis.fit.linear import fit_polynomial
-    from curvis.analysis.fit.points import fit_points
+    from curvis.analysis.fit.options import (
+        SeriesFit,
+        extras,
+        fit_each,
+        joint_values,
+        model_calls,
+        read_options,
+        series_tables,
+        weighted_fitter,
+    )  # fmt: skip
 
     x = _no_x(inputs)
     xr = x_range(params)
@@ -434,13 +504,16 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
     names = [s.name for s in inputs.series]
     kind = LINEAR_TYPE if degree == 1 else POLYNOMIAL_TYPE
     sharing = _global_setup(kind, params, inputs)
-    all_points = [fit_points(x, s.columns, xr) for s in inputs.series]
+    options = read_options(params)
+    tables, left_out = series_tables(inputs, x, xr, options)
+    all_points = [t.points for t in tables]
     run: GlobalRun | None = None
     fits: list[Any]
-    if sharing is None:
+    if sharing is None and not options.weighted:
         fits = [fit_polynomial(p, degree, CONFIDENCE) for p in all_points]
     else:
-        from curvis.analysis.fit.global_fit import automatic_starts, fit_global, polynomial_model
+        from curvis.analysis.fit.engine import Constraints
+        from curvis.analysis.fit.global_fit import polynomial_model
 
         model = polynomial_model(degree)
         by_name = {f"b{i}": labels[i] for i in range(degree + 1)}
@@ -449,16 +522,13 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
             f = fit_polynomial(p, degree, CONFIDENCE)
             return f.coefficients if f.ok else None
 
-        starts = automatic_starts(model, all_points, own)
-
-        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
-            return fit_global(
-                model, all_points, shared, None, [*starts, *extra], CONFIDENCE,
-                labels=by_name, series_labels=names,
-            )  # fmt: skip
-
-        run = _run_global(fitter, model.parameters, {}, sharing)
-        fits = [_PolynomialView(v) for v in run.as_set.series]
+        calls = model_calls(model, all_points, own, Constraints(), by_name, names, CONFIDENCE)
+        if sharing is None:
+            fits = [_PolynomialView(f) for f in fit_each(calls, options.weighting, tables)]
+        else:
+            fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
+            run = _run_global(fitter, model.parameters, {}, sharing)
+            fits = [_PolynomialView(v) for v in run.as_set.series]
     curves: list[FittedCurve] = []
     warnings: list[str] = _global_warnings(run)
     for s, f, points in zip(inputs.series, fits, all_points, strict=True):
@@ -473,6 +543,12 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
                 f"{s.name}: the curve goes through every point (no degrees of freedom left), "
                 "so there are no standard errors or confidence intervals."
             )
+    more = extras(
+        options, tables, left_out,
+        [SeriesFit(f.predict if f.ok else None, degree + 1) for f in fits],
+        [s.id for s in inputs.series], names,
+        None if run is None else joint_values(run.as_set),
+    )  # fmt: skip
 
     def layout(fits: Sequence[Any]) -> list[tuple[str, Sequence[Cell]]]:
         def cells(get: Any) -> list[Cell]:
@@ -510,9 +586,11 @@ def run_polynomial(inputs: AnalysisInputs, params: FitParams, degree: int) -> Re
     result = Result(
         method,
         _summary(names, [f.ok for f in fits], one, what),
-        tuple(warnings),
-        tables=(_table("Best-fit values", names, layout(fits)),),
+        (*warnings, *more.warnings),
+        tables=(_table("Best-fit values", names, layout(fits)), *more.tables),
+        notes=more.notes,
         curves=tuple(curves),
+        residuals=more.residuals,
     )
     if run is None or sharing is None:
         return result
@@ -602,7 +680,17 @@ class PolynomialRegression(CurveFit):
 def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Result:
     from curvis.analysis.compare.common import number
     from curvis.analysis.fit.dose_response import LABELS as LOGISTIC_LABELS
-    from curvis.analysis.fit.dose_response import dose_response_points, fit_dose_response
+    from curvis.analysis.fit.dose_response import fit_dose_response
+    from curvis.analysis.fit.options import (
+        extras,
+        fit_each,
+        joint_values,
+        model_calls,
+        read_options,
+        series_fit,
+        series_tables,
+        weighted_fitter,
+    )  # fmt: skip
 
     x = _no_x(inputs)
     xr = x_range(params)
@@ -611,9 +699,11 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     sharing = _global_setup(kind, params, inputs)
     names = [s.name for s in inputs.series]
     all_fixed = {**fixed, "bottom": 0.0} if three else fixed
-    all_points = [dose_response_points(x, s.columns, params.x_is_log, xr) for s in inputs.series]
+    options = read_options(params)
+    tables, left_out = series_tables(inputs, x, xr, options, log_x=True, x_is_log=params.x_is_log)
+    all_points = [t.points for t in tables]
     run: GlobalRun | None = None
-    if sharing is None:
+    if sharing is None and not options.weighted:
         fits = [
             fit_dose_response(
                 points,
@@ -627,26 +717,24 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     else:
         from curvis.analysis.fit.dose_response import LOGISTIC, PARAMETERS, DoseResponseFit
         from curvis.analysis.fit.engine import Constraints
-        from curvis.analysis.fit.global_fit import automatic_starts, fit_global
 
         def own(p: Points) -> Any:
             f = fit_dose_response(p, three_parameter=three, fixed=fixed, confidence=CONFIDENCE)
             return f.fit.values if f.fit.converged else None
 
-        starts = automatic_starts(LOGISTIC, all_points, own)
-
-        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
-            return fit_global(
-                LOGISTIC, all_points, shared, Constraints(all_fixed), [*starts, *extra],
-                CONFIDENCE, labels=LOGISTIC_LABELS, series_labels=names,
-            )  # fmt: skip
-
-        run = _run_global(fitter, PARAMETERS, all_fixed, sharing)
+        calls = model_calls(
+            LOGISTIC, all_points, own, Constraints(all_fixed), LOGISTIC_LABELS, names, CONFIDENCE
+        )
 
         def wrap(views: Sequence[NonlinearFit]) -> list[DoseResponseFit]:
             return [DoseResponseFit(v, three, params.x_is_log) for v in views]
 
-        fits = wrap(run.as_set.series)
+        if sharing is None:
+            fits = wrap(fit_each(calls, options.weighting, tables))
+        else:
+            fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
+            run = _run_global(fitter, PARAMETERS, all_fixed, sharing)
+            fits = wrap(run.as_set.series)
     curves: list[FittedCurve] = []
     warnings: list[str] = _global_warnings(run)
     for s, d, points in zip(inputs.series, fits, all_points, strict=True):
@@ -668,6 +756,11 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
                 f"{s.name}: the curve goes through every point (no degrees of freedom "
                 "left), so there are no standard errors or confidence intervals."
             )
+    more = extras(
+        options, tables, left_out, [series_fit(d.fit) for d in fits],
+        [s.id for s in inputs.series], names,
+        None if run is None else joint_values(run.as_set),
+    )  # fmt: skip
 
     shown = ["bottom", "top", "log_ec50", "hill_slope"]
 
@@ -734,10 +827,11 @@ def run_logistic(inputs: AnalysisInputs, params: Hill3Params, three: bool) -> Re
     result = Result(
         method,
         _summary(names, [d.fit.ok for d in fits], one, what),
-        tuple(warnings),
-        tables=(_table("Best-fit values", names, layout(fits)),),
-        notes=tuple(notes),
+        (*warnings, *more.warnings),
+        tables=(_table("Best-fit values", names, layout(fits)), *more.tables),
+        notes=(*notes, *more.notes),
         curves=tuple(curves),
+        residuals=more.residuals,
     )
     if run is None or sharing is None:
         return result
@@ -974,7 +1068,17 @@ class _SeriesFit:
 def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -> Result:
     """Fit ``kind``'s curve to every series and lay out the results."""
     from curvis.analysis.fit.dose_response import log_x
-    from curvis.analysis.fit.nonlinear import curve_points, derived_value, fit_curve, uses_fixed
+    from curvis.analysis.fit.nonlinear import derived_value, fit_curve, uses_fixed
+    from curvis.analysis.fit.options import (
+        extras,
+        fit_each,
+        joint_values,
+        model_calls,
+        read_options,
+        series_fit,
+        series_tables,
+        weighted_fitter,
+    )  # fmt: skip
 
     spec = kind.spec()
     x = _no_x(inputs)
@@ -984,28 +1088,28 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     x_is_log = bool(getattr(params, "x_is_log", False))
     on_log = spec.log_x and not x_is_log
     names = [s.name for s in inputs.series]
-    all_points = [curve_points(spec, x, s.columns, x_is_log, xr) for s in inputs.series]
+    options = read_options(params)
+    tables, left_out = series_tables(inputs, x, xr, options, log_x=spec.log_x, x_is_log=x_is_log)
+    all_points = [t.points for t in tables]
     run: GlobalRun | None = None
-    if sharing is None:
+    if sharing is None and not options.weighted:
         single = [fit_curve(spec, p, fixed, CONFIDENCE) for p in all_points]
     else:
         from curvis.analysis.fit.engine import Constraints
-        from curvis.analysis.fit.global_fit import automatic_starts, fit_global
 
         def own(p: Points) -> Any:
             f = fit_curve(spec, p, fixed, CONFIDENCE)
             return f.values if f.converged else None
 
-        starts = automatic_starts(spec.model, all_points, own)
-
-        def fitter(shared: Sequence[str], extra: Sequence[Any]) -> Any:
-            return fit_global(
-                spec.model, all_points, shared, Constraints(fixed), [*starts, *extra],
-                CONFIDENCE, labels=spec.labels, series_labels=names,
-            )  # fmt: skip
-
-        run = _run_global(fitter, spec.model.parameters, fixed, sharing)
-        single = list(run.as_set.series)
+        calls = model_calls(
+            spec.model, all_points, own, Constraints(fixed), spec.labels, names, CONFIDENCE
+        )
+        if sharing is None:
+            single = fit_each(calls, options.weighting, tables)
+        else:
+            fitter = weighted_fitter(calls(range(len(tables))), options.weighting, tables)
+            run = _run_global(fitter, spec.model.parameters, fixed, sharing)
+            single = list(run.as_set.series)
 
     def series_fits(fits: Sequence[NonlinearFit]) -> list[_SeriesFit]:
         out = []
@@ -1032,6 +1136,11 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
                 f"{s.name}: the curve goes through every point (no degrees of freedom "
                 "left), so there are no standard errors or confidence intervals."
             )
+    more = extras(
+        options, tables, left_out, [series_fit(f) for f in single],
+        [s.id for s in inputs.series], names,
+        None if run is None else joint_values(run.as_set),
+    )  # fmt: skip
 
     parameters = spec.model.parameters
     shown_derived = [d for d in spec.derived if not uses_fixed(d, fixed)]
@@ -1090,10 +1199,11 @@ def run_curve(inputs: AnalysisInputs, params: FitParams, kind: NonlinearCurve) -
     result = Result(
         kind.method,
         _summary(names, [sf.fit.ok for sf in fits], one, kind.what),
-        tuple(warnings),
-        tables=(_table("Best-fit values", names, layout(fits)),),
-        notes=tuple(notes),
+        (*warnings, *more.warnings),
+        tables=(_table("Best-fit values", names, layout(fits)), *more.tables),
+        notes=(*notes, *more.notes),
         curves=tuple(curves),
+        residuals=more.residuals,
     )
     if run is None or sharing is None:
         return result

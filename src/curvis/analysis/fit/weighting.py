@@ -189,7 +189,9 @@ type WeightedFitter = Callable[[Sequence[FloatArray] | None, Sequence[FloatArray
 """Fits with the given weights (None: unweighted). Without starts it uses its own
 automatic starts; with starts (per-series parameters) only those."""
 
-ZERO_CURVE_MESSAGE = "The fit did not converge: the curve is 0 at a point, so it cannot be weighted by {}."
+ZERO_CURVE_MESSAGE = (
+    "The fit did not converge: the curve is 0 at a point, so it cannot be weighted by {}."
+)
 NOT_SETTLED_MESSAGE = "The weighted fit did not converge: the weights kept changing."
 
 
@@ -222,7 +224,8 @@ def fit_weighted(
         return WeightedFit(g, ones)
     for rounds in range(1, MAX_ROUNDS + 1):
         w = tuple(
-            curve_weights(weighting, v.predict(t.points.x)) for v, t in zip(g.series, tables, strict=True)
+            curve_weights(weighting, v.predict(t.points.x))
+            for v, t in zip(g.series, tables, strict=True)
         )
         if any(not np.all(np.isfinite(a)) for a in w):
             return WeightedFit(_failed(g, ZERO_CURVE_MESSAGE.format(weighting.label)), ones)

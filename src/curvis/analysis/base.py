@@ -314,6 +314,9 @@ class SeriesData:
     """One array per replicate column, all of the table's length."""
     category: str = ""
     """The name of the series' category group (two-way ANOVA), or ""."""
+    error: FloatArray | None = None
+    """The series' Error column (an ungrouped Y column's column to the right with role
+    Error), for curve fits weighted by 1/SD²; None when it has none."""
 
 
 @dataclass(frozen=True)

@@ -1560,12 +1560,12 @@ def _points_and_fits(wf: Any, tables: Any) -> dict[str, Any]:
 
     ok = wf.fit.ok
     nan = math.nan
+    pairs = list(zip(tables, wf.weights, wf.fit.series, strict=True))
     return {
         "point_x": [t.x_column for t in tables],
         "point_y": [t.points.y for t in tables],
-        "weights": [w if ok else np.full(t.n, nan) for t, w in zip(tables, wf.weights, strict=True)],
-        "fitted": [v.predict(t.points.x) if ok else np.full(t.n, nan)
-                   for v, t in zip(wf.fit.series, tables, strict=True)],  # fmt: skip
+        "weights": [w if ok else np.full(t.n, nan) for t, w, _ in pairs],
+        "fitted": [v.predict(t.points.x) if ok else np.full(t.n, nan) for t, _, v in pairs],
     }
 
 

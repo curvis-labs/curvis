@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 24
+    assert data["schema_version"] == SCHEMA_VERSION == 25
     assert set(data["document"]) == {
         "id",
         "name",
@@ -397,7 +397,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 24
+    assert SCHEMA_VERSION == 25
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1275,4 +1275,32 @@ def test_shared_parameters_round_trip_and_version_23_has_none(tmp_path: Path) ->
                 a["params"].pop(key, None)
 
     _rewrite(path, to_v23)
+    assert load(path).analyses[-1].params == DecayParams()
+
+
+def test_weighting_round_trips_and_version_24_is_unweighted(tmp_path: Path) -> None:
+    """Format 25 stores a curve fit's weighting, row means and diagnostics; a format-24
+    fit opens unweighted, every replicate a point, with no diagnostics."""
+    from curvis.analysis.base import Analysis
+    from curvis.analysis.fit.analyses import DecayParams
+
+    path = tmp_path / "v24.cvp"
+    document = _graph_document()
+    table = document.tables[0]
+    params = DecayParams(
+        weighting="1/y2", means=True, runs_test=True, replicates_test=True,
+        residual_normality=True,
+    )  # fmt: skip
+    document.analyses.append(Analysis("exp_decay", table.id, (), params))
+    save(document, path)
+    assert load(path).analyses[-1].params == params
+
+    def to_v24(data: dict[str, Any]) -> None:
+        data["schema_version"] = 24
+        for a in data["document"]["analyses"]:
+            for key in ("weighting", "means", "runs_test", "replicates_test",
+                        "residual_normality"):  # fmt: skip
+                a["params"].pop(key, None)
+
+    _rewrite(path, to_v24)
     assert load(path).analyses[-1].params == DecayParams()
