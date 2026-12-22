@@ -121,7 +121,7 @@ Curve fits use lmfit (least-squares fitting with parameter constraints) and repo
 - *Validation.* `minpack.lm::nlsLM` with the same equations, each fit found again by a second R method; NIST's MGH17 (two-phase decay) and Rat42 (Boltzmann).
 
 **Profile-likelihood intervals** (since 1.6). Every curve fit with parameters can report 95% confidence intervals by profile likelihood: the values of a parameter that the extra-sum-of-squares F test does not reject when the other parameters are fitted again. They need not be symmetric, and hold the true value more reliably than estimate ± t · SE when the data determine a parameter poorly.
-- *Option.* A choice **Confidence intervals** in the fit's options: **Profile likelihood** or **Symmetric (from the SE)**. The results name the method.
+- *Option.* A choice **Confidence intervals** in the fit's options: **Profile likelihood** (default for new fits) or **Symmetric (from the SE)**. The results name the method.
 - *Results.* A side on which the data do not limit the parameter is shown as ∞ or −∞ (0 for a parameter that cannot change sign, such as Kd), with a note that says which parameter the data leave open. SEs, the confidence band and interpolated X values are the same with either choice.
 - *Definition.* `docs/models.md`, with the rules for signs, bounds, weighting, shared parameters and derived values.
 - *Stored.* An analysis stores its choice (format 27). Analyses of files from format 26 and earlier keep symmetric intervals, so no result changes when a project is opened.

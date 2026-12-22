@@ -308,7 +308,7 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 
 **Decision (Dec 22, 2026):** the nine models above plus one-site saturation binding, which gives the Kd that Ki needs. Two-site binding is saturation (a Bmax and Kd per site), not competition: that can be fitted with the biphasic model and both Hill slopes fixed at −1, without a Ki.
 
-**Decision (Dec 22, 2026):** profile-likelihood confidence intervals, for every curve fit with parameters, are part of 1.6.0. R reference: `stats::uniroot` on refits with `minpack.lm::nls.lm`, checked against `stats::profile`.
+**Decision (Dec 22, 2026):** profile-likelihood confidence intervals, for every curve fit with parameters, are part of 1.6.0 and the default for new fits; fits in saved projects keep symmetric intervals. R reference: `stats::uniroot` on refits with `minpack.lm::nls.lm`, checked against `stats::profile`.
 
 **Gate for phase 9:** two dose-response curves can be compared for a different EC50, and unknowns read off a standard curve, with results that match R.
 
