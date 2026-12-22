@@ -14,6 +14,11 @@ version opens in every later version.
   graph on the clipboard at its size, as a 300 dpi image and as a drawing (SVG on Windows
   and Linux, PDF on macOS), to paste into a document or slides.
 
+### Fixed
+
+- With the crash log on, closing Curvis on Windows no longer ends in an error when the
+  crash log's file is in use, for example by a second Curvis window.
+
 ## 1.6.0 — 2026-12-22
 
 ### New

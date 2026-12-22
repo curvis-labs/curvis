@@ -160,6 +160,35 @@ def test_an_empty_fault_log_is_not_a_crash(tmp_path: Path) -> None:
         log.close()
 
 
+def test_closing_while_another_curvis_has_the_fault_log_open(tmp_path: Path) -> None:
+    log = CrashLog(tmp_path, enabled=True)
+    with (tmp_path / FAULT_LOG).open("a"):  # on Windows this keeps it from being removed
+        log.close()
+    log = CrashLog(tmp_path, enabled=True)
+    log.close()
+    assert not (tmp_path / FAULT_LOG).exists()  # the last one to close removes it
+
+
+def test_a_fault_log_that_cannot_be_removed_is_left_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def in_use(path: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "in use by another process", str(path))
+
+    log = CrashLog(tmp_path, enabled=True)
+    # Windows also logs exceptions that the program survives.
+    (tmp_path / FAULT_LOG).write_text("Windows fatal exception: code 0x8001010d\n")
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", in_use)
+        log.close()
+    assert (tmp_path / FAULT_LOG).read_text() == ""
+    log = CrashLog(tmp_path, enabled=True)
+    try:
+        assert log.take_leftover_fault() is None  # not reported as a crash
+    finally:
+        log.close()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="abort() opens an error box on Windows")
 def test_a_real_hard_crash_is_caught(tmp_path: Path) -> None:
     import subprocess
