@@ -95,7 +95,7 @@ dialog's sizes, or your own width and height), the chart font and the chart text
 - **P values**: shown as "P < 0.001" (the default), "P < 0.0001", or exact (such as
   2.3 × 10⁻⁷). This changes only the display: results keep full precision, and the
   significance stars do not change.
-- **Export format** and **PNG resolution**: the defaults of the Export dialog.
+- **Export format** and **Image resolution** (PNG and TIFF): the defaults of the Export dialog.
 
 **Reset to defaults…** asks first and restores every setting above. Recent projects, global
 constants and recovery copies are kept.

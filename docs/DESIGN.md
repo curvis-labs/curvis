@@ -201,6 +201,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+E | Edit calculation |
   | Ctrl+Shift+A | Analyze |
   | Ctrl+Shift+F | Format graph |
+  | Ctrl+Shift+C | Copy graph |
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
@@ -254,10 +255,10 @@ Mockup: `docs/mockups/toolbars.html`.
   data | columns | results groups).
 - **Keyboard.** The toolbars are not in the Tab order, because every button has a shortcut or
   menu entry. The tooltips name the shortcut.
-- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Six icon-only
+- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Seven icon-only
   buttons at the right of the Graph panel's header, after the graph list: *Change graph
   type*, *Show comparisons*, *Format graph…*, *Match style…* (section 13), *Delete graph*,
-  *Export graph…*. Same buttons, states and icon
+  *Copy graph* (since 1.7), *Export graph…*. Same buttons, states and icon
   rules as the main toolbar (28 px, 4 px apart, two tones, tooltip with name and shortcut,
   disabled with the reason: “There is no graph to format”). *Change graph type* opens a
   menu of Scatter, Line, Bar and Box with a check at the current type; a type the table

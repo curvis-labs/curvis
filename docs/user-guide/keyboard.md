@@ -50,6 +50,7 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+Shift+A | Analyze |
 | Ctrl+Shift+M | Rename graph |
 | Ctrl+Shift+F | Format graph |
+| Ctrl+Shift+C | Copy graph |
 | Ctrl+Shift+X | Export graph |
 | Ctrl+Shift+L | Match style |
 | Ctrl+, | Settings |

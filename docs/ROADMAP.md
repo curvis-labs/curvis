@@ -324,12 +324,12 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 - Copy graph to clipboard (as an image, and as vector where the platform supports it).
 
 **Done when**
-- [ ] TIFF output matches PNG output (image-diff test); 300 dpi export stays under 1 s.
+- [x] TIFF output matches PNG output (image-diff test); 300 dpi export stays under 1 s.
 - [ ] A copied graph pastes into Word, PowerPoint and LibreOffice on each platform.
 
-**Decisions to confirm**
-- CMYK TIFF for print journals, or RGB only?
-- EMF for Office on Windows (needs a new dependency) or not?
+**Decided (Dec 22, 2026)**
+- RGB and CMYK. RGB is the default; CMYK is converted for coated paper (FOGRA39, a CC0 profile bundled with Curvis).
+- No EMF: a copied graph is an image with an SVG (Windows, Linux) or a PDF (macOS).
 
 ### Step 10.2 — Editable legend labels
 

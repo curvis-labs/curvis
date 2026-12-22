@@ -126,11 +126,13 @@ and the text size. The graph previews your changes; click **Apply** to keep them
 Click **Export graph** on the Graph panel's toolbar (Ctrl+Shift+X) and choose a format:
 
 - **PNG** for slides and documents, at the resolution you choose (300 dpi by default).
+- **TIFF** for journals that ask for it, at the resolution you choose.
 - **PDF** for print and journals, with its font embedded.
 - **SVG** to edit the drawing in a vector program.
 
 Click **Export…** and choose where to save the file. The export has the graph's size,
-as set in Format graph.
+as set in Format graph. To paste the graph into a document or slides instead, click
+**Copy graph** (Ctrl+Shift+C).
 
 ## 7. Save
 
