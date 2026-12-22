@@ -86,8 +86,9 @@ def series_tables(
     tables, left_out = [], []
     for s in inputs.series:
         t = table_points(
-            x, s.columns, xr, error=s.error, means=options.means, log_x=log_x, x_is_log=x_is_log
-        )
+            x, s.columns, xr, error=s.error, means=options.means, log_x=log_x,
+            x_is_log=x_is_log, sd=options.weighting is Weighting.SD2,
+        )  # fmt: skip
         t, dropped = weighable(options.weighting, t)
         tables.append(t)
         left_out.append(dropped)
@@ -208,12 +209,12 @@ def residuals(
             SeriesResiduals(
                 sid,
                 name,
-                tuple(float(v) for v in t.x_column),
-                tuple(float(v) for v in t.points.y),
-                tuple(float(v) for v in fitted),
-                tuple(float(v) for v in r),
-                tuple(float(v) for v in np.sqrt(w) * r),
-                tuple(int(v) for v in t.row),
+                tuple(t.x_column.tolist()),
+                tuple(t.points.y.tolist()),
+                tuple(np.asarray(fitted, dtype=np.float64).tolist()),
+                tuple(r.tolist()),
+                tuple((np.sqrt(w) * r).tolist()),
+                tuple(t.row.tolist()),
                 weighted,
             )
         )

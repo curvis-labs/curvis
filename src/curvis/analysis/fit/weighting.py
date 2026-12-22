@@ -111,10 +111,12 @@ def table_points(
     means: bool = False,
     log_x: bool = False,
     x_is_log: bool = False,
+    sd: bool = True,
 ) -> PointTable:
     """The points of one series (see the module docstring). ``log_x``: the model is
     written on log10 of X; unless ``x_is_log``, negative X values are left out and X is
-    turned into its log."""
+    turned into its log. Without ``sd`` (and without ``means``) the rows' SDs are not
+    computed (NaN): only 1/SD² weighting needs them."""
     x_range = x_range or ALL_X
     xs = np.asarray(x, dtype=np.float64)
     nrows = len(xs)
@@ -130,14 +132,17 @@ def table_points(
     m[bad_x, :] = np.nan
     have = np.isfinite(m)
     counts = have.sum(axis=1)
-    # Each row's sum correctly rounded (math.fsum), as R's rowSums (long double) gives it.
-    sums = np.array([math.fsum(r[np.isfinite(r)]) for r in m]) if nrows else np.empty(0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        row_mean = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
-        dev = np.where(have, m - row_mean[:, None], 0.0)
-        row_sd = np.where(
-            counts >= 2, np.sqrt(np.sum(dev**2, axis=1) / np.maximum(counts - 1, 1)), np.nan
-        )
+    if means or (sd and error is None):
+        # Each row's sum correctly rounded (math.fsum), as R's rowSums (long double) gives it.
+        sums = np.array([math.fsum(r[np.isfinite(r)]) for r in m]) if nrows else np.empty(0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            row_mean = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+            dev = np.where(have, m - row_mean[:, None], 0.0)
+            row_sd = np.where(
+                counts >= 2, np.sqrt(np.sum(dev**2, axis=1) / np.maximum(counts - 1, 1)), np.nan
+            )
+    else:
+        row_mean = row_sd = np.full(nrows, np.nan)
     if error is not None:
         e = np.asarray(error, dtype=np.float64)
         if len(e) != nrows:
@@ -176,6 +181,8 @@ def fixed_weights(weighting: Weighting, table: PointTable) -> FloatArray:
 
 def weighable(weighting: Weighting, table: PointTable) -> tuple[PointTable, int]:
     """The points that can be weighted, and how many were left out."""
+    if weighting in (Weighting.NONE, Weighting.Y, Weighting.Y2):
+        return table, 0  # their fixed weights are all 1
     keep = np.isfinite(fixed_weights(weighting, table))
     return table.subset(keep), int(table.n - keep.sum())
 

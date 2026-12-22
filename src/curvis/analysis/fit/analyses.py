@@ -389,10 +389,10 @@ def _curve(series_id: str, name: str, grid: Any, band: Any, log_x: bool) -> Fitt
     return FittedCurve(
         series_id,
         name,
-        tuple(float(v) for v in grid),
-        tuple(float(v) for v in fit),
-        tuple(float(v) for v in low),
-        tuple(float(v) for v in high),
+        tuple(np.asarray(grid, dtype=np.float64).tolist()),
+        tuple(np.asarray(fit, dtype=np.float64).tolist()),
+        tuple(np.asarray(low, dtype=np.float64).tolist()),
+        tuple(np.asarray(high, dtype=np.float64).tolist()),
         log_x,
         CONFIDENCE,
     )
