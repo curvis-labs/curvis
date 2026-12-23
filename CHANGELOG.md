@@ -25,8 +25,8 @@ version opens in every later version.
   look. Select several to move them or line them up with each other; the lines of a text can
   be left, centered or right-aligned.
 - **Lines and bands at axis values**: mark a value with a line across the plot (such as
-  Y = 0) or shade a range (such as X = 1 to 2) with *Annotate graph*. They snap to the
-  ticks, take exact values in the Format dialog and follow the axes; bands are drawn behind
+  Y = 0) or shade a range (such as X = 1 to 2) with *Annotate graph*, which asks for
+  the values. They follow the axes, and snap to the ticks when dragged; bands are drawn behind
   the data.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units

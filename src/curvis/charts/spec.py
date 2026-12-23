@@ -757,7 +757,7 @@ class AnnotationStyle:
     """A rectangle can have no outline and a band no edges (:attr:`LineStyle.NONE`)."""
     fill: str | None = None
     """Rectangles and bands: the colour inside, ``#rrggbb`` (None: a rectangle is not
-    filled, a band has the ink of the graph)."""
+    filled, a band is light grey)."""
     fill_opacity: float | None = None
     """From 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
     text_size: float | None = None

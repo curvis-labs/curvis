@@ -115,10 +115,10 @@ An annotation is anchored to one of two things. Right-click it to switch:
 ### Lines and bands at axis values
 
 To mark a value or a range of an axis, pick **Add line at X**, **Add line at Y**, **Add band
-over X** or **Add band over Y** from the same menu. Click where the line goes, or drag from
-one edge of the band to the other. Both snap to the ticks, so a click near 0 gives a line at
-exactly 0. For any other exact value, double-click the line or band and type it under
-**Place**: 0 for a line at Y = 0, or 1 to 2 for a band from X = 1 to 2.
+over X** or **Add band over Y** from the same menu, and type the value in the field on
+the graph: 0 for a line at Y = 0, or from 1 to 2 for a band from X = 1 to 2. Enter keeps it.
+Drag the line, or an edge of the band, to move it later; it snaps to the ticks. Double-click
+it to type other values. To change its look, right-click it and pick **Format annotation…**.
 
 They cross the whole plot and stay at their values when the axes change. Bands are behind
 the data and lines in front. They do not stretch an axis: if a line is outside the range,
