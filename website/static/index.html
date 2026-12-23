@@ -160,40 +160,7 @@
   <div class="wrap">
     <h2>The statistics a lab uses every week</h2>
     <p class="muted">Every analysis below is in Curvis {{VERSION}} and has its own section in the <a href="docs/validation-report.html">validation report</a>.</p>
-    <div class="cols">
-      <div class="col">
-        <h3><i></i>Compare groups</h3>
-        <ul>
-          <li>t tests<small>Welch's (default), Student's or paired, with the mean difference and its CI</small></li>
-          <li>One-way ANOVA<small>Ordinary or repeated measures; Tukey, Dunnett or Holm</small></li>
-          <li>Two-way ANOVA<small>Ordinary or repeated measures; Tukey, Dunnett, Šídák or Bonferroni within rows, columns or all cells</small></li>
-          <li>Non-parametric tests<small>Mann-Whitney, Wilcoxon signed-rank, Kruskal-Wallis and Friedman with Dunn's test</small></li>
-          <li>Normality tests<small>Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov</small></li>
-          <li>Correlation and descriptive statistics<small>Pearson and Spearman with CIs, correlation matrices; mean, SD, SEM, quartiles</small></li>
-        </ul>
-      </div>
-      <div class="col">
-        <h3><i></i>Fit a curve</h3>
-        <ul>
-          <li>Linear and polynomial<small>Degree 1 to 6, with R² and confidence bands</small></li>
-          <li>Dose-response<small>Hill 4PL, 3PL, 5PL, biphasic, bell-shaped and Boltzmann; EC50 with its CI</small></li>
-          <li>Binding<small>One-site and two-site saturation, competitive binding with Ki</small></li>
-          <li>Kinetics<small>One- and two-phase association and decay, Michaelis-Menten, substrate inhibition, allosteric, Gompertz growth</small></li>
-          <li>Shape-based<small>Gaussian peak center, width and amplitude</small></li>
-          <li>Area under the curve<small>Trapezoid rule, peaks, and its standard error and CI</small></li>
-          <li>Every parameter<small>Reported with its standard error and 95% CI; fit an X range or many series at once</small></li>
-        </ul>
-      </div>
-      <div class="col">
-        <h3><i></i>Survival</h3>
-        <ul>
-          <li>Kaplan-Meier<small>Survival curves with 95% confidence bands and censor marks</small></li>
-          <li>Comparing curves<small>Log-rank (Mantel-Cox) and Gehan-Breslow-Wilcoxon tests</small></li>
-          <li>Three or more groups<small>Log-rank test for trend, and every pair compared, Holm-adjusted</small></li>
-          <li>Effect sizes<small>Hazard ratios and the ratio of median survival, each with its CI</small></li>
-        </ul>
-      </div>
-    </div>
+    {{ANALYSES_HTML}}
   </div>
 </section>
 
