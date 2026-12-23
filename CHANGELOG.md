@@ -13,6 +13,15 @@ version opens in every later version.
 - **Copy graph** (Ctrl+Shift+C, in the Graph panel's toolbar and the Graph menu) puts the
   graph on the clipboard at its size, as a 300 dpi image and as a drawing (SVG on Windows
   and Linux, PDF on macOS), to paste into a document or slides.
+- **Editable legend labels**: double-click a name in a graph's legend to change it, or use
+  *Legend label* in the Format dialog (Series) or *Graph › Edit legend labels*. Labels can
+  have superscript, subscript, bold and italic parts, stay when the column is renamed, and
+  leave the table alone; a blank label gives the column's name back. Projects are saved in
+  format 28; older projects open unchanged.
+
+### Fixed
+
+- Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
 
 ## 1.6.0 — 2026-12-22
 

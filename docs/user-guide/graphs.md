@@ -35,6 +35,20 @@ Format dialog, the eye at the right end of each row of the series list does the 
 is open while the series is shown and closed while it is hidden. From the keyboard, select
 series in the list and press Space.
 
+### Legend labels
+
+The legend shows the names of your columns. To show something else, double-click a name in
+the legend, type the label and press Enter; Esc cancels. Tab goes to the next label, and
+Shift+Tab to the previous one. From the keyboard, start with **Graph › Edit legend labels**.
+The buttons next to the field make the selected text superscript, subscript, bold or italic
+and insert symbols, as in the titles. *Legend label* in the Series section of the Format
+dialog does the same.
+
+A label changes only the legend of that graph: the table, the results and the tick labels
+keep the column's name, and renaming the column leaves the label alone. Clear the label to
+get the column's name back. On a grouped graph, where one color stands for several series,
+the label names the color.
+
 A curve fit is drawn over the XY graphs of its table. Deleting the fit also removes its
 curves from the graphs.
 
@@ -99,7 +113,8 @@ they do not fit side by side).
 
 **Series**: for each series, whether it is shown on the graph (the eye in the list, on XY
 and survival graphs), its symbol, symbol size, line style, line width, color,
-error bars and whether it is listed in the legend. Select several series to change them
+error bars, whether it is listed in the legend and its
+[label](#legend-labels) there. Select several series to change them
 together. Series can be added, removed and reordered; fitted curves are listed with the
 series and can be removed. On bar-family graphs, **Add** also adds the comparisons of a
 test (see [Comparisons](#comparisons)).
