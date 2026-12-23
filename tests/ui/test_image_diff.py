@@ -331,6 +331,20 @@ SECOND_AXIS_CASES: dict[str, Callable[[], tuple[ChartSpec, ChartData]]] = {
     "long-title": lambda: _two_y_axes(
         {"title": "A rather long title of the right-hand axis (mg/L)"}, aspect_ratio="square"
     ),
+    "lines-and-bands": lambda: _two_y_axes(
+        {},
+        annotations=(
+            Annotation(
+                AnnotationKind.Y_LINE,
+                0,
+                1250,
+                style=AnnotationStyle(color="#d00000", line_width=2.0),
+                axis=YAxis.RIGHT,
+            ),
+            Annotation(AnnotationKind.Y_LINE, 0, 0.7, style=AnnotationStyle(color="#7a00cc")),
+            Annotation(AnnotationKind.Y_BAND, 0, 300, 0, 700, axis=YAxis.RIGHT),
+        ),
+    ),
     "legend-inside": lambda: _two_y_axes({}, legend_position=LegendPosition.INSIDE),
 }
 
@@ -894,6 +908,55 @@ def _exported(spec: ChartSpec, data: ChartData | None, fmt: str, folder: Path) -
         return qimage_to_pil(page)
     with Image.open(path) as image:
         return image.convert("RGB")
+
+
+def _lines_and_bands(case: str) -> tuple[ChartSpec, ChartData]:
+    """The graphs of :func:`_annotated` with lines and bands across the plot: inside it, on
+    its edge and past it."""
+    spec, data = _annotated(case)
+    layout, _legend = graph_layout(spec, data, [])
+    frame = PageFrame((1, 1), Box(0, 0, 1, 1), layout)
+    red, green, blue, brown = "#d00000", "#008040", "#7a00cc", "#885500"
+    k, none = AnnotationKind, LineStyle.NONE
+    return replace(
+        spec,
+        x_axis=replace(spec.x_axis, gridlines=Gridlines.MAJOR),
+        annotations=(
+            _on(k.X_BAND, (0.2, 0), (0.45, 0), frame, fill="#ffcc00", line_style=none),
+            _on(k.Y_BAND, (0, -0.5), (0, 0.3), frame, color=brown, line_width=1.5),
+            # Not beside a step of the survival curve, which it would half cover.
+            _on(k.X_LINE, (0.66, 0), (0, 0), frame, color=red, line_width=2.0),
+            _on(k.Y_LINE, (0, 0.7), (0, 0), frame, color=blue, line_style=LineStyle.DASH),
+            _on(k.Y_LINE, (0, 0), (0, 0), frame, color=green, line_width=3.0),
+        ),
+    ), data
+
+
+@pytest.mark.parametrize("case", ANNOTATION_CASES)
+def test_lines_and_bands_match(case: str, qapp: QApplication) -> None:
+    """By the usual measures without the line on the plot's edge, which they cut in two at
+    another pixel in each picture; then with it, by their own colours over the page."""
+    spec, data = _lines_and_bands(case)
+    inside = replace(spec, annotations=spec.annotations[:-1])
+    _check(inside, data, f"lines-and-bands-{case}")
+    screen, _box, export, _export_box = draw_both(spec, data)
+    colors = [_rgb(a.style.color) for a in spec.annotations if a.style.color]
+    missed = miss(screen, export, colors, PLOT_RADIUS)
+    print(f"lines-and-bands-{case}: all {missed:.4f}")
+    assert missed <= PLOT_THRESHOLD
+
+
+@pytest.mark.parametrize("fmt", ["png", "tiff", "svg", "pdf"])
+def test_lines_and_bands_match_in_every_export(
+    fmt: str, qapp: QApplication, tmp_path: Path
+) -> None:
+    spec, data = _lines_and_bands("scatter")
+    screen, *_rest = draw_both(spec, data)
+    exported = _exported(spec, data, fmt, tmp_path)
+    colors = [_rgb(a.style.color) for a in spec.annotations if a.style.color]
+    missed = miss(screen, exported, colors, PLOT_RADIUS)
+    print(f"lines and bands in {fmt}: {missed:.4f}")
+    assert missed <= PLOT_THRESHOLD
 
 
 @pytest.mark.parametrize("fmt", ["png", "tiff", "svg", "pdf"])

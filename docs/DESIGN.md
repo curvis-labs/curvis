@@ -286,6 +286,10 @@ Mockup: `docs/mockups/toolbars.html`.
   *Align in the plot* (or *in the page*) and *Delete annotation*. Ctrl- or Shift-click
   selects several, each with a thin dashed box and no handles; their menu has *Align with
   each other* and *Delete N annotations*.
+  The menu also has, after a separator, *Add line at X*, *Add line at Y*, *Add band over X*
+  and *Add band over Y*. These snap to ticks within 6 px. A line across the plot has a
+  handle at each end, a band one in the middle of each edge; their menu has no anchor and
+  no alignment.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 
@@ -459,7 +463,8 @@ the tabs *Graph*, *Axes*, *Series*, *Colors and text* and *Annotations*, with tw
   *Selected annotation*. Its rows depend on the kind (a text has no line, an arrow no fill),
   so rows that do not apply are left out here. A line under them says what the anchor means
   for the numbers in *Place*: units of the axes, or percent of the page. Several of a kind
-  are numbered (*Arrow 1*, *Arrow 2*). The preview marks the selected one with the handles
+  are numbered (*Arrow 1*, *Arrow 2*); lines and bands at axis values are listed by them (*Line: Y = 0*,
+  *Band: X = 1 to 2*), and *Place* has only the fields they need. The preview marks the selected one with the handles
   it has on the graph, and a click on another one selects it. Bold and italic are the format
   buttons of the text field only.
 

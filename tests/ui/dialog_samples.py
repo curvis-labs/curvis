@@ -452,22 +452,44 @@ def _format_error_band(ctx: Context) -> QDialog:
     return dialog
 
 
-def _format_annotations(kind_name: str) -> Callable[[Context], QDialog]:
-    """The Annotations section with one annotation of each kind, ``kind_name`` selected."""
+def _format_annotations(kind_name: str, *, right: bool = False) -> Callable[[Context], QDialog]:
+    """The Annotations section with one annotation of each kind, ``kind_name`` selected
+    (``right``: on a graph with a right-hand Y axis)."""
 
     def make(ctx: Context) -> QDialog:
-        from curvis.charts.spec import Annotation, AnnotationKind, AnnotationStyle, LineStyle
-        from curvis.core import set_annotation
+        from dataclasses import replace
+
+        from curvis.charts.spec import (
+            Annotation,
+            AnnotationKind,
+            AnnotationStyle,
+            LineStyle,
+            YAxis,
+        )
+        from curvis.core import edit_graph, set_annotation
         from curvis.ui.format_dialog import FormatDialog
 
         doc, graph_id = graph_document()
+        if right:
+            graph = doc.graph(graph_id)
+            last = replace(graph.series[-1], axis=YAxis.RIGHT)
+            graph = replace(graph, series=(*graph.series[:-1], last))
+            doc.execute(edit_graph(doc, graph))
         shade = AnnotationStyle(fill="#e69f00", line_style=LineStyle.NONE)
         shown = ""
+        dashed = AnnotationStyle(line_style=LineStyle.DASH)
+        across = (
+            Annotation(AnnotationKind.Y_LINE, 0.0, 30.0, style=dashed),
+            Annotation(AnnotationKind.X_BAND, 1.0, 0.0, 2.0, 0.0, style=shade),
+        )
+        if AnnotationKind(kind_name) not in {a.kind for a in across}:
+            across = ()
         for annotation in (
             Annotation(AnnotationKind.RECTANGLE, 5.0, 5.0, 15.0, 65.0, style=shade),
             Annotation(AnnotationKind.LINE, -100.0, 30.0, 100.0, 30.0),
             Annotation(AnnotationKind.ARROW, 20.0, 40.0, 11.0, 54.0),
             Annotation(AnnotationKind.TEXT, 16.0, 39.0, text="Plateau"),
+            *across,
         ):
             doc.execute(set_annotation(doc, graph_id, annotation))
             if annotation.kind is AnnotationKind(kind_name):
@@ -829,6 +851,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_annotations_text": _format_annotations("text"),
     "format_annotations_arrow": _format_annotations("arrow"),
     "format_annotations_rectangle": _format_annotations("rectangle"),
+    "format_annotations_line_at_y": _format_annotations("y-line"),
+    "format_annotations_right_axis": _format_annotations("y-line", right=True),
+    "format_annotations_band_over_x": _format_annotations("x-band"),
     "format_grouped_bar": _format_variant("bar"),
     "format_violin": _format_variant("violin"),
     "format_histogram": _format_variant("histogram"),

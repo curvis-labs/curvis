@@ -11,6 +11,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from curvis.charts.annotations import (
+    Box,
+    Outline,
+    PageFrame,
+    draw_one,
+    moved,
+    new_across,
+    on_axis,
+    snap_shift,
+)
 from curvis.charts.axes import AxesLayout, axes_layout
 from curvis.charts.breaks import on_left_scale, warp_data
 from curvis.charts.builder import default_spec, with_variant, with_y_axis
@@ -19,6 +29,8 @@ from curvis.charts.legend import graph_layout
 from curvis.charts.matching import drawn_ranges, feedback, plan_match
 from curvis.charts.richtext import Run
 from curvis.charts.spec import (
+    Annotation,
+    AnnotationKind,
     AreaFill,
     AxisSpec,
     ChartFamily,
@@ -245,9 +257,10 @@ def test_a_project_keeps_it(tmp_path: Path) -> None:
     assert load(tmp_path / "g.cvp").graphs[0] == spec
 
 
-def test_an_older_project_has_every_series_on_the_left(tmp_path: Path) -> None:
+def test_an_older_project_has_everything_on_the_left(tmp_path: Path) -> None:
     table = growth_table()
-    spec = default_spec(table, ChartFamily.XY)
+    line = Annotation(AnnotationKind.Y_LINE, 0, 1)
+    spec = replace(default_spec(table, ChartFamily.XY), annotations=(line,))
     new, old = tmp_path / "new.cvp", tmp_path / "old.cvp"
     save(_document(spec, table), new)
     with zipfile.ZipFile(new) as source, zipfile.ZipFile(old, "w") as target:
@@ -255,16 +268,72 @@ def test_an_older_project_has_every_series_on_the_left(tmp_path: Path) -> None:
             content = source.read(name)
             if name == "project.json":
                 data = json.loads(content)
-                data["schema_version"] = 29
+                data["schema_version"] = 30
                 for graph in data["document"]["graphs"]:
                     del graph["y2_axis"]
+                    for annotation in graph["annotations"]:
+                        del annotation["axis"]
                     for style in graph["series"]:
                         del style["axis"]
-                migrated = project.MIGRATIONS[29](json.loads(json.dumps(data)))
+                migrated = project.MIGRATIONS[30](json.loads(json.dumps(data)))
                 assert [s["axis"] for s in migrated["document"]["graphs"][0]["series"]] == ["y"] * 2
                 content = json.dumps(data).encode()
             target.writestr(name, content)
     assert load(old).graphs[0] == spec
+
+
+# --- lines and bands at Y values ---------------------------------------------------------
+
+
+def _frame(**y2: object) -> tuple[ChartSpec, PageFrame]:
+    table, spec = growth(minimum=0.0, maximum=2000.0, **y2)
+    spec = replace(spec, y_axis=replace(spec.y_axis, minimum=0.0, maximum=2.0))
+    _data, layout = drawn(table, spec)
+    return spec, PageFrame((300.0, 200.0), Box(50, 20, 250, 120), layout)
+
+
+def _heights(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[float]:
+    shapes = draw_one(spec, annotation, frame)
+    return [round(s.points[0][1], 6) for s in shapes if isinstance(s, Outline)]
+
+
+def test_a_line_follows_the_axis_chosen() -> None:
+    spec, frame = _frame()
+    left = Annotation(AnnotationKind.Y_LINE, 0, 0.5)
+    right = Annotation(AnnotationKind.Y_LINE, 0, 1000, axis=YAxis.RIGHT)
+    assert _heights(spec, left, frame) == [95]
+    assert _heights(spec, right, frame) == [70]
+    spec, upside_down = _frame(reversed=True)
+    assert _heights(spec, replace(right, y=500), upside_down) == [45]
+    spec, broken = _frame(break_from=300.0, break_to=1200.0)
+    assert _heights(spec, right, broken) == []  # in the range the right axis skips
+
+
+def test_changing_the_axis_of_a_line_leaves_it_in_place() -> None:
+    spec, frame = _frame()
+    line = Annotation(AnnotationKind.Y_LINE, 0, 0.5)
+    other = on_axis(line, frame, YAxis.RIGHT)
+    assert (other.y, other.axis) == (500.0, YAxis.RIGHT)
+    assert _heights(spec, other, frame) == _heights(spec, line, frame)
+    assert on_axis(other, frame, YAxis.LEFT).y == 0.5
+
+
+def test_a_line_on_the_right_axis_moves_and_snaps_by_its_values() -> None:
+    spec, frame = _frame()
+    band = Annotation(AnnotationKind.Y_BAND, 0, 500, 0, 1000, axis=YAxis.RIGHT)
+    assert moved(band, frame, 0, -25).values == (1000.0, 1500.0)
+    assert snap_shift(spec, band, frame, 0, -24, 5) == (0, -25)
+
+
+def test_a_new_line_follows_the_only_axis_with_series() -> None:
+    table, spec = growth()
+    assert new_across(spec, AnnotationKind.Y_LINE, _frame()[1]).axis is YAxis.LEFT
+    spec = with_y_axis(spec, [s.source for s in spec.series], YAxis.RIGHT, table)
+    _data, layout = drawn(table, spec)
+    frame = PageFrame((300.0, 200.0), Box(50, 20, 250, 120), layout)
+    line = new_across(spec, AnnotationKind.Y_LINE, frame)
+    assert (line.axis, line.y) == (YAxis.RIGHT, 0.0)
+    assert new_across(spec, AnnotationKind.X_LINE, frame).axis is YAxis.LEFT
 
 
 # --- Match style -------------------------------------------------------------------------

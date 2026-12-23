@@ -1,5 +1,5 @@
-"""The *Annotations* section of the Format dialog: the texts, arrows, lines and rectangles
-of a graph in a list, and the options of the selected one (docs/DESIGN.md, section 12).
+"""The *Annotations* section of the Format dialog: the texts, arrows, lines, rectangles
+and bands of a graph in a list, and the options of the selected one (docs/DESIGN.md, section 12).
 
 The page edits the dialog's chart spec and nothing else: it reads it with ``get_spec`` and
 gives a changed one to ``apply``. Where a new annotation goes, and where one stays when
@@ -35,11 +35,14 @@ from curvis.charts.annotations import (
     PageFrame,
     anchored,
     is_shown,
+    new_across,
     new_annotation,
+    on_axis,
     with_text_align,
 )
 from curvis.charts.axes import BAND_ALPHA
 from curvis.charts.spec import (
+    HORIZONTAL_VARIANTS,
     MAX_ANNOTATION_WIDTH,
     MAX_TEXT_SIZE,
     MIN_ANNOTATION_WIDTH,
@@ -50,6 +53,7 @@ from curvis.charts.spec import (
     ChartSpec,
     LineStyle,
     TextAlign,
+    YAxis,
     annotation_problem,
 )
 from curvis.ui.dialogs import (
@@ -76,9 +80,21 @@ PLACE_NOTES = {
     Anchor.DATA: "In the units of the axes. It moves with the data when the axes change.",
     Anchor.PAGE: "In percent of the page, from its top left corner. It stays put.",
 }
+ACROSS_NOTE = "In the units of the axis. It goes across the whole plot"
+BEHIND_NOTE = "behind the data"
 CATEGORY_NOTE = "On an axis with names, the first is at 0, the next at 1."
 NOT_SHOWN = "It is not visible now: the axes do not reach this place."
-NOTHING = "Add a text, an arrow, a line or a rectangle, here or on the graph."
+NOTHING = "Add a text, an arrow, a line, a rectangle or a band, here or on the graph."
+ADD_LABELS = {
+    AnnotationKind.TEXT: "&Text",
+    AnnotationKind.ARROW: "&Arrow",
+    AnnotationKind.LINE: "&Line",
+    AnnotationKind.RECTANGLE: "&Rectangle",
+    AnnotationKind.X_LINE: "Line at &X",
+    AnnotationKind.Y_LINE: "Line at &Y",
+    AnnotationKind.X_BAND: "&Band over X",
+    AnnotationKind.Y_BAND: "Ban&d over Y",
+}
 LINE_LABELS = {
     LineStyle.NONE: "None",
     LineStyle.SOLID: "— Solid",
@@ -96,8 +112,14 @@ def _swatch(color: str) -> QIcon:
 
 
 def annotation_label(annotation: Annotation, annotations: Sequence[Annotation] = ()) -> str:
-    """How the list shows an annotation: a text by what it says, the others with a number
-    when there are more of the kind among ``annotations``."""
+    """How the list shows an annotation: a text by what it says, a line or band across the
+    plot by its values, the others with a number when there are more of the kind among
+    ``annotations``."""
+    if annotation.kind.across is not None:
+        what = "Band" if annotation.kind.is_band else "Line"
+        values = " to ".join(f"{v:.6g}" for v in annotation.values)
+        side = "right " if annotation.axis is YAxis.RIGHT and annotation.kind.across else ""
+        return f"{what}: {side}{'XY'[annotation.kind.across]} = {values}"
     if annotation.kind is AnnotationKind.TEXT:
         return f"Text: {' '.join(annotation.text.split())}"
     same = [a.id for a in annotations if a.kind is annotation.kind]
@@ -146,7 +168,9 @@ class AnnotationsPage(QWidget):
         self.add_button = QPushButton("&Add…")
         self.add_menu = QMenu(self.add_button)
         for kind in AnnotationKind:
-            self.add_menu.addAction(f"&{kind.label}", functools.partial(self.add, kind))
+            if kind is AnnotationKind.X_LINE:
+                self.add_menu.addSeparator()
+            self.add_menu.addAction(ADD_LABELS[kind], functools.partial(self.add, kind))
         self.add_button.setMenu(self.add_menu)
         self.remove_button = QPushButton("&Remove")
         self.up_button = QPushButton("Move &up")
@@ -179,18 +203,24 @@ class AnnotationsPage(QWidget):
                 self.anchor.count() - 1, ANCHOR_TIPS[anchor], Qt.ItemDataRole.ToolTipRole
             )
         self.anchor.setToolTip("What it stays with when the axes or the size of the graph change")
-        anchor_row = QHBoxLayout()
-        anchor_row.addWidget(self.anchor)
-        anchor_row.addStretch(1)
-        form.addRow(buddy_label("A&nchored to", self.anchor), anchor_row)
+        self.anchor_row = QHBoxLayout()
+        self.anchor_row.addWidget(self.anchor)
+        self.anchor_row.addStretch(1)
+        form.addRow(buddy_label("A&nchored to", self.anchor), self.anchor_row)
+        # In place of the anchor, for a line or band at Y values on a graph with two Y axes.
+        self.y_axis = QComboBox()
+        for y_side in YAxis:
+            self.y_axis.addItem(y_side.label, y_side)
+        self.y_axis.setToolTip("The Y axis whose values it follows")
+        self.y_axis_row = QHBoxLayout()
+        self.y_axis_row.addWidget(self.y_axis)
+        self.y_axis_row.addStretch(1)
+        form.addRow(buddy_label("&Y axis", self.y_axis), self.y_axis_row)
         self.place: list[QLineEdit] = []
         row = QHBoxLayout()
-        names = ("X", "Y", "X of the other end", "Y of the other end")
         self.to_label = QLabel("to")
-        for i, name in enumerate(names):
+        for i in range(4):
             edit = QLineEdit()
-            edit.setAccessibleName(name)
-            edit.setToolTip(name)
             edit.setMaximumWidth(FIELD_WIDTH * 3 // 5)
             edit.textEdited.connect(lambda _t: self._on_place())
             if i == 2:
@@ -199,7 +229,8 @@ class AnnotationsPage(QWidget):
             self.place.append(edit)
         row.setSpacing(SPACING // 2)
         row.addStretch(1)
-        form.addRow(buddy_label("&Place (X, Y)", self.place[0]), row)
+        self.place_label = buddy_label("&Place (X, Y)", self.place[0])
+        form.addRow(self.place_label, row)
         self.color = QComboBox()
         color_row = QHBoxLayout()
         color_row.addWidget(self.color)
@@ -260,10 +291,18 @@ class AnnotationsPage(QWidget):
         outer.addWidget(self.error)
         self.note = secondary_label()
         outer.addWidget(self.note)
-        for combo in (self.anchor, self.color, self.line_style, self.fill, self.text_align):
+        for combo in (
+            self.anchor,
+            self.y_axis,
+            self.color,
+            self.line_style,
+            self.fill,
+            self.text_align,
+        ):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.text_edit.textEdited.connect(lambda _t: self._on_text())
         self.anchor.activated.connect(lambda _i: self._on_anchor())
+        self.y_axis.activated.connect(lambda _i: self._on_y_axis())
         self.text_align.activated.connect(lambda _i: self._on_align())
         self.color.activated.connect(lambda _i: self._on_color("color", self.color))
         self.fill.activated.connect(lambda _i: self._on_color("fill", self.fill))
@@ -288,6 +327,7 @@ class AnnotationsPage(QWidget):
             self.down_button,
             self.text_edit,
             self.anchor,
+            self.y_axis,
             *self.place,
             self.color,
             self.line_style,
@@ -345,9 +385,11 @@ class AnnotationsPage(QWidget):
         self.form.setRowVisible(self.text_field, text)
         self.form.setRowVisible(self.size_row, text)
         self.form.setRowVisible(self.line_row, not text)
-        self.form.setRowVisible(self.fill_row, rectangle)
-        for other in (self.to_label, *self.place[2:]):
-            other.setVisible(not text)
+        self.form.setRowVisible(self.fill_row, rectangle or kind.is_band)
+        self.form.setRowVisible(self.anchor_row, kind.across is None)
+        two_axes = self._spec().has_right_axis
+        self.form.setRowVisible(self.y_axis_row, kind.across == 1 and two_axes)
+        self._set_place_fields(kind)
         if annotation is None:
             for edit in self.place:
                 edit.clear()
@@ -358,16 +400,19 @@ class AnnotationsPage(QWidget):
             self.text_edit.set_title(annotation.text, annotation.spans)
         with QSignalBlocker(self.anchor):
             self.anchor.setCurrentIndex(self.anchor.findData(annotation.anchor))
+        with QSignalBlocker(self.y_axis):
+            self.y_axis.setCurrentIndex(self.y_axis.findData(annotation.axis))
         with QSignalBlocker(self.text_align):
             self.text_align.setCurrentIndex(self.text_align.findData(annotation.align))
         self._load_place(annotation)
         self._fill_colors(self.color, style.color, AUTO)
-        self._fill_colors(self.fill, style.fill, NO_FILL)
+        self._fill_colors(self.fill, style.fill, AUTO if kind.is_band else NO_FILL)
         with QSignalBlocker(self.line_style):
             self.line_style.clear()
             for choice, label in LINE_LABELS.items():
-                # A rectangle without a line needs a fill.
-                if choice is not LineStyle.NONE or (rectangle and style.fill is not None):
+                # A rectangle without a line needs a fill; a band always has one.
+                filled = kind.is_band or (rectangle and style.fill is not None)
+                if choice is not LineStyle.NONE or filled:
                     self.line_style.addItem(label, choice)
             self.line_style.setCurrentIndex(self.line_style.findData(style.line_style))
         opacity = style.fill_opacity
@@ -378,13 +423,35 @@ class AnnotationsPage(QWidget):
         ):
             with QSignalBlocker(spin):
                 spin.setValue(value)
-        self.fill_opacity.setEnabled(style.fill is not None)
+        self.fill_opacity.setEnabled(style.fill is not None or kind.is_band)
         self._show_note()
+
+    def _place_fields(self, kind: AnnotationKind) -> list[QLineEdit]:
+        """The fields of the values that place an annotation of ``kind``, in order."""
+        first, second = self.place[:2], self.place[2:]
+        if kind.across is not None:
+            first, second = first[:1], second[:1]
+        one = kind in (AnnotationKind.TEXT, AnnotationKind.X_LINE, AnnotationKind.Y_LINE)
+        return first if one else first + second
+
+    def _set_place_fields(self, kind: AnnotationKind) -> None:
+        """Show the fields ``kind`` needs, each named for what it holds."""
+        fields = self._place_fields(kind)
+        axes = "XY" if kind.across is None else "XY"[kind.across]
+        end = " of the other edge" if kind.is_band else " of the other end"
+        names = [*axes, *(f"{axis}{end}" for axis in axes)]
+        for edit, name in zip(fields, names, strict=False):
+            edit.setAccessibleName(name)
+            edit.setToolTip(name)
+        for edit in self.place:
+            edit.setVisible(edit in fields)
+        self.to_label.setVisible(self.place[2] in fields)
+        self.place_label.setText(f"&Place ({', '.join(axes)})")
 
     def _load_place(self, annotation: Annotation) -> None:
         scale = 100.0 if annotation.anchor is Anchor.PAGE else 1.0
-        values = [v * scale for point in annotation.points for v in point]
-        for edit, value in zip(self.place, values, strict=False):
+        values = [v * scale for v in annotation.values]
+        for edit, value in zip(self._place_fields(annotation.kind), values, strict=True):
             with QSignalBlocker(edit):
                 edit.setText(f"{value:.10g}")
 
@@ -393,7 +460,11 @@ class AnnotationsPage(QWidget):
         if annotation is None:
             return
         note = PLACE_NOTES[annotation.anchor]
-        if annotation.anchor is Anchor.DATA and _has_categories(spec):
+        across = annotation.kind.across
+        if across is not None:
+            note = f"{ACROSS_NOTE}{f', {BEHIND_NOTE}' if annotation.kind.is_band else ''}."
+        names = _names_axis(spec)
+        if annotation.anchor is Anchor.DATA and names is not None and across in (None, names):
             note = f"{note} {CATEGORY_NOTE}"
         if frame is not None and not is_shown(spec, annotation, frame):
             note = f"{note} {NOT_SHOWN}"
@@ -449,7 +520,7 @@ class AnnotationsPage(QWidget):
         annotation = self.selected
         if annotation is None:
             return
-        edits = self.place[: 2 * len(annotation.points)]
+        edits = self._place_fields(annotation.kind)
         try:
             values = [float(edit.text().strip().replace(",", ".")) for edit in edits]
         except ValueError:
@@ -457,8 +528,7 @@ class AnnotationsPage(QWidget):
             return
         if annotation.anchor is Anchor.PAGE:
             values = [v / 100 for v in values]
-        x, y, x2, y2 = [*values, annotation.x2, annotation.y2][:4]
-        self._set(replace(annotation, x=x, y=y, x2=x2, y2=y2))
+        self._set(annotation.with_values(values))
 
     def _on_anchor(self) -> None:
         annotation, frame = self.selected, self._frame()
@@ -466,6 +536,14 @@ class AnnotationsPage(QWidget):
             self._load_options()
             return
         if self._set(anchored(annotation, frame, Anchor(self.anchor.currentData()))):
+            self._load_options()
+
+    def _on_y_axis(self) -> None:
+        annotation, frame = self.selected, self._frame()
+        if annotation is None or frame is None:
+            self._load_options()
+            return
+        if self._set(on_axis(annotation, frame, YAxis(self.y_axis.currentData()))):
             self._load_options()
 
     def _on_align(self) -> None:
@@ -490,23 +568,32 @@ class AnnotationsPage(QWidget):
                 self._load_options()
                 return
         changes: dict[str, Any] = {key: value}
-        if key == "fill" and value is None and annotation.style.line_style is LineStyle.NONE:
+        rectangle = annotation.kind is AnnotationKind.RECTANGLE
+        no_line = annotation.style.line_style is LineStyle.NONE
+        if key == "fill" and value is None and rectangle and no_line:
             changes["line_style"] = LineStyle.SOLID  # else nothing of it is left
         self._edit_style(**changes)
         self._load_options()
 
     def add(self, kind: AnnotationKind) -> None:
-        """Add an annotation in the middle of the plot, anchored to the data."""
+        """Add an annotation in the middle of the plot, anchored to the data (a line across
+        the plot at 0, where the axis shows it)."""
         frame = self._frame()
         if frame is None:
             return
         text = NEW_TEXT if kind is AnnotationKind.TEXT else ""
-        annotation = new_annotation(kind, frame, frame.plot.center, text=text)
+        if kind.across is not None:
+            annotation = new_across(self._spec(), kind, frame)
+        else:
+            annotation = new_annotation(kind, frame, frame.plot.center, text=text)
         self._apply(self._spec().with_annotation(annotation))
         self.load(annotation.id)
         if kind is AnnotationKind.TEXT:
             self.text_edit.setFocus()
             self.text_edit.selectAll()
+        elif kind.across is not None:
+            self.place[0].setFocus()
+            self.place[0].selectAll()
 
     def remove(self) -> None:
         annotation, row = self.selected, self.list.currentRow()
@@ -528,10 +615,13 @@ class AnnotationsPage(QWidget):
         self.load(order[row + by].id)
 
 
-def _has_categories(spec: ChartSpec) -> bool:
+def _names_axis(spec: ChartSpec) -> int | None:
+    """Which axis has names instead of numbers: 0 (X), 1 (Y) or None."""
     from curvis.charts.style import X, number_axes
 
-    return X not in number_axes(spec)
+    if X in number_axes(spec):
+        return None
+    return 1 if spec.variant in HORIZONTAL_VARIANTS else 0
 
 
 __all__ = ("AnnotationsPage", "annotation_label")

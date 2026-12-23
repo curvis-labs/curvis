@@ -108,16 +108,19 @@ def dose_response_graph(window: MainWindow) -> None:
 
 
 def annotated_graph(window: MainWindow) -> None:
-    """The dose-response graph with a threshold, and an arrow and a text at a point."""
+    """The dose-response graph with a line at 50, a band over a range of doses, and an arrow
+    and a text at a point."""
     dose_response_graph(window)
     pump(QApplication.instance(), window)  # type: ignore[arg-type]
     tab = window.current_tab
     assert tab is not None
     doc = tab.document
     red = AnnotationStyle(color="#d55e00", line_width=1.5)
+    orange = AnnotationStyle(fill="#e69f00", line_style=LineStyle.NONE)
     dashed = AnnotationStyle(color="#7f7f7f", line_style=LineStyle.DASH)
     for annotation in (
-        Annotation(AnnotationKind.LINE, 1e-6, 50.0, 1e6, 50.0, style=dashed),
+        Annotation(AnnotationKind.X_BAND, 1.0, 0.0, 10.0, 0.0, style=orange),
+        Annotation(AnnotationKind.Y_LINE, 0.0, 50.0, style=dashed),
         Annotation(AnnotationKind.ARROW, 0.12, 74.0, 1.0, 53.0, style=red),
         Annotation(AnnotationKind.TEXT, 0.015, 88.0, text="Half response", style=red),
     ):

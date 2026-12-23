@@ -556,7 +556,9 @@ def variant_problem(
 def _turned(annotation: Annotation) -> Annotation:
     """``annotation`` on the graph with its axes swapped (bars turned on their side)."""
     a = annotation
-    return a if a.anchor is Anchor.PAGE else replace(a, x=a.y, y=a.x, x2=a.y2, y2=a.x2)
+    if a.anchor is Anchor.PAGE:
+        return a
+    return replace(a, kind=a.kind.turned, x=a.y, y=a.x, x2=a.y2, y2=a.x2)
 
 
 def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartSpec:

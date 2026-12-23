@@ -24,11 +24,15 @@ version opens in every later version.
   pointing at its value when the axes change, or to the page. *Match style* can copy their
   look. Select several to move them or line them up with each other; the lines of a text can
   be left, centered or right-aligned.
+- **Lines and bands at axis values**: mark a value with a line across the plot (such as
+  Y = 0) or shade a range (such as X = 1 to 2) with *Annotate graph*. They snap to the
+  ticks, take exact values in the Format dialog and follow the axes; bands are drawn behind
+  the data.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
-  together. The right axis has its own title, range, scale, ticks, number format and break.
-  *Match style* copies its look between graphs that have one. Projects are saved in
-  format 30; older projects open unchanged.
+  together. The right axis has its own title, range, scale, ticks, number format and break,
+  and lines and bands at Y values can follow it. *Match style* copies its look between graphs
+  that have one. Projects are saved in format 31; older projects open unchanged.
 
 - **Format what you click**: double-click or right-click the title, an axis or the graph
   to open the Format dialog on those options, with the series you clicked selected.

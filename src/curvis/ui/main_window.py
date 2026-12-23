@@ -157,6 +157,10 @@ ANNOTATE_ACTIONS = {
     "graph.annotate.arrow": (AnnotationKind.ARROW, "Add &arrow"),
     "graph.annotate.line": (AnnotationKind.LINE, "Add &line"),
     "graph.annotate.rectangle": (AnnotationKind.RECTANGLE, "Add &rectangle"),
+    "graph.annotate.x_line": (AnnotationKind.X_LINE, "Add line at &X"),
+    "graph.annotate.y_line": (AnnotationKind.Y_LINE, "Add line at &Y"),
+    "graph.annotate.x_band": (AnnotationKind.X_BAND, "Add &band over X"),
+    "graph.annotate.y_band": (AnnotationKind.Y_BAND, "A&dd band over Y"),
 }
 """The kinds of annotation of the *Annotate graph* menu."""
 ALIGN_ACTIONS = {
@@ -668,6 +672,8 @@ class MainWindow(QMainWindow):
         self.annotate_menu = QMenu("&Annotate graph", self)
         for action_id, (kind, text) in ANNOTATE_ACTIONS.items():
             r.register(action_id, text, self._annotate_call(kind), category="Annotate graph")
+            if kind is AnnotationKind.X_LINE:
+                self.annotate_menu.addSeparator()
             self.annotate_menu.addAction(r.action(action_id))
         self.annotate_menu.addSeparator()
         for action_id, (how, text) in ALIGN_ACTIONS.items():

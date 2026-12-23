@@ -816,6 +816,33 @@ def test_symbol_menu_inserts_at_the_cursor(qtbot: QtBot, context: Context) -> No
     assert dialog.spec.x_axis.title == "Dose (µ\u03b1M)"
 
 
+def test_lines_and_bands_are_placed_by_their_values(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.Y_LINE)
+    x, _y, x2, _y2 = page.place
+    assert page.place_label.text() == "&Place (Y)" and x.accessibleName() == "Y"
+    assert [e.isHidden() for e in page.place] == [False, True, True, True]
+    assert page.anchor.isHidden()
+    x.setText("0")
+    x.textEdited.emit("0")
+    assert dialog.spec.annotations[0].values == (0,)
+    assert page.list.item(0).text() == "Line: Y = 0"
+    page.add(AnnotationKind.X_BAND)
+    assert [e.isHidden() for e in page.place] == [False, True, False, True]
+    for edit, value in ((x, "1"), (x2, "2")):
+        edit.setText(value)
+        edit.textEdited.emit(value)
+    band = dialog.spec.annotations[1]
+    assert band.values == (1, 2) and page.list.item(1).text() == "Band: X = 1 to 2"
+    assert page.fill.currentText() == "Auto" and page.fill_opacity.isEnabled()
+    x2.setText("1")
+    x2.textEdited.emit("1")
+    assert page.error.text() == "A band needs two different values."
+    assert dialog.spec.annotations[1] == band
+
+
 def test_an_annotation_text_can_have_several_lines(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(ANNOTATIONS)
@@ -1766,3 +1793,23 @@ def test_the_edit_style_dialog_edits_a_right_axis(qtbot: QtBot, context: Context
     assert dialog.edited_style().y2_axis.suffix == " g"
     dialog.set_section(SERIES)
     assert dialog.y_axis_side.isHidden()
+
+
+def test_a_line_at_y_can_follow_the_right_axis(qtbot: QtBot, context: Context) -> None:
+    from tests.ui.dialog_samples import SAMPLES
+
+    dialog = SAMPLES["format_annotations_right_axis"](context)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert isinstance(dialog, FormatDialog)
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    page = dialog.annotations_page
+    line = page.selected
+    assert line is not None and line.kind is AnnotationKind.Y_LINE
+    assert page.y_axis.isVisible() and page.y_axis.currentData() == YAxis.LEFT
+    page.y_axis.setCurrentIndex(page.y_axis.findData(YAxis.RIGHT))
+    page.y_axis.activated.emit(page.y_axis.currentIndex())
+    moved = page.selected
+    assert moved is not None and moved.axis is YAxis.RIGHT and moved.y != line.y
+    item = page.list.currentItem()
+    assert item is not None and item.text().startswith("Line: right Y = ")
