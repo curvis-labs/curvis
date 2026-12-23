@@ -192,7 +192,8 @@ ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
-ONE_PANEL = "Select one panel first"
+ONE_PANEL = "Select one panel with a graph first"
+ONE_IMAGE = "Select one panel with an image first"
 NOTHING_ON_LAYOUT = "Put a graph on the layout first"
 LAYOUT_ACTIONS = (
     "layout.rename",
@@ -202,6 +203,7 @@ LAYOUT_ACTIONS = (
     "layout.letters",
     "layout.annotate",
     "layout.text",
+    "layout.import_image",
 )
 """Actions that need a layout shown in the current tab."""
 PAGE_ACTIONS = {
@@ -944,6 +946,8 @@ class MainWindow(QMainWindow):
             ("layout.delete", "&Delete layout…", DocumentTab.delete_layout),
             ("layout.page_setup", "Page &setup…", DocumentTab.page_setup),
             ("layout.go_to_graph", "&Go to graph", DocumentTab.go_to_graph),
+            ("layout.import_image", "&Import image…", DocumentTab.import_images),
+            ("layout.crop_image", "&Crop image…", DocumentTab.crop_image),
             ("layout.remove_panels", "Re&move from layout", DocumentTab.remove_selected_panels),
         ):
             r.register(action_id, text, self._tab_call(method), category="Layout")
@@ -1015,6 +1019,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addActions([a("layout.page"), a("layout.page_setup")])
         menu.addActions([a("layout.letters"), a("layout.annotate")])
+        menu.addActions([a("layout.import_image"), a("layout.crop_image")])
         menu.addSeparator()
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
@@ -1885,7 +1890,9 @@ class MainWindow(QMainWindow):
         chosen = tab.selected_panel_count if tab is not None and layout is not None else 0
         states = dict.fromkeys(LAYOUT_ACTIONS, (layout is not None, NO_LAYOUT))
         states |= dict.fromkeys(DISTRIBUTE_ACTIONS, (chosen > 2, THREE_PANELS))
-        states["layout.go_to_graph"] = (chosen == 1, ONE_PANEL)
+        graph = tab is not None and tab.layout_graph_id is not None
+        states["layout.go_to_graph"] = (graph, ONE_PANEL)
+        states["layout.crop_image"] = (tab is not None and tab.image_selected, ONE_IMAGE)
         states["layout.remove_panels"] = (chosen > 0, NO_PANEL)
         page = a("layout.page")
         page.setIconText(page_label(layout.page_size) if layout is not None else "Page size")
@@ -1906,11 +1913,11 @@ class MainWindow(QMainWindow):
             states |= dict.fromkeys(ALIGN_ACTIONS, (chosen > 1 or annotated > 0, TWO_PANELS))
             for action_id, (kind, _text) in ANNOTATE_ACTIONS.items():
                 states[action_id] = (kind.across is None, ONLY_ON_GRAPHS)
-            states["graph.format"] = (chosen == 1, ONE_PANEL)
+            states["graph.format"] = (graph, ONE_PANEL)
             others = len(tab.document.graphs) > 1 or tab.document.styles or self.settings.styles
             states["graph.match_style"] = (
-                bool(layout.panels and others),
-                NOTHING_TO_MATCH if layout.panels else NOTHING_ON_LAYOUT,
+                bool(layout.graph_ids and others),
+                NOTHING_TO_MATCH if layout.graph_ids else NOTHING_ON_LAYOUT,
             )
             for action_id in ("view.next_pane", "view.previous_pane"):
                 a(action_id).setEnabled(True)

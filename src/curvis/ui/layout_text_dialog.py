@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from curvis.charts.fonts import FONTS
 from curvis.charts.layout import LayoutSpec, LetterStyle
 from curvis.charts.page import page_spec, with_page_spec
+from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.render_qt.layout_view import LayoutView, Source
 from curvis.charts.spec import MAX_TEXT_SIZE, MIN_TEXT_SIZE, ChartSpec
 from curvis.ui.annotations_page import AnnotationsPage
@@ -52,7 +53,8 @@ FONT_NOTE = "The graphs keep their own fonts and text sizes. Match style makes t
 
 class LayoutTextDialog(QDialog):
     """Changes the letters and the annotations of ``layout``. ``source`` gives what its
-    panels draw and ``values`` the calculated values a text can show."""
+    panels draw and ``values`` the calculated values a text can show;
+    ``pictures`` draws the images."""
 
     def __init__(
         self,
@@ -60,6 +62,7 @@ class LayoutTextDialog(QDialog):
         source: Callable[[str], Source | None],
         values: ValueSource,
         parent: QWidget | None = None,
+        pictures: ImagePictures | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Letters and annotations")
@@ -75,7 +78,7 @@ class LayoutTextDialog(QDialog):
         left, right = columns(self.skeleton.body)
         box = QGroupBox("Preview")
         inside = QVBoxLayout(box)
-        self.preview = LayoutView(source, lambda _graph_id: None, box, preview=True)
+        self.preview = LayoutView(source, lambda _id: None, box, pictures=pictures, preview=True)
         inside.addWidget(self.preview)
         self._show()
         self.stack = QStackedWidget(self)

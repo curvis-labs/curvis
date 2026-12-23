@@ -88,6 +88,8 @@ LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
     Button("layout.go_to_graph", "go_to_graph"),
     Button("layout.remove_panels", "remove_panel"),
     Button("layout.letter_panels", "letters", "Letter"),
+    Button("layout.import_image", "import_image"),
+    Button("layout.crop_image", "crop", "Crop image"),
 )
 """The buttons in the side panel of a layout (with *Format graph*)."""
 GRAPH_BUTTONS: tuple[Button, ...] = (

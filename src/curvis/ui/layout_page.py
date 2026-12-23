@@ -19,7 +19,9 @@ from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
 from curvis.analysis.result import DEFAULT_P_DISPLAY
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction, aligned, distributed, free_place
+from curvis.charts.images import GOOD_DPI, MM_PER_INCH, ProjectImage, aspect_of, fitted
 from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, Panel
+from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.render_qt.layout_view import LayoutView, Source
 from curvis.charts.spec import Annotation, AnnotationKind
 from curvis.core import (
@@ -28,7 +30,7 @@ from curvis.core import (
     Document,
     add_panels,
     delete_layout_annotations,
-    graph_name,
+    panel_name,
     remove_panels,
     set_layout_annotations,
     set_panels,
@@ -40,11 +42,14 @@ from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
     from curvis.compute.graph_engine import GraphEngine
+    from curvis.compute.scheduler import Scheduler
 
 PANEL_WIDTH = 290
 """Starting width of the side panel."""
 NEW_PANEL_MM = 88.0
 """A new panel is at most this wide: two fit beside each other on a double column."""
+SMALL_IMAGE_MM = 30.0
+"""An image with few pixels is still put on the page this wide."""
 
 
 def off_page_note(layout: LayoutSpec) -> str:
@@ -73,6 +78,16 @@ def new_panel_size(layout: LayoutSpec, aspect: float) -> tuple[float, float]:
     return max(width, MIN_PANEL_MM), max(height, MIN_PANEL_MM)
 
 
+def new_image_size(layout: LayoutSpec, image: ProjectImage) -> tuple[float, float]:
+    """The size in mm of a new panel for the whole of ``image``: as a new graph, but no
+    larger than it is sharp at 300 dpi, unless it would then be hard to see."""
+    aspect = aspect_of(image)
+    width = min(NEW_PANEL_MM, layout.width)
+    if not image.format.is_vector:
+        width = min(width, max(image.width / GOOD_DPI * MM_PER_INCH, SMALL_IMAGE_MM))
+    return fitted(min(width, layout.height * aspect), aspect)
+
+
 class LayoutPage(AnnotationTools, QWidget):
     """The page and the side panel of the layout shown."""
 
@@ -81,6 +96,12 @@ class LayoutPage(AnnotationTools, QWidget):
     """Other panels are selected."""
     format_requested = Signal(str, object, object)
     """(graph id, ChartPart or None, sources of the series pointed at)"""
+    files_dropped = Signal(object, float, float)
+    """(paths, x, y): image files were dropped on the page, in mm."""
+    crop_requested = Signal(str)
+    """(panel id)"""
+    delete_image_requested = Signal(str)
+    """(image id)"""
     annotation_changed = Signal(object, str)
     """(annotations, how: "Move", "Resize", "Change")"""
     annotation_deleted = Signal(object)
@@ -96,19 +117,23 @@ class LayoutPage(AnnotationTools, QWidget):
         engine: GraphEngine | None,
         execute: Callable[[Command], bool],
         parent: QWidget | None = None,
+        scheduler: Scheduler | None = None,
     ) -> None:
         super().__init__(parent)
         self.document = document
         self.engine = engine
+        self.scheduler = scheduler
         self._execute = execute
         self._layout_id: str | None = None
         self._actions: Mapping[str, QAction] = {}
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setChildrenCollapsible(False)
-        self.view = LayoutView(self.source, self._new_size, self.splitter)
+        self.view = LayoutView(
+            self.source, self._new_size, self.splitter, pictures=self.image_pictures()
+        )
         self.annotations = self.view.annotations
         self.text_editor = None
-        self.panel = LayoutPanel(document, self.source, self.splitter)
+        self.panel = LayoutPanel(document, self.source, self.splitter, self.image_pictures())
         self.panel.setMinimumWidth(250)
         self.splitter.addWidget(self.view)
         self.splitter.addWidget(self.panel)
@@ -122,9 +147,12 @@ class LayoutPage(AnnotationTools, QWidget):
         self.view.changed.connect(self.change_panels)
         self.view.remove_requested.connect(self.remove)
         self.view.dropped.connect(self.add_graph_at)
+        self.view.files_dropped.connect(self.files_dropped)
+        self.view.crop_requested.connect(self.crop_requested)
         self.view.format_requested.connect(self.format_requested)
         self.view.menu_requested.connect(self._show_menu)
         self.panel.add_requested.connect(self.add_graph)
+        self.panel.delete_image_requested.connect(self.delete_image_requested)
         self.panel.changed.connect(self.change_panels)
         self.annotation_changed.connect(self.change_annotations)
         self.annotation_deleted.connect(self.delete_annotations)
@@ -142,6 +170,13 @@ class LayoutPage(AnnotationTools, QWidget):
             if engine.analysis_engine is not None:
                 engine.analysis_engine.state_changed.connect(self._on_analysis_state)
 
+    def image_pictures(self) -> ImagePictures:
+        """What draws the images of the project for one widget."""
+        return ImagePictures(self.find_image, self.scheduler, self)
+
+    def find_image(self, image_id: str) -> ProjectImage | None:
+        return next((i for i in self.document.images if i.id == image_id), None)
+
     def set_actions(self, actions: Mapping[str, QAction]) -> None:
         self._actions = actions
         self.panel.set_actions(actions)
@@ -156,6 +191,10 @@ class LayoutPage(AnnotationTools, QWidget):
     def show_layout(self, layout_id: str | None) -> None:
         self._layout_id = layout_id
         self.refresh()
+        if layout_id is None and self.document.images:
+            from curvis.io.images import forget
+
+            forget()  # decoded images take much memory
 
     def refresh(self) -> None:
         """Show the layout and the graphs as they are in the document now."""
@@ -165,7 +204,7 @@ class LayoutPage(AnnotationTools, QWidget):
             return
         self.refresh_values()
         self.view.setAccessibleName(f"Layout {layout.name}")
-        self.panel.set_used(layout.graph_ids)
+        self.panel.set_used({*layout.graph_ids, *layout.image_ids})
         self._on_selection()
 
     def refresh_values(self) -> None:
@@ -206,7 +245,11 @@ class LayoutPage(AnnotationTools, QWidget):
         return Source(spec, self.engine.data.get(graph_id), problem, waiting)
 
     def _new_size(self, graph_id: str) -> tuple[float, float] | None:
+        """The size of a new panel for a graph or an image."""
         layout = self.layout_spec
+        image = self.find_image(graph_id)
+        if image is not None:
+            return new_image_size(layout, image) if layout is not None else None
         try:
             graph = self.document.graph(graph_id)
         except KeyError:
@@ -234,19 +277,26 @@ class LayoutPage(AnnotationTools, QWidget):
 
     @property
     def selected_graph_id(self) -> str | None:
-        """The graph of the one panel selected."""
+        """The graph of the one panel selected (None: it shows an image)."""
         chosen = self.selection
-        return chosen[0].graph_id if len(chosen) == 1 else None
+        return (chosen[0].graph_id or None) if len(chosen) == 1 else None
+
+    @property
+    def selected_image_panel(self) -> Panel | None:
+        """The one panel selected, if it shows an image."""
+        chosen = self.selection
+        return chosen[0] if len(chosen) == 1 and chosen[0].image_id else None
 
     def _on_selection(self) -> None:
         chosen = self.selection
         name = ""
         if len(chosen) == 1:
             try:
-                name = graph_name(self.document, chosen[0].graph_id)
+                name = panel_name(self.document, chosen[0])
             except KeyError:
                 return  # it is being removed
-        self.panel.show_selection(chosen, name)
+        image = self.find_image(chosen[0].image_id) if len(chosen) == 1 else None
+        self.panel.show_selection(chosen, name, image)
         annotations = self.annotations.selection if self.annotations is not None else ()
         if annotations:  # its editor says what is selected
             self.panel.show_annotations([annotation_label(a) for a in annotations])
@@ -275,18 +325,22 @@ class LayoutPage(AnnotationTools, QWidget):
         return done
 
     def add_graph(self, graph_id: str) -> bool:
-        """Put the graph in the first free place of the page."""
+        """Put a graph or an image in the first free place of the page."""
         layout, size = self.layout_spec, self._new_size(graph_id)
         if layout is None or size is None:
             return False
         return self.add_graph_at(graph_id, *free_place(layout, *size))
 
     def add_graph_at(self, graph_id: str, x: float, y: float) -> bool:
-        """Put the graph on the page with its corner at ``x``, ``y`` mm, and select it."""
+        """Put a graph or an image on the page with its corner at ``x``, ``y`` mm, and select
+        it."""
         size = self._new_size(graph_id)
         if size is None:
             return False
-        panel = Panel(graph_id, x, y, *size)
+        if self.find_image(graph_id) is not None:
+            panel = Panel("", x, y, *size, image_id=graph_id)
+        else:
+            panel = Panel(graph_id, x, y, *size)
         done = self._run(lambda layout_id: add_panels(self.document, layout_id, [panel]))
         if done:
             self.view.select([panel.id])
@@ -377,7 +431,9 @@ class LayoutPage(AnnotationTools, QWidget):
             self._fill_annotation_menu(menu, annotation)
             return menu
         chosen = self.selection
-        if len(chosen) == 1:
+        if self.selected_image_panel is not None:
+            menu.addAction(a["layout.crop_image"])
+        elif len(chosen) == 1:
             menu.addActions([a["graph.format"], a["layout.go_to_graph"]])
         elif chosen:
             align = menu.addMenu("&Align")
@@ -387,7 +443,9 @@ class LayoutPage(AnnotationTools, QWidget):
         else:
             menu.addAction(a["layout.page_setup"])
             menu.addAction(a["layout.text"])
-        menu.addAction(a["graph.match_style"])
+            menu.addAction(a["layout.import_image"])
+        if self.selected_image_panel is None:
+            menu.addAction(a["graph.match_style"])
         if chosen:
             menu.addAction(a["layout.letter_panels"])
             menu.addSeparator()
