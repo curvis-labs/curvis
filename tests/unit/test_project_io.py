@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 34
+    assert data["schema_version"] == SCHEMA_VERSION == 35
     assert set(data["document"]) == {
         "id",
         "name",
@@ -235,6 +235,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "analyses",
         "graphs",
         "layouts",
+        "images",
         "styles",
         "equations",
         "settings",
@@ -398,7 +399,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 34
+    assert SCHEMA_VERSION == 35
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1433,3 +1434,58 @@ def test_a_damaged_layout_is_refused(tmp_path: Path, change: Any, message: str) 
     _rewrite(path, lambda data: change(data["document"]["layouts"][0]))
     with pytest.raises(CorruptProjectError, match=f"layout 1.*{message}"):
         load(path)
+
+
+def test_images_round_trip_unchanged_and_version_34_has_none(tmp_path: Path) -> None:
+    """Format 35 stores images as the files they were, and the part a panel shows."""
+    from curvis.charts.images import Crop, ImageFormat, ProjectImage
+    from curvis.charts.layout import LayoutSpec, Panel
+
+    path = tmp_path / "v34.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    file = bytes(range(256)) * 3
+    image = ProjectImage("Gel 1", ImageFormat.TIFF, 640.0, 480.0, file)
+    scheme = ProjectImage("Scheme", ImageFormat.SVG, 12.5, 7.25, b"<svg/>")
+    document.images = [image, scheme]
+    crop = Crop(0.1, 0.25, 0.9, 1.0)
+    panels = (
+        Panel(graph.id, 0, 0, 80, 40),
+        Panel("", 0, 50, 60, 4.5, image_id=image.id, crop=crop),
+    )
+    document.layouts = [LayoutSpec("Figure 1", panels=panels)]
+    save(document, path)
+    loaded = load(path)
+    assert loaded.images == document.images and loaded.layouts == document.layouts
+    with zipfile.ZipFile(path) as zf:
+        assert zf.read("images/0.tiff") == file
+
+    def without_file(data: dict[str, Any]) -> None:
+        data["document"]["images"][0]["file"] = "images/9.tiff"
+
+    def without_image(data: dict[str, Any]) -> None:
+        del data["document"]["images"][0]
+
+    for change, message in (
+        (without_file, "the file of image 1"),
+        (without_image, "an image that does not exist"),
+    ):
+        damaged = tmp_path / "damaged.cvp"
+        save(document, damaged)
+        _rewrite(damaged, change)
+        with pytest.raises(CorruptProjectError, match=message):
+            load(damaged)
+
+    document.images = []
+    document.layouts = [dataclasses.replace(document.layouts[0], panels=panels[:1])]
+    save(document, path)
+
+    def to_v34(data: dict[str, Any]) -> None:
+        data["schema_version"] = 34
+        del data["document"]["images"]
+        for panel in data["document"]["layouts"][0]["panels"]:
+            del panel["image_id"], panel["crop"]
+
+    _rewrite(path, to_v34)
+    old = load(path)
+    assert old.images == [] and old.layouts == document.layouts

@@ -47,6 +47,9 @@ class SetLayout(Command):
             known = {g.id for g in doc.graphs}
             if any(graph_id not in known for graph_id in new.graph_ids):
                 raise CommandError("A graph of this layout is gone.")
+            images = {i.id for i in doc.images}
+            if any(image_id not in images for image_id in new.image_ids):
+                raise CommandError("An image of this layout is gone.")
         self._old = doc.layouts[index] if index is not None else None
         layouts = list(doc.layouts)
         if self.remove:
@@ -150,11 +153,18 @@ def _with_panels(layout: LayoutSpec, panels: Sequence[Panel]) -> LayoutSpec:
         raise CommandError(f"{text[0].upper()}{text[1:]}.") from None
 
 
+def panel_name(doc: Document, panel: Panel) -> str:
+    """The name of the graph or the image of ``panel``; raises ``KeyError`` if it is gone."""
+    if panel.image_id:
+        return doc.image(panel.image_id).name
+    return graph_name(doc, panel.graph_id)
+
+
 def _panels_name(doc: Document, panels: Sequence[Panel]) -> str:
     if len(panels) != 1:
         return f"{len(panels)} panels"
     try:
-        return f"'{graph_name(doc, panels[0].graph_id)}'"
+        return f"'{panel_name(doc, panels[0])}'"
     except KeyError:
         return "panel"
 

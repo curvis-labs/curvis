@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from curvis.analysis.anchored import Names
 from curvis.analysis.base import Analysis
+from curvis.charts.images import ProjectImage
 from curvis.charts.layout import LayoutSpec
 from curvis.charts.spec import ChartSpec
 from curvis.charts.style import SavedStyle
@@ -36,6 +37,8 @@ class Document:
     graphs: list[ChartSpec] = field(default_factory=list)
     layouts: list[LayoutSpec] = field(default_factory=list)
     """The pages with several graphs, in the order of their tabs."""
+    images: list[ProjectImage] = field(default_factory=list)
+    """The images imported for the layouts, in the order they came."""
     settings: dict[str, JsonValue] = field(default_factory=dict)
     styles: list[SavedStyle] = field(default_factory=list)
     """The styles saved in this project (Match style), in the order they were saved."""
@@ -132,6 +135,13 @@ class Document:
             if layout.id == layout_id:
                 return layout
         raise KeyError(layout_id)
+
+    def image(self, image_id: str) -> ProjectImage:
+        """The image with ``image_id``; raises ``KeyError`` if there is none."""
+        for image in self.images:
+            if image.id == image_id:
+                return image
+        raise KeyError(image_id)
 
     def layouts_with(self, graph_ids: Collection[str]) -> list[LayoutSpec]:
         """The layouts that show any of the graphs ``graph_ids``."""

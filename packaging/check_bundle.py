@@ -23,6 +23,7 @@ LIBRARIES = (
     "matplotlib.backends.backend_agg",  # PNG export
     "matplotlib.backends.backend_pdf",  # PDF export (loaded by name in savefig)
     "matplotlib.backends.backend_svg",  # SVG export (loaded by name in savefig)
+    "PIL.JpegImagePlugin",  # images on layouts
     "PIL.PngImagePlugin",  # PNG export (Pillow loads its formats by name)
     "PIL.TiffImagePlugin",  # TIFF export
     "PIL.ImageCms",  # CMYK TIFF export
