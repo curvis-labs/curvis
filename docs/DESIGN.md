@@ -546,12 +546,22 @@ are disabled with a reason.
   *Y*, *Width* and *Height* in mm, *Format graph*, *Go to graph* and *Remove from layout*;
   several have *Align* and *Distribute* (icon buttons, tooltip with the name) and *Remove from
   layout*. A selected annotation shows its name and how to move or change it.
+- **Images.** *Import image* (icon button beside the filter) or files dropped on the page. They
+  are listed under *Images*, after the tables; Delete or the right-click menu deletes one from
+  the project. An image keeps its proportions, so it has handles at its corners only. Selected,
+  it has *Crop image* in place of the graph buttons, and its resolution under the size, with ⚠
+  below 300 dpi. A new image is at most as large as it is sharp at 300 dpi,
+  but no less than 30 mm wide.
+- **Crop image dialog** (Enter or a double-click): the image with a frame to drag at the left,
+  what is cut off darkened, and the four edges in pixels (an SVG: in its own
+  units) at the right. *Show
+  whole image* undoes the crop. The scale on the page stays the same.
 - **Feedback.** A note at the bottom of the side panel says when panels reach past the page, or
   when a calculated value in a text is no longer in the results. Deleting an analysis or a table
   names the layouts whose texts use its values.
   Every change is one undo step named after it (“Move 2 panels”).
 - **Keyboard.** Arrows move the selection 1 mm (Shift: 10 mm), Tab selects the next panel and then
-  the annotations, Enter opens the Format dialog, Delete removes, Ctrl+A selects all, Esc none, F6 goes between the
+  the annotations, Enter opens the Format dialog (an image: Crop image), Delete removes, Ctrl+A selects all, Esc none, F6 goes between the
   page and the side panel.
 - **Drawing.** Each panel is drawn by itself, so an edit redraws only the panels it changes, one
   after another. Until the new one is there a panel keeps its last image.
