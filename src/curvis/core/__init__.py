@@ -65,6 +65,7 @@ from curvis.core.graph_commands import (
     graph_names,
     remove_graph,
     rename_graph,
+    set_legend_label,
     set_series_visible,
 )
 from curvis.core.style_commands import (
@@ -147,6 +148,7 @@ __all__ = [
     "rename_graph",
     "rename_style",
     "save_style",
+    "set_legend_label",
     "set_series_visible",
     "write_interpolated",
 ]

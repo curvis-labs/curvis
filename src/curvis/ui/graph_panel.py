@@ -29,10 +29,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.richtext import TextSpan
 from curvis.charts.spec import ChartSpec
 from curvis.core import Document, default_graph_names
 from curvis.ui.dialogs import SPACING, secondary_label
 from curvis.ui.inline_edit import InlineEditor
+from curvis.ui.title_field import InlineTitleEditor
 from curvis.ui.toolbar_icons import ICON_SIZE
 
 if TYPE_CHECKING:
@@ -61,6 +63,8 @@ class GraphPanel(QWidget):
     current_changed = Signal()
     rename_requested = Signal(str)
     """(graph id): *Rename graph* was chosen in the graph list's context menu."""
+    label_requested = Signal(str)
+    """(series source): the name of a legend entry was double-clicked."""
     match_requested = Signal(str)
     """(graph id): *Match style…* was chosen in the graph list's context menu."""
 
@@ -95,6 +99,8 @@ class GraphPanel(QWidget):
         self.combo.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.combo.customContextMenuRequested.connect(lambda _pos: self._show_menu())
         self.editor: InlineEditor | None = None
+        self.label_editor: InlineTitleEditor | None = None
+        self._label_source = ""
         self.badge = secondary_label(RECALCULATING, self)
         self.badge.setWordWrap(False)
         self.badge.hide()
@@ -180,6 +186,36 @@ class GraphPanel(QWidget):
         self.editor.setAccessibleName("Graph name")
         return self.editor
 
+    def edit_label(
+        self,
+        source: str,
+        label: tuple[str, tuple[TextSpan, ...]],
+        name: str,
+        commit: Callable[[str, tuple[TextSpan, ...], int], None],
+    ) -> InlineTitleEditor | None:
+        """Edit the label of the legend entry of the series ``source`` in place: it shows
+        ``label`` now, and is called ``name`` in the table (None: the legend shown does not
+        list it)."""
+        rect = self.chart.label_rect(source) if self.chart is not None else None
+        if self.chart is None or rect is None:
+            return None
+        self.label_editor = InlineTitleEditor(
+            self.chart, rect.toRect(), "Legend label", commit, restore_focus=self.combo
+        )
+        self._label_source = source
+        self.label_editor.open(*label, name)
+        return self.label_editor
+
+    def _follow_label(self) -> None:
+        """Keep an open label field over its label when the graph is drawn again (the
+        label before it was changed, or the data)."""
+        editor = self.label_editor
+        if editor is None or editor.is_closed or self.chart is None:
+            return
+        rect = self.chart.label_rect(self._label_source)
+        if rect is not None:
+            editor.place(rect.toRect())
+
     def context_menu(self) -> QMenu | None:
         """The graph list's menu: *Rename graph* and *Match style…* (None while no graph
         is shown)."""
@@ -260,6 +296,8 @@ class GraphPanel(QWidget):
             self.chart = ChartView(self.stack)
             self.chart.series_toggled.connect(self._on_series_toggled)
             self.chart.double_clicked.connect(self.format_requested)
+            self.chart.labels_editable = True
+            self.chart.label_activated.connect(self.label_requested)
             # The plot leaves right-clicks to the chart around it.
             self.chart.plot_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             self.chart.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -288,6 +326,7 @@ class GraphPanel(QWidget):
         stale = engine is not None and engine.is_stale(graph_id)
         if data is None or not stale or chart.spec is None or chart.spec.id != graph_id:
             chart.render_chart(spec, data)
+            self._follow_label()
         notes = [error] if error else list(data.notes if data is not None else ())
         if chart.message:
             notes.append(chart.message)

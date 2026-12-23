@@ -151,6 +151,17 @@ def with_style(runs: Sequence[Run], bold: bool, italic: bool) -> tuple[Run, ...]
     return merge([Run(r.text, r.bold or bold, r.italic or italic, r.script) for r in runs])
 
 
+def slice_runs(runs: Sequence[Run], start: int, end: int) -> tuple[Run, ...]:
+    """Characters ``start`` to ``end`` (not included) of ``runs``, with their formats."""
+    sliced: list[Run] = []
+    at = 0
+    for run in runs:
+        text = run.text[max(start - at, 0) : max(end - at, 0)]
+        sliced.append(Run(text, run.bold, run.italic, run.script))
+        at += len(run.text)
+    return merge(sliced)
+
+
 # --- lines -------------------------------------------------------------------------------
 
 
@@ -296,7 +307,9 @@ __all__ = (
     "line_extent",
     "one_line",
     "place_line",
+    "plain_text",
     "runs_of",
+    "slice_runs",
     "spans_of",
     "spans_problem",
     "with_style",

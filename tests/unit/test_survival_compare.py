@@ -31,6 +31,7 @@ from curvis.analysis.survival.compare_analysis import (
 from curvis.charts.builder import default_spec, is_comparison, new_comparisons
 from curvis.charts.data import NO_CURVE_P, compute, gather
 from curvis.charts.legend import Corner, LegendLayout, LegendPlace, graph_layout, p_text_corner
+from curvis.charts.richtext import Run
 from curvis.charts.spec import ChartFamily, Comparisons, LegendPosition, PLabel, spec_problem
 from tests.unit.charts_tables import survival_table
 
@@ -224,7 +225,7 @@ def test_the_p_value_goes_in_a_free_corner_away_from_an_inside_legend() -> None:
     layout, legend = graph_layout(spec, data, legend_names(spec, data))  # type: ignore[arg-type]
     assert legend is not None and legend.place is LegendPlace.INSIDE
     assert p_text_corner(spec, data, layout, legend) is Corner.LOWER_LEFT  # type: ignore[arg-type]
-    taken = LegendLayout(LegendPlace.INSIDE, 9.0, ("a",), 1, corner=Corner.LOWER_LEFT)
+    taken = LegendLayout(LegendPlace.INSIDE, 9.0, ((Run("a"),),), 1, corner=Corner.LOWER_LEFT)
     assert p_text_corner(spec, data, layout, taken) is not Corner.LOWER_LEFT  # type: ignore[arg-type]
 
 

@@ -131,6 +131,8 @@ NO_GRAPH_TO_COPY = "There is no graph to copy"
 NO_GRAPH_TO_EXPORT = "There is no graph to export"
 NO_GRAPH_TO_CHANGE = "There is no graph to change"
 NO_GRAPH_TO_RENAME = "There is no graph to rename"
+NO_LABELS_TO_EDIT = "There is no graph with a legend to edit"
+LEGEND_HIDDEN = "The graph has no legend; turn it on with Show legend in Format graph"
 NO_GRAPH_TO_MATCH = "There is no graph to match"
 NOTHING_TO_MATCH = "Needs another graph or a saved style"
 NO_SAVED_STYLE = "There is no saved style to edit"
@@ -574,6 +576,12 @@ class MainWindow(QMainWindow):
             shortcut="Ctrl+Shift+M",
         )
         r.register(
+            "graph.legend_labels",
+            "Edit le&gend labels",
+            self._tab_call(DocumentTab.edit_legend_label),
+            category="Graph",
+        )
+        r.register(
             "graph.format",
             "&Format graph…",
             self._tab_call(DocumentTab.format_graph),
@@ -799,6 +807,7 @@ class MainWindow(QMainWindow):
                 a("graph.type"),
                 a("graph.comparisons"),
                 a("graph.rename"),
+                a("graph.legend_labels"),
                 a("graph.format"),
                 a("graph.match_style"),
                 a("graph.copy"),
@@ -1579,6 +1588,15 @@ class MainWindow(QMainWindow):
         ):
             a(action_id).setEnabled(has_graph)
             reasons[action_id] = reason
+        listed = False
+        if has_graph and tab is not None:
+            graphs = (g for g in tab.document.graphs if g.id == tab.current_graph_id)
+            graph = next(graphs, None)  # None while it is removed
+            listed = (
+                graph is not None and graph.show_legend and any(s.in_legend for s in graph.series)
+            )
+        a("graph.legend_labels").setEnabled(listed)
+        reasons["graph.legend_labels"] = LEGEND_HIDDEN if has_graph else NO_LABELS_TO_EDIT
         saved = bool(tab is not None and (tab.document.styles or self.settings.styles))
         matchable = has_graph and tab is not None and (len(tab.document.graphs) > 1 or saved)
         a("graph.match_style").setEnabled(matchable)

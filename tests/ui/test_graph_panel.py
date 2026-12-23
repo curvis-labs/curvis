@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QHelpEvent
 from PySide6.QtWidgets import QApplication, QDialog, QToolTip
 from pytestqt.qtbot import QtBot
@@ -13,13 +13,15 @@ from pytestqt.qtbot import QtBot
 from curvis.analysis.base import Analysis
 from curvis.analysis.fit.analyses import Hill4Params
 from curvis.charts.marks import Rect
-from curvis.charts.render_qt.chart_view import ChartView, MarksItem
+from curvis.charts.render_qt.chart_view import EDIT_LABEL_TIP, ChartView, MarksItem
+from curvis.charts.richtext import Run, Script
 from curvis.charts.spec import ChartFamily, ChartVariant, FitOverlay, Scale
 from curvis.core import AddTable, SetCellValue, add_analysis, edit_graph
 from curvis.ui.close_table_dialog import DeleteDialog
 from curvis.ui.document_tab import GRAPH_TAB, RESULTS_TAB, DocumentTab
 from curvis.ui.graph_panel import EMPTY_TEXT
 from curvis.ui.main_window import MainWindow
+from curvis.ui.title_field import InlineTitleEditor
 from tests.unit.charts_tables import column_table, replicate_table, sigmoid_table
 
 
@@ -374,3 +376,128 @@ def test_rename_needs_a_graph(window: MainWindow, tab: DocumentTab) -> None:
     window.registry.action("graph.new.xy").trigger()
     window._update_state()
     assert window.registry.action("graph.rename").isEnabled()
+
+
+# --- editing legend labels in place (step 10.2) ----------------------------------------
+
+
+def xy_graph(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> ChartView:
+    window.resize(1200, 800)
+    window.show()
+    window.registry.action("graph.new.xy").trigger()
+    settle(qtbot, tab)
+    qtbot.wait(20)
+    tab.document.undo_stack.clear()
+    return chart_of(tab)
+
+
+def label_editor(tab: DocumentTab) -> InlineTitleEditor:
+    editor = tab.graph_panel.label_editor
+    assert editor is not None and not editor.is_closed
+    return editor
+
+
+def test_double_click_a_legend_name_to_edit_it(
+    window: MainWindow, tab: DocumentTab, qtbot: QtBot
+) -> None:
+    chart = xy_graph(window, tab, qtbot)
+    formatted: list[bool] = []
+    tab.graph_panel.format_requested.disconnect()
+    tab.graph_panel.format_requested.connect(lambda: formatted.append(True))
+    source = chart.label_sources()[1]
+    rect = chart.label_rect(source)
+    assert rect is not None
+    at = rect.center().toPoint() - chart.plot_widget.pos()
+    scene = chart.plot_widget.mapToScene(at)
+    assert chart.tooltip_at(QPointF(scene)) == EDIT_LABEL_TIP
+    viewport = chart.plot_widget.viewport()
+    qtbot.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=at)
+    qtbot.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=at)
+    qtbot.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=at)
+    editor = label_editor(tab)
+    assert editor.edit.text() == "Drug" and editor.edit.textCursor().selectedText() == "Drug"
+    assert chart.rect().contains(editor.geometry())
+    qtbot.keyClicks(editor.edit, "Drug A")
+    qtbot.keyClick(editor.edit, Qt.Key.Key_Return)
+    assert editor.is_closed and not formatted
+    settle(qtbot, tab)
+    assert chart.legend_names() == ["Control", "Drug A"]
+    assert [g.name for g in tab.document.tables[0].replicate_groups] == ["Control", "Drug"]
+    assert tab.document.undo_stack.count == 1
+    tab.document.undo()
+    settle(qtbot, tab)
+    assert chart.legend_names() == ["Control", "Drug"]
+    # Elsewhere on the graph a double-click still opens the Format dialog.
+    corner = QPoint(5, 5)
+    qtbot.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=corner)
+    qtbot.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=corner)
+    qtbot.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=corner)
+    assert formatted == [True]
+
+
+def test_tab_goes_through_the_labels_and_esc_cancels(
+    window: MainWindow, tab: DocumentTab, qtbot: QtBot
+) -> None:
+    chart = xy_graph(window, tab, qtbot)
+    window._update_state()
+    window.registry.action("graph.legend_labels").trigger()
+    first = label_editor(tab)
+    assert first.edit.text() == "Control"
+    qtbot.keyClicks(first.edit, "Vehicle")
+    qtbot.keyClick(first.edit, Qt.Key.Key_Tab)
+    assert first.is_closed
+    second = label_editor(tab)
+    assert second.edit.text() == "Drug"
+    settle(qtbot, tab)  # the graph is drawn with the first label: the field stays open
+    rect = chart.label_rect(chart.label_sources()[1])
+    assert rect is not None and abs(second.geometry().center().y() - rect.center().y()) <= 2
+    assert not second.is_closed
+    qtbot.keyClicks(second.edit, "nope")
+    qtbot.keyClick(second.edit, Qt.Key.Key_Escape)
+    assert second.is_closed and chart.legend_names() == ["Vehicle", "Drug"]
+    assert tab.document.undo_stack.count == 1
+    # Shift+Tab goes back; leaving a label as it is adds no undo step.
+    tab.edit_legend_label(chart.label_sources()[1])
+    third = label_editor(tab)
+    qtbot.keyClick(third.edit, Qt.Key.Key_Backtab)
+    assert third.is_closed
+    assert label_editor(tab).edit.text() == "Vehicle"
+    # A blank label gives the name in the table back; a click elsewhere keeps it.
+    label_editor(tab).edit.setText("")
+    label_editor(tab).commit()
+    settle(qtbot, tab)
+    assert chart.legend_names() == ["Control", "Drug"]
+
+
+def test_format_keys_work_in_place(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> None:
+    """Ctrl+Shift+= is Calculate in the window, but superscript in the field."""
+    chart = xy_graph(window, tab, qtbot)
+    tab.edit_legend_label()
+    editor = label_editor(tab)
+    qtbot.keyClicks(editor.edit, "10")
+    qtbot.keyClick(
+        editor.edit,
+        Qt.Key.Key_Equal,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    qtbot.keyClicks(editor.edit, "-3")
+    qtbot.keyClick(editor.edit, Qt.Key.Key_Return)
+    settle(qtbot, tab)
+    plan = chart.legend_plan
+    assert plan is not None
+    assert plan.entries[0] == (Run("10"), Run("-3", script=Script.SUPER))
+    assert chart.legend_texts() == ["10-3", "Drug"]
+
+
+def test_editing_labels_needs_a_legend(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> None:
+    window._update_state()
+    action = window.registry.action("graph.legend_labels")
+    assert not action.isEnabled()
+    xy_graph(window, tab, qtbot)
+    window._update_state()
+    assert action.isEnabled()
+    graph = tab.document.graphs[0]
+    tab.document.execute(edit_graph(tab.document, replace(graph, show_legend=False)))
+    window._update_state()
+    assert not action.isEnabled()
+    assert not tab.edit_legend_label()

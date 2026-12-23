@@ -64,6 +64,10 @@ class GroupedLayout:
             by_slot.setdefault(p.slot, (p.color_key, p.legend_name))
         return [by_slot[s] for s in sorted(by_slot)]
 
+    def sources(self, color_key: str) -> tuple[str, ...]:
+        """The series that share the legend entry ``color_key``."""
+        return tuple(p.source for p in self.places if p.color_key == color_key)
+
 
 def _category(entry: Entry) -> str:
     return entry.category if entry.category is not None else NO_CATEGORY

@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -494,6 +494,19 @@ def _profile_intervals(data: dict[str, Any]) -> dict[str, Any]:
         params = analysis.get("params")
         if isinstance(params, dict):
             params.setdefault("intervals", "symmetric")
+    return data
+
+
+@register_migration(27)
+def _legend_labels(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 28 stores the names typed for entries of a graph's legend
+    (``legend_labels``). A format-27 graph has none: its legend shows the names in the
+    table, as before."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if isinstance(graph, dict):
+            graph.setdefault("legend_labels", [])
     return data
 
 

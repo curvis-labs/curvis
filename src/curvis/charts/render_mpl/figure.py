@@ -21,6 +21,7 @@ No pyplot: figures are made directly, so this runs in worker processes and threa
 from __future__ import annotations
 
 import functools
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -884,11 +885,12 @@ def _legend(
     handles = handles[: legend.shown]
     if legend.more:
         handles.append(Line2D([], [], linestyle="None"))  # "+12 more": no sample
-    names = list(legend.texts)
+    lines = list(legend.lines)
     if legend.columns > 1:
         # Matplotlib fills columns first; the Graph panel rows, as read.
-        order = column_major(len(names), legend.columns)
-        handles, names = [handles[i] for i in order], [names[i] for i in order]
+        order = column_major(len(lines), legend.columns)
+        handles, lines = [handles[i] for i in order], [lines[i] for i in order]
+    names = [plain_text(line) for line in lines]
     options: dict[str, Any] = {
         "ncols": legend.columns,
         "columnspacing": LEGEND_COLUMN_GAP_EM,
@@ -908,18 +910,34 @@ def _legend(
     }
     if legend.place is LegendPlace.INSIDE:
         assert legend.corner is not None
-        ax.legend(handles, names, loc=legend.corner.value, borderaxespad=LEGEND_INSET_EM, **options)
+        drawn = ax.legend(
+            handles, names, loc=legend.corner.value, borderaxespad=LEGEND_INSET_EM, **options
+        )
+        _format_legend(drawn, lines, spec)
         return
     figure = ax.get_figure()
     assert figure is not None
     below = legend.place is LegendPlace.BELOW
-    figure.legend(
+    drawn = figure.legend(
         handles,
         names,
         loc="outside lower center" if below else "outside right upper",
         borderaxespad=0.0,
         **options,
     )
+    _format_legend(drawn, lines, spec)
+
+
+def _format_legend(drawn: Any, lines: Sequence[tuple[Run, ...]], spec: ChartSpec) -> None:
+    """Draw the labels of ``drawn`` (a Matplotlib legend with ``lines``) that have
+    formatted parts as such."""
+    style = spec.text_styles.legend
+    for text, runs in zip(drawn.get_texts(), lines, strict=True):
+        if is_formatted(runs):
+            from curvis.charts.render_mpl.rich import set_rich
+
+            whole = with_style(runs, style.bold, style.italic)
+            set_rich(text, [whole], chart_font_info(spec.font), plain_height=True)
 
 
 __all__ = ("RC_PARAMS", "chart_rc", "make_figure")

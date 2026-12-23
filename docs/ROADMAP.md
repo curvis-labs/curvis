@@ -336,7 +336,11 @@ R references: inverting the fitted curve with `stats::uniroot` in the fixture sc
 This was already planned after 1.0. A series can have a legend label that differs from its column name; Match style leaves it alone.
 
 **Done when**
-- [ ] Labels can be edited in the Format dialog and in place on the legend, use formatted text, and survive renaming the column.
+- [x] Labels can be edited in the Format dialog and in place on the legend, use formatted text, and survive renaming the column.
+
+**Decided (Dec 23, 2026)**
+- A label is kept with the graph, not with the column: two graphs of a table can use different labels, and only the legend shows them. Projects are saved in format 28.
+- On grouped graphs a label names a color of the legend, for all the series that share it.
 
 ### Step 10.3 — Annotations *(format change)*
 

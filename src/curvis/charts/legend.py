@@ -58,7 +58,9 @@ from curvis.charts.axes import (
 from curvis.charts.bands import band_edges
 from curvis.charts.data import ChartData
 from curvis.charts.fill import fill_baseline
+from curvis.charts.legend_labels import LegendItem, label_runs
 from curvis.charts.marks import Marks, Polygon, Rect, bar_marks
+from curvis.charts.richtext import ELLIPSIS, Run, merge, plain_text, runs_of, slice_runs
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
@@ -125,8 +127,9 @@ class LegendLayout:
     place: LegendPlace
     text_size: float
     """Points."""
-    names: tuple[str, ...]
-    """The names of the entries listed, in order, shortened with "…" where needed."""
+    entries: tuple[tuple[Run, ...], ...]
+    """The names of the entries listed, in order, shortened with "…" where needed: each
+    the runs of its label, or of its own name (one plain run)."""
     columns: int = 1
     more: int = 0
     """Entries left out at the end, counted in a last entry (:attr:`more_text`)."""
@@ -134,22 +137,32 @@ class LegendLayout:
     """Inside: the corner of the plot the legend is in."""
 
     @property
+    def names(self) -> tuple[str, ...]:
+        """The plain text of :attr:`entries`."""
+        return tuple(plain_text(e) for e in self.entries)
+
+    @property
     def shown(self) -> int:
         """How many of the entries are listed (the first ones)."""
-        return len(self.names)
+        return len(self.entries)
 
     @property
     def more_text(self) -> str:
         return f"+{self.more} more" if self.more else ""
 
     @property
+    def lines(self) -> tuple[tuple[Run, ...], ...]:
+        """Every line of the legend: the entries, then the "+N more" entry, if any."""
+        return (*self.entries, (Run(self.more_text),)) if self.more else self.entries
+
+    @property
     def texts(self) -> tuple[str, ...]:
-        """Every line of the legend: the names, then the "+N more" entry, if any."""
-        return (*self.names, self.more_text) if self.more else self.names
+        """The plain text of :attr:`lines`."""
+        return tuple(plain_text(line) for line in self.lines)
 
     @property
     def rows(self) -> int:
-        return math.ceil(len(self.texts) / self.columns) if self.texts else 0
+        return math.ceil(len(self.lines) / self.columns) if self.lines else 0
 
     def room(self, spec: ChartSpec) -> tuple[float, float]:
         """Shares of the page width and height the legend takes from the plot."""
@@ -167,8 +180,18 @@ class LegendLayout:
 # --- names ---------------------------------------------------------------------------
 
 
-def legend_names(spec: ChartSpec, data: ChartData | None, *, hidden: bool = True) -> list[str]:
-    """The names a renderer lists in the legend of ``spec`` drawing ``data``, in order.
+type LegendName = str | Sequence[Run]
+"""A name in the legend: plain text, or the runs of a formatted label."""
+
+
+def _runs(name: LegendName) -> tuple[Run, ...]:
+    return runs_of(name) if isinstance(name, str) else tuple(name)
+
+
+def drawn_items(
+    spec: ChartSpec, data: ChartData | None, *, hidden: bool = True
+) -> list[LegendItem]:
+    """The entries a renderer lists in the legend of ``spec`` drawing ``data``, in order.
     ``hidden``: also series toggled off (the Graph panel lists them dimmed; an export
     leaves them out). Bar-family graphs list what :func:`~curvis.charts.marks.bar_marks`
     gives (toggled-off series are never listed there)."""
@@ -181,19 +204,28 @@ def legend_names(spec: ChartSpec, data: ChartData | None, *, hidden: bool = True
         return style is not None and style.in_legend and (hidden or style.visible)
 
     if spec.variant in XY_VARIANTS:
-        return [s.name for s in data.xy if listed(s.source)]
+        return [((s.source,), s.name) for s in data.xy if listed(s.source)]
     if spec.variant is ChartVariant.KAPLAN_MEIER:
-        return [c.name for c in data.survival if listed(c.source)]
+        return [((c.source,), c.name) for c in data.survival if listed(c.source)]
     if spec.family is ChartFamily.BAR:
-        return [e.name for e in bar_marks(spec, data, axes_layout(spec, data, (0.0, 0.0))).legend]
+        marks = bar_marks(spec, data, axes_layout(spec, data, (0.0, 0.0)))
+        return [(e.sources, e.name) for e in marks.legend]
     return []
+
+
+def legend_names(
+    spec: ChartSpec, data: ChartData | None, *, hidden: bool = True
+) -> list[tuple[Run, ...]]:
+    """What the legend of ``spec`` shows for each of its :func:`drawn_items`, in full: the
+    label typed for it, or its own name."""
+    return label_runs(spec, drawn_items(spec, data, hidden=hidden))
 
 
 # --- layout --------------------------------------------------------------------------
 
 
 def graph_layout(
-    spec: ChartSpec, data: ChartData | None, names: Sequence[str]
+    spec: ChartSpec, data: ChartData | None, names: Sequence[LegendName]
 ) -> tuple[AxesLayout, LegendLayout | None]:
     """The axes and the legend of ``spec`` drawing ``data`` with a legend listing
     ``names`` (none: no legend)."""
@@ -244,41 +276,50 @@ def _balanced(count: int, columns: int) -> int:
     return math.ceil(count / rows)
 
 
-def _shorten(name: str, chars: int) -> str:
+def _shorten(name: tuple[Run, ...], chars: int) -> tuple[Run, ...]:
     """``name`` in at most ``chars`` characters: its beginning and end with "…" between,
-    since names of samples often differ only at the end ("… 250 ml", "… 500 ml")."""
-    if len(name) <= chars:
+    since names of samples often differ only at the end ("… 250 ml", "… 500 ml"). The
+    parts keep their formats."""
+    text = plain_text(name)
+    if len(text) <= chars:
         return name
     keep = max(chars - 1, 1)
     head = (keep + 1) // 2
     tail = keep - head
-    return name[:head].rstrip() + "…" + (name[-tail:].lstrip() if tail else "")
+    start = len(text[:head].rstrip())
+    end = len(text) - len(text[-tail:].lstrip()) if tail else len(text)
+    before = slice_runs(name, 0, start)
+    last = before[-1] if before else Run("")
+    dots = Run(ELLIPSIS, last.bold, last.italic)
+    return merge([*before, dots, *slice_runs(name, end, len(text))])
 
 
-def outside_legend(spec: ChartSpec, names: Sequence[str]) -> LegendLayout:
+def outside_legend(spec: ChartSpec, names: Sequence[LegendName]) -> LegendLayout:
     """The legend right of the plot or under it; see the module docstring."""
     width, height = _page_pt(spec)
     char = char_em(spec, TextElement.LEGEND)
     text = spec.legend_pt
     count = len(names)
-    entry = max(legend_entry_width(n, text, char) for n in names)
+    entries = tuple(_runs(n) for n in names)
+    texts = [plain_text(e) for e in entries]
+    entry = max(legend_entry_width(n, text, char) for n in texts)
     if (
         entry + 2 * LEGEND_BORDER_EM * text <= LEGEND_RIGHT_SHARE * width
         and count * LEGEND_ROW_EM * text <= height - 2 * PAGE_PAD_PT
     ):
-        return LegendLayout(LegendPlace.RIGHT, text, tuple(names))
+        return LegendLayout(LegendPlace.RIGHT, text, entries)
     tallest = LEGEND_BELOW_SHARE * height
 
     def rows_fit(size: float) -> int:
         return max(1, int(tallest // (LEGEND_ROW_EM * size)))
 
     for size in _sizes(text):
-        widest = max(legend_entry_width(n, size, char) for n in names)
+        widest = max(legend_entry_width(n, size, char) for n in texts)
         if widest + 2 * LEGEND_BORDER_EM * size > width:
             break  # a name wider than the page: shorten the names
         columns = _balanced(count, _columns_that_fit(widest, size, width))
         if math.ceil(count / columns) <= rows_fit(size):
-            return LegendLayout(LegendPlace.BELOW, size, tuple(names), columns)
+            return LegendLayout(LegendPlace.BELOW, size, entries, columns)
     # The smallest text: shorter names, so that more columns fit.
     size = smallest_text(text)
     rows = rows_fit(size)
@@ -288,25 +329,25 @@ def outside_legend(spec: ChartSpec, names: Sequence[str]) -> LegendLayout:
         column = (width - 2 * LEGEND_BORDER_EM * size - (columns - 1) * gap) / columns
         return int((column / size - LEGEND_SAMPLE_EM - LEGEND_GAP_EM) / char)
 
-    longest = max(len(n) for n in names)
+    longest = max(len(n) for n in texts)
     columns = math.ceil(count / rows)
     if chars_in(columns) >= LEGEND_MIN_CHARS:
         chars = min(chars_in(columns), longest)
         columns = _balanced(count, columns)
         return LegendLayout(
-            LegendPlace.BELOW, size, tuple(_shorten(n, chars) for n in names), columns
+            LegendPlace.BELOW, size, tuple(_shorten(e, chars) for e in entries), columns
         )
     # Still too many: as many entries as fit, and how many more there are.
     narrowest = legend_entry_width("x" * LEGEND_MIN_CHARS, size, char)
     columns = _columns_that_fit(narrowest, size, width)
     chars = max(min(chars_in(columns), longest), 2)
     shown = max(columns * rows - 1, 1)
-    short = tuple(_shorten(n, chars) for n in names[:shown])
+    short = tuple(_shorten(e, chars) for e in entries[:shown])
     return LegendLayout(LegendPlace.BELOW, size, short, columns, more=count - shown)
 
 
 def inside_legend(
-    spec: ChartSpec, names: Sequence[str], layout: AxesLayout, occupied: Occupancy
+    spec: ChartSpec, names: Sequence[LegendName], layout: AxesLayout, occupied: Occupancy
 ) -> LegendLayout | None:
     """The legend in the first free corner of the plot, or None when it does not fit
     one; see the module docstring."""
@@ -315,8 +356,10 @@ def inside_legend(
         return None
     char = char_em(spec, TextElement.LEGEND)
     count = len(names)
+    entries = tuple(_runs(n) for n in names)
+    texts = [plain_text(e) for e in entries]
     for size in dict.fromkeys((spec.legend_pt, smallest_text(spec.legend_pt))):
-        entry = max(legend_entry_width(n, size, char) for n in names)
+        entry = max(legend_entry_width(n, size, char) for n in texts)
         for columns in (1, 2, 3):
             if columns > count:
                 continue
@@ -330,9 +373,7 @@ def inside_legend(
             for corner in CORNERS:
                 box = _corner_box(corner, box_w, box_h, inset, plot_w, plot_h)
                 if not occupied.covers(box):
-                    return LegendLayout(
-                        LegendPlace.INSIDE, size, tuple(names), columns, corner=corner
-                    )
+                    return LegendLayout(LegendPlace.INSIDE, size, entries, columns, corner=corner)
     return None
 
 
@@ -638,6 +679,7 @@ __all__ = (
     "LegendLayout",
     "LegendPlace",
     "Occupancy",
+    "drawn_items",
     "graph_layout",
     "inside_legend",
     "legend_names",

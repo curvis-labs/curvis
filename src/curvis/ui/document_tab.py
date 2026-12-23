@@ -5,6 +5,7 @@ tabs along the bottom)."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay
 from curvis.charts.colors import ColorScheme
+from curvis.charts.richtext import TextSpan
 from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, GraphDefaults
 from curvis.charts.style import SavedStyle
 from curvis.core import (
@@ -63,6 +65,7 @@ if TYPE_CHECKING:
 RESULTS_PANEL_WIDTH = 520
 """Starting width of the Results and Graph panels."""
 RESULTS_TAB, GRAPH_TAB = 0, 1
+NO_LEGEND = "The graph has no legend with labels to edit."
 
 
 @dataclass(frozen=True)
@@ -195,6 +198,7 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel.format_requested.connect(self.format_graph)
         self.graph_panel.rename_requested.connect(self.rename_graph)
         self.graph_panel.match_requested.connect(self.match_style)
+        self.graph_panel.label_requested.connect(self.edit_legend_label)
         self.side_tabs.addTab(self.results_panel, "Results")
         self.side_tabs.addTab(self.graph_panel, "Graph")
         self.side_tabs.currentChanged.connect(lambda _i: self.state_changed.emit())
@@ -664,6 +668,43 @@ class DocumentTab(QWidget, StyleActions):
 
         editor = self.graph_panel.edit_name(graph_id, commit, self.graph_panel.combo)
         return editor is not None
+
+    def edit_legend_label(self, source: str | None = None) -> bool:
+        """Edit a label in the legend of the graph shown in place: that of the entry of the
+        series ``source`` (default: the first). Tab goes on to the next one, Shift+Tab to the
+        previous."""
+        from curvis.charts.builder import legend_items
+        from curvis.charts.legend_labels import label_runs
+        from curvis.charts.richtext import spans_of
+        from curvis.core import set_legend_label
+
+        graph_id = self.current_graph_id
+        if graph_id is None:
+            return False
+        self.show_graph()
+        chart = self.graph_panel.chart
+        sources = chart.label_sources() if chart is not None else []
+        graph = self.document.graph(graph_id)
+        if not sources or not graph.show_legend:
+            self.message.emit(NO_LEGEND)
+            return False
+        source = source if source in sources else sources[0]
+        items = legend_items(graph, self.document.table(graph.table_id))
+        index = next((i for i, (found, _name) in enumerate(items) if source in found), None)
+        if index is None:
+            return False
+        old = spans_of(label_runs(graph, items)[index])
+
+        def commit(text: str, spans: tuple[TextSpan, ...], step: int) -> None:
+            if (text, spans) != old:
+                # Refused when nothing changes: spaces typed, or the name itself.
+                with suppress(CommandError):
+                    self._execute(set_legend_label(self.document, graph_id, source, text, spans))
+            at = sources.index(source) + step
+            if step and 0 <= at < len(sources):
+                self.edit_legend_label(sources[at])
+
+        return self.graph_panel.edit_label(source, old, items[index][1], commit) is not None
 
     def comparison_choices(self, graph_id: str | None = None) -> list[tuple[str, str]]:
         """(analysis id, name) of the analyses of the graph's table whose comparisons it

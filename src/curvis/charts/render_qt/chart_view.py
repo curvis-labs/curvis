@@ -112,6 +112,7 @@ from curvis.charts.richtext import (
     line_extent,
     one_line,
     place_line,
+    plain_text,
     with_style,
     wrap_runs,
 )
@@ -146,6 +147,8 @@ pg.setConfigOptions(antialias=True)
 HOVER_RADIUS_PX = 8.0
 """A point shows its tooltip when the pointer is this close (in pixels)."""
 UNSUPPORTED = "This chart type cannot be drawn yet."
+
+EDIT_LABEL_TIP = "Double-click to edit this label"
 
 _SYMBOLS = {
     Symbol.CIRCLE: "o",
@@ -258,6 +261,43 @@ class LegendSample(pg.ItemSample):  # type: ignore[misc]
 
             path = Symbols[symbol]
             painter.drawPath(path)
+
+
+class ChartLegend(pg.LegendItem):  # type: ignore[misc]
+    """pyqtgraph's legend, letting double-clicks through to the chart (it would keep them
+    to itself): on a name they edit the label, elsewhere they format the graph."""
+
+    def mouseDoubleClickEvent(self, event: Any) -> None:  # noqa: N802 (Qt API)
+        event.ignore()
+
+
+class LegendText(QGraphicsItem):
+    """The formatted text of a legend entry, in place of the text item of its label: on the
+    baseline and as high as the plain text would be (as the export, ``rich.set_rich`` with
+    ``plain_height``), so the rows of the legend stay evenly spaced."""
+
+    def __init__(
+        self,
+        parent: QGraphicsItem,
+        runs: tuple[Run, ...],
+        fonts: RunFonts,
+        color: QColor,
+        height: float,
+        baseline: float,
+    ) -> None:
+        super().__init__(parent)
+        self.runs, self.fonts, self.color = runs, fonts, color
+        self._baseline = baseline
+        self._box = QRectF(0, 0, place_line(runs, fonts.measure)[1] * fonts.em, height)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
+        return self._box
+
+    def paint(
+        self, painter: QPainter, _option: QStyleOptionGraphicsItem, _widget: Any = None
+    ) -> None:
+        painter.setPen(self.color)
+        self.fonts.draw(painter, self.runs, 0.0, self._baseline)
 
 
 LABEL_PAD_PT = 4.0
@@ -1022,6 +1062,9 @@ class ChartView(QWidget):
     series_toggled = Signal(str, bool)
     """(series source, visible): a legend entry was clicked."""
     double_clicked = Signal()
+    label_activated = Signal(str)
+    """(series source): the name of a legend entry was double-clicked (only when
+    :attr:`labels_editable`); the entry may stand for more series than this one."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1052,7 +1095,7 @@ class ChartView(QWidget):
         # No margin of pyqtgraph's own round the axes: the page padding is the export's.
         self.plot_item.layout.setContentsMargins(0, 0, 0, 0)
         self.plot_widget.ci.addItem(self.plot_item, 0, 0)
-        self.legend = pg.LegendItem()
+        self.legend = ChartLegend()
         self.legend.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.legend.sigSampleClicked.connect(self._on_legend_clicked)
         self._legend_shown = False
@@ -1060,8 +1103,13 @@ class ChartView(QWidget):
         """The legend is a child of the plot's view box (not in the page layout)."""
         self._legend_plan: LegendLayout | None = None
         self._legend_records: list[tuple[Any, str, bool, bool]] = []
-        """(item, name, patch, clickable) of each legend entry, before the plan shortens
-        or leaves out names."""
+        """(item, series source, patch, clickable) of each legend entry, before the plan
+        leaves some out."""
+        self._legend_full: list[tuple[Run, ...]] = []
+        """What each of these entries is called, before the plan shortens it."""
+        self.labels_editable = False
+        """The names in the legend can be edited: a double-click sends
+        :attr:`label_activated`, and a tooltip says so."""
         self.plot_item.vb.sigResized.connect(self._position_inside_legend)
         self.p_text = QGraphicsTextItem()
         """A survival graph's P value, in a corner of the plot. A child of the plot item,
@@ -1156,8 +1204,8 @@ class ChartView(QWidget):
         self, spec: ChartSpec, data: ChartData | None
     ) -> tuple[AxesLayout, LegendLayout | None]:
         """The axes and the legend (None: no legend) of ``spec`` drawing ``data``."""
-        names = legend_names(spec, data) if self._legend_wanted(spec) else []
-        return graph_layout(spec, data, names)
+        self._legend_full = legend_names(spec, data) if self._legend_wanted(spec) else []
+        return graph_layout(spec, data, self._legend_full)
 
     def _redraw(self) -> None:
         spec, data = self.spec, self.data
@@ -1392,10 +1440,10 @@ class ChartView(QWidget):
         return spec.show_legend and any(s.in_legend for s in spec.series)
 
     def _add_legend_entry(
-        self, item: Any, name: str, patch: bool = False, clickable: bool = True
+        self, item: Any, source: str, patch: bool = False, clickable: bool = True
     ) -> None:
         """List ``item`` in the legend (:meth:`_fill_legend` makes the entries)."""
-        self._legend_records.append((item, name, patch, clickable))
+        self._legend_records.append((item, source, patch, clickable))
 
     def _fill_legend(self) -> None:
         """The legend's entries as the plan has them: its text size, the names
@@ -1407,30 +1455,55 @@ class ChartView(QWidget):
         em = self._px(plan.text_size)
         self.legend.opts["labelTextSize"] = f"{self._font_pt(plan.text_size):.3f}pt"
         entries = [
-            (item, text, patch, clickable)
-            for (item, _name, patch, clickable), text in zip(
-                self._legend_records, plan.names, strict=False
+            (item, runs, patch, clickable)
+            for (item, _source, patch, clickable), runs in zip(
+                self._legend_records, plan.entries, strict=False
             )
         ]
         if plan.more:
-            entries.append((pg.PlotDataItem(pen=None), plan.more_text, False, False))
-        for item, text, patch, clickable in entries:
+            entries.append((pg.PlotDataItem(pen=None), (Run(plan.more_text),), False, False))
+        for item, runs, patch, clickable in entries:
+            text = plain_text(runs)
             sample = LegendSample(item, LEGEND_SAMPLE_EM * em, LEGEND_ROW_EM * em, patch)
-            self.legend.addItem(sample, text)
+            self.legend.addItem(sample, "")
             _sample, label = self.legend.items[-1]
             legend_style = self.spec.text_styles.legend if self.spec else TextStyle()
             label.item.setFont(chart_font(self.family, legend_style.bold, legend_style.italic))
             label.item.document().setDocumentMargin(0)
             label.setText(
-                text,
+                html.escape(text),  # drawn as typed: setText takes HTML
                 size=self.legend.opts["labelTextSize"],
                 bold=legend_style.bold,
                 italic=legend_style.italic,
             )
+            label.text = text
+            if is_formatted(runs):
+                self._format_label(
+                    label, with_style(runs, legend_style.bold, legend_style.italic), plan.text_size
+                )
             if not clickable:
                 sample.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.legend.layout.setHorizontalSpacing(LEGEND_GAP_EM * em)
         self.legend.layout.setVerticalSpacing(0)
+
+    def _format_label(self, label: Any, runs: tuple[Run, ...], size: float) -> None:
+        """Draw the legend entry ``label`` (pyqtgraph's, which shows the plain text) as
+        ``runs``, in text of ``size`` points."""
+        plain = label.item
+        height = plain.boundingRect().height()
+        line = plain.document().firstBlock().layout().lineAt(0)
+        label.item = LegendText(
+            label,
+            runs,
+            RunFonts(self.family, self._font_pt(size), self._px(size)),
+            QColor(self.legend.labelTextColor()),
+            height,
+            line.y() + line.ascent(),
+        )
+        plain.setParentItem(None)
+        label.updateMin()
+        label.resizeEvent(None)
+        label.updateGeometry()
 
     def _detach_legend(self) -> None:
         """Take the legend out of the page layout, or off the plot."""
@@ -1612,7 +1685,7 @@ class ChartView(QWidget):
                 parts.error_lines.append(errors)
             self._drawn.legend_sources[id(item)] = series.source
             if legend and style.in_legend:
-                self._add_legend_entry(item, series.name)
+                self._add_legend_entry(item, series.source)
             parts.series.append((item, bars))
         self._xy_parts = parts
         self._update_xy(spec, data)
@@ -1740,7 +1813,7 @@ class ChartView(QWidget):
             self._drawn.legend_sources[id(item)] = curve.source
             self._drawn.survival.append((curve, item))
             if legend and style.in_legend:
-                self._add_legend_entry(item, curve.name)
+                self._add_legend_entry(item, curve.source)
 
     def _show_legend(self, shown: bool) -> None:
         if shown == self._legend_shown:
@@ -1765,7 +1838,8 @@ class ChartView(QWidget):
         if legend:
             for entry in marks.legend:
                 item = self._legend_item(entry)
-                self._add_legend_entry(item, entry.name, entry.symbol is None, clickable=False)
+                source = entry.sources[0] if entry.sources else ""
+                self._add_legend_entry(item, source, entry.symbol is None, clickable=False)
         if marks.shapes or marks.lines:
             plot.addItem(MarksItem(marks, self._px))
         for points in marks.points:
@@ -1913,8 +1987,51 @@ class ChartView(QWidget):
             self.series_toggled.emit(source, bool(item.isVisible()))
 
     def _on_scene_clicked(self, event: Any) -> None:
-        if event.double():
+        if not event.double():
+            return
+        source = self.label_at(event.scenePos()) if self.labels_editable else None
+        if source is not None:
+            self.label_activated.emit(source)
+        else:
             self.double_clicked.emit()
+
+    def label_at(self, scene_pos: QPointF) -> str | None:
+        """The series source of the legend entry whose name is at ``scene_pos``."""
+        for source in self.label_sources():
+            rect = self._label_rect(source)
+            if rect is not None and rect.contains(self._from_scene(scene_pos)):
+                return source
+        return None
+
+    def label_sources(self) -> list[str]:
+        """A series source of each entry the legend lists, in order (those counted in
+        "+N more" are not listed)."""
+        plan = self.legend_plan
+        if plan is None:
+            return []
+        return [source for _item, source, _p, _c in self._legend_records[: plan.shown]]
+
+    def label_rect(self, source: str) -> QRectF | None:
+        """Where the legend shows the name of the entry of ``source``, in this widget's
+        coordinates (None: it lists no such entry). Lays out a new drawing first."""
+        for item in (self.plot_widget.ci, self.legend):
+            item.layout.activate()
+        self._position_inside_legend()
+        return self._label_rect(source)
+
+    def _label_rect(self, source: str) -> QRectF | None:
+        """:meth:`label_rect` as the chart is laid out now: looking under the pointer must
+        not move anything."""
+        sources = self.label_sources()
+        if source not in sources:
+            return None
+        _sample, label = self.legend.items[sources.index(source)]
+        rect = label.item.sceneBoundingRect()
+        return QRectF(self._from_scene(rect.topLeft()), self._from_scene(rect.bottomRight()))
+
+    def _from_scene(self, point: QPointF) -> QPointF:
+        """A point of the scene in this widget's coordinates."""
+        return QPointF(self.plot_widget.mapFromScene(point) + self.plot_widget.pos())
 
     def legend_entries(self) -> list[tuple[str, Any]]:
         """(source, sample item) of each XY legend entry, for tests."""
@@ -1930,7 +2047,7 @@ class ChartView(QWidget):
         """The names the legend lists, in full (empty without one)."""
         if not self._legend_shown:
             return []
-        return [name for _item, name, _patch, _clickable in self._legend_records]
+        return [plain_text(runs) for runs in self._legend_full]
 
     def legend_texts(self) -> list[str]:
         """The lines of the legend as shown: names shortened with "…", and "+N more"."""
@@ -1956,6 +2073,8 @@ class ChartView(QWidget):
         (scene coordinates)."""
         if self.spec is None:
             return None
+        if self.labels_editable and self.label_at(scene_pos) is not None:
+            return EDIT_LABEL_TIP
         vb = self.plot_item.vb
         if not vb.sceneBoundingRect().contains(scene_pos):
             return None
@@ -2171,8 +2290,10 @@ def _nan_to_edge(limit: Any, fit: Any) -> Any:
 
 __all__ = (
     "ChartAxis",
+    "ChartLegend",
     "ChartView",
     "LegendSample",
+    "LegendText",
     "MarksItem",
     "chart_font",
     "chart_font_family",

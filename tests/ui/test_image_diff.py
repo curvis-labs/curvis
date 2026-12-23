@@ -16,6 +16,8 @@ from curvis.charts.builder import default_spec, with_grouping, with_palette, wit
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.fonts import FONTS
+from curvis.charts.legend import drawn_items
+from curvis.charts.legend_labels import with_legend_label
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
     AreaFill,
@@ -620,6 +622,39 @@ def test_every_chart_font_matches(font: str, graph: str, qapp: QApplication) -> 
 def test_formatted_titles_match(font: str, graph: str, qapp: QApplication) -> None:
     spec, data = _formatted(font, graph)
     _check(spec, data, f"formatted-{font}-{graph}")
+
+
+def _labelled(graph: str) -> tuple[ChartSpec, ChartData]:
+    """Legend labels (step 10.2): formatted, typed as if they were codes, and long enough to
+    go under the plot."""
+    make = {
+        "line": _line_with_fit,
+        "grouped-bar": lambda: _grouped(ChartVariant.BAR),
+        "below": lambda: _spectra(SHORT_SPECTRA),
+        "inside": lambda: _spectra(SHORT_SPECTRA, legend_position=LegendPosition.INSIDE),
+        "bold": _scatter,
+    }
+    spec, data = make[graph]()
+    labels = [
+        ("E. coli 10-3 M", (TextSpan(0, 7, italic=True), TextSpan(10, 12, script=Script.SUPER))),
+        ("a < b & $c_d$", ()),
+        ("IC50", (TextSpan(2, 4, script=Script.SUB),)),
+    ]
+    if graph == "below":
+        text = "E. coli BL21 grown at 37 degrees with 10-3 M"
+        labels = [(text, (TextSpan(0, 7, italic=True), TextSpan(40, 42, script=Script.SUPER)))]
+    for index, (text, spans) in enumerate(labels[: len(drawn_items(spec, data))]):
+        spec = with_legend_label(spec, drawn_items(spec, data), index, text, spans)
+    if graph == "bold":
+        spec = replace(spec, text_styles=TextStyles(legend=TextStyle(12.0, bold=True)))
+    return replace(spec, show_legend=True), data
+
+
+@pytest.mark.parametrize("graph", ["line", "grouped-bar", "below", "inside", "bold"])
+def test_legend_labels_match(graph: str, qapp: QApplication) -> None:
+    spec, data = _labelled(graph)
+    assert spec.legend_labels
+    _check(spec, data, f"labels-{graph}", mask_legend=graph == "inside")
 
 
 @pytest.mark.parametrize("graph", ["scatter", "bar"])

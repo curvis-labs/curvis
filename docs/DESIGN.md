@@ -205,7 +205,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
-  | — | Include values, Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
+  | — | Edit legend labels, Include values, Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
 - **Accessible names**: every control has a buddy label, visible text or `setAccessibleName`.
@@ -266,6 +266,9 @@ Mockup: `docs/mockups/toolbars.html`.
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on
   graphs that cannot show brackets. Double-clicking the graph opens *Format graph…*.
+  Double-clicking a name in the legend edits it in place, in a title field with its format
+  buttons over the name (Enter keeps it, Esc cancels, Tab goes to the next name); *Edit
+  legend labels* in the Graph menu and the command palette opens the first.
   Right-clicking it offers *Copy graph*.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
@@ -433,7 +436,8 @@ the tabs *Graph*, *Axes*, *Series* and *Colors and text*, with two changes:
   chosen axis; *Lines (both axes)* holds what the whole graph shares (frame, tick direction,
   line width, tick length).
 - **Series.** The series list is on top and takes the height the options leave, down to
-  three rows (it then scrolls); a taller dialog shows more rows. Under it, *Symbol and line*
+  three rows (it then scrolls); a taller dialog shows more rows. *Legend label* is
+  disabled unless one entry of the legend is selected. Under it, *Symbol and line*
   and *Error bars*, or *Comparisons* when only the comparisons are selected.
 
 ## 13. Match style dialog

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from curvis.charts.richtext import TextSpan, plain_text
 from curvis.charts.spec import ChartFamily, ChartSpec
 from curvis.core.commands import Command, CommandError
 from curvis.data.names import name_key
@@ -172,6 +173,34 @@ def set_series_visible(doc: Document, graph_id: str, source: str, visible: bool)
     name = _series_name(doc, graph, source)
     verb = "Show" if visible else "Hide"
     return SetGraph(changed, f"{verb} series '{name}'")
+
+
+def set_legend_label(
+    doc: Document, graph_id: str, source: str, text: str, spans: tuple[TextSpan, ...] = ()
+) -> Command:
+    """A command that labels the legend entry of the series ``source`` (on a grouped graph,
+    of every series of its colour) ``text``, with formatted parts ``spans``. A blank text
+    gives the entry the name in the table back."""
+    from curvis.charts.builder import legend_items
+    from curvis.charts.legend_labels import label_runs, with_legend_label
+
+    try:
+        graph = doc.graph(graph_id)
+        items = legend_items(graph, doc.table(graph.table_id))
+    except KeyError:
+        raise CommandError("There is no such graph.") from None
+    index = next((i for i, (sources, _name) in enumerate(items) if source in sources), None)
+    if index is None:
+        raise CommandError("There is no such series.")
+    changed = with_legend_label(graph, items, index, text, spans)
+    old = label_runs(graph, items)[index]
+    new = label_runs(changed, items)[index]
+    if new == old:
+        raise CommandError("The legend already has this label.")
+    before, after = plain_text(old), plain_text(new)
+    if before == after:
+        return SetGraph(changed, f"Format legend label '{after}'")
+    return SetGraph(changed, f"Change legend label '{before}' to '{after}'")
 
 
 def _series_name(doc: Document, graph: ChartSpec, source: str) -> str:
