@@ -1,0 +1,190 @@
+"""Commands for layouts: add, change and remove a page of graphs.
+
+Like a graph, a layout is stored as its definition only
+(:class:`~curvis.charts.layout.LayoutSpec`). What its panels draw is the plot data the
+graph engine keeps for each graph. A change of several panels at once is one command, so
+one undo step.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Sequence
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from curvis.charts.layout import LayoutSpec, Panel
+from curvis.core.commands import Command, CommandError
+from curvis.core.graph_commands import graph_name
+from curvis.data.names import name_key
+
+if TYPE_CHECKING:
+    from curvis.core.document import Document
+
+MAX_LAYOUT_NAME = 80
+"""Longest layout name, in characters."""
+
+
+class SetLayout(Command):
+    """Store ``layout`` (adding it, or replacing the one with the same id).
+
+    With ``remove=True`` the layout with that id is removed instead; its graphs stay.
+    """
+
+    def __init__(self, layout: LayoutSpec, summary: str, remove: bool = False) -> None:
+        self.layout = layout
+        self.remove = remove
+        self._summary = summary
+        self._old: LayoutSpec | None = None
+        self._at = 0
+
+    def do(self, doc: Document) -> None:
+        new = self.layout
+        index = next((i for i, x in enumerate(doc.layouts) if x.id == new.id), None)
+        if self.remove and index is None:
+            raise CommandError("There is no such layout.")
+        if not self.remove:
+            known = {g.id for g in doc.graphs}
+            if any(graph_id not in known for graph_id in new.graph_ids):
+                raise CommandError("A graph of this layout is gone.")
+        self._old = doc.layouts[index] if index is not None else None
+        layouts = list(doc.layouts)
+        if self.remove:
+            assert index is not None
+            del layouts[index]
+        elif index is None:
+            layouts.append(new)
+        else:
+            layouts[index] = new
+        self._at = index if index is not None else len(layouts) - 1
+        doc.layouts = layouts
+
+    def undo(self, doc: Document) -> None:
+        layouts = list(doc.layouts)
+        if self._old is None:
+            del layouts[self._at]
+        elif self.remove:
+            layouts.insert(self._at, self._old)
+        else:
+            layouts[self._at] = self._old
+        doc.layouts = layouts
+
+    @property
+    def summary(self) -> str:
+        return self._summary
+
+    @property
+    def touched_nodes(self) -> tuple[str, ...]:
+        return (self.layout.id,)
+
+
+def _layout(doc: Document, layout_id: str) -> LayoutSpec:
+    try:
+        return doc.layout(layout_id)
+    except KeyError:
+        raise CommandError("There is no such layout.") from None
+
+
+def _checked_name(doc: Document, name: str, layout_id: str | None = None) -> str:
+    """``name`` without extra spaces, or :class:`CommandError` if a layout cannot have it."""
+    name = " ".join(name.split())
+    if not name:
+        raise CommandError("A layout needs a name.")
+    if len(name) > MAX_LAYOUT_NAME:
+        raise CommandError(f"A layout name can have at most {MAX_LAYOUT_NAME} characters.")
+    for other in doc.layouts:
+        if other.id != layout_id and name_key(other.name) == name_key(name):
+            raise CommandError(f"There is already a layout called '{other.name}'.")
+    return name
+
+
+def new_layout_name(doc: Document) -> str:
+    """The name a new layout gets: "Figure 1", "Figure 2", …, the first one free."""
+    taken = {name_key(x.name) for x in doc.layouts}
+    n = 1
+    while name_key(f"Figure {n}") in taken:
+        n += 1
+    return f"Figure {n}"
+
+
+def add_layout(doc: Document, layout: LayoutSpec) -> Command:
+    """A command that adds ``layout`` to the document."""
+    name = _checked_name(doc, layout.name)
+    return SetLayout(replace(layout, name=name), f"Add layout '{name}'")
+
+
+def rename_layout(doc: Document, layout_id: str, name: str) -> Command:
+    """A command that renames a layout. A name another layout has (ignoring case) is
+    refused."""
+    layout = _layout(doc, layout_id)
+    name = _checked_name(doc, name, layout_id)
+    if name == layout.name:
+        raise CommandError("The layout already has this name.")
+    return SetLayout(replace(layout, name=name), f"Rename layout '{layout.name}' to '{name}'")
+
+
+def remove_layout(doc: Document, layout_id: str) -> Command:
+    """A command that deletes a layout. The graphs on it stay in the project."""
+    layout = _layout(doc, layout_id)
+    return SetLayout(layout, f"Delete layout '{layout.name}'", remove=True)
+
+
+def change_layout(doc: Document, layout: LayoutSpec, summary: str) -> Command:
+    """A command that puts ``layout`` in place of the one with its id: another page size,
+    letter style, …"""
+    if layout == _layout(doc, layout.id):
+        raise CommandError("The layout has not changed.")
+    return SetLayout(layout, summary)
+
+
+def _with_panels(layout: LayoutSpec, panels: Sequence[Panel]) -> LayoutSpec:
+    try:
+        return layout.with_panels(panels)
+    except ValueError as e:
+        text = str(e)
+        raise CommandError(f"{text[0].upper()}{text[1:]}.") from None
+
+
+def _panels_name(doc: Document, panels: Sequence[Panel]) -> str:
+    if len(panels) != 1:
+        return f"{len(panels)} panels"
+    try:
+        return f"'{graph_name(doc, panels[0].graph_id)}'"
+    except KeyError:
+        return "panel"
+
+
+def add_panels(doc: Document, layout_id: str, panels: Sequence[Panel]) -> Command:
+    """A command that puts graphs on a layout."""
+    layout = _layout(doc, layout_id)
+    if not panels:
+        raise CommandError("There is no graph to add.")
+    if any(layout.panel(p.id) is not None for p in panels):
+        raise CommandError("The panel is already on the layout.")
+    new = _with_panels(layout, panels)
+    return SetLayout(new, f"Add {_panels_name(doc, panels)} to '{layout.name}'")
+
+
+def set_panels(
+    doc: Document, layout_id: str, panels: Sequence[Panel], verb: str = "Change"
+) -> Command:
+    """A command that puts each of ``panels`` in place of the one with its id. ``verb`` says
+    how they are changed ("Move", "Resize", "Align", …)."""
+    layout = _layout(doc, layout_id)
+    if any(layout.panel(p.id) is None for p in panels):
+        raise CommandError("There is no such panel.")
+    changed = [p for p in panels if layout.panel(p.id) != p]
+    if not changed:
+        raise CommandError("Nothing has changed.")
+    # What is named is what was picked: aligning three panels can leave one where it was.
+    name = _panels_name(doc, panels)
+    return SetLayout(_with_panels(layout, changed), f"{verb} {name} on '{layout.name}'")
+
+
+def remove_panels(doc: Document, layout_id: str, panel_ids: Collection[str]) -> Command:
+    """A command that takes panels off a layout. Their graphs stay in the project."""
+    layout = _layout(doc, layout_id)
+    gone = [p for p in layout.panels if p.id in panel_ids]
+    if not gone or len(gone) < len(set(panel_ids)):
+        raise CommandError("There is no such panel.")
+    summary = f"Remove {_panels_name(doc, gone)} from '{layout.name}'"
+    return SetLayout(layout.without_panels(panel_ids), summary)

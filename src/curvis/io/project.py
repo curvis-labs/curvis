@@ -37,6 +37,7 @@ from curvis.analysis.base import Analysis, params_from_json, params_to_json
 from curvis.analysis.fit.user import UserEquation, equation_from_json, equation_to_json
 from curvis.charts.colors import scheme
 from curvis.charts.fonts import DEFAULT_FONT
+from curvis.charts.layout import LayoutSpec, layout_from_json, layout_to_json
 from curvis.charts.spec import (
     OLD_ASPECTS,
     ChartSpec,
@@ -62,7 +63,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -579,6 +580,16 @@ def _linked_constants(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(33)
+def _layouts(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 34 stores layouts: pages with several graphs of the project. A format-33
+    project has none."""
+    document = data.get("document")
+    if isinstance(document, dict):
+        document.setdefault("layouts", [])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -691,6 +702,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             "calculations": [_calculation_dict(c) for c in document.calculations],
             "analyses": [_analysis_dict(a) for a in document.analyses],
             "graphs": [spec_to_json(g) for g in document.graphs],
+            "layouts": [layout_to_json(x) for x in document.layouts],
             "styles": [saved_style_to_json(s) for s in document.styles],
             "equations": [equation_to_json(e) for e in document.equations],
             "settings": document.settings,
@@ -859,6 +871,11 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         for i, g in enumerate(_list(doc_data.get("graphs"), "graphs"))
     ]
     _check_unique([g.id for g in graphs], "graph ids")
+    layouts = [
+        _read_layout(x, f"layout {i + 1}", graphs)
+        for i, x in enumerate(_list(doc_data.get("layouts"), "layouts"))
+    ]
+    _check_unique([x.id for x in layouts], "layout ids")
     styles = [
         _read_style(s, f"style {i + 1}")
         for i, s in enumerate(_list(doc_data.get("styles", []), "styles"))
@@ -880,6 +897,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         calculations=calculations,
         analyses=analyses,
         graphs=graphs,
+        layouts=layouts,
         settings=settings,
         styles=styles,
         equations=equations,
@@ -1092,6 +1110,17 @@ def _read_graph(value: Any, where: str, tables: list[Table]) -> ChartSpec:
     if not any(t.id == graph.table_id for t in tables):
         raise _ContentError(f"{where} refers to a table that does not exist")
     return graph
+
+
+def _read_layout(value: Any, where: str, graphs: list[ChartSpec]) -> LayoutSpec:
+    try:
+        layout = layout_from_json(value)
+    except ValueError as e:
+        raise _ContentError(f"{where}: {e}") from None
+    known = {g.id for g in graphs}
+    if any(graph_id not in known for graph_id in layout.graph_ids):
+        raise _ContentError(f"{where} shows a graph that does not exist")
+    return layout
 
 
 def _read_style(value: Any, where: str) -> SavedStyle:

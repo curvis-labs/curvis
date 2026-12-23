@@ -11,8 +11,9 @@ import numpy as np
 import pytest
 
 from curvis.analysis.fit.user import ParameterSetting, UserEquation
+from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.style import GraphStyle, SavedStyle
-from curvis.core import Document
+from curvis.core import Document, add_layout
 from curvis.core.calculations import Calculation
 from curvis.core.commands import RenameTable, SetCellBlock, SetCellValue, SetColumnRole
 from curvis.core.constants import ProjectConstant
@@ -315,6 +316,8 @@ def full_document() -> Document:
             "Save equation",
         )
     )
+    panel = Panel(doc.graphs[0].id, 0.0, 0.0, 80.0, 60.0)
+    doc.execute(add_layout(doc, LayoutSpec("Figure 1", panels=(panel,))))
     return doc
 
 
@@ -353,6 +356,7 @@ def test_a_copy_keeps_the_saved_styles_and_equations(tmp_path: Path) -> None:
     assert loaded.styles == doc.styles
     assert [e.name for e in loaded.equations] == ["Decay"]
     assert loaded.equations == doc.equations
+    assert loaded.layouts == doc.layouts != []
     store.close()
 
 

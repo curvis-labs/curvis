@@ -24,13 +24,15 @@ from curvis.core.commands import Command, CommandError
 from curvis.data.names import name_key
 
 if TYPE_CHECKING:
+    from curvis.charts.layout import LayoutSpec
     from curvis.core.document import Document
 
 
 class SetGraph(Command):
     """Store ``graph`` (adding it, or replacing the one with the same id).
 
-    With ``remove=True`` the graph with that id is removed instead.
+    With ``remove=True`` the graph with that id is removed instead, also from the layouts
+    that show it.
     """
 
     def __init__(self, graph: ChartSpec, summary: str, remove: bool = False) -> None:
@@ -39,6 +41,7 @@ class SetGraph(Command):
         self._summary = summary
         self._old: ChartSpec | None = None
         self._at = 0
+        self._layouts: list[LayoutSpec] = []
 
     def do(self, doc: Document) -> None:
         new = self.graph
@@ -56,6 +59,8 @@ class SetGraph(Command):
         if self.remove:
             assert index is not None
             del graphs[index]
+            self._layouts = doc.layouts
+            doc.layouts = [x.without_graphs({new.id}) for x in doc.layouts]
         elif index is None:
             graphs.append(new)
         else:
@@ -69,6 +74,7 @@ class SetGraph(Command):
             del graphs[self._at]
         elif self.remove:
             graphs.insert(self._at, self._old)
+            doc.layouts = self._layouts
         else:
             graphs[self._at] = self._old
         doc.graphs = graphs

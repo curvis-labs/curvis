@@ -36,7 +36,7 @@ version opens in every later version.
   as a Km from a fit, for calculated columns and your own fit equations. What uses it is
   calculated again when the results change. Right-click a number in the results and pick *Make
   constant from result…*, or click the button beside *Value* in the Constants dialog. The uncertainty of the value is not carried into what is calculated with it.
-  Projects are saved in format 33; older projects open unchanged.
+  Projects are saved in format 34; older projects open unchanged.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
   together. The right axis has its own title, range, scale, ticks, number format and break,

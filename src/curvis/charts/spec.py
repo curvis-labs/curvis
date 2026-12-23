@@ -1393,7 +1393,7 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
             }
             for label in spec.legend_labels
         ],
-        "annotations": [_annotation_to_json(a) for a in spec.annotations],
+        "annotations": [annotation_to_json(a) for a in spec.annotations],
         "analysis_id": spec.analysis_id,
         "show_bands": spec.show_bands,
         "grouping": spec.grouping.value,
@@ -1434,7 +1434,7 @@ def annotation_style_from_json(data: Any) -> AnnotationStyle:
     )
 
 
-def _annotation_to_json(a: Annotation) -> dict[str, Any]:
+def annotation_to_json(a: Annotation) -> dict[str, Any]:
     return {
         "id": a.id,
         "kind": a.kind.value,
@@ -1452,7 +1452,7 @@ def _annotation_to_json(a: Annotation) -> dict[str, Any]:
     }
 
 
-def _annotation_from_json(data: Any) -> Annotation:
+def annotation_from_json(data: Any) -> Annotation:
     obj = _obj(data, "annotation")
     kind = _enum(AnnotationKind, obj.get("kind"), "annotation kind")
     points = [_list(p, "annotation point") for p in _list(obj.get("points"), "annotation points")]
@@ -1695,7 +1695,7 @@ def spec_from_json(data: Any) -> ChartSpec:
                 for item in _list(obj.get("legend_labels", []), "legend_labels")
             ),
             annotations=tuple(
-                _annotation_from_json(item)
+                annotation_from_json(item)
                 for item in _list(obj.get("annotations", []), "annotations")
             ),
             analysis_id=_optional_str(obj.get("analysis_id"), "analysis_id"),
