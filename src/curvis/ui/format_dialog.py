@@ -83,6 +83,7 @@ from curvis.charts.builder import (
     graph_series_names,
     is_comparison,
     is_fit,
+    legend_items,
     new_comparisons,
     two_way_analyses,
     variant_problem,
@@ -94,6 +95,8 @@ from curvis.charts.builder import (
 from curvis.charts.colors import SCHEMES, ColorScheme
 from curvis.charts.data import ChartData, compute, data_key, gather
 from curvis.charts.fonts import FONTS
+from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
+from curvis.charts.richtext import TextSpan, spans_of
 from curvis.charts.spec import (
     ASPECT_LABELS,
     ASPECT_PRESETS,
@@ -201,6 +204,9 @@ LINE_LABELS = {
 }
 CATEGORY_NOTE = "Bar graphs use only the color, error bars and legend of a series."
 POINTS_NOTE = "The symbol and its size draw the individual values."
+LABEL_TIP = (
+    "The name in the legend. The column keeps its name; leave this blank to use it here again"
+)
 LEGEND_POSITION_TIP = (
     "Inside the plot puts the legend in a corner with no data in it; "
     "when every corner has data, it stays outside"
@@ -593,19 +599,30 @@ class FormatDialog(QDialog):
         self.setWindowTitle("Format graph")
         self._build()
         size_workbench(self)
-        # Every option is shown (DESIGN.md §12): the Format dialog is taller than the
-        # other workbench dialogs.
-        # Fonts differ between systems (macOS needs a few pixels more): never less than
-        # the layout needs.
-        minimum = max(FORMAT_MINIMUM_HEIGHT, self.minimumSizeHint().height())
-        self.setMinimumHeight(minimum)
-        self.resize(self.width(), max(FORMAT_HEIGHT, minimum))
         if scheduler is not None:
             scheduler.finished.connect(self._on_job_finished)
         self._load()
+        # Every option is shown (DESIGN.md §12): the Format dialog is taller than the
+        # other workbench dialogs.
+        self.setMinimumHeight(FORMAT_MINIMUM_HEIGHT)
+        self._fit_height()
+        self.resize(self.width(), max(FORMAT_HEIGHT, self.minimumHeight()))
         self.set_section(GRAPH)
         self.title_edit.setFocus()
         self._refresh_preview()
+
+    def _fit_height(self) -> None:
+        """Never less high than the layout needs: fonts differ between systems (macOS needs
+        a few pixels more), and the rows and notes shown depend on the graph and the tab."""
+        need = self.minimumSizeHint().height()
+        if need > self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def event(self, event: QEvent) -> bool:
+        handled = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._fit_height()
+        return handled
 
     def _series_names(self) -> dict[str, str]:
         """The names of what the graph can draw, by source."""
@@ -1383,6 +1400,10 @@ class FormatDialog(QDialog):
         form = form_layout()
         self.in_legend = QCheckBox("Show in le&gend")
         form.addRow("", self.in_legend)
+        self.label_field = TitleField("Legend label")
+        self.label_edit = self.label_field.edit
+        self.label_edit.setToolTip(LABEL_TIP)
+        form.addRow(buddy_label("&Legend label", self.label_edit), self.label_field)
         symbol_row = QHBoxLayout()
         self.symbol = MixedCombo()
         for symbol, text in SYMBOL_LABELS.items():
@@ -1392,7 +1413,7 @@ class FormatDialog(QDialog):
         symbol_row.addWidget(buddy_label("Si&ze", self.symbol_size))
         symbol_row.addWidget(self.symbol_size)
         symbol_row.addStretch(1)
-        form.addRow(buddy_label("S&ymbol", self.symbol), symbol_row)
+        form.addRow(buddy_label("Sy&mbol", self.symbol), symbol_row)
         line_row = QHBoxLayout()
         self.line_style = MixedCombo()
         for style, text in LINE_LABELS.items():
@@ -1402,7 +1423,7 @@ class FormatDialog(QDialog):
         line_row.addWidget(buddy_label("&Width", self.line_width))
         line_row.addWidget(self.line_width)
         line_row.addStretch(1)
-        form.addRow(buddy_label("&Line style", self.line_style), line_row)
+        form.addRow(buddy_label("Line st&yle", self.line_style), line_row)
         self.color = MixedCombo()
         form.addRow(buddy_label("C&olor", self.color), self.color)
         QVBoxLayout(look_box).addLayout(form)
@@ -1452,6 +1473,7 @@ class FormatDialog(QDialog):
         self.series_note = secondary_label()
         layout.addWidget(self.series_note)
         self.in_legend.clicked.connect(lambda on: self._edit_series(in_legend=bool(on)))
+        self.label_edit.textEdited.connect(lambda _t: self._on_label_edited())
         self.symbol.activated.connect(lambda _i: self._edit_series(symbol=self.symbol.value()))
         self.symbol_size.valueChanged.connect(self._on_size_value)
         self.line_style.activated.connect(
@@ -1875,6 +1897,7 @@ class FormatDialog(QDialog):
                 self.up_button,
                 self.down_button,
                 self.in_legend,
+                self.label_edit,
                 self.symbol,
                 self.symbol_size,
                 self.line_style,
@@ -2164,6 +2187,7 @@ class FormatDialog(QDialog):
         ]
         for widget in widgets:
             widget.setEnabled(n > 0)
+        self._load_label()
         self._update_series_buttons()
         if not styles:
             self._load_fill(styles)
@@ -2239,6 +2263,38 @@ class FormatDialog(QDialog):
             note = SURVIVAL_NOTE if survival else ""
         self.series_note.setText(note)
         self.series_note.setVisible(bool(note))
+
+    def _selected_item(self) -> tuple[list[LegendItem], int] | None:
+        """The entries of the legend, and the one all selected series belong to (on a grouped
+        graph the series of a colour share one), or None."""
+        chosen = set(self.selected_sources())
+        items = legend_items(self.spec, self.table)
+        found = [i for i, (sources, _name) in enumerate(items) if chosen & set(sources)]
+        return (items, found[0]) if len(found) == 1 else None
+
+    def _load_label(self) -> None:
+        """Show the legend label of the selected series: the name in the table until another
+        is typed. One entry at a time."""
+        selected = self._selected_item()
+        listed = any(s.in_legend for s in self._selected_styles())
+        self.label_field.setEnabled(selected is not None and listed)
+        text: str = ""
+        spans: tuple[TextSpan, ...] = ()
+        name = MIXED if self._selected_styles() else ""
+        if selected is not None:
+            items, index = selected
+            text, spans = spans_of(label_runs(self.spec, items)[index])
+            name = items[index][1]
+        self.label_edit.setPlaceholderText(name)
+        with QSignalBlocker(self.label_edit):
+            self.label_edit.set_title(text, spans)
+
+    def _on_label_edited(self) -> None:
+        selected = self._selected_item()
+        if selected is not None:
+            # The field stays as typed: a blank one shows the name in the table as its
+            # placeholder, and selecting the series again as its text.
+            self._apply(with_legend_label(self.spec, *selected, *self.label_edit.title()))
 
     def _fill_colors(self, styles: Sequence[SeriesSpec]) -> None:
         colors = self.spec.palette.series

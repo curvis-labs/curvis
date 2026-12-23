@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import ExportFormat, TiffColors
+from curvis.charts.richtext import Run
 from curvis.charts.spec import (
     ChartFamily,
     ChartVariant,
@@ -102,6 +103,34 @@ def test_graph_tab_title_size_and_legend(qtbot: QtBot, context: Context) -> None
     dialog.show_legend.click()
     assert dialog.spec.show_legend is False
     assert dialog.preview.spec == dialog.spec  # the preview follows at once
+
+
+def test_series_tab_legend_label(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    first, second = (s.source for s in dialog.spec.series[:2])
+    dialog.select_series([first])
+    name = dialog.label_edit.text()
+    assert name and dialog.label_field.isEnabled() and not dialog.changed
+    dialog.label_edit.selectAll()
+    qtbot.keyClicks(dialog.label_edit, "E. coli ")
+    dialog.label_edit.selectAll()
+    qtbot.keyClick(dialog.label_edit, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+    assert dialog.label_edit.text() == "E. coli "  # as typed
+    (label,) = dialog.spec.legend_labels
+    assert label.sources == (first,) and label.runs == (Run("E. coli", italic=True),)
+    assert dialog.preview.legend_names()[0] == "E. coli"
+    assert dialog.series_list.item(0).text() == name  # the list names the columns
+    dialog.select_series([first, second])
+    assert not dialog.label_field.isEnabled() and dialog.label_edit.text() == ""
+    assert dialog.label_edit.placeholderText() == MIXED
+    dialog.select_series([first])
+    dialog.label_edit.selectAll()
+    qtbot.keyClick(dialog.label_edit, Qt.Key.Key_Delete)
+    assert dialog.label_edit.text() == "" and dialog.label_edit.placeholderText() == name
+    assert dialog.spec.legend_labels == () and not dialog.changed
+    dialog.in_legend.click()  # not in the legend: no label to edit
+    assert not dialog.label_field.isEnabled()
 
 
 def test_graph_tab_legend_place(qtbot: QtBot, context: Context) -> None:

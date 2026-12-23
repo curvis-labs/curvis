@@ -13,9 +13,13 @@ tuples, as the chart spec stores a title.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QMimeData, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent, QTextCharFormat, QTextCursor, QTextOption
+from collections.abc import Callable
+
+import shiboken6
+from PySide6.QtCore import QEvent, QMimeData, QObject, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QFocusEvent, QFont, QKeyEvent, QTextCharFormat, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLineEdit,
     QMenu,
@@ -322,4 +326,128 @@ class TitleField(QWidget):
         return self.edit.text()
 
 
-__all__ = ("Format", "TitleEdit", "TitleField")
+class InlineTitleEditor(QFrame):
+    """A :class:`TitleField` that edits a formatted text in place, over the text it
+    replaces (docs/DESIGN.md, section 7): the labels in a graph's legend. As
+    :class:`~curvis.ui.inline_edit.InlineEditor`:
+
+    - Enter, or a click elsewhere, keeps the text; Esc cancels.
+    - Tab and Shift+Tab keep it and ask for the next or previous one (``step`` 1 or -1).
+
+    ``on_commit(text, spans, step)`` gets the text; the field closes. ``at`` is where the
+    text it replaces starts and how high it is, in ``parent``; the field stays within
+    ``parent``. While it is open its formatting shortcuts win over the window's."""
+
+    def __init__(
+        self,
+        parent: QWidget,
+        at: QRect,
+        name: str,
+        on_commit: Callable[[str, tuple[TextSpan, ...], int], None],
+        restore_focus: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("inlineTitleEditor")
+        self._on_commit = on_commit
+        self._restore_focus = restore_focus
+        self._closed = False
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setAutoFillBackground(True)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 2, 2, 2)
+        self.field = TitleField(name)
+        self.edit = self.field.edit
+        layout.addWidget(self.field)
+        self._at = at
+        self.edit.installEventFilter(self)
+
+    def open(self, text: str, spans: tuple[TextSpan, ...], placeholder: str) -> None:
+        """Show the field with ``text`` selected."""
+        self.edit.set_title(text, spans)
+        self.edit.setPlaceholderText(placeholder)
+        self.place(self._at)
+        self.show()
+        self.raise_()
+        self.edit.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.edit.selectAll()
+
+    def place(self, at: QRect) -> None:
+        """Put the field over ``at`` (the text it replaces has moved)."""
+        self._at = at
+        parent = self.parentWidget()
+        assert parent is not None
+        hint = self.sizeHint()
+        width = min(max(INLINE_WIDTH, self._at.width() + hint.width()), parent.width())
+        x = max(0, min(self._at.left() - 6, parent.width() - width))
+        y = self._at.center().y() - hint.height() // 2
+        y = max(0, min(y, parent.height() - hint.height()))
+        self.setGeometry(x, y, width, hint.height())
+
+    @property
+    def is_closed(self) -> bool:
+        return self._closed
+
+    def commit(self, step: int = 0) -> None:
+        """Keep the text and close (as Enter, Tab or Shift+Tab)."""
+        if self._closed:
+            return
+        text, spans = self.edit.title()
+        self._close()
+        self._on_commit(text, spans, step)
+
+    def cancel(self) -> None:
+        """Close without keeping the text."""
+        if not self._closed:
+            self._close()
+
+    def _close(self) -> None:
+        self._closed = True
+        target = self._restore_focus
+        if target is not None and self.edit.hasFocus() and shiboken6.isValid(target):
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.hide()
+        self.deleteLater()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        if watched is not self.edit or self._closed:
+            return False
+        kind = event.type()
+        if kind == QEvent.Type.ShortcutOverride and isinstance(event, QKeyEvent):
+            if _is_format_key(event):
+                event.accept()  # the window has actions on some of these keys
+                return True
+        elif kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
+            key = event.key()
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.commit()
+                return True
+            if key == Qt.Key.Key_Escape:
+                self.cancel()
+                return True
+            if key == Qt.Key.Key_Backtab or (
+                key == Qt.Key.Key_Tab and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            ):
+                self.commit(-1)
+                return True
+            if key == Qt.Key.Key_Tab and not event.modifiers():
+                self.commit(1)
+                return True
+        elif (
+            kind == QEvent.Type.FocusOut
+            and isinstance(event, QFocusEvent)
+            and event.reason() != Qt.FocusReason.PopupFocusReason  # its own menus
+        ):
+            self.commit()
+        return False
+
+
+INLINE_WIDTH = 260
+"""Smallest width of an :class:`InlineTitleEditor`, in pixels (its parent permitting)."""
+
+
+def _is_format_key(event: QKeyEvent) -> bool:
+    keys = (Qt.Key.Key_Equal, Qt.Key.Key_Plus, Qt.Key.Key_B, Qt.Key.Key_I)
+    return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier) and event.key() in keys
+
+
+__all__ = ("Format", "InlineTitleEditor", "TitleEdit", "TitleField")

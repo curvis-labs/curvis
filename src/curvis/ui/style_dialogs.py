@@ -389,6 +389,7 @@ class EditStyleDialog(FormatDialog):
             self.bins_label,
             self.bin_width_label,
             self.axis_title_field,
+            self.label_field,
         ]
         for form in self.findChildren(QFormLayout):
             for widget in rows:
