@@ -180,6 +180,133 @@ def validation_numbers(repo: Path) -> dict:
     }
 
 
+# ---------------------------------------------------------------- analyses list
+
+# The home page's list of analyses is built from docs/user-guide/analyses.md of the
+# release, so a new analysis appears on the site with the release that adds it.
+# These short texts replace the guide's longer ones on the home page. An analysis
+# without one gets the first sentence of its text in the guide, and the build says so:
+# add a short text here when that happens. None leaves an item out.
+SHORT = {
+    # Compare groups (rows of the guide's table)
+    "Descriptive statistics": "n, mean, SD, SEM and CI, median, quartiles, range and CV",
+    "Normality tests": "Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov",
+    "Correlation": "Pearson or Spearman with confidence intervals, for a pair or a matrix",
+    "t test": "Welch's (default), Student's or paired, with the mean difference and its CI",
+    "One-way ANOVA": "Ordinary or repeated measures; Tukey, Dunnett or Holm",
+    "Two-way ANOVA": "Ordinary or repeated measures; Tukey, Dunnett, Šídák or Bonferroni "
+    "comparisons of the cells",
+    "Mann-Whitney test": "Two groups, non-parametric",
+    "Wilcoxon signed-rank test": "Two matched groups, with the Hodges-Lehmann estimate",
+    "Kruskal-Wallis test": "Three or more groups, with Dunn's test",
+    "Friedman test": "Three or more matched groups, with Dunn's test",
+    # Fit a curve (sub-sections of the guide; the model table is used as written)
+    "Confidence intervals of the parameters": "Profile-likelihood intervals, or symmetric "
+    "ones from the standard error",
+    "Binding, two phases and inhibition": None,  # the model table already lists these
+    "Sharing parameters and comparing fits": "Share a parameter between series, and test "
+    "whether an EC50 differs (F test or AICc)",
+    "Weighting and checking a fit": "1/Y, 1/Y², 1/X, 1/X² or 1/SD² weights; runs and "
+    "replicates tests, residual plots",
+    "Interpolating unknowns from a standard curve": "Read unknowns off ELISA, BCA or qPCR "
+    "standard curves",
+    "Your own equation": "Type an equation in X when no built-in model fits",
+    "Area under the curve": "Trapezoid rule, peaks, and the SE and CI of the net area",
+    # Survival (bold names in the guide)
+    "Kaplan-Meier survival": "Survival curves with 95% confidence bands",
+    "Compare survival curves": "Log-rank (Mantel-Cox) and Gehan-Breslow-Wilcoxon tests",
+    "Two curves": "Hazard ratios and the ratio of median survival, each with its CI",
+    "Three or more curves": "Log-rank test for trend, and every pair compared, Holm-adjusted",
+}
+# Shorter names on the home page for the guide's sub-section headings.
+LABELS = {
+    "Confidence intervals of the parameters": "Confidence intervals",
+    "Sharing parameters and comparing fits": "Shared parameters and comparing fits",
+    "Weighting and checking a fit": "Weighting and diagnostics",
+    "Interpolating unknowns from a standard curve": "Standard curves",
+    "Kaplan-Meier survival": "Kaplan-Meier",
+}
+
+
+def plain(md: str) -> str:
+    """Markdown to plain text: no links, emphasis or code marks."""
+    md = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", md)
+    return " ".join(re.sub(r"[*_`]", "", md).split())
+
+
+def first_sentence(md: str, limit: int = 110) -> str:
+    text = plain(md)
+    m = re.match(r"(.+?[.:;])(\s|$)", text)
+    text = m[1].rstrip(".:;") if m else text
+    return text if len(text) <= limit else text[: text.rfind(" ", 0, limit)] + "…"
+
+
+def short(name: str, fallback_md: str, missing: list[str]) -> str | None:
+    if name in SHORT:
+        return SHORT[name]
+    missing.append(name)
+    return first_sentence(fallback_md)
+
+
+def md_sections(text: str, level: str) -> dict[str, str]:
+    """Heading -> body for the headings of one level ("## " or "### ")."""
+    parts = re.split(rf"^{level}(.+)$", text, flags=re.M)
+    return {parts[i].strip(): parts[i + 1] for i in range(1, len(parts), 2)}
+
+
+def md_table(body: str) -> list[list[str]]:
+    rows = [line for line in body.splitlines() if line.startswith("|")]
+    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    return [c for c in cells[2:] if c and c[0]]  # without the header and --- rows
+
+
+def analyses_html(repo: Path) -> str:
+    """The three columns of the home page's analyses section."""
+    guide = (repo / "docs/user-guide/analyses.md").read_text(encoding="utf-8")
+    sec = md_sections(guide, "## ")
+    for name in ("Compare groups", "Fit a curve", "Survival"):
+        if name not in sec:
+            sys.exit(f"analyses.md has no '## {name}' section; update analyses_html()")
+    missing: list[str] = []
+    cols: list[tuple[str, list[tuple[str, str]]]] = []
+
+    groups = [
+        (plain(r[0]), short(plain(r[0]), r[1], missing)) for r in md_table(sec["Compare groups"])
+    ]
+    cols.append(("Compare groups", groups))
+
+    fit_text = sec["Fit a curve"].split("\n### ", 1)[0]
+    # The model table: the section (Linear, Dose-response …) and its fits, without asides.
+    fits = [(plain(r[0]), re.sub(r"\s*\([^)]*\)", "", plain(r[1]))) for r in md_table(fit_text)]
+    for head, body in md_sections(sec["Fit a curve"], "### ").items():
+        text = short(head, body, missing)
+        if text is not None:
+            fits.append((LABELS.get(head, head), text))
+    cols.append(("Fit a curve", fits))
+
+    surv = []
+    for m in re.finditer(
+        r"^(?:- )?\*\*([^*]+?):?\*\*:?\s*(.*?)(?=\n\s*\n|\n- |\Z)", sec["Survival"], re.M | re.S
+    ):
+        name = m[1].strip()
+        if name[0].isupper() and len(name) < 40:
+            surv.append((LABELS.get(name, name), short(name, m[2], missing)))
+    cols.append(("Survival", surv))
+
+    for title, items in cols:
+        if not items:
+            sys.exit(f"found no analyses under '{title}' in analyses.md")
+    if missing:
+        print("note: no short text in SHORT (build.py) for: " + "; ".join(missing))
+
+    out = ['<div class="cols">']
+    for title, items in cols:
+        lis = "".join(f"<li>{html.escape(n)}<small>{html.escape(t)}</small></li>" for n, t in items)
+        out.append(f'<div class="col"><h3><i></i>{html.escape(title)}</h3><ul>{lis}</ul></div>')
+    out.append("</div>")
+    return "\n    ".join(out)
+
+
 # ---------------------------------------------------------------- pages and assets
 
 
@@ -283,6 +410,7 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
         "RELEASE_JSON": json.dumps(rel).replace("</", "<\\/"),
         "ASSET_CARDS": asset_cards(rel),
         "JSON_LD": json_ld(rel),
+        "ANALYSES_HTML": analyses_html(repo),
         **validation_numbers(repo),
     }
     for src in (HERE / "static").rglob("*"):

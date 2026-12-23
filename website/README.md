@@ -10,6 +10,7 @@ site, built by `build.py` and hosted free on GitHub Pages at curvis.org.
 | `/docs/` | The repo's `docs/getting-started.md`, `docs/user-guide/`, `docs/models.md`, `docs/validation-report.md` (+ PDF) and `CHANGELOG.md`, built with MkDocs Material |
 | Screenshots, logo | `docs/user-guide/images/` and `src/curvis/ui/icons/` in the repo |
 | Headline numbers (48 analyses, 905 fixtures …) | The summary line of `docs/validation-report.md` |
+| The list of analyses on the home page | `docs/user-guide/analyses.md`: the tables of *Compare groups* and *Fit a curve*, the sub-sections of *Fit a curve*, and the bold names under *Survival* |
 
 Nothing about features is typed twice: edit the user guide in the repo, cut a release,
 and the site follows. The download page also asks GitHub for the latest release when
@@ -58,8 +59,8 @@ Google's Rich Results Test or validator.schema.org.
 6. Recommended: verify the domain for the organization (**curvis-labs › Settings ›
    Pages › Add a domain**), so no other GitHub account can point curvis.org at its site.
 
-After that the site rebuilds by itself when the Release workflow finishes or `website/`
-changes on main.
+After that the site rebuilds by itself when the Release workflow finishes (whether or not
+all its steps passed), when `website/` changes on main, and every night at 04:23 UTC.
 
 ## Build locally
 
@@ -73,6 +74,9 @@ python -m http.server -d dist 8000   # open http://localhost:8000
 
 ## When something changes
 
+- **A release adds an analysis:** it appears on the home page by itself, with the first
+  sentence of its text in the guide. The build log says "no short text in SHORT" for it;
+  add a shorter text to `SHORT` in `build.py` if that sentence reads badly.
 - **New screenshots:** `build.py` crops some of them (`SHOTS`). Check the crops still
   frame the right part after `scripts/user_guide_screenshots.py` runs.
 - **Signed installers** (roadmap step 7.2): remove the "not code-signed" note and the
