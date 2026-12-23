@@ -6,9 +6,11 @@ than 15% slower::
 
     uv run python -m tests.bench.compare head-*.json --baseline-runs base-*.json
 
-Each benchmark is compared on its **minimum** time over all rounds of all given runs,
-the statistic least affected by other load on a shared machine. A benchmark that is in
-the baseline but missing from the run fails the check; a new one is only reported.
+Each benchmark is compared on its typical run: the **median over the runs** of each run's
+minimum time. The minimum over the rounds of one run is the statistic least affected by
+other load on a shared machine; the median over the runs keeps one unusually fast or slow
+run from deciding the result. A benchmark that is in the baseline but missing from the run
+fails the check; a new one is only reported.
 
 The stored baseline (tests/bench/baseline.json, recorded on a CI runner) is a record
 of absolute timings, not a gate: two GitHub runners differed by up to 80% on the
@@ -28,6 +30,7 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 BASELINE = Path(__file__).with_name("baseline.json")
@@ -46,14 +49,16 @@ class Row:
 
 
 def load(*paths: Path) -> dict[str, float]:
-    """``{fullname: min seconds}`` over pytest-benchmark JSON files (or a baseline)."""
-    result: dict[str, float] = {}
+    """``{fullname: seconds}``: the median over the files of each file's minimum time.
+
+    The files are pytest-benchmark JSON files, or one stored baseline.
+    """
+    per_run: dict[str, list[float]] = {}
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
         for b in data["benchmarks"]:
-            value = float(b["stats"][STAT])
-            result[b["fullname"]] = min(value, result.get(b["fullname"], value))
-    return result
+            per_run.setdefault(b["fullname"], []).append(float(b["stats"][STAT]))
+    return {name: median(values) for name, values in per_run.items()}
 
 
 def compare(
@@ -94,7 +99,7 @@ def report(scale: float, rows: list[Row], threshold: float) -> str:
         f"Machine speed vs baseline (calibration): {scale:.2f}x the time"
         if scale != 1.0
         else "Timings are not scaled (same machine, or --normalize not given).",
-        f"Comparing {STAT} times; fail above +{threshold:.0%}.",
+        f"Comparing the median of the runs' {STAT} times; fail above +{threshold:.0%}.",
         "",
         f"{'benchmark':<60} {'base ms':>10} {'now ms':>10} {'change':>8}  status",
     ]
@@ -117,13 +122,13 @@ def report(scale: float, rows: list[Row], threshold: float) -> str:
 def compact(paths: list[Path]) -> dict[str, Any]:
     """What is worth committing as a baseline from pytest-benchmark JSON files.
 
-    Per benchmark: the min over all runs (what is compared) and each run's min and
-    median (to see how noisy the machine was).
+    Per benchmark: the median of the runs' minimum times (what is compared) and each
+    run's min and median (to see how noisy the machine was).
     """
     runs = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
     data = runs[0]
     info = data.get("machine_info", {})
-    best = load(*paths)
+    typical = load(*paths)
     per_run: dict[str, list[dict[str, float]]] = {}
     for run in runs:
         for b in run["benchmarks"]:
@@ -143,10 +148,10 @@ def compact(paths: list[Path]) -> dict[str, Any]:
             {
                 "name": names[full],
                 "fullname": full,
-                "stats": {STAT: best[full]},
+                "stats": {STAT: typical[full]},
                 "runs": per_run[full],
             }
-            for full in sorted(best)
+            for full in sorted(typical)
         ],
     }
 

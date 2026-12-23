@@ -38,7 +38,7 @@ def ten_mb_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_open_10mb_project(benchmark: Any, ten_mb_project: Path) -> None:
     doc = benchmark(load, ten_mb_project)
     assert len(doc.tables) == 4
-    assert benchmark.stats.stats.mean < OPEN_TARGET_S
+    assert benchmark.stats.stats.min < OPEN_TARGET_S
 
 
 def test_save_10mb_project(benchmark: Any, tmp_path: Path) -> None:

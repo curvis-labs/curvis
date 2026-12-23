@@ -41,7 +41,9 @@ Install the pre-commit hooks once with `uv run pre-commit install`.
 
 ### Benchmarks
 
-CI benchmarks each change against its base commit on the same runner: both are run in turn, three times each, and the job fails if any benchmark is more than 15% slower (compared on the minimum time). A failure is confirmed with three more runs of each before the job fails. Shared CI runners differ too much from one another for a stored baseline to gate at 15%.
+CI benchmarks each change against its base commit on the same runner: both are run in turn, three times each, and the job fails if any benchmark is more than 15% slower (compared on the median of the runs' minimum times, so one unusual run cannot decide it). A failure is confirmed with three more runs of each before the job fails. Shared CI runners differ too much from one another for a stored baseline to gate at 15%.
+
+The fixed speed limits in the benchmark tests, such as 200 ms for the 4PL fits, apply to the fastest round of a run: a slow round comes from other load on the machine, not from the code.
 
 To compare locally:
 

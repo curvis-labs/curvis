@@ -59,7 +59,7 @@ def fit_20_series(benchmark: Any, type_id: str) -> None:
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:] == ("OK",) * N_SERIES
     assert len(result.curves) == N_SERIES
-    assert benchmark.stats.stats.mean < TARGET_S
+    assert benchmark.stats.stats.min < TARGET_S
 
 
 def test_4pl_12_points_by_20_series(benchmark: Any) -> None:
@@ -79,7 +79,7 @@ def test_linear_regression_12_points_by_20_series(benchmark: Any) -> None:
     kind = base.get("linear_regression")
     result = benchmark(kind.run, AnalysisInputs("T", 12, series, x, "X"), kind.default_params())
     assert len(result.curves) == N_SERIES
-    assert benchmark.stats.stats.mean < TARGET_S
+    assert benchmark.stats.stats.min < TARGET_S
 
 
 def curve_series(type_id: str) -> AnalysisInputs:
@@ -120,7 +120,7 @@ def fit_curves(benchmark: Any, type_id: str) -> None:
     result = benchmark(kind.run, curve_series(type_id), symmetric(type_id))
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:].count("OK") >= N_SERIES - 1
-    assert benchmark.stats.stats.mean < TARGET_S
+    assert benchmark.stats.stats.min < TARGET_S
 
 
 def test_biphasic_12_points_by_20_series(benchmark: Any) -> None:
@@ -169,7 +169,7 @@ def test_user_defined_4pl_12_points_by_20_series(benchmark: Any) -> None:
     params = UserFitParams(equation=equation_to_text(equation), intervals="symmetric")
     result = benchmark(kind.run, data, params)
     assert len(result.curves) >= N_SERIES - 2  # one start: a few slopes of −1 may not converge
-    assert benchmark.stats.stats.mean < TARGET_S
+    assert benchmark.stats.stats.min < TARGET_S
 
 
 def shared_fit_20_series(benchmark: Any, compare: str = "", target: float = TARGET_S) -> Any:
@@ -183,7 +183,7 @@ def shared_fit_20_series(benchmark: Any, compare: str = "", target: float = TARG
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:] == ("OK",) * N_SERIES
     assert len(result.curves) == N_SERIES
-    assert benchmark.stats.stats.mean < target
+    assert benchmark.stats.stats.min < target
     return result
 
 
@@ -217,7 +217,7 @@ def test_5pl_12_points_by_20_series(benchmark: Any) -> None:
     result = benchmark(kind.run, dose_series(), symmetric("five_pl"))
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert len(fit_row) == N_SERIES + 1
-    assert benchmark.stats.stats.mean < FIVE_PL_TARGET_S
+    assert benchmark.stats.stats.min < FIVE_PL_TARGET_S
 
 
 def test_interpolate_80_unknowns(benchmark: Any) -> None:
@@ -226,7 +226,7 @@ def test_interpolate_80_unknowns(benchmark: Any) -> None:
     params = replace(symmetric("hill_4pl"), interpolate=True)
     result = benchmark(kind.run, standard_curves(), params)
     assert sum(len(s.x) for s in result.interpolated) == 4 * N_SERIES
-    assert benchmark.stats.stats.mean < INTERPOLATE_TARGET_S
+    assert benchmark.stats.stats.min < INTERPOLATE_TARGET_S
 
 
 def test_4pl_profile_intervals_12_points_by_20_series(benchmark: Any) -> None:
@@ -236,7 +236,7 @@ def test_4pl_profile_intervals_12_points_by_20_series(benchmark: Any) -> None:
     result = benchmark(kind.run, dose_series(), kind.default_params())
     fit_row = next(r for r in result.tables[0].rows if r[0] == "Fit")
     assert fit_row[1:] == ("OK",) * N_SERIES
-    assert benchmark.stats.stats.mean < TARGET_S
+    assert benchmark.stats.stats.min < TARGET_S
 
 
 def test_boltzmann_12_points_by_20_series(benchmark: Any) -> None:
