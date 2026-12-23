@@ -39,11 +39,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
+from curvis.analysis.anchored import LookedUp, look_up
 from curvis.analysis.base import x_column_id
 from curvis.analysis.result import (
     DEFAULT_P_DISPLAY,
@@ -74,6 +76,9 @@ from curvis.charts.spec import (
 from curvis.charts.stats import ViolinDensity, histogram_bins, violin_density
 from curvis.data import ReplicateStats, Table, mean_ci, name_key, row_stats, series, survival_pairs
 from curvis.data.replicates import QUANTILE_FUZZ, row_quartiles
+
+if TYPE_CHECKING:  # curvis.core imports the chart spec
+    from curvis.core import Document
 
 type FloatArray = npt.NDArray[np.float64]
 type IntArray = npt.NDArray[np.int64]
@@ -129,6 +134,8 @@ class ChartInputs:
     """How P values are shown (Settings), for brackets labelled with their P value."""
     residuals: tuple[SeriesResiduals, ...] | None = None
     """Residual plots: the fit's residuals (None: it has no result)."""
+    anchored: LookedUp | None = None
+    """The calculated values the annotations use."""
 
 
 def data_key(spec: ChartSpec) -> object:
@@ -148,6 +155,7 @@ def data_key(spec: ChartSpec) -> object:
         spec.bins,
         spec.comparisons,
         spec.grouping if spec.comparisons is not None else None,
+        frozenset(spec.value_refs),
     )
 
 
@@ -156,10 +164,29 @@ def gather(
     spec: ChartSpec,
     results: Mapping[str, Result],
     p_display: PDisplay = DEFAULT_P_DISPLAY,
+    anchored: LookedUp | None = None,
 ) -> ChartInputs:
     """Copy what ``spec`` draws out of ``table``; ``results`` are the analysis results
-    by id (for fit overlays, interaction graphs and comparisons). Series whose source is
+    by id (for fit overlays, interaction graphs and comparisons) and ``anchored`` the
+    calculated values its annotations use (:func:`anchored_values`). Series whose source is
     gone are counted, not drawn."""
+    return replace(_gather(table, spec, results, p_display), anchored=anchored)
+
+
+def anchored_values(
+    document: Document,
+    spec: ChartSpec,
+    results: Mapping[str, Result],
+    p_display: PDisplay = DEFAULT_P_DISPLAY,
+) -> LookedUp | None:
+    """The calculated values the annotations of ``spec`` use (None: they use none)."""
+    refs = spec.value_refs
+    return look_up(refs, results, document.names_in, p_display) if refs else None
+
+
+def _gather(
+    table: Table, spec: ChartSpec, results: Mapping[str, Result], p_display: PDisplay
+) -> ChartInputs:
     if spec.family is ChartFamily.INTERACTION:
         return _gather_interaction(table, spec, results)
     if spec.variant is ChartVariant.RESIDUALS:
@@ -465,6 +492,8 @@ class ChartData:
     the test on one line and the P value under it ("Log-rank\nP = 0.012"), or "" for none."""
     zero_line: bool = False
     """Residual plots: draw a line at Y = 0."""
+    anchored: LookedUp | None = None
+    """The calculated values the annotations use."""
 
 
 # --- statistics ------------------------------------------------------------------------
@@ -608,6 +637,24 @@ def _to_plot(values: FloatArray, scale: Scale) -> FloatArray:
 
 def compute(inputs: ChartInputs) -> ChartData:
     """The plot data of ``inputs.spec``. Pure; runs in the scheduler."""
+    data = _compute(inputs)
+    if inputs.anchored is None:
+        return data
+    annotations = inputs.spec.looked_up(inputs.anchored).annotations
+    values = [v for a in annotations for v in (*a.inserted, *a.links) if v is not None]
+    lost = sum(1 for v in values if not v.shown)
+    notes = data.notes
+    if lost:
+        many = lost != 1
+        notes = (
+            *notes,
+            f"{lost} calculated value{'s' if many else ''} in the annotations "
+            f"{'are' if many else 'is'} not in the results now.",
+        )
+    return replace(data, anchored=inputs.anchored, notes=notes)
+
+
+def _compute(inputs: ChartInputs) -> ChartData:
     spec = inputs.spec
     notes = list(inputs.notes)
     if inputs.missing:

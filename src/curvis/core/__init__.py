@@ -3,6 +3,7 @@
 from curvis.core.analysis_commands import (
     SetAnalysis,
     add_analysis,
+    anchored_on,
     compared_on,
     drawn_by,
     edit_analysis,
@@ -133,6 +134,7 @@ __all__ = [
     "add_calculation",
     "add_graph",
     "add_style",
+    "anchored_on",
     "annotation_name",
     "compared_on",
     "constant_node",

@@ -17,6 +17,7 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
+from curvis.analysis.anchored import AnchoredValue, Found, LookedUp, ValueRef
 from curvis.analysis.result import FittedCurve, Result
 from curvis.charts.annotations import Box, PageFrame, Point, at_points
 from curvis.charts.axes import CM_PER_INCH, page_px
@@ -35,6 +36,7 @@ from curvis.charts.legend_labels import with_legend_label
 from curvis.charts.render_mpl.export import copy_graph, export_graph
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
+    VALUE_MARK,
     Anchor,
     Annotation,
     AnnotationKind,
@@ -68,6 +70,7 @@ from curvis.charts.spec import (
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
 from tests.ui.image_diff import (
+    PAGE_RADIUS,
     PLOT_RADIUS,
     SCALE,
     _rgb,
@@ -944,6 +947,47 @@ def test_lines_and_bands_match(case: str, qapp: QApplication) -> None:
     missed = miss(screen, export, colors, PLOT_RADIUS)
     print(f"lines-and-bands-{case}: all {missed:.4f}")
     assert missed <= PLOT_THRESHOLD
+
+
+def _with_values() -> tuple[ChartSpec, ChartData]:
+    """The first graph of :func:`_lines_and_bands`, whose lines and band follow calculated
+    values that are not where the annotations were stored, and a text with one."""
+    spec, data = _lines_and_bands("scatter")
+    _x_band, y_band, x_line, y_line, _edge = spec.annotations
+    shown = {"low": y_band.values[0], "high": y_band.values[1]}
+    shown |= {"x": x_line.values[0], "y": y_line.values[0]}
+    refs = {name: ValueRef("fit", None, (name,)) for name in shown}
+    links = {name: AnchoredValue(ref) for name, ref in refs.items()}
+    text = Annotation(
+        AnnotationKind.TEXT,
+        *x_line.points[0],
+        text=f"Km = {VALUE_MARK} µM",
+        inserted=(links["x"],),
+        style=AnnotationStyle(color="#0090b0", text_size=14),
+    )
+    found = LookedUp({refs[name]: Found(value) for name, value in shown.items()})
+    return replace(
+        spec,
+        annotations=(
+            y_band.with_values((0.0, 1.0)).with_link(0, links["low"]).with_link(1, links["high"]),
+            x_line.with_values((1.0,)).with_link(0, links["x"]),
+            y_line.with_values((1.0,)).with_link(0, links["y"]),
+            text,
+        ),
+    ), replace(data, anchored=found)
+
+
+def test_calculated_values_match(qapp: QApplication) -> None:
+    spec, data = _with_values()
+    _check(spec, data, "calculated-values")
+    screen, _box, export, _export_box = draw_both(spec, data)
+    colors = [_rgb(a.style.color) for a in spec.annotations if a.style.color]
+    missed = miss(screen, export, colors, PAGE_RADIUS)
+    print(f"calculated-values: all {missed:.4f}")
+    assert missed <= PAGE_THRESHOLD
+    # They are drawn where the values are now, not where they were stored.
+    old, *_rest = draw_both(spec, replace(data, anchored=None))
+    assert miss(screen, old, colors, PAGE_RADIUS) > PAGE_THRESHOLD
 
 
 @pytest.mark.parametrize("fmt", ["png", "tiff", "svg", "pdf"])

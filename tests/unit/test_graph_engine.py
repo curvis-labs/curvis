@@ -185,6 +185,45 @@ def test_excluded_values_are_not_drawn(lab: Lab) -> None:
     np.testing.assert_array_equal(lab.data(graph).xy[0].y, [2, 3, 3, 5])
 
 
+def test_an_annotation_gets_a_confidence_limit_that_comes_later(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limits of a fit can come after its curve; a text that shows one is drawn again."""
+    from curvis.analysis import base
+    from curvis.analysis.anchored import AnchoredValue, find, ref_at, sections
+    from curvis.charts.spec import VALUE_MARK, Annotation, AnnotationKind
+    from curvis.compute import analysis_engine
+
+    columns = [
+        Column.new("x", "X", range(8), id="fx"),
+        Column.new("p", "Y", [100.0, 71, 52, 35, 24, 18, 12, 11], id="p"),
+    ]
+    lab.doc.execute(AddTable(Table("F", columns, id="F")))
+    analysis = Analysis("exp_decay", "F", ("p",), base.get("exp_decay").default_params())
+    lab.doc.execute(add_analysis(lab.doc, analysis))
+    lab.settle()
+    result, names = lab.analyses.results[analysis.id], lab.doc.names_in(analysis.id)
+    assert names is not None
+    limits = next(sections(result))
+    row = next(i for i, labels in enumerate(limits.rows) if "95% CI" in labels[0])
+    ref = ref_at(analysis.id, result, names, 0, row, limits.first)
+    assert ref is not None
+    text = Annotation(AnnotationKind.TEXT, 0, 0, text=VALUE_MARK, inserted=(AnchoredValue(ref),))
+    spec = default_spec(lab.table, ChartFamily.XY)  # a graph of another table
+    spec = dataclasses.replace(spec, annotations=(text,))
+    lab.doc.execute(add_graph(lab.doc, spec))
+    lab.settle()
+    before = lab.data(spec.id).anchored
+    assert before is not None and before.values[ref] == find(ref, result, names)
+    monkeypatch.setattr(analysis_engine, "FIRST_RESULT_S", 0.0)
+    lab.doc.execute(SetCellValue("F", "p", 1, 75.0))
+    lab.settle()
+    now = lab.data(spec.id).anchored
+    assert now is not None
+    assert now.values[ref] == find(ref, lab.analyses.results[analysis.id], names)
+    assert now.values[ref] not in (None, before.values[ref])
+
+
 def test_a_graph_has_the_new_curve_while_the_intervals_are_calculated(
     lab: Lab, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -291,6 +291,15 @@ Mockup: `docs/mockups/toolbars.html`.
   or two (*X from … to …*; Tab goes between them). A note or an error goes under it. Dragged, they snap to ticks within 6 px. A line across the plot has a
   handle at each end, a band one in the middle of each edge; their menu starts with *Edit value* and
   has no anchor and no alignment.
+- **Calculated values in annotations** (since 1.7). The last button of a text's field, and one
+  after each value of a line or band, opens *Insert calculated value*: a simple dialog with
+  *Analysis* (`Michaelis-Menten · Data 1`, those of the graph's table first), its result tables
+  as in the Results panel in a scroll area, one number picked in all of them (the first to
+  start with; a double-click inserts), and for a text *Show as* with a number of digits and how
+  it will read. OK is *Insert*, and is off with a reason while the cell picked holds no number.
+  In the field a value has a light `Highlight` tint, and its tooltip names it (*Km (Control)*).
+  A line or band says under its field, and in the status bar while selected, what it follows.
+  Without an analysis in the project the buttons are off, and their tooltip says to analyze first.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 
@@ -466,7 +475,8 @@ the tabs *Graph*, *Axes*, *Series*, *Colors and text* and *Annotations*, with tw
   for the numbers in *Place*: units of the axes, or percent of the page. Several of a kind
   are numbered (*Arrow 1*, *Arrow 2*); lines and bands at axis values are listed by them (*Line: Y = 0*,
   *Band: X = 1 to 2*), and *Place* has only the fields they need. The preview marks the selected one with the handles
-  it has on the graph, and a click on another one selects it. Bold and italic are the format
+  it has on the graph, and a click on another one selects it. A value that is not in the results
+  now is listed as "?", and the line under the options says so. Bold and italic are the format
   buttons of the text field only.
 
 ## 13. Match style dialog

@@ -72,6 +72,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.analysis.anchored import LookedUp
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
 from curvis.charts.annotations import PageFrame
@@ -98,7 +99,7 @@ from curvis.charts.builder import (
     with_y_axis,
 )
 from curvis.charts.colors import SCHEMES, ColorScheme
-from curvis.charts.data import ChartData, compute, data_key, gather
+from curvis.charts.data import ChartData, anchored_values, compute, data_key, gather
 from curvis.charts.fonts import FONTS
 from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
 from curvis.charts.parts import ChartPart
@@ -177,6 +178,7 @@ from curvis.ui.dialogs import (
 )
 from curvis.ui.title_field import TitleField
 from curvis.ui.toolbar_icons import toolbar_icon
+from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
     from curvis.charts.render_qt.chart_view import ChartView
@@ -602,12 +604,14 @@ class FormatDialog(QDialog):
         self._palettes = list(palettes)
         """The palettes the user saved in the Settings, offered next to the built-in ones."""
         self.document = document
-        self.original: ChartSpec = document.graph(graph_id)
+        self._results: Mapping[str, Result] = results or {}
+        self._p_display = p_display
+        graph = document.graph(graph_id)
+        # With its calculated values as they are now, not as they were when last stored.
+        self.original: ChartSpec = graph.looked_up(self._anchored(graph))
         self.spec: ChartSpec = self.original
         self.table: Table = document.table(self.original.table_id)
         self._scheduler = scheduler
-        self._results: Mapping[str, Result] = results or {}
-        self._p_display = p_display
         self._data = data
         self._data_key = data_key(self.spec) if data is not None else None
         self._node = f"{PREVIEW_NODE}:{graph_id}"
@@ -629,6 +633,13 @@ class FormatDialog(QDialog):
         self.set_section(GRAPH)
         self.title_edit.setFocus()
         self._refresh_preview()
+
+    def _results_document(self) -> Document:
+        """The document whose analyses the results are of."""
+        return self.document
+
+    def _anchored(self, spec: ChartSpec) -> LookedUp | None:
+        return anchored_values(self._results_document(), spec, self._results, self._p_display)
 
     def _fit_height(self) -> None:
         """Never less high than the layout needs: fonts differ between systems (macOS needs
@@ -677,6 +688,9 @@ class FormatDialog(QDialog):
             self._annotation_frame,
             self._ask_annotation_color,
             self.preview.annotation_width,
+            ValueSource(
+                self._results_document(), self.table.id, self._results, self._p_display, self
+            ),
         )
         self.preview.rendered.connect(self.annotations_page.on_rendered)
         self.annotations_page.on_rendered()
@@ -3061,7 +3075,9 @@ class FormatDialog(QDialog):
         if self._data is not None and key == self._data_key:
             self.preview.render_chart(spec, self._data)
             return
-        inputs = gather(self.table.included(), spec, self._results, self._p_display)
+        inputs = gather(
+            self.table.included(), spec, self._results, self._p_display, self._anchored(spec)
+        )
         self._pending_key = key
         if self._scheduler is None:
             self._set_data(compute(inputs), key)

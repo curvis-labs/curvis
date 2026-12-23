@@ -386,6 +386,38 @@ Added Dec 23, 2026.
 - XY graphs only (scatter and line). A graph changed to another type keeps its right-hand axis for when it is an XY graph again.
 - Match style never moves a series to the other axis: it copies the look of the right-hand axis to graphs that have one. Lines and bands at Y values (step 10.3b) follow either axis; other annotations on the data follow the left one. Projects are saved in format 31.
 
+### Step 10.4b — Calculated values in annotations *(format change)*
+
+Added Dec 23, 2026.
+
+- Numbers from the results of an analysis (such as a Km) can be put in a text annotation, and a line or an edge of a band at axis values can follow one.
+- They change when the calculation changes, on screen and in exports.
+
+**Done when**
+- [x] Any number in the results of every analysis can be used, and is found again after the data change, columns are renamed or the project is reopened; never another number in its place.
+- [x] A text, a line and a band with calculated values draw identically on screen and in exports (image-diff test).
+- [x] A graph that uses them is redrawn after an edit within the redraw benchmark target.
+
+**Decided (Dec 23, 2026)**
+- Any number in the results of any analysis of the project; not table cells or formulas. Not in arrows, rectangles, titles and legend labels.
+- A value that is gone, or not certain, shows "?" in a text, and its line or band is not drawn; a note says so.
+- A line that follows a value is not moved by dragging; typing a number ends the link.
+- Projects are saved in format 32.
+
+### Step 10.4c — Calculated values in constants *(format change)*
+
+Added Dec 23, 2026.
+
+- A project constant can take its value from the results of an analysis, for use in calculated columns and user-defined fits.
+
+**Done when**
+- [ ] What uses the constant is recalculated in order when the result changes, at full precision, and a link that would go in a circle is refused.
+- [ ] When the result is gone, what uses the constant shows an error that names it.
+
+**Decided (Dec 23, 2026)**
+- Global constants stay typed numbers: they are shared by all projects.
+- The uncertainty of the value is not carried into what is calculated with it, and the dialog says so.
+
 ### Step 10.5 — Layouts *(format change)*
 
 A new document type that puts several graphs on one page for a figure.

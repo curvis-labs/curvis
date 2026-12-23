@@ -25,9 +25,25 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from curvis.analysis.anchored import (
+    AnchoredValue,
+    LookedUp,
+    ValueRef,
+    format_problem,
+    value_from_json,
+    value_to_json,
+)
 from curvis.charts.colors import CURVIS, ColorScheme, palette_problem
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
-from curvis.charts.richtext import Run, Script, TextSpan, runs_of, spans_problem
+from curvis.charts.richtext import (
+    Run,
+    Script,
+    TextSpan,
+    merge,
+    plain_text,
+    runs_of,
+    spans_problem,
+)
 from curvis.data.ids import new_id
 
 if TYPE_CHECKING:
@@ -774,6 +790,10 @@ def default_annotation_style(kind: AnnotationKind) -> AnnotationStyle:
     return AnnotationStyle()
 
 
+VALUE_MARK = "\ufffc"
+"""The character that stands for an anchored value in the text of an annotation."""
+
+
 @dataclass(frozen=True)
 class Annotation:
     """A text, arrow, line or rectangle drawn over a graph, or a line or band across it.
@@ -805,11 +825,73 @@ class Annotation:
     axis: YAxis = YAxis.LEFT
     """Lines and bands at Y values: the Y axis they follow (the left one on a graph without
     a right-hand axis)."""
+    inserted: tuple[AnchoredValue, ...] = ()
+    """The calculated values in the text, one for each :data:`VALUE_MARK` in it."""
+    links: tuple[AnchoredValue | None, ...] = ()
+    """Lines and bands across the plot: the calculated value each of :attr:`values` follows
+    (None: a typed number), or empty when all are typed."""
     id: str = field(default_factory=new_id)
 
     @property
     def runs(self) -> tuple[Run, ...]:
-        return runs_of(self.text, self.spans)
+        """The text as it is drawn: with what its anchored values show."""
+        runs = runs_of(self.text, self.spans)
+        if not self.inserted:
+            return runs
+        values = iter(self.inserted)
+        filled: list[Run] = []
+        for run in runs:
+            first, *rest = run.text.split(VALUE_MARK)
+            text = first + "".join(f"{next(values).text}{part}" for part in rest)
+            filled.append(replace(run, text=text))
+        return merge(filled)
+
+    @property
+    def shown_text(self) -> str:
+        """:attr:`text` with what its anchored values show."""
+        return plain_text(self.runs) if self.inserted else self.text
+
+    @property
+    def refs(self) -> tuple[ValueRef, ...]:
+        """The calculated values it uses."""
+        return tuple(v.ref for v in (*self.inserted, *self.links) if v is not None)
+
+    @property
+    def linked(self) -> bool:
+        """True if a value that places it is calculated."""
+        return any(link is not None for link in self.links)
+
+    @property
+    def lost(self) -> bool:
+        """True if a value that places it is not available, so it has no place."""
+        return any(link is not None and not link.shown for link in self.links)
+
+    def link(self, index: int) -> AnchoredValue | None:
+        """What the value ``index`` of :attr:`values` follows."""
+        return self.links[index] if self.links else None
+
+    def with_link(self, index: int, link: AnchoredValue | None) -> Annotation:
+        """A copy whose value ``index`` follows ``link`` (None: it is a typed number)."""
+        links = [self.link(i) for i in range(len(self.values))]
+        links[index] = link
+        return replace(self, links=tuple(links) if any(links) else ())
+
+    def looked_up(self, found: LookedUp) -> Annotation:
+        """A copy with the anchored values as they are now."""
+        if not self.refs:
+            return self
+        inserted = tuple(found.update(v) for v in self.inserted)
+        links = [None if v is None else found.update(v) for v in self.links]
+        values = list(self.values)
+        for i, link in enumerate(links):
+            now = found.values.get(link.ref) if link is not None else None
+            if link is None or now is None:
+                continue
+            if math.isfinite(now.value):
+                values[i] = now.value
+            else:
+                links[i] = replace(link, shown="")  # an axis has no place for it
+        return replace(self.with_values(values), inserted=inserted, links=tuple(links))
 
     @property
     def points(self) -> tuple[tuple[float, float], ...]:
@@ -991,6 +1073,17 @@ class ChartSpec:
             annotations=tuple(annotation if a.id == annotation.id else a for a in self.annotations),
         )
 
+    @property
+    def value_refs(self) -> tuple[ValueRef, ...]:
+        """The calculated values its annotations use, each once."""
+        return tuple(dict.fromkeys(ref for a in self.annotations for ref in a.refs))
+
+    def looked_up(self, found: LookedUp | None) -> ChartSpec:
+        """A copy whose anchored values are as they are now."""
+        if found is None or not self.value_refs:
+            return self
+        return replace(self, annotations=tuple(a.looked_up(found) for a in self.annotations))
+
     def without_annotation(self, annotation_id: str) -> ChartSpec:
         """A copy without the annotation ``annotation_id``."""
         return replace(
@@ -1060,8 +1153,19 @@ def annotation_problem(annotation: Annotation) -> str | None:
         return "a text annotation needs a text"
     if annotation.kind.across is not None and annotation.anchor is not Anchor.DATA:
         return "a line or band across the plot is anchored to the data"
-    if annotation.kind.is_band and len(set(annotation.values)) < 2:
+    # Calculated edges can become equal; the band then shows nothing until they differ.
+    if annotation.kind.is_band and not annotation.linked and len(set(annotation.values)) < 2:
         return "a band needs two different values"
+    if annotation.text.count(VALUE_MARK) != len(annotation.inserted):
+        return "a text must have a place for each of its calculated values"
+    if annotation.links and (
+        annotation.kind.across is None or len(annotation.links) != len(annotation.values)
+    ):
+        return "only the values of a line or band across the plot can be calculated"
+    for value in (*annotation.inserted, *annotation.links):
+        problem = format_problem(value.format) if value is not None else None
+        if problem is not None:
+            return problem
     problem = spans_problem(annotation.text, annotation.spans)
     return problem or annotation_style_problem(annotation.kind, annotation.style)
 
@@ -1343,6 +1447,8 @@ def _annotation_to_json(a: Annotation) -> dict[str, Any]:
         "align": a.align.value,
         "style": annotation_style_to_json(a.style),
         "axis": a.axis.value,
+        "inserted": [value_to_json(v) for v in a.inserted],
+        "links": [None if v is None else value_to_json(v) for v in a.links],
     }
 
 
@@ -1366,6 +1472,11 @@ def _annotation_from_json(data: Any) -> Annotation:
         align=_enum(TextAlign, obj.get("align", TextAlign.LEFT), "annotation align"),
         style=annotation_style_from_json(obj.get("style", {})),
         axis=_enum(YAxis, obj.get("axis", YAxis.LEFT), "annotation axis"),
+        inserted=tuple(value_from_json(v) for v in _list(obj.get("inserted", []), "inserted")),
+        links=tuple(
+            None if v is None else value_from_json(v)
+            for v in _list(obj.get("links", []), "annotation links")
+        ),
         id=_str(obj.get("id"), "annotation id"),
     )
 

@@ -220,7 +220,7 @@ def annotation_name(annotation: Annotation) -> str:
     "text 'Peak'"."""
     if annotation.kind is not AnnotationKind.TEXT:
         return annotation.kind.noun
-    text = " ".join(annotation.text.split())
+    text = " ".join(annotation.shown_text.split())
     return f"text '{text if len(text) <= SHOWN_TEXT else text[: SHOWN_TEXT - 1] + '…'}'"
 
 

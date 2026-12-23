@@ -39,9 +39,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.analysis.anchored import LookedUp
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
 from curvis.charts.builder import graph_series_names
-from curvis.charts.data import ChartData, compute, data_key, gather
+from curvis.charts.data import ChartData, anchored_values, compute, data_key, gather
 from curvis.charts.matching import MatchPlan, cached_data, feedback, plan_match
 from curvis.charts.spec import ChartFamily, ChartSpec
 from curvis.charts.style import (
@@ -590,13 +591,17 @@ class MatchStyleDialog(QDialog):
 
     # --- plan and feedback ---------------------------------------------------------------
 
+    def _anchored(self, spec: ChartSpec) -> LookedUp | None:
+        return anchored_values(self.document, spec, self._results, self._p_display)
+
     def _data_for(self) -> Callable[[ChartSpec], ChartData | None]:
         def compute_for(spec: ChartSpec) -> ChartData | None:
             try:
                 table = self.document.table(spec.table_id)
             except KeyError:
                 return None
-            return compute(gather(table, spec, self._results, self._p_display))
+            anchored = self._anchored(spec)
+            return compute(gather(table, spec, self._results, self._p_display, anchored))
 
         originals = {g.id: g for g in self.document.graphs}
         return cached_data(self._latest, originals, compute_for)
@@ -696,7 +701,8 @@ class MatchStyleDialog(QDialog):
             table = self.document.table(after.table_id)
         except KeyError:
             return
-        inputs = gather(table, after, self._results, self._p_display)
+        anchored = self._anchored(after)
+        inputs = gather(table, after, self._results, self._p_display, anchored)
         self._pending = (now.id, key)
         if self._scheduler is None:
             self._after_data = (self._pending, compute(inputs))

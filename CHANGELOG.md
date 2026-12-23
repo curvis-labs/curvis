@@ -28,17 +28,24 @@ version opens in every later version.
   Y = 0) or shade a range (such as X = 1 to 2) with *Annotate graph*, which asks for
   the values. They follow the axes, and snap to the ticks when dragged; bands are drawn behind
   the data.
+- **Calculated values in annotations**: put a number from the results, such as a Km, in a text
+  annotation, or let a line or an edge of a band follow it (for example a band over its 95%
+  confidence interval). Click *Insert a calculated value* (Ctrl+Shift+V) and pick the number.
+  It changes when the data or the analysis change. Projects are saved in format 32; older
+  projects open unchanged.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
   together. The right axis has its own title, range, scale, ticks, number format and break,
   and lines and bands at Y values can follow it. *Match style* copies its look between graphs
-  that have one. Projects are saved in format 31; older projects open unchanged.
+  that have one.
 
 - **Format what you click**: double-click or right-click the title, an axis or the graph
   to open the Format dialog on those options, with the series you clicked selected.
 
 ### Fixed
 
+- Renaming a replicate or category group updates the names in the results of its analyses,
+  as renaming a column does.
 - On screen, the line of an XY graph is cut at an axis break, as it is in exports.
 - In exports, ticks that point into the plot are drawn over the symbols, as on screen.
 - The buttons of the Graph panel's toolbar are equally wide.

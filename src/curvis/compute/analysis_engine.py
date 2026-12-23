@@ -37,7 +37,8 @@ from curvis.data import Table
 FIRST_RESULT_S = 0.25
 """Seconds an analysis may spend on its intervals before it shows its result without them."""
 
-type _Signature = tuple[Analysis, tuple[str, ...]]
+type _Signature = tuple[Analysis, tuple[str, ...], tuple[str, ...]]
+"""An analysis, what it reads and the names in its results."""
 
 
 def analysis_job(
@@ -73,6 +74,14 @@ def analysis_job(
         args = (kind.run, n_excluded, inputs, analysis.params)
         return Job(run_with_exclusions, args, imports=kind.imports)
     return Job(kind.run, (inputs, analysis.params), imports=kind.imports)
+
+
+def _names(table: Table, analysis: Analysis) -> tuple[str, ...]:
+    """The names of the groups in the results of ``analysis``. A renamed column is a change
+    of its data to the recalculator; a renamed group is not."""
+    chosen = analysis.analysis_type.selected(table, analysis.inputs)
+    factor = table.category_factor if table.category_groups else ""
+    return (*(c.name for c in chosen), *(g.name for g in table.category_groups), factor)
 
 
 class AnalysisEngine(QObject):
@@ -139,9 +148,10 @@ class AnalysisEngine(QObject):
             try:
                 table = self.document.table(analysis.table_id)
                 reads = tuple(analysis.analysis_type.reads(table, analysis))
+                names = _names(table, analysis)
             except KeyError:
-                reads = ()
-            new[analysis.id] = (analysis, reads)
+                reads, names = (), ()
+            new[analysis.id] = (analysis, reads, names)
         for node in old:
             if node not in new:
                 graph.remove_node(node)
@@ -158,7 +168,8 @@ class AnalysisEngine(QObject):
             self._definitions_changed = True
         self._signatures = new
         # New or edited analyses, and those whose reads changed (a column added to a
-        # selected group): their inputs are different, so they run again.
+        # selected group) or whose groups were renamed: their results are different, so they
+        # run again.
         return changed
 
     def plan(self, node: str) -> NodeJob | None:

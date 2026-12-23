@@ -442,9 +442,9 @@ class DocumentTab(QWidget, StyleActions):
     def delete_analysis(self, analysis_id: str | None = None) -> bool:
         """Delete ``analysis_id`` (default: the one shown) after a warning, as an
         undoable step. Its fitted curves leave the graphs that show them."""
-        from curvis.core import drawn_by, overlaid_on, remove_analysis
+        from curvis.core import anchored_on, drawn_by, overlaid_on, remove_analysis
         from curvis.core.analysis_commands import drawn_kind
-        from curvis.ui.close_table_dialog import DeleteDialog
+        from curvis.ui.close_table_dialog import DeleteDialog, values_lost
 
         analysis_id = analysis_id or self.current_analysis_id
         if analysis_id is None:
@@ -466,6 +466,9 @@ class DocumentTab(QWidget, StyleActions):
             kinds[drawn_kind(g)] = kinds.get(drawn_kind(g), 0) + 1
         for kind, count in kinds.items():
             items.append(f"{count} {kind}{'s' if count > 1 else ''} drawn from it")
+        gone = {g.id for g in drawn_by(self.document, analysis_id)}
+        annotated = [g for g in anchored_on(self.document, {analysis_id}) if g.id not in gone]
+        items += values_lost(len(annotated))
         dialog = DeleteDialog(
             "Delete analysis",
             f"Deleting “{name}” removes the analysis and its results from the project.",
@@ -934,14 +937,15 @@ class DocumentTab(QWidget, StyleActions):
 
     def _graph_data(self, spec: ChartSpec) -> ChartData:
         """What ``spec`` draws now, computed here when the Graph panel's is out of date."""
-        from curvis.charts.data import compute, gather
+        from curvis.charts.data import anchored_values, compute, gather
 
         engine = self.graph_engine
         data = engine.data.get(spec.id) if engine is not None else None
         if data is None or (engine is not None and engine.is_stale(spec.id)):
             results = self.analysis_engine.results if self.analysis_engine is not None else {}
             table = self.document.table(spec.table_id)
-            data = compute(gather(table, spec, results, self._p_display))
+            anchored = anchored_values(self.document, spec, results, self._p_display)
+            data = compute(gather(table, spec, results, self._p_display, anchored))
         return data
 
     def copy_graph(self, graph_id: str | None = None) -> bool:
@@ -1091,9 +1095,12 @@ class DocumentTab(QWidget, StyleActions):
         analyses = self.document.analyses_of(table_id)
         graphs = self.document.graphs_of(table_id)
         if not (is_empty_table(table) and not analyses and not graphs):
+            from curvis.core import anchored_on
             from curvis.ui.close_table_dialog import CloseTableDialog
 
-            dialog = CloseTableDialog(table.name, analyses, graphs, self)
+            annotated = anchored_on(self.document, {a.id for a in analyses})
+            others = sum(1 for g in annotated if g.table_id != table_id)
+            dialog = CloseTableDialog(table.name, analyses, graphs, self, annotated=others)
             try:
                 if self._exec_dialog(dialog) != QDialog.DialogCode.Accepted:
                     return False

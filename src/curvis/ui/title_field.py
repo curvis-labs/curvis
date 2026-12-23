@@ -7,17 +7,49 @@ parts as they will be drawn. Formatting comes only from the buttons of
 Ctrl+I), never from typed codes, so "a_b" stays as typed. *Symbol* inserts Greek letters and
 common symbols at the cursor.
 
+With a :class:`~curvis.ui.value_picker.ValueSource` the text can hold calculated values
+(annotations). Each is one character of the document, :data:`~curvis.charts.spec.VALUE_MARK`,
+drawn as what it shows, so it is formatted, selected and deleted as a whole.
+
 The field gives its content as plain text and :class:`~curvis.charts.richtext.TextSpan`
 tuples, as the chart spec stores a title.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from typing import Any
 
 import shiboken6
-from PySide6.QtCore import QEvent, QMimeData, QObject, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QFocusEvent, QFont, QKeyEvent, QTextCharFormat, QTextCursor, QTextOption
+from PySide6.QtCore import (
+    QEvent,
+    QMimeData,
+    QObject,
+    QPoint,
+    QRect,
+    QRectF,
+    QSize,
+    QSizeF,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import (
+    QFocusEvent,
+    QFont,
+    QFontMetricsF,
+    QHelpEvent,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QPyTextObject,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QTextFormat,
+    QTextOption,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -26,11 +58,15 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QTextEdit,
     QToolButton,
+    QToolTip,
     QWidget,
 )
 
+from curvis.analysis.anchored import AnchoredValue, value_from_json, value_to_json
 from curvis.charts.richtext import Run, Script, TextSpan, runs_of, spans_of
+from curvis.charts.spec import VALUE_MARK
 from curvis.ui.toolbar_icons import toolbar_icon
+from curvis.ui.value_picker import INSERT_TIP, ValueSource, value_button
 
 _V = QTextCharFormat.VerticalAlignment
 
@@ -108,6 +144,78 @@ _BREAKS = ("\u2028", "\u2029")
 """What a line break is in a Qt document."""
 
 
+VALUE_OBJECT = QTextFormat.ObjectTypes.UserObject.value + 1
+"""The kind of a calculated value among the objects in a Qt text."""
+VALUE_KEY = QTextFormat.Property.UserProperty.value + 1
+"""The number of a calculated value in its :class:`TitleEdit`."""
+VALUE_MIME = "application/x-curvis-annotation-text"
+"""A copied text with its calculated values, to paste in another annotation."""
+VALUE_TINT = 0.18
+"""How strongly the highlight colour is behind a calculated value."""
+
+
+class _ValueObject(QPyTextObject):
+    """Draws the calculated values in a text: what they show, on a light tint."""
+
+    def __init__(self, edit: TitleEdit) -> None:
+        super().__init__(edit)
+        self._edit = edit
+        self.selected: list[tuple[QRectF, QTextFormat]] = []
+        """The selected values drawn since the field began to paint."""
+
+    def _look(self, fmt: QTextFormat) -> tuple[str, QFont, float]:
+        """The text, its font and how far it is raised."""
+        char = fmt.toCharFormat()
+        value = self._edit.value_at(char)
+        font = QFont(self._edit.font())
+        font.setBold(_has(char, Format.BOLD))
+        font.setItalic(_has(char, Format.ITALIC))
+        raised = 0.0
+        if _has(char, Format.SUPER) or _has(char, Format.SUB):
+            if _has(char, Format.SUPER):
+                raised = QFontMetricsF(font).ascent() / 3
+            font.setPointSizeF(font.pointSizeF() * 2 / 3)
+        return value.text if value is not None else "", font, raised
+
+    def intrinsicSize(  # noqa: N802 (Qt API)
+        self, doc: QTextDocument, position: int, fmt: QTextFormat
+    ) -> QSizeF:
+        text, font, raised = self._look(fmt)
+        metrics = QFontMetricsF(font)
+        # An object stands on the line, so it has the height above it; the rest hangs out.
+        return QSizeF(metrics.horizontalAdvance(text) + 2, metrics.ascent() + raised)
+
+    def drawObject(  # noqa: N802 (Qt API)
+        self,
+        painter: QPainter,
+        rect: QRectF | QRect,
+        doc: QTextDocument,
+        position: int,
+        fmt: QTextFormat,
+    ) -> None:
+        cursor = self._edit.textCursor()
+        chosen = cursor.selectionStart() <= position < cursor.selectionEnd()
+        if chosen:
+            self.selected.append((QRectF(rect), fmt))
+        self.draw(painter, QRectF(rect), fmt, chosen=chosen)
+
+    def draw(self, painter: QPainter, rect: QRectF, fmt: QTextFormat, *, chosen: bool) -> None:
+        text, font, raised = self._look(fmt)
+        metrics = QFontMetricsF(font)
+        top = rect.bottom() - raised - metrics.ascent()
+        height = metrics.ascent() + metrics.descent()
+        palette = self._edit.palette()
+        tint = palette.color(QPalette.ColorRole.Highlight)
+        tint.setAlphaF(1.0 if chosen else VALUE_TINT)
+        role = QPalette.ColorRole.HighlightedText if chosen else QPalette.ColorRole.Text
+        painter.save()
+        painter.fillRect(QRectF(rect.left(), top, rect.width(), height), tint)
+        painter.setFont(font)
+        painter.setPen(palette.color(role))
+        painter.drawText(QRectF(rect.left() + 1, top, rect.width(), height), text)
+        painter.restore()
+
+
 class TitleEdit(QTextEdit):
     """A text field that shows formatted parts of its text. It has one line; with
     ``multiline`` Shift+Enter starts a new one, and the field grows with its lines."""
@@ -117,12 +225,22 @@ class TitleEdit(QTextEdit):
     formatAtCursor = Signal()  # noqa: N815 (Qt naming)
     """The format at the cursor may have changed (the buttons show it)."""
 
+    valueRequested = Signal()  # noqa: N815 (Qt naming)
+    """The keys that insert a calculated value were pressed."""
+
     resized = Signal()
     """The number of lines, and so the height of the field, changed."""
 
     def __init__(self, parent: QWidget | None = None, *, multiline: bool = False) -> None:
         super().__init__(parent)
         self._loading = False
+        self._values: dict[int, AnchoredValue] = {}
+        """The calculated values that were put in the text, by the number in their format."""
+        self.takes_values = False
+        """Whether a copied calculated value can be pasted here (else it becomes text)."""
+        self.describe: Callable[[AnchoredValue], str] | None = None
+        """What the tooltip of a calculated value says."""
+        self._value_object = _ValueObject(self)
         self.multiline = multiline
         self._lines = 1
         self.setProperty("oneLine", True)  # a line edit to the dialog design checks
@@ -133,6 +251,7 @@ class TitleEdit(QTextEdit):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setTabChangesFocus(True)
         self.document().setDocumentMargin(2)
+        self.document().documentLayout().registerHandler(VALUE_OBJECT, self._value_object)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._probe = QLineEdit(self)  # measures a line edit's height in this style
         self._probe.hide()
@@ -160,20 +279,86 @@ class TitleEdit(QTextEdit):
     def setText(self, text: str) -> None:  # noqa: N802 (as QLineEdit's)
         self.set_title(text, ())
 
-    def set_title(self, text: str, spans: tuple[TextSpan, ...]) -> None:
-        """Show ``text`` with its formatted parts, keeping the cursor at the end."""
-        if (text, spans) == self.title():
+    def set_title(
+        self, text: str, spans: tuple[TextSpan, ...], values: tuple[AnchoredValue, ...] = ()
+    ) -> None:
+        """Show ``text`` with its formatted parts, and ``values`` in place of its marks,
+        keeping the cursor at the end."""
+        shown = [v.shown for v in self.values()]
+        if (text, spans, values) == (*self.title(), self.values()) and shown == [
+            v.shown for v in values
+        ]:
             return
         self._loading = True
         try:
             self.clear()
             cursor = QTextCursor(self.document())
+            left = iter(values)
             for run in runs_of(text, spans):
-                cursor.insertText(run.text, _format_of(run))
+                fmt = _format_of(run)
+                first, *rest = run.text.split(VALUE_MARK)
+                cursor.insertText(first, fmt)
+                for part in rest:
+                    value = next(left, None)
+                    if value is not None:
+                        self._insert(cursor, value, fmt)
+                    cursor.insertText(part, fmt)
             cursor.setCharFormat(_format_of(Run("")))
             self.setTextCursor(cursor)
         finally:
             self._loading = False
+
+    def _insert(self, cursor: QTextCursor, value: AnchoredValue, like: QTextCharFormat) -> None:
+        """Put ``value`` in the text at ``cursor``, formatted as ``like``."""
+        key = len(self._values) + 1
+        self._values[key] = value
+        fmt = QTextCharFormat(like)
+        fmt.setObjectType(VALUE_OBJECT)
+        fmt.setProperty(VALUE_KEY, key)
+        cursor.insertText(VALUE_MARK, fmt)
+
+    def value_at(self, fmt: QTextCharFormat) -> AnchoredValue | None:
+        """The calculated value with the format ``fmt``."""
+        key = fmt.property(VALUE_KEY)
+        return self._values.get(key) if isinstance(key, int) else None
+
+    def values(self) -> tuple[AnchoredValue, ...]:
+        """The calculated values in the text, in order."""
+        text = self.document().toRawText()
+        return tuple(
+            value
+            for position, letter in enumerate(text)
+            if letter == VALUE_MARK and (value := self._value_after(position)) is not None
+        )
+
+    def _value_after(self, position: int) -> AnchoredValue | None:
+        """The calculated value that is the character at ``position``."""
+        if self.document().characterAt(position) != VALUE_MARK:
+            return None
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(position + 1)
+        return self.value_at(cursor.charFormat())
+
+    def selected_value(self) -> AnchoredValue | None:
+        """The calculated value that is the whole selection."""
+        cursor = self.textCursor()
+        if cursor.selectionEnd() - cursor.selectionStart() != 1:
+            return None
+        return self._value_after(cursor.selectionStart())
+
+    def insert_value(self, value: AnchoredValue) -> None:
+        """Put a calculated value at the cursor, in place of what is selected."""
+        cursor = self.textCursor()
+        like = _format_of(Run(""))
+        for kind in FORMAT_NAMES:
+            if self.has_format(kind):
+                _set(like, kind, True)
+        cursor.beginEditBlock()
+        cursor.removeSelectedText()
+        self._insert(cursor, value, like)
+        cursor.endEditBlock()
+        cursor.setCharFormat(like)  # what is typed next is ordinary text
+        self.setTextCursor(cursor)
 
     def title(self) -> tuple[str, tuple[TextSpan, ...]]:
         """The text and its formatted parts."""
@@ -270,22 +455,121 @@ class TitleEdit(QTextEdit):
         if ctrl and key == Qt.Key.Key_I:
             self.toggle(Format.ITALIC)
             return
+        if ctrl and mods & Qt.KeyboardModifier.ShiftModifier and key == Qt.Key.Key_V:
+            self.valueRequested.emit()
+            return
         super().keyPressEvent(event)
 
     def insertFromMimeData(self, source: QMimeData) -> None:  # noqa: N802 (Qt API)
-        """Paste as plain text, on one line unless the field can have more."""
-        lines = source.text().splitlines() if self.multiline else [source.text()]
+        """Paste as plain text, on one line unless the field can have more. The calculated
+        values in a copied annotation come along."""
+        if self.takes_values and source.hasFormat(VALUE_MIME):
+            copied = _copied(bytes(source.data(VALUE_MIME).data()))
+            if copied is not None:
+                text, values = copied
+                cursor = self.textCursor()
+                like = QTextCharFormat(_format_of(Run("")))
+                cursor.beginEditBlock()
+                cursor.removeSelectedText()
+                first, *rest = text.split(VALUE_MARK)
+                cursor.insertText(first, like)
+                for value, part in zip(values, rest, strict=True):
+                    self._insert(cursor, value, like)
+                    cursor.insertText(part, like)
+                cursor.endEditBlock()
+                cursor.setCharFormat(like)
+                self.setTextCursor(cursor)
+                return
+        plain = source.text().replace(VALUE_MARK, "")
+        lines = plain.splitlines() if self.multiline else [plain]
         self.textCursor().insertText("\n".join(" ".join(line.split()) for line in lines))
+
+    def createMimeDataFromSelection(self) -> QMimeData:  # noqa: N802 (Qt API)
+        """Copy the text as it reads, and with its calculated values for another
+        annotation."""
+        cursor = self.textCursor()
+        marked = cursor.selectedText()
+        for line_break in _BREAKS:
+            marked = marked.replace(line_break, "\n")
+        values = [
+            v
+            for p in range(cursor.selectionStart(), cursor.selectionEnd())
+            if (v := self._value_after(p)) is not None
+        ]
+        data = QMimeData()
+        shown = iter(values)
+        first, *rest = marked.split(VALUE_MARK)
+        data.setText(first + "".join(f"{next(shown).text}{part}" for part in rest))
+        if values:
+            packed = {"text": marked, "values": [value_to_json(v) for v in values]}
+            data.setData(VALUE_MIME, json.dumps(packed).encode())
+        return data
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt API)
+        """Qt washes the selection colour over a selected value, which makes it hard to
+        read: such a value is drawn again on top."""
+        self._value_object.selected.clear()
+        super().paintEvent(event)
+        again = list(self._value_object.selected)
+        if again:
+            painter = QPainter(self.viewport())
+            painter.translate(
+                -self.horizontalScrollBar().value(), -self.verticalScrollBar().value()
+            )
+            for rect, fmt in again:
+                self._value_object.draw(painter, rect, fmt, chosen=True)
+            painter.end()
+
+    def viewportEvent(self, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        """The tooltip of a calculated value says which it is."""
+        if event.type() == QEvent.Type.ToolTip and isinstance(event, QHelpEvent):
+            value = self._value_under(event.pos())
+            if value is not None and self.describe is not None:
+                QToolTip.showText(event.globalPos(), self.describe(value), self)
+                return True
+        return super().viewportEvent(event)
+
+    def _value_under(self, at: QPoint) -> AnchoredValue | None:
+        position = self.cursorForPosition(at).position()
+        # The position nearest to the mouse is before or after the value.
+        for p in (position - 1, position):
+            if p < 0 or self._value_after(p) is None:
+                continue
+            cursor = QTextCursor(self.document())
+            cursor.setPosition(p)
+            left = self.cursorRect(cursor).left()
+            cursor.setPosition(p + 1)
+            if left <= at.x() <= self.cursorRect(cursor).left():
+                return self._value_after(p)
+        return None
 
     def canInsertFromMimeData(self, source: QMimeData) -> bool:  # noqa: N802 (Qt API)
         return source.hasText()
 
 
+def _copied(data: bytes) -> tuple[str, list[AnchoredValue]] | None:
+    """The text and the calculated values that :data:`VALUE_MIME` holds."""
+    try:
+        packed: Any = json.loads(data)
+        text, values = packed["text"], [value_from_json(v) for v in packed["values"]]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(text, str) or text.count(VALUE_MARK) != len(values):
+        return None
+    return text, values
+
+
 class TitleField(QWidget):
-    """A :class:`TitleEdit` with buttons that format the selected text and a Symbol menu."""
+    """A :class:`TitleEdit` with buttons that format the selected text and a Symbol menu, and
+    with ``values`` one that inserts a calculated value."""
 
     def __init__(
-        self, name: str, parent: QWidget | None = None, *, multiline: bool = False
+        self,
+        name: str,
+        parent: QWidget | None = None,
+        *,
+        multiline: bool = False,
+        values: ValueSource | None = None,
     ) -> None:
         super().__init__(parent)
         layout = QHBoxLayout(self)
@@ -324,8 +608,33 @@ class TitleField(QWidget):
         self.symbol_menu = self._symbol_menu()
         self.symbol_button.setMenu(self.symbol_menu)
         layout.addWidget(self.symbol_button, 0, side)
+        self.picking = False
+        """True while the dialog that picks a calculated value is open."""
+        self._source = values
+        self.value_button: QToolButton | None = None
+        if values is not None:
+            self.value_button = value_button(name, INSERT_TIP, values)
+            self.value_button.clicked.connect(self.pick_value)
+            layout.addWidget(self.value_button, 0, side)
+            self.edit.takes_values = True
+            self.edit.describe = lambda value: values.label(value.ref)
+            self.edit.valueRequested.connect(self.value_button.click)
         self.edit.formatAtCursor.connect(self._show_format)
         self._show_format()
+
+    def pick_value(self) -> None:
+        """Ask for a calculated value and put it in the text (in place of the one that is
+        selected)."""
+        if self._source is None or self.picking:
+            return
+        self.picking = True
+        try:
+            value = self._source.pick(self.edit.selected_value(), for_text=True)
+            self.edit.setFocus()
+        finally:
+            self.picking = False
+        if value is not None:
+            self.edit.insert_value(value)
 
     def _symbol_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -386,6 +695,7 @@ class InlineTitleEditor(QFrame):
         restore_focus: QWidget | None = None,
         *,
         multiline: bool = False,
+        values: ValueSource | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("inlineTitleEditor")
@@ -396,16 +706,22 @@ class InlineTitleEditor(QFrame):
         self.setAutoFillBackground(True)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
-        self.field = TitleField(name, multiline=multiline)
+        self.field = TitleField(name, multiline=multiline, values=values)
         self.edit = self.field.edit
         layout.addWidget(self.field)
         self._at = at
         self.edit.installEventFilter(self)
         self.edit.resized.connect(self._grow)
 
-    def open(self, text: str, spans: tuple[TextSpan, ...], placeholder: str) -> None:
-        """Show the field with ``text`` selected."""
-        self.edit.set_title(text, spans)
+    def open(
+        self,
+        text: str,
+        spans: tuple[TextSpan, ...],
+        placeholder: str,
+        values: tuple[AnchoredValue, ...] = (),
+    ) -> None:
+        """Show the field with ``text`` selected (``values``: the calculated ones in it)."""
+        self.edit.set_title(text, spans, values)
         self.edit.setPlaceholderText(placeholder)
         self.place(self._at)
         self.show()
@@ -492,6 +808,7 @@ class InlineTitleEditor(QFrame):
             kind == QEvent.Type.FocusOut
             and isinstance(event, QFocusEvent)
             and event.reason() != Qt.FocusReason.PopupFocusReason  # its own menus
+            and not self.field.picking  # nor its own dialog
         ):
             self.commit()
         return False
@@ -503,7 +820,10 @@ INLINE_WIDTH = 260
 
 def _is_format_key(event: QKeyEvent) -> bool:
     keys = (Qt.Key.Key_Equal, Qt.Key.Key_Plus, Qt.Key.Key_B, Qt.Key.Key_I)
-    return bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier) and event.key() in keys
+    mods = event.modifiers()
+    if event.key() == Qt.Key.Key_V:
+        return mods == Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+    return bool(mods & Qt.KeyboardModifier.ControlModifier) and event.key() in keys
 
 
 __all__ = ("Format", "InlineTitleEditor", "TitleEdit", "TitleField")

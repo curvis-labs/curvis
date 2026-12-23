@@ -96,7 +96,7 @@ def _p_of(value: Cell) -> float | None:
     return float(value)
 
 
-def _fixed(value: float, digits: int) -> str:
+def rounded(value: float, digits: int) -> str:
     """``value`` rounded to ``digits`` significant digits, without an exponent."""
     exponent = math.floor(math.log10(abs(value)))
     decimals = max(0, digits - 1 - exponent)
@@ -116,7 +116,7 @@ def format_number(value: float) -> str:
     if value == 0:
         return "0"
     if 1e-4 <= abs(value) < 1e6:
-        return _fixed(value, SIGNIFICANT_DIGITS)
+        return rounded(value, SIGNIFICANT_DIGITS)
     return f"{value:.{SIGNIFICANT_DIGITS - 1}e}"
 
 
@@ -128,20 +128,20 @@ def format_p(p: float, display: PDisplay = DEFAULT_P_DISPLAY) -> str:
         return ""
     if display is PDisplay.EXACT:
         if p >= P_FLOOR:
-            return _fixed(p, P_SIGNIFICANT_DIGITS)
+            return rounded(p, P_SIGNIFICANT_DIGITS)
         if p < sys.float_info.min:
             # Below the smallest normal double: an underflow, not a measured value.
-            return f"< {_power_of_ten(sys.float_info.min)}"
-        return _power_of_ten(p)
+            return f"< {power_of_ten(sys.float_info.min)}"
+        return power_of_ten(p)
     floor = 0.0001 if display is PDisplay.BELOW_00001 else P_FLOOR
     if p < floor:
         return f"< {floor:g}"
-    return _fixed(p, P_SIGNIFICANT_DIGITS)
+    return rounded(p, P_SIGNIFICANT_DIGITS)
 
 
-def _power_of_ten(p: float) -> str:
-    """``p`` as m × 10ⁿ with :data:`P_EXACT_DIGITS` significant digits."""
-    mantissa, exponent = f"{p:.{P_EXACT_DIGITS - 1}e}".split("e")
+def power_of_ten(value: float, digits: int = P_EXACT_DIGITS) -> str:
+    """``value`` as m × 10ⁿ with ``digits`` significant digits."""
+    mantissa, exponent = f"{value:.{digits - 1}e}".split("e")
     return f"{mantissa} × 10{str(int(exponent)).translate(_SUPERSCRIPT)}"
 
 

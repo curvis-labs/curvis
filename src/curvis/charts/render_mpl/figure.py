@@ -174,6 +174,8 @@ def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
     """
     from matplotlib.figure import Figure
 
+    if data is not None:
+        spec = spec.looked_up(data.anchored)
     _register_fonts()
     width, height = spec.page_size_cm
     colors = spec.palette
