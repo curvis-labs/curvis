@@ -19,6 +19,9 @@ that into undoable commands. Until it shows the layout again
 - **Keyboard.** Tab goes through the panels and then on to the next widget; the arrow keys
   move by 1 mm (Shift: 10 mm), one undo step for as long as the key is down; Enter formats
   the graph, Delete takes panels off the page, Ctrl+A selects all and Esc none.
+- **Annotations** are over the panels, and picked, moved and edited as those of a graph
+  (:class:`~curvis.charts.render_qt.annotation_editor.AnnotationEditor`). Either panels or
+  annotations are selected, never both. Tab goes on from the last panel to the annotations.
 - **Drop.** A graph dragged from the list (:data:`GRAPH_MIME`) shows where it will go.
 """
 
@@ -48,7 +51,15 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from curvis.charts.annotations import Box
+from curvis.analysis.anchored import LookedUp
+from curvis.charts.annotations import (
+    Box,
+    PageFrame,
+    TextLine,
+    drawing,
+    text_lines,
+    text_size,
+)
 from curvis.charts.arrange import (
     Handle,
     Place,
@@ -65,8 +76,17 @@ from curvis.charts.arrange import (
 from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.page import PT_PER_MM, letter_lines, page_frame, page_spec
+from curvis.charts.render_qt.annotation_editor import (
+    AnnotationEditor,
+    AnnotationMarker,
+    paint_selection,
+)
+from curvis.charts.render_qt.annotations import paint_shapes
+from curvis.charts.render_qt.chart_view import RunFonts, chart_font_family
 from curvis.charts.render_qt.graph_image import GraphImage
-from curvis.charts.spec import ChartSpec
+from curvis.charts.richtext import place_line
+from curvis.charts.spec import Annotation, ChartSpec
 
 GRAPH_MIME = "application/x-curvis-graph"
 """What a graph dragged from the list carries: its id."""
@@ -172,15 +192,19 @@ class LayoutView(QWidget):
     """(graph id, ChartPart or None, sources of the series pointed at)"""
     menu_requested = Signal(QPoint)
     """(where, on the screen)"""
+    rendered = Signal()
+    """The annotations are shown as they are in the document (for their editor)."""
 
     def __init__(
         self,
         source: Callable[[str], Source | None],
         new_size: Callable[[str], tuple[float, float] | None],
         parent: QWidget | None = None,
+        *,
+        preview: bool = False,
     ) -> None:
         """``source`` gives what a graph id draws, and ``new_size`` the size in mm its new
-        panel would have."""
+        panel would have. A ``preview`` only marks an annotation (:attr:`marker`)."""
         super().__init__(parent)
         self.setObjectName("layoutView")
         self.setAccessibleName("Layout page")
@@ -210,6 +234,19 @@ class LayoutView(QWidget):
         self._nudge: tuple[tuple[Panel, ...], float, float] | None = None
         self._ghost: tuple[str, Box] | None = None
         self._snap = Snap()
+        self.spec: ChartSpec | None = None
+        """The annotations, as those of a graph (:func:`~curvis.charts.page.page_spec`), with
+        the calculated values in them as they are now."""
+        self._drawn_spec: ChartSpec | None = None
+        """:attr:`spec` as the user is changing it."""
+        self._values: LookedUp | None = None
+        self.marker = AnnotationMarker(self) if preview else None
+        self.annotations = AnnotationEditor(self, takes_tab=False) if not preview else None
+        if preview:
+            self.setAcceptDrops(False)
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if self.annotations is not None:
+            self.annotations.selection_changed.connect(self._on_annotation_selected)
 
     # --- what is shown -------------------------------------------------------------------
 
@@ -225,6 +262,7 @@ class LayoutView(QWidget):
             self._drawings.pop(panel_id).graph.close()
         self._queue = [i for i in self._queue if i in ids]
         self._fit()
+        self.show_values(self._values)
         self.refresh()
         kept = frozenset() if other else self._selected & ids
         if kept != self._selected:
@@ -233,6 +271,20 @@ class LayoutView(QWidget):
         elif kept:
             self.selection_changed.emit()  # their places can be others
         self.update()
+
+    def show_values(self, values: LookedUp | None) -> None:
+        """Show the annotations with the calculated ``values`` they use (None: none)."""
+        self._values = values
+        spec = page_spec(self.layout_) if self.layout_ is not None else None
+        if spec is not None and values is not None:
+            spec = spec.looked_up(values)
+        self.spec = self._drawn_spec = spec
+        self.rendered.emit()
+        self.update()
+
+    @property
+    def has_values(self) -> bool:
+        return self._values is not None
 
     def refresh(self, graph_id: str | None = None) -> None:
         """Draw the panels again whose graph, data or size changed (only those of
@@ -258,8 +310,8 @@ class LayoutView(QWidget):
         self._timer.stop()
         self._queue = []
         self._unsettled = []
-        for drawing in self._drawings.values():
-            drawing.graph.close()
+        for drawn in self._drawings.values():
+            drawn.graph.close()
         self._drawings = {}
 
     @property
@@ -290,8 +342,14 @@ class LayoutView(QWidget):
             return
         self._finish_nudge()
         self._selected = ids
+        if ids and self.annotations is not None:
+            self.annotations.select("")
         self.selection_changed.emit()
         self.update()
+
+    def _on_annotation_selected(self) -> None:
+        if self.annotations is not None and self.annotations.selection:
+            self.select([])
 
     def select_all(self) -> None:
         self.select([p.id for p in self.panels])
@@ -317,6 +375,65 @@ class LayoutView(QWidget):
         """A place in this widget in mm on the page."""
         page = self.page_rect()
         return (position.x() - page.left()) / self.zoom, (position.y() - page.top()) / self.zoom
+
+    # --- for the annotations (annotation_editor.AnnotationHost), in points ---------------
+
+    @property
+    def annotation_canvas(self) -> QWidget:
+        return self
+
+    @property
+    def annotation_layer(self) -> None:
+        return None
+
+    @property
+    def annotation_px(self) -> float:
+        return self.zoom / PT_PER_MM
+
+    def page_frame(self) -> PageFrame | None:
+        return page_frame(self.layout_) if self.layout_ is not None else None
+
+    def page_point(self, position: QPointF) -> tuple[float, float]:
+        x, y = self.to_page(position)
+        return x * PT_PER_MM, y * PT_PER_MM
+
+    def from_page(self, point: tuple[float, float]) -> QPointF:
+        px = self.annotation_px
+        return self.page_rect().topLeft() + QPointF(point[0] * px, point[1] * px)
+
+    def series_at(self, _position: QPointF) -> tuple[str, ...]:
+        return ()
+
+    def annotation_width(self, annotation: Annotation) -> float:
+        """The width of the widest line of the text of ``annotation``, in points."""
+        if self.spec is None:
+            return 0.0
+        size = text_size(self.spec, annotation.style)
+        fonts = self._fonts(size)
+        widths = [place_line(line, fonts.measure)[1] for line in text_lines(annotation)]
+        return max(widths, default=0.0) * size
+
+    def draw_annotations(self, spec: ChartSpec | None) -> None:
+        """Draw the annotations of ``spec``: those being changed."""
+        self._drawn_spec = spec
+        self.update()
+
+    def _fonts(self, size: float) -> RunFonts:
+        """The fonts of the page for text of ``size`` points."""
+        assert self.layout_ is not None
+        pixels = size * self.annotation_px
+        return RunFonts(
+            chart_font_family(self.layout_.font), pixels * 72 / (self.logicalDpiY() or 96), pixels
+        )
+
+    def _draw_text(self, painter: QPainter, line: TextLine, scale: float) -> None:
+        fonts = self._fonts(line.size)
+        x = line.x * scale
+        if line.align.share:
+            x -= line.align.share * place_line(line.runs, fonts.measure)[1] * fonts.em
+        fonts.draw(painter, line.runs, x, line.y * scale)
+
+    # --- panels at a place ---------------------------------------------------------------
 
     def panel_at(self, position: QPointF) -> Panel | None:
         point = self.to_page(position)
@@ -442,7 +559,23 @@ class LayoutView(QWidget):
             )
         for panel in panels:
             self._paint_panel(painter, panel, event.rect().toRectF())
+        self._paint_over(painter)
         self._paint_marks(painter)
+
+    def _paint_over(self, painter: QPainter) -> None:
+        """The letters and the annotations, over the panels, and what is selected of them."""
+        frame, spec = self.page_frame(), self._drawn_spec
+        if self.layout_ is None or frame is None or spec is None:
+            return
+        letters = letter_lines(replace(self.layout_, panels=self.panels))
+        painter.save()
+        painter.translate(self.page_rect().topLeft())
+        shapes = [*letters, *drawing(spec, frame)]
+        paint_shapes(painter, shapes, self.annotation_px, self._draw_text)
+        picker = self.annotations if self.annotations is not None else self.marker
+        if picker is not None:
+            paint_selection(painter, picker)
+        painter.restore()
 
     def _paint_panel(self, painter: QPainter, panel: Panel, area: QRectF) -> None:
         rect = self.rect_of(box_of(panel))
@@ -506,6 +639,8 @@ class LayoutView(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
         if event.button() != Qt.MouseButton.LeftButton or self.layout_ is None:
             return
+        if self.annotations is None:
+            return  # a preview
         self._finish_nudge()
         at, add = event.position(), bool(event.modifiers() & _ADD)
         handle = None if add else self.handle_at(at)
@@ -564,6 +699,8 @@ class LayoutView(QWidget):
         panel = self.panel_at(event.position())
         if event.button() != Qt.MouseButton.LeftButton or panel is None:
             return
+        if self.annotations is None:
+            return
         self._drag = None
         self.select([panel.id])
         drawing = self._drawings.get(panel.id)
@@ -577,7 +714,14 @@ class LayoutView(QWidget):
         self.format_requested.emit(panel.graph_id, part, series)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
+        editor = self.annotations
+        if editor is None:
+            return
+        editor.cancel()
         if event.reason() == QContextMenuEvent.Reason.Mouse:
+            if editor.select_at(QPointF(event.pos())) is not None:
+                self.menu_requested.emit(event.globalPos())
+                return
             panel = self.panel_at(QPointF(event.pos()))
             if panel is None:
                 self.select([])
@@ -585,11 +729,16 @@ class LayoutView(QWidget):
                 self.select([panel.id])
             self.menu_requested.emit(event.globalPos())
             return
-        chosen = self.selection
+        chosen, frame = self.selection, self.page_frame()
         rect = self.rect_of(around(chosen)) if chosen else self.page_rect()
+        if editor.selected is not None and frame is not None:
+            points = [self.from_page(p) for p in frame.points(editor.selected)]
+            rect = QRectF(points[0], points[-1])
         self.menu_requested.emit(self.mapToGlobal(rect.center().toPoint()))
 
     def _hover(self, position: QPointF) -> None:
+        if self.annotations is None or self.annotations.holds(position):
+            return  # its editor sets the pointer
         handle = self.handle_at(position)
         if handle is not None:
             self.setCursor(_CURSORS[handle])
@@ -708,26 +857,48 @@ class LayoutView(QWidget):
 
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt API)
         super().focusInEvent(event)
-        ids = [p.id for p in reading_order(self.panels)]
-        if event.reason() == Qt.FocusReason.TabFocusReason and ids and not self._selected:
-            self.select(ids[:1])
-        elif event.reason() == Qt.FocusReason.BacktabFocusReason and ids and not self._selected:
-            self.select(ids[-1:])
+        if self._chosen_ids():
+            return
+        if event.reason() == Qt.FocusReason.TabFocusReason:
+            self._step(1)
+        elif event.reason() == Qt.FocusReason.BacktabFocusReason:
+            self._step(-1)
 
     def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt API)
         self._finish_nudge()
         super().focusOutEvent(event)
 
     def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 (Qt API)
-        """Tab selects the next panel, and leaves the page after the last."""
-        ids = [p.id for p in reading_order(self.panels)]
-        chosen = [i for i in ids if i in self._selected]
-        if self.hasFocus() and chosen:
-            at = ids.index(chosen[-1] if forward else chosen[0]) + (1 if forward else -1)
-            if 0 <= at < len(ids):
-                self.select([ids[at]])
-                return True
+        """Tab selects the next panel or annotation, and leaves the page after the last."""
+        if self.hasFocus() and self._chosen_ids() and self._step(1 if forward else -1):
+            return True
         return super().focusNextPrevChild(forward)
+
+    def _chosen_ids(self) -> list[str]:
+        editor = self.annotations
+        chosen = [p.id for p in reading_order(self.panels) if p.id in self._selected]
+        return chosen or ([a.id for a in editor.selection] if editor is not None else [])
+
+    def _step(self, by: int) -> bool:
+        """Select the panel or annotation after (-1: before) the one selected, or the first
+        (the last). False if there is none."""
+        editor = self.annotations
+        if editor is None:
+            return False
+        panels, chosen = [p.id for p in reading_order(self.panels)], self._chosen_ids()
+        ids = [*panels, *editor.shown_ids()]
+        known = [i for i in chosen if i in ids]
+        if known:
+            at = ids.index(known[-1] if by > 0 else known[0]) + by
+        else:
+            at = 0 if by > 0 else len(ids) - 1
+        if not 0 <= at < len(ids):
+            return False
+        if ids[at] in panels:
+            self.select([ids[at]])
+        else:
+            editor.select(ids[at])
+        return True
 
     # --- dropping a graph ----------------------------------------------------------------
 

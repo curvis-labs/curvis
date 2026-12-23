@@ -1337,6 +1337,20 @@ class ChartView(QWidget):
             x -= line.align.share * place_line(line.runs, fonts.measure)[1] * fonts.em
         fonts.draw(painter, line.runs, x, line.y * scale)
 
+    @property
+    def annotation_canvas(self) -> QWidget:
+        """For the annotation editor (:class:`~curvis.charts.render_qt.annotation_editor.
+        AnnotationHost`): the widget with the mouse and the keyboard."""
+        return self.plot_widget  # type: ignore[no-any-return]
+
+    @property
+    def annotation_layer(self) -> Any:
+        return self.plot_widget.ci
+
+    @property
+    def annotation_px(self) -> float:
+        return self._px(1.0)
+
     def annotation_width(self, annotation: Annotation) -> float:
         """The width of the widest line of the text of ``annotation``, in points on the page."""
         if self.spec is None:
