@@ -160,7 +160,7 @@ class AnnotationsPage(QWidget):
         box = QGroupBox("Selected annotation")
         outer = QVBoxLayout(box)
         self.form = form = form_layout()
-        self.text_field = TitleField("Annotation text")
+        self.text_field = TitleField("Annotation text", multiline=True)
         self.text_edit = self.text_field.edit
         form.addRow(buddy_label("&Text", self.text_edit), self.text_field)
         self.anchor = QComboBox()

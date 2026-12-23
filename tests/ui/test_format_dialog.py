@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import ExportFormat, TiffColors
-from curvis.charts.richtext import Run
+from curvis.charts.richtext import Run, TextSpan
 from curvis.charts.spec import (
     Anchor,
     AnnotationKind,
@@ -814,10 +814,43 @@ def test_symbol_menu_inserts_at_the_cursor(qtbot: QtBot, context: Context) -> No
     assert dialog.spec.x_axis.title == "Dose (µ\u03b1M)"
 
 
+def test_an_annotation_text_can_have_several_lines(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.TEXT)
+    edit = page.text_edit
+    one_line = edit.sizeHint().height()
+    edit.set_title("", ())
+    edit.toggle("bold")
+    qtbot.keyClicks(edit, "Peak")
+    qtbot.keyClick(edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    qtbot.keyClicks(edit, "top")
+    assert dialog.isVisible() and edit.sizeHint().height() > one_line
+    [text] = dialog.spec.annotations
+    assert text.text == "Peak\ntop"
+    assert text.spans == (TextSpan(0, 4, bold=True), TextSpan(5, 8, bold=True))
+    assert page.list.item(0).text() == "Text: Peak top"
+    page.load(text.id)  # filled by the dialog, it has room for its lines too
+    qtbot.waitUntil(lambda: edit.height() >= edit.sizeHint().height() > one_line)
+    edit.selectAll()
+    assert edit.has_format("bold")  # the line break has no format of its own
+    edit.set_title(text.text, text.spans)
+    assert edit.title() == (text.text, text.spans)
+    mime = QMimeData()
+    mime.setText("a  b\r\nc")
+    edit.selectAll()
+    edit.insertFromMimeData(mime)
+    assert edit.text() == "a b\nc"
+    title = dialog.title_edit  # a title stays on one line
+    before = title.text()
+    qtbot.keyClick(title, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    assert title.text() == before
+
+
 def test_enter_in_a_title_applies_and_paste_stays_on_one_line(
     qtbot: QtBot, context: Context
 ) -> None:
-    from PySide6.QtCore import QMimeData
 
     dialog, _doc = open_dialog(qtbot, context)
     edit = dialog.title_edit

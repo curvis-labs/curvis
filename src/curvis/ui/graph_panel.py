@@ -54,6 +54,9 @@ PLACE_HINTS = {
 }
 """What the status bar says while a new annotation waits for its place."""
 
+TEXT_HINT = "Enter keeps the text. Shift+Enter starts a new line. Esc cancels."
+"""What the status bar says while a text annotation is typed."""
+
 EMPTY_TEXT = "No graphs yet.\nClick Plot to draw this table."
 RECALCULATING = "Recalculating…"
 
@@ -358,9 +361,11 @@ class GraphPanel(QWidget):
             chart.from_page((box.left, box.top)), chart.from_page((box.right, box.bottom))
         ).toRect()
         self.text_editor = InlineTitleEditor(
-            chart, at, "Annotation text", commit, restore_focus=chart.plot_widget
+            chart, at, "Annotation text", commit, restore_focus=chart.plot_widget, multiline=True
         )
+        self.text_editor.closed.connect(lambda: self.hint.emit(""))
         self.text_editor.open(*old, "Type a text")
+        self.hint.emit(TEXT_HINT)
 
     def _show_chart_menu(self, pos: QPoint) -> None:
         if self.annotations is not None:

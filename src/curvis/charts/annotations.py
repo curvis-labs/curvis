@@ -23,8 +23,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout
-from curvis.charts.fonts import ChartFont, chart_font_info
-from curvis.charts.richtext import Run, line_extent, one_line
+from curvis.charts.fonts import chart_font_info
+from curvis.charts.richtext import Run, line_extent, typed_lines
 from curvis.charts.spec import (
     Anchor,
     Annotation,
@@ -227,9 +227,26 @@ def _parts(axis: AxisLayout) -> list[tuple[float, float]]:
 # --- drawing -----------------------------------------------------------------------------
 
 
-def text_runs(annotation: Annotation) -> tuple[Run, ...]:
-    """The text of an annotation as it is drawn: on one line."""
-    return one_line(annotation.runs)
+def text_lines(annotation: Annotation) -> tuple[tuple[Run, ...], ...]:
+    """The lines of the text of an annotation as they are drawn, from the left."""
+    return typed_lines(annotation.runs)
+
+
+def _baselines(
+    spec: ChartSpec, lines: Sequence[tuple[Run, ...]], size: float
+) -> tuple[list[float], float]:
+    """How far under the top of a text the baseline of each line is, and how high the text
+    is, in points: the lines are spaced as those of a title."""
+    font = chart_font_info(spec.font)
+    baselines: list[float] = []
+    bottom = 0.0
+    for line in lines:
+        above, below = line_extent(line, font.ascent_em, font.descent_em)
+        if baselines:
+            bottom += font.line_gap_em * size
+        baselines.append(bottom + above * size)
+        bottom += (above + below) * size
+    return baselines, bottom
 
 
 def text_size(spec: ChartSpec, style: AnnotationStyle) -> float:
@@ -253,10 +270,14 @@ def draw_one(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[
     if annotation.kind is AnnotationKind.TEXT:
         if on_data and not frame.shows((annotation.x, annotation.y)):
             return []
-        runs, size = text_runs(annotation), text_size(spec, style)
-        above, _below = _extent(runs, chart_font_info(spec.font))
+        lines, size = text_lines(annotation), text_size(spec, style)
+        baselines, _height = _baselines(spec, lines, size)
         (x, y), *_ = points
-        return [TextLine(runs, x, y + above * size, size, color)]
+        return [
+            TextLine(line, x, y + baseline, size, color)
+            for line, baseline in zip(lines, baselines, strict=True)
+            if line
+        ]
     clip = frame.parts if on_data else None
     # What is far outside is cut off before it is drawn: a dashed line to a place a
     # thousand pages away has a million dashes.
@@ -331,16 +352,13 @@ def _cut(a: Point, b: Point, box: Box) -> tuple[Point, Point] | None:
     return start, end
 
 
-def _extent(runs: tuple[Run, ...], font: ChartFont) -> tuple[float, float]:
-    return line_extent(runs, font.ascent_em, font.descent_em)
-
-
 def text_box(spec: ChartSpec, annotation: Annotation, frame: PageFrame, width: float) -> Box:
-    """The room a text annotation takes on the page; ``width`` is that of its text."""
-    above, below = _extent(text_runs(annotation), chart_font_info(spec.font))
+    """The room a text annotation takes on the page; ``width`` is that of its widest
+    line."""
     size = text_size(spec, annotation.style)
+    _lines, height = _baselines(spec, text_lines(annotation), size)
     (x, y), *_ = frame.points(annotation)
-    return Box(x, y, x + width, y + (above + below) * size)
+    return Box(x, y, x + width, y + height)
 
 
 def is_shown(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> bool:
@@ -559,7 +577,7 @@ __all__ = (
     "snapped",
     "squared",
     "text_box",
-    "text_runs",
+    "text_lines",
     "text_size",
     "with_handle",
 )

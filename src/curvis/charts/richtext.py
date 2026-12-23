@@ -274,6 +274,19 @@ def one_line(runs: Sequence[Run]) -> tuple[Run, ...]:
     return _join(_words(runs))
 
 
+def typed_lines(runs: Sequence[Run]) -> tuple[tuple[Run, ...], ...]:
+    """``runs`` broken where a line break was typed, each line as :func:`one_line`; a blank
+    line is empty, and blank lines at the start and the end are left out."""
+    lines: list[list[Run]] = [[]]
+    for run in runs:
+        first, *rest = run.text.split("\n")
+        lines[-1].append(Run(first, run.bold, run.italic, run.script))
+        lines.extend([Run(text, run.bold, run.italic, run.script)] for text in rest)
+    placed = [one_line(line) for line in lines]
+    shown = [i for i, line in enumerate(placed) if line]
+    return tuple(placed[shown[0] : shown[-1] + 1]) if shown else ()
+
+
 def place_line(runs: Sequence[Run], measure: Measure) -> tuple[tuple[Placed, ...], float]:
     """Each run of a line at its place, and the line's width (in ems)."""
     placed: list[Placed] = []
@@ -312,6 +325,7 @@ __all__ = (
     "slice_runs",
     "spans_of",
     "spans_problem",
+    "typed_lines",
     "with_style",
     "wrap_runs",
 )

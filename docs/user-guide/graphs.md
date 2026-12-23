@@ -87,8 +87,8 @@ Pairwise P values are not drawn on the graph.
 
 Click **Annotate graph** on the Graph panel toolbar (or **Graph › Annotate graph**) and pick
 a text, arrow, line or rectangle. Then drag over the graph, or click for one of a default
-size. For a text, click where it goes, type it and press Enter; its buttons format it as in
-the titles.
+size. For a text, click where it goes, type it and press Enter. Shift+Enter starts a new
+line, and the buttons format the text as in the titles.
 
 ![A graph with a threshold line, an arrow and a text](images/graph-annotations.png)
 

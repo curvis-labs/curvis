@@ -233,6 +233,20 @@ def test_what_is_hit() -> None:
     assert not is_hit(graph, text, f, (box.right + 10, box.top), 4, width=30)
 
 
+def test_a_text_on_several_lines() -> None:
+    f, graph = frame(), spec()
+    text = Annotation(TEXT, 5, 50, text="Peak\n\nat 5")
+    first, last = draw_one(graph, text, f)  # the blank line draws nothing
+    assert isinstance(first, TextLine) and isinstance(last, TextLine)
+    assert first.x == last.x
+    [alone] = draw_one(graph, replace(text, text="Peak"), f)
+    assert alone == first
+    box, line = (text_box(graph, replace(text, text=t), f, 30) for t in ("a\n\nb", "a"))
+    step = (last.y - first.y) / 2
+    assert step > line.height  # the lines are spaced
+    assert box.height == pytest.approx(line.height + 2 * step)
+
+
 def test_moving_keeps_the_coordinate_that_does_not_change() -> None:
     line = Annotation(LINE, 1.23456789, 50, 9.87654321, 50)
     down = moved(line, frame(), 0, 10)

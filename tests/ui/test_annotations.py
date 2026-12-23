@@ -3,6 +3,8 @@ deleting them, with the mouse and from the keyboard, each as one undo step."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
@@ -21,7 +23,7 @@ from curvis.charts.spec import (
 )
 from curvis.core import AddTable, set_annotation
 from curvis.ui.document_tab import DocumentTab
-from curvis.ui.graph_panel import PLACE_HINTS
+from curvis.ui.graph_panel import PLACE_HINTS, TEXT_HINT
 from curvis.ui.main_window import ANNOTATE_ACTIONS, MainWindow
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
@@ -214,6 +216,36 @@ def test_typing_a_text(tab: DocumentTab, qtbot: QtBot) -> None:
     field.edit.setText("Top")
     field.commit()
     assert graph(tab).annotations[0].text == "Top" and undo_text(tab) == "Edit text 'Top'"
+
+
+def test_shift_enter_starts_a_new_line(tab: DocumentTab, qtbot: QtBot) -> None:
+    shift = Qt.KeyboardModifier.ShiftModifier
+    hints: list[str] = []
+    tab.graph_panel.hint.connect(hints.append)
+    tab.add_annotation(AnnotationKind.TEXT)
+    click(tab, on(tab, 50, 40))
+    field = tab.graph_panel.text_editor
+    assert field is not None and hints[-1] == TEXT_HINT
+    one_line = field.height()
+    top = field.y()
+    qtbot.keyClicks(field.edit, "Peak at")
+    qtbot.keyClick(field.edit, Qt.Key.Key_Return, shift)
+    qtbot.keyClicks(field.edit, "5 µM")
+    assert not field.is_closed and field.height() > one_line and field.y() == top
+    qtbot.keyClick(field.edit, Qt.Key.Key_Return)
+    assert field.is_closed and hints[-1] == ""
+    [text] = graph(tab).annotations
+    assert text.text == "Peak at\n5 µM"
+    assert undo_text(tab) == "Add text 'Peak at 5 µM'"
+    settle(qtbot, tab)
+    single = replace(text, text="Peak at")
+    box, line = editor(tab).text_box(text), editor(tab).text_box(single)
+    assert box.width == pytest.approx(line.width) and box.height > 2 * line.height
+    # The second line is part of what a click picks.
+    lower = chart(tab).from_page((box.left + 4, box.bottom - 3))
+    editor(tab).select("")
+    click(tab, lower)
+    assert editor(tab).selected == text
 
 
 def test_a_text_left_blank_is_not_added_or_goes(tab: DocumentTab, qtbot: QtBot) -> None:

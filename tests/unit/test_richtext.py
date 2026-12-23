@@ -20,6 +20,7 @@ from curvis.charts.richtext import (
     runs_of,
     spans_of,
     spans_problem,
+    typed_lines,
     with_style,
     wrap_runs,
 )
@@ -175,3 +176,13 @@ def test_formats_and_styles_round_trip_through_json() -> None:
     data["title_spans"][0]["end"] = 9
     with pytest.raises(ValueError, match="within"):
         spec_from_json(data)
+
+
+def test_typed_lines_break_only_where_a_break_was_typed() -> None:
+    bold = Run("a\n\nb  c", bold=True)
+    assert typed_lines((Run("\n"), bold, Run(" d\n "))) == (
+        (Run("a", bold=True),),
+        (),  # a blank line between two others stays
+        (Run("b c ", bold=True), Run("d")),
+    )
+    assert typed_lines((Run(" \n "),)) == ()

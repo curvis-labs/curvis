@@ -62,7 +62,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import Box, PageFrame, text_runs, text_size
+from curvis.charts.annotations import Box, PageFrame, text_lines, text_size
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
@@ -1291,12 +1291,13 @@ class ChartView(QWidget):
         RunFonts(self.family, self._font_pt(size), self._px(size)).draw(painter, runs, x, baseline)
 
     def annotation_width(self, annotation: Annotation) -> float:
-        """The width of the text of ``annotation``, in points on the page."""
+        """The width of the widest line of the text of ``annotation``, in points on the page."""
         if self.spec is None:
             return 0.0
         size = text_size(self.spec, annotation.style)
         fonts = RunFonts(self.family, self._font_pt(size), self._px(size))
-        return place_line(text_runs(annotation), fonts.measure)[1] * size
+        widths = [place_line(line, fonts.measure)[1] for line in text_lines(annotation)]
+        return max(widths, default=0.0) * size
 
     def page_point(self, position: QPointF) -> tuple[float, float]:
         """A place in this widget, in points on the page."""

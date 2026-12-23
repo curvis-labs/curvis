@@ -735,7 +735,7 @@ def _on(
     points = [(plot.left + x * plot.width, plot.top + y * plot.height) for x, y in (start, end)]
     anchor = options.pop("anchor", Anchor.DATA)
     style = AnnotationStyle(**options)  # type: ignore[arg-type]
-    text = "Peak at 5 µM" if kind is AnnotationKind.TEXT else ""
+    text = "Peak at\n5 µM" if kind is AnnotationKind.TEXT else ""
     blank = Annotation(kind, 0.0, 0.0, anchor=anchor, text=text, style=style)  # type: ignore[arg-type]
     return at_points(blank, frame, points[: len(blank.points)])
 

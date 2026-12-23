@@ -276,7 +276,8 @@ Mockup: `docs/mockups/toolbars.html`.
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
   (drag, click, Enter or Esc); the tool is used once. A text is typed in a title field with
-  its format buttons over its place. The selected annotation has handles (8 px squares in
+  its format buttons over its place; Shift+Enter starts a new line, which the status bar and
+  the field's tooltip say, and the field grows with it to 5 lines. The selected annotation has handles (8 px squares in
   `Highlight` on `Base`) at its ends or corners, a text a thin outline; they are never
   exported. Keys: arrows move it 1 pt (Shift: 10 pt), Tab selects the next and then leaves
   the graph, Enter opens its text or options, Delete deletes it, Esc deselects.
