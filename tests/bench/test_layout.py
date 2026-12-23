@@ -107,15 +107,7 @@ def named_table(i: int) -> Any:
     return table
 
 
-@pytest.mark.parametrize(
-    ("tables", "graphs", "target"),
-    [
-        pytest.param(4, 1, REDRAW_TARGET_S, id="four_tables"),
-        pytest.param(1, 4, None, id="one_table"),
-        pytest.param(1, 1, REDRAW_TARGET_S, id="one_table_first_graph"),
-    ],
-)
-def test_layout_redraw_after_data_edit(
+def run_redraw(
     benchmark: Any, scheduler: Scheduler, tables: int, graphs: int, target: float | None
 ) -> None:
     bench = LayoutBench(scheduler, tables)
@@ -134,3 +126,19 @@ def test_layout_redraw_after_data_edit(
         assert target is None or benchmark.stats.stats.min < target
     finally:
         bench.close()
+
+
+def test_layout_four_tables_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """Four graphs of four tables: the edited one is on the page again."""
+    run_redraw(benchmark, scheduler, 4, 1, REDRAW_TARGET_S)
+
+
+def test_layout_one_table_first_graph_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """Four graphs of one table: the first of them is on the page again."""
+    run_redraw(benchmark, scheduler, 1, 1, REDRAW_TARGET_S)
+
+
+def test_layout_one_table_all_graphs_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """Four graphs of one table: all are on the page again. Recorded without the target,
+    which is for one graph: they are drawn one after another."""
+    run_redraw(benchmark, scheduler, 1, 4, None)

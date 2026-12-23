@@ -1798,6 +1798,69 @@
           "median": 0.014594
         }
       ]
+    },
+    {
+      "name": "test_layout_four_tables_redraw_after_data_edit",
+      "fullname": "tests/bench/test_layout.py::test_layout_four_tables_redraw_after_data_edit",
+      "stats": {
+        "min": 0.02023815199999035
+      },
+      "runs": [
+        {
+          "min": 0.020367888999999195,
+          "median": 0.02127805800000715
+        },
+        {
+          "min": 0.02023815199999035,
+          "median": 0.020958629500029247
+        },
+        {
+          "min": 0.020587280999961877,
+          "median": 0.02240573450001193
+        }
+      ]
+    },
+    {
+      "name": "test_layout_one_table_all_graphs_after_data_edit",
+      "fullname": "tests/bench/test_layout.py::test_layout_one_table_all_graphs_after_data_edit",
+      "stats": {
+        "min": 0.0793294709999941
+      },
+      "runs": [
+        {
+          "min": 0.0793294709999941,
+          "median": 0.08938118899999381
+        },
+        {
+          "min": 0.08577967299999045,
+          "median": 0.08770872700000609
+        },
+        {
+          "min": 0.08630909300006806,
+          "median": 0.0876126910000039
+        }
+      ]
+    },
+    {
+      "name": "test_layout_one_table_first_graph_after_data_edit",
+      "fullname": "tests/bench/test_layout.py::test_layout_one_table_first_graph_after_data_edit",
+      "stats": {
+        "min": 0.025913911999992933
+      },
+      "runs": [
+        {
+          "min": 0.025913911999992933,
+          "median": 0.02859366149999687
+        },
+        {
+          "min": 0.026176675999977306,
+          "median": 0.027874421500001745
+        },
+        {
+          "min": 0.02600609399996756,
+          "median": 0.029548358999988977
+        }
+      ]
     }
   ]
 }
