@@ -305,3 +305,11 @@ def test_main_toolbar_is_made_at_first_show_and_comes_first(
     assert [a.objectName() for a in buttons(main)] == MAIN_IDS
     if hidden._scheduler is not None:
         hidden._scheduler.shutdown()
+
+
+def test_buttons_of_the_graph_toolbar_are_equally_wide(window: MainWindow) -> None:
+    """Also those that open a menu (*Change graph type*, *Annotate graph*)."""
+    toolbar = window.new_document().graph_panel.toolbar
+    widgets = [toolbar.widgetForAction(a) for a in buttons(toolbar)]
+    assert sum(a.menu() is not None for a in buttons(toolbar)) >= 2
+    assert len({w.sizeHint().toTuple() for w in widgets}) == 1

@@ -480,8 +480,6 @@ def test_graph_toolbar_buttons_are_registered_actions(window: MainWindow, tab: D
         # an XY graph cannot show comparisons, and a lone graph has nothing to match
         disabled = ("graph.comparisons", "graph.match_style")
         assert action.isEnabled() is (action.objectName() not in disabled)
-    toolbar = tab.graph_panel.toolbar
-    assert len({toolbar.widgetForAction(a).size().toTuple() for a in actions}) == 1
     assert "bar, box, violin" in window.registry.action("graph.comparisons").toolTip()
     assert "Needs another graph" in window.registry.action("graph.match_style").toolTip()
     for action_id, name, keys in (
