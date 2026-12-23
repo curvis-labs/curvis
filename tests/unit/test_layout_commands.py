@@ -6,11 +6,12 @@ from dataclasses import replace
 
 import pytest
 
+from curvis.analysis.anchored import AnchoredValue, ValueRef
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction, aligned, distributed, moved
 from curvis.charts.builder import default_spec
 from curvis.charts.layout import LayoutSpec, Panel
-from curvis.charts.spec import ChartFamily
+from curvis.charts.spec import VALUE_MARK, Anchor, Annotation, AnnotationKind, ChartFamily
 from curvis.core import (
     Command,
     CommandError,
@@ -20,11 +21,15 @@ from curvis.core import (
     add_layout,
     add_panels,
     change_layout,
+    delete_layout_annotations,
+    layouts_anchored_on,
+    letter_panels,
     new_layout_name,
     remove_graph,
     remove_layout,
     remove_panels,
     rename_layout,
+    set_layout_annotations,
     set_panels,
 )
 from tests.unit.charts_tables import replicate_table
@@ -154,3 +159,55 @@ def test_deleting_a_table_takes_its_graphs_off_the_layouts() -> None:
     assert len(doc.layouts[0].panels) == 2
     doc.undo()
     assert doc.layouts == [layout]
+
+
+# --- letters and annotations -------------------------------------------------------------
+
+
+def text_on(layout: LayoutSpec) -> Annotation:
+    return Annotation(AnnotationKind.TEXT, 0.1, 0.1, anchor=Anchor.PAGE, text="Note")
+
+
+def test_annotations_are_added_changed_and_deleted() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    note = text_on(layout)
+    arrow = Annotation(AnnotationKind.ARROW, 0.1, 0.1, 0.4, 0.4, anchor=Anchor.PAGE)
+    add = set_layout_annotations(doc, layout.id, (note,), "Add")
+    assert add.summary == "Add text 'Note' on 'Figure 1'"
+    check_undo(doc, add)
+    check_undo(doc, set_layout_annotations(doc, layout.id, (arrow,), "Add"))
+    moved_both = [replace(a, x=0.2) for a in doc.layouts[0].annotations]
+    move = set_layout_annotations(doc, layout.id, moved_both, "Move")
+    assert move.summary == "Move 2 annotations on 'Figure 1'"
+    check_undo(doc, move)
+    delete = delete_layout_annotations(doc, layout.id, (note.id,))
+    assert delete.summary == "Delete text 'Note' from 'Figure 1'"
+    check_undo(doc, delete)
+    assert [a.id for a in doc.layouts[0].annotations] == [arrow.id]
+    with pytest.raises(CommandError):
+        delete_layout_annotations(doc, layout.id, (note.id,))
+    with pytest.raises(CommandError, match="anchored to the page"):
+        set_layout_annotations(doc, layout.id, (replace(arrow, anchor=Anchor.DATA),))
+
+
+def test_panels_are_left_out_of_the_letters() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    ids = [p.id for p in layout.panels[:2]]
+    command = letter_panels(doc, layout.id, ids, False)
+    assert command.summary == "Leave out the letter of 2 panels on 'Figure 1'"
+    check_undo(doc, command)
+    assert [p.lettered for p in doc.layouts[0].panels] == [False, False, True, True]
+    with pytest.raises(CommandError):
+        letter_panels(doc, layout.id, ids, False)
+
+
+def test_layouts_that_use_values_of_an_analysis() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    value = AnchoredValue(ValueRef("fit", None, ("Km",)))
+    note = replace(text_on(layout), text=VALUE_MARK, inserted=(value,))
+    doc.execute(set_layout_annotations(doc, layout.id, (note,)))
+    assert [x.id for x in layouts_anchored_on(doc, {"fit"})] == [layout.id]
+    assert layouts_anchored_on(doc, {"other"}) == []

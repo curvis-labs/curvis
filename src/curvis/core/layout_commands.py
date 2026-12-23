@@ -13,8 +13,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.spec import Anchor, Annotation
 from curvis.core.commands import Command, CommandError
-from curvis.core.graph_commands import graph_name
+from curvis.core.graph_commands import annotated, graph_name, without_annotations
 from curvis.data.names import name_key
 
 if TYPE_CHECKING:
@@ -193,3 +194,54 @@ def remove_panels(doc: Document, layout_id: str, panel_ids: Collection[str]) -> 
         raise CommandError("There is no such panel.")
     summary = f"Remove {_panels_name(doc, gone)} from '{layout.name}'"
     return SetLayout(layout.without_panels(panel_ids), summary)
+
+
+def letter_panels(
+    doc: Document, layout_id: str, panel_ids: Collection[str], lettered: bool
+) -> Command:
+    """A command that gives panels a letter, or leaves them out of the letters."""
+    layout = _layout(doc, layout_id)
+    changed = [
+        replace(p, lettered=lettered)
+        for p in layout.panels
+        if p.id in panel_ids and p.lettered is not lettered
+    ]
+    if not changed:
+        raise CommandError("Nothing has changed.")
+    verb = "Letter" if lettered else "Leave out the letter of"
+    return SetLayout(
+        _with_panels(layout, changed), f"{verb} {_panels_name(doc, changed)} on '{layout.name}'"
+    )
+
+
+# --- annotations -------------------------------------------------------------------------
+
+
+def set_layout_annotations(
+    doc: Document, layout_id: str, annotations: Sequence[Annotation], verb: str = "Change"
+) -> Command:
+    """A command that adds ``annotations`` to a layout, or puts each in place of the one with
+    its id (as :func:`~curvis.core.graph_commands.set_annotations` for a graph)."""
+    from curvis.charts.page import page_spec, with_page_spec
+
+    layout = _layout(doc, layout_id)
+    if any(a.anchor is not Anchor.PAGE or a.kind.across is not None for a in annotations):
+        raise CommandError("An annotation on a layout is anchored to the page.")
+    spec, summary = annotated(page_spec(layout), annotations, verb)
+    return SetLayout(with_page_spec(layout, spec), f"{summary} on '{layout.name}'")
+
+
+def delete_layout_annotations(
+    doc: Document, layout_id: str, annotation_ids: Sequence[str]
+) -> Command:
+    """A command that deletes annotations of a layout."""
+    from curvis.charts.page import page_spec, with_page_spec
+
+    layout = _layout(doc, layout_id)
+    spec, summary = without_annotations(page_spec(layout), annotation_ids)
+    return SetLayout(with_page_spec(layout, spec), f"{summary} from '{layout.name}'")
+
+
+def layouts_anchored_on(doc: Document, analysis_ids: Collection[str]) -> list[LayoutSpec]:
+    """The layouts whose annotations take values from the analyses ``analysis_ids``."""
+    return [x for x in doc.layouts if any(r.analysis_id in analysis_ids for r in x.value_refs)]

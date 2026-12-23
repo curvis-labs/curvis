@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from curvis.analysis.anchored import ValueRef
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
 from curvis.charts.spec import (
     DEFAULT_TEXT_SIZE,
@@ -173,6 +174,11 @@ class LayoutSpec:
     def graph_ids(self) -> tuple[str, ...]:
         """The graphs on the page, each once."""
         return tuple(dict.fromkeys(p.graph_id for p in self.panels))
+
+    @property
+    def value_refs(self) -> tuple[ValueRef, ...]:
+        """The calculated values its annotations use, each once."""
+        return tuple(dict.fromkeys(ref for a in self.annotations for ref in a.refs))
 
     def panel(self, panel_id: str) -> Panel | None:
         return next((p for p in self.panels if p.id == panel_id), None)

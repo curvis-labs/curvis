@@ -243,9 +243,18 @@ def set_annotations(
     """A command that adds ``annotations`` to the graph, or puts each in place of the one
     with its id. ``verb`` says how they are changed ("Move", "Resize", …)."""
     try:
-        graph = changed = doc.graph(graph_id)
+        graph = doc.graph(graph_id)
     except KeyError:
         raise CommandError("There is no such graph.") from None
+    return SetGraph(*annotated(graph, annotations, verb))
+
+
+def annotated(
+    graph: ChartSpec, annotations: Sequence[Annotation], verb: str
+) -> tuple[ChartSpec, str]:
+    """``graph`` (or what stands in for the page of a layout) with ``annotations`` added or
+    changed, and what a summary says about it."""
+    changed = graph
     new = [a for a in annotations if graph.annotation(a.id) != a]
     for annotation in new:
         problem = annotation_problem(annotation)
@@ -259,15 +268,15 @@ def set_annotations(
             else "The annotations have not changed."
         )
     if len(new) > 1:
-        return SetGraph(changed, f"{verb} {len(new)} annotations")
+        return changed, f"{verb} {len(new)} annotations"
     [annotation] = new
     name, old = annotation_name(annotation), graph.annotation(annotation.id)
     if old is None:
-        return SetGraph(changed, f"Add {name}")
+        return changed, f"Add {name}"
     if old.anchor is not annotation.anchor and verb == "Change":
         to = "data" if annotation.anchor is Anchor.DATA else "page"
-        return SetGraph(changed, f"Anchor {name} to the {to}")
-    return SetGraph(changed, f"{verb} {name}")
+        return changed, f"Anchor {name} to the {to}"
+    return changed, f"{verb} {name}"
 
 
 def delete_annotation(doc: Document, graph_id: str, annotation_id: str) -> Command:
@@ -278,9 +287,15 @@ def delete_annotation(doc: Document, graph_id: str, annotation_id: str) -> Comma
 def delete_annotations(doc: Document, graph_id: str, annotation_ids: Sequence[str]) -> Command:
     """A command that deletes annotations of a graph."""
     try:
-        graph = changed = doc.graph(graph_id)
+        graph = doc.graph(graph_id)
     except KeyError:
         raise CommandError("There is no such graph.") from None
+    return SetGraph(*without_annotations(graph, annotation_ids))
+
+
+def without_annotations(graph: ChartSpec, annotation_ids: Sequence[str]) -> tuple[ChartSpec, str]:
+    """As :func:`annotated`, with annotations taken out."""
+    changed = graph
     old = [graph.annotation(annotation_id) for annotation_id in annotation_ids]
     found = [annotation for annotation in old if annotation is not None]
     if not found or len(found) < len(old):
@@ -289,7 +304,7 @@ def delete_annotations(doc: Document, graph_id: str, annotation_ids: Sequence[st
         changed = changed.without_annotation(annotation.id)
     one = len(found) == 1
     name = annotation_name(found[0]) if one else f"{len(found)} annotations"
-    return SetGraph(changed, f"Delete {name}")
+    return changed, f"Delete {name}"
 
 
 def _series_name(doc: Document, graph: ChartSpec, source: str) -> str:

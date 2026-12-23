@@ -140,6 +140,8 @@ class PageFrame:
     """Width and height."""
     plot: Box
     axes: AxesLayout
+    blank: bool = False
+    """A page without axes (a layout): everything on it is anchored to the page."""
 
     def of(self, annotation: Annotation) -> PageFrame:
         """The frame ``annotation`` sees: with the right-hand Y axis as its Y axis, for a
@@ -875,8 +877,9 @@ def new_annotation(
     axis: YAxis | None = None,
 ) -> Annotation:
     """A new annotation from ``start`` to ``end`` on the page (None: of a default size). It
-    is anchored to the data; one that starts outside the plot is anchored to the page, as
-    the data has no place there. A line or band across the plot is always on the data."""
+    is anchored to the data; one that starts outside the plot, or on a page without axes, is
+    anchored to the page, as the data has no place there. A line or band across the plot is
+    always on the data."""
     if kind.across is not None:
         start = _inside(frame, start)
         end = None if end is None else _inside(frame, end)
@@ -894,7 +897,8 @@ def new_annotation(
             axis=axis or _first_axis(frame, kind),
         )
         return at_points(blank, frame, [start, end])
-    anchor = Anchor.DATA if frame.plot.contains(start) else Anchor.PAGE
+    on_plot = not frame.blank and frame.plot.contains(start)
+    anchor = Anchor.DATA if on_plot else Anchor.PAGE
     blank = Annotation(kind, 0.0, 0.0, anchor=anchor, text=text, style=style or AnnotationStyle())
     if kind is AnnotationKind.TEXT:
         return at_points(blank, frame, [start])
