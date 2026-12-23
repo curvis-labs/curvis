@@ -14,6 +14,10 @@ from curvis.charts.fonts import FONTS
 from curvis.charts.spec import (
     ASPECT_PRESETS,
     SYMBOL_CYCLE,
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    AnnotationStyle,
     AreaFill,
     AxisSpec,
     ChartFamily,
@@ -40,6 +44,7 @@ from curvis.charts.spec import (
 )
 from curvis.charts.style import (
     ALL_PARTS,
+    SKIP_ANNOTATIONS,
     SKIP_BANDS,
     SKIP_BREAK,
     SKIP_COMPARISONS,
@@ -94,6 +99,7 @@ def data_links(spec: ChartSpec) -> object:
         spec.violin_trim,
         spec.bins,
         spec.show_bands,
+        tuple(replace(a, style=AnnotationStyle()) for a in spec.annotations),
     )
 
 
@@ -164,6 +170,30 @@ def series_specs(draw: st.DrawFn, n: int, family: ChartFamily) -> tuple[SeriesSp
 
 
 @st.composite
+def annotations(draw: st.DrawFn) -> Annotation:
+    kind = draw(st.sampled_from(list(AnnotationKind)))
+    lines = [LineStyle.SOLID, LineStyle.DASH, LineStyle.DOT]
+    if kind is AnnotationKind.RECTANGLE:
+        lines.append(LineStyle.NONE)
+    x, y = draw(st.floats(-10, 10)), draw(st.floats(-10, 10))
+    return Annotation(
+        kind,
+        x,
+        y,
+        anchor=draw(st.sampled_from(list(Anchor))),
+        text="Peak" if kind is AnnotationKind.TEXT else "",
+        style=AnnotationStyle(
+            color=draw(st.none() | COLORS),
+            line_width=draw(st.floats(0.25, 10)),
+            line_style=draw(st.sampled_from(lines)),
+            fill="#ffcc00" if kind is AnnotationKind.RECTANGLE else None,
+            text_size=draw(st.none() | st.floats(6, 20)),
+            bold=draw(st.booleans()),
+        ),
+    )
+
+
+@st.composite
 def specs(draw: st.DrawFn) -> ChartSpec:
     variant = draw(st.sampled_from(VARIANTS))
     family = variant.family
@@ -207,6 +237,7 @@ def specs(draw: st.DrawFn) -> ChartSpec:
             tick_direction=draw(st.sampled_from(list(TickDirection))),
             axis_width=draw(st.none() | st.floats(0.25, 5)),
             tick_length=draw(st.none() | st.floats(0, 20)),
+            annotations=tuple(draw(st.lists(annotations(), max_size=3))),
         )
     except ValueError:
         assume(False)
@@ -255,6 +286,8 @@ def test_applying_never_changes_data_links(
     if StylePart.COLORS not in parts:
         assert matched.spec.palette == target.palette
         assert [s.color for s in matched.spec.series] == [s.color for s in target.series]
+    if StylePart.ANNOTATIONS not in parts:
+        assert matched.spec.annotations == target.annotations
     if StylePart.AXES not in parts:
         assert (matched.spec.x_axis, matched.spec.y_axis) == (target.x_axis, target.y_axis)
 
@@ -356,6 +389,29 @@ def test_comparison_labels_are_skipped_without_comparisons() -> None:
     target = bar(comparisons=Comparisons("other"))
     done = apply_style(target, extract_style(source, {})).spec
     assert done.comparisons == Comparisons("other", PLabel.P_VALUE, show_ns=True)
+
+
+def test_annotations_take_the_style_of_their_kind_but_stay_what_they_are() -> None:
+    arrow, text = AnnotationKind.ARROW, AnnotationKind.TEXT
+    red, blue = AnnotationStyle("#ff0000", 2.0), AnnotationStyle("#0000ff", 3.0)
+    source = xy(
+        annotations=(
+            Annotation(arrow, 1, 1, 2, 2, style=red),
+            Annotation(arrow, 3, 3, 4, 4, style=blue),
+        )
+    )
+    mine = (*(Annotation(arrow, i, 0, i, 5) for i in range(3)), Annotation(text, 1, 1, text="Me"))
+    matched = apply_style(bar(annotations=mine), extract_style(source, {}))
+    assert matched.spec.annotations == (
+        replace(mine[0], style=red),
+        replace(mine[1], style=blue),
+        replace(mine[2], style=blue),  # more than the source has: like its last one
+        mine[3],
+    )
+    # The source's own annotations are never copied.
+    assert apply_style(bar(), extract_style(source, {})).spec.annotations == ()
+    other = apply_style(bar(annotations=mine[3:]), extract_style(source, {}))
+    assert SKIP_ANNOTATIONS in other.skipped
 
 
 def test_a_log_scale_is_skipped_on_bars() -> None:

@@ -14,6 +14,8 @@ from pytestqt.qtbot import QtBot
 from curvis.charts.render_mpl.export import ExportFormat, TiffColors
 from curvis.charts.richtext import Run
 from curvis.charts.spec import (
+    Anchor,
+    AnnotationKind,
     ChartFamily,
     ChartVariant,
     ErrorBars,
@@ -34,6 +36,7 @@ from curvis.settings import Settings
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.export_dialog import ExportDialog
 from curvis.ui.format_dialog import (
+    ANNOTATIONS,
     AXES,
     COLORS,
     EYE_ROLE,
@@ -77,11 +80,12 @@ def test_opens_on_graph_with_the_title_focused(qtbot: QtBot, context: Context) -
     assert dialog.windowTitle() == "Format graph"
     assert dialog.tabs.currentIndex() == GRAPH
     assert dialog.focusWidget() is dialog.title_edit
-    assert [dialog.tabs.tabText(i) for i in range(4)] == [
+    assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
         "Graph",
         "Axes",
         "Series",
         "Colors and text",
+        "Annotations",
     ]
     assert dialog.aspect_buttons["wide"].isChecked()
     assert not dialog.width_spin.isEnabled()
@@ -1452,3 +1456,72 @@ def test_a_combo_with_short_choices_asks_for_its_minimum_width(qtbot: QtBot) -> 
     combo.minimumSizeHint()  # Qt keeps this answer for the empty box when it is filled
     combo.add_choice("A", "a")
     assert combo.sizeHint().width() >= combo.minimumSizeHint().width()
+
+
+# --- annotations --------------------------------------------------------------------------
+
+
+def test_annotations_tab_adds_changes_and_removes(
+    qtbot: QtBot, context: Context, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    assert not page.remove_button.isEnabled()
+    for kind in AnnotationKind:
+        page.add(kind)
+    assert [a.kind for a in dialog.spec.annotations] == list(AnnotationKind)
+    assert all(a.anchor is Anchor.DATA for a in dialog.spec.annotations)
+    assert page.selected == dialog.spec.annotations[-1]
+
+    _choose(page.fill, "#1d3557")
+    page.fill_opacity.setValue(40)
+    page.line_width.setValue(2.5)
+    style = dialog.spec.annotations[-1].style
+    assert (style.fill, style.fill_opacity, style.line_width) == ("#1d3557", 0.4, 2.5)
+
+    page.list.setCurrentRow(0)
+    page.text_edit.selectAll()
+    page.text_edit.insertPlainText("Peak")
+    assert dialog.spec.annotations[0].text == "Peak"
+    assert page.list.item(0).text() == "Text: Peak"
+
+    page.move_selected(1)
+    assert [a.kind for a in dialog.spec.annotations][:2] == [
+        AnnotationKind.ARROW,
+        AnnotationKind.TEXT,
+    ]
+    page.remove()
+    assert AnnotationKind.TEXT not in [a.kind for a in dialog.spec.annotations]
+    assert dialog.changed
+
+
+def test_annotations_tab_switches_the_anchor_in_place(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.RECTANGLE)
+    before = dialog.spec.annotations[0]
+    _choose(page.anchor, Anchor.PAGE)
+    on_page = dialog.spec.annotations[0]
+    assert on_page.anchor is Anchor.PAGE
+    assert all(0 <= v <= 1 for point in on_page.points for v in point)
+    assert float(page.place[0].text()) == pytest.approx(100 * on_page.x)
+    _choose(page.anchor, Anchor.DATA)
+    after = dialog.spec.annotations[0]
+    assert after.y == pytest.approx(before.y, rel=0.02)
+
+
+def test_annotations_tab_refuses_a_place_that_is_no_number(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.LINE)
+    kept = dialog.spec
+    _type(page.place[0], "abc")
+    assert dialog.spec == kept
+    assert "number" in page.error.text()
+    assert not dialog.skeleton.ok_button.isEnabled()
+    _type(page.place[0], "2.5")
+    assert dialog.spec.annotations[0].x == 2.5
+    assert dialog.skeleton.ok_button.isEnabled()
