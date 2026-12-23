@@ -643,6 +643,92 @@ class LegendLabel:
         return runs_of(self.text, self.spans)
 
 
+class AnnotationKind(StrEnum):
+    """What an annotation is (SPEC.md, Graphs: annotations; since 1.7)."""
+
+    TEXT = "text"
+    ARROW = "arrow"
+    LINE = "line"
+    RECTANGLE = "rectangle"
+
+    @property
+    def label(self) -> str:
+        return self.value.capitalize()
+
+
+class Anchor(StrEnum):
+    """What an annotation stays with when the axes or the size of its graph change."""
+
+    DATA = "data"
+    """Values on the axes: it moves with them, and shows only where the axes show them."""
+    PAGE = "page"
+    """A place on the page: it stays put."""
+
+    @property
+    def label(self) -> str:
+        return {"data": "Data", "page": "Page"}[self.value]
+
+
+DEFAULT_ANNOTATION_WIDTH = 1.0
+"""Line width of a new annotation, in points."""
+MIN_ANNOTATION_WIDTH, MAX_ANNOTATION_WIDTH = 0.25, 10.0
+
+
+@dataclass(frozen=True)
+class AnnotationStyle:
+    """How an annotation looks. Each kind uses what applies to it."""
+
+    color: str | None = None
+    """Of the text or the line, ``#rrggbb`` (None: Auto, the ink of the graph)."""
+    line_width: float = DEFAULT_ANNOTATION_WIDTH
+    """In points."""
+    line_style: LineStyle = LineStyle.SOLID
+    """A rectangle can have no outline (:attr:`LineStyle.NONE`)."""
+    fill: str | None = None
+    """Rectangles: the colour inside, ``#rrggbb`` (None: not filled)."""
+    fill_opacity: float | None = None
+    """From 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
+    text_size: float | None = None
+    """In points (None: Auto, the chart text size)."""
+    bold: bool = False
+    italic: bool = False
+
+
+@dataclass(frozen=True)
+class Annotation:
+    """A text, arrow, line or rectangle drawn over a graph.
+
+    ``x``, ``y`` is the top left corner of a text, the start of an arrow or line, or one
+    corner of a rectangle; ``x2``, ``y2`` is the tip of an arrow, the end of a line or the
+    opposite corner of a rectangle (a text has none). They are in the units of the graph's
+    axes with :attr:`Anchor.DATA` (a category axis has its first category at 0, the next
+    at 1, …), or shares of the page from its top left corner with :attr:`Anchor.PAGE`.
+    Where that is on the page: :mod:`curvis.charts.annotations`."""
+
+    kind: AnnotationKind
+    x: float
+    y: float
+    x2: float = 0.0
+    y2: float = 0.0
+    anchor: Anchor = Anchor.DATA
+    text: str = ""
+    spans: tuple[TextSpan, ...] = ()
+    """The formatted parts of the text (curvis.charts.richtext)."""
+    style: AnnotationStyle = AnnotationStyle()
+    id: str = field(default_factory=new_id)
+
+    @property
+    def runs(self) -> tuple[Run, ...]:
+        return runs_of(self.text, self.spans)
+
+    @property
+    def points(self) -> tuple[tuple[float, float], ...]:
+        """The points that place it: one for a text, two for the others."""
+        if self.kind is AnnotationKind.TEXT:
+            return ((self.x, self.y),)
+        return ((self.x, self.y), (self.x2, self.y2))
+
+
 @dataclass(frozen=True)
 class ChartSpec:
     """A graph as the document stores it."""
@@ -701,6 +787,8 @@ class ChartSpec:
     tick_length: float | None = None
     """Length in points of the major ticks (None: Auto, :data:`DEFAULT_TICK_LENGTH_PT`);
     minor ticks are :data:`MINOR_TICK_SHARE` of it."""
+    annotations: tuple[Annotation, ...] = ()
+    """Texts, arrows, lines and rectangles over the graph, the last on top."""
     id: str = field(default_factory=new_id)
 
     def __post_init__(self) -> None:
@@ -765,6 +853,24 @@ class ChartSpec:
     def series_for(self, source: str) -> SeriesSpec | None:
         return next((s for s in self.series if s.source == source), None)
 
+    def annotation(self, annotation_id: str) -> Annotation | None:
+        return next((a for a in self.annotations if a.id == annotation_id), None)
+
+    def with_annotation(self, annotation: Annotation) -> ChartSpec:
+        """A copy with ``annotation`` in place of the one with its id, or added on top."""
+        if self.annotation(annotation.id) is None:
+            return replace(self, annotations=(*self.annotations, annotation))
+        return replace(
+            self,
+            annotations=tuple(annotation if a.id == annotation.id else a for a in self.annotations),
+        )
+
+    def without_annotation(self, annotation_id: str) -> ChartSpec:
+        """A copy without the annotation ``annotation_id``."""
+        return replace(
+            self, annotations=tuple(a for a in self.annotations if a.id != annotation_id)
+        )
+
     def with_series_visible(self, source: str, visible: bool) -> ChartSpec:
         """A copy with the series ``source`` shown or hidden; KeyError if it has none."""
         if self.series_for(source) is None:
@@ -793,6 +899,39 @@ def _fill_problem(fill: AreaFill, y_axis: AxisSpec) -> str | None:
     if fill.on and y_axis.scale is Scale.LOG and fill.baseline <= 0:
         return "a fill baseline must be above 0 on a log Y axis"
     return None
+
+
+def annotation_style_problem(kind: AnnotationKind, style: AnnotationStyle) -> str | None:
+    """Why an annotation of ``kind`` cannot have ``style``, or None."""
+    for color in (style.color, style.fill):
+        if color is not None and not _HEX_COLOR.match(color):
+            return f"annotation colour {color!r} is not #rrggbb"
+    width = style.line_width
+    if not (math.isfinite(width) and MIN_ANNOTATION_WIDTH <= width <= MAX_ANNOTATION_WIDTH):
+        return (
+            f"an annotation's line width is {MIN_ANNOTATION_WIDTH:g} to {MAX_ANNOTATION_WIDTH:g} pt"
+        )
+    opacity = style.fill_opacity
+    if opacity is not None and not (math.isfinite(opacity) and 0 <= opacity <= 1):
+        return "an annotation's fill opacity must be from 0 to 1"
+    size = style.text_size
+    if size is not None and not (math.isfinite(size) and MIN_TEXT_SIZE <= size <= MAX_TEXT_SIZE):
+        return f"an annotation's text size is {MIN_TEXT_SIZE:g} to {MAX_TEXT_SIZE:g} pt"
+    if style.line_style is LineStyle.NONE and kind is not AnnotationKind.RECTANGLE:
+        return "only a rectangle can have no line"
+    if style.line_style is LineStyle.NONE and style.fill is None:
+        return "a rectangle needs a line or a fill"
+    return None
+
+
+def annotation_problem(annotation: Annotation) -> str | None:
+    """Why ``annotation`` is not valid, or None."""
+    if not all(math.isfinite(v) for point in annotation.points for v in point):
+        return "an annotation's place must be numbers"
+    if annotation.kind is AnnotationKind.TEXT and not annotation.text.strip():
+        return "a text annotation needs a text"
+    problem = spans_problem(annotation.text, annotation.spans)
+    return problem or annotation_style_problem(annotation.kind, annotation.style)
 
 
 def spec_problem(spec: ChartSpec) -> str | None:
@@ -834,6 +973,12 @@ def spec_problem(spec: ChartSpec) -> str | None:
         if not label.sources or not label.text.strip():
             return "a legend label needs a series and a text"
         problem = spans_problem(label.text, label.spans)
+        if problem is not None:
+            return problem
+    if len({a.id for a in spec.annotations}) != len(spec.annotations):
+        return "an annotation is listed twice"
+    for annotation in spec.annotations:
+        problem = annotation_problem(annotation)
         if problem is not None:
             return problem
     for axis in (spec.x_axis, spec.y_axis):
@@ -996,6 +1141,7 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
             }
             for label in spec.legend_labels
         ],
+        "annotations": [_annotation_to_json(a) for a in spec.annotations],
         "analysis_id": spec.analysis_id,
         "show_bands": spec.show_bands,
         "grouping": spec.grouping.value,
@@ -1008,6 +1154,70 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
             "start": spec.bins.start,
         },
     }
+
+
+def annotation_style_to_json(style: AnnotationStyle) -> dict[str, Any]:
+    return {
+        "color": style.color,
+        "line_width": style.line_width,
+        "line_style": style.line_style.value,
+        "fill": style.fill,
+        "fill_opacity": style.fill_opacity,
+        "text_size": style.text_size,
+        "bold": style.bold,
+        "italic": style.italic,
+    }
+
+
+def annotation_style_from_json(data: Any) -> AnnotationStyle:
+    obj = _obj(data, "annotation style")
+    default = AnnotationStyle()
+    return AnnotationStyle(
+        color=_optional_str(obj.get("color"), "annotation color"),
+        line_width=_num(obj.get("line_width", default.line_width), "annotation line_width"),
+        line_style=_enum(
+            LineStyle, obj.get("line_style", default.line_style), "annotation line_style"
+        ),
+        fill=_optional_str(obj.get("fill"), "annotation fill"),
+        fill_opacity=_optional_num(obj.get("fill_opacity"), "annotation fill_opacity"),
+        text_size=_optional_num(obj.get("text_size"), "annotation text_size"),
+        bold=_bool(obj.get("bold", False), "annotation bold"),
+        italic=_bool(obj.get("italic", False), "annotation italic"),
+    )
+
+
+def _annotation_to_json(a: Annotation) -> dict[str, Any]:
+    return {
+        "id": a.id,
+        "kind": a.kind.value,
+        "anchor": a.anchor.value,
+        "points": [list(point) for point in a.points],
+        "text": a.text,
+        "spans": spans_to_json(a.spans),
+        "style": annotation_style_to_json(a.style),
+    }
+
+
+def _annotation_from_json(data: Any) -> Annotation:
+    obj = _obj(data, "annotation")
+    kind = _enum(AnnotationKind, obj.get("kind"), "annotation kind")
+    points = [_list(p, "annotation point") for p in _list(obj.get("points"), "annotation points")]
+    if len(points) != (1 if kind is AnnotationKind.TEXT else 2) or any(len(p) != 2 for p in points):
+        raise ValueError("a text annotation has one point [x, y], the others two")
+    places = [(_num(x, "annotation point"), _num(y, "annotation point")) for x, y in points]
+    (x, y), (x2, y2) = places[0], places[1] if len(places) > 1 else (0.0, 0.0)
+    return Annotation(
+        kind,
+        x,
+        y,
+        x2,
+        y2,
+        anchor=_enum(Anchor, obj.get("anchor", Anchor.DATA), "annotation anchor"),
+        text=_str(obj.get("text", ""), "annotation text"),
+        spans=spans_from_json(obj.get("spans", []), "annotation spans"),
+        style=annotation_style_from_json(obj.get("style", {})),
+        id=_str(obj.get("id"), "annotation id"),
+    )
 
 
 def spans_to_json(spans: tuple[TextSpan, ...]) -> list[dict[str, Any]]:
@@ -1220,6 +1430,10 @@ def spec_from_json(data: Any) -> ChartSpec:
             legend_labels=tuple(
                 _legend_label_from_json(item)
                 for item in _list(obj.get("legend_labels", []), "legend_labels")
+            ),
+            annotations=tuple(
+                _annotation_from_json(item)
+                for item in _list(obj.get("annotations", []), "annotations")
             ),
             analysis_id=_optional_str(obj.get("analysis_id"), "analysis_id"),
             show_bands=_bool(obj.get("show_bands", True), "show_bands"),

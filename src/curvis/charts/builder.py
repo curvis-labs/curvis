@@ -41,6 +41,8 @@ from curvis.charts.spec import (
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     SYMBOL_CYCLE,
+    Anchor,
+    Annotation,
     AxisSpec,
     ChartFamily,
     ChartSpec,
@@ -549,6 +551,12 @@ def variant_problem(
     return family_problem(table, variant.family)
 
 
+def _turned(annotation: Annotation) -> Annotation:
+    """``annotation`` on the graph with its axes swapped (bars turned on their side)."""
+    a = annotation
+    return a if a.anchor is Anchor.PAGE else replace(a, x=a.y, y=a.x, x2=a.y2, y2=a.x2)
+
+
 def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartSpec:
     """``spec`` drawn as ``variant``, keeping its series, their style, the title, size,
     text and legend. Moving to the bar family turns Error-column bars into SD and makes
@@ -556,11 +564,16 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
     uses the Error column of a Y column that has one. Fit overlays are kept, so they come
     back when the graph is XY again.
 
+    Annotations anchored to the data keep their values, so they turn with bars that are
+    turned on their side.
+
     Raises ``ValueError`` with :func:`variant_problem`'s reason.
     """
     problem = variant_problem(table, variant, spec)
     if problem is not None:
         raise ValueError(f"{problem}.")
+    if (spec.variant in HORIZONTAL_VARIANTS) != (variant in HORIZONTAL_VARIANTS):
+        spec = replace(spec, annotations=tuple(_turned(a) for a in spec.annotations))
     family = variant.family
     if spec.family is ChartFamily.BAR and family is ChartFamily.BAR:
         category, value = _bar_axes(spec)

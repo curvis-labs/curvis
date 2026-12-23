@@ -12,14 +12,20 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from curvis.analysis.result import FittedCurve, Result
+from curvis.charts.annotations import Box, PageFrame, Point, at_points
+from curvis.charts.axes import CM_PER_INCH
 from curvis.charts.builder import default_spec, with_grouping, with_palette, with_variant
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.fonts import FONTS
-from curvis.charts.legend import drawn_items
+from curvis.charts.legend import drawn_items, graph_layout
 from curvis.charts.legend_labels import with_legend_label
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    AnnotationStyle,
     AreaFill,
     BinMode,
     ChartFamily,
@@ -46,7 +52,7 @@ from curvis.charts.spec import (
 )
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
-from tests.ui.image_diff import as_array, compare, save_pair
+from tests.ui.image_diff import PLOT_RADIUS, _rgb, as_array, compare, draw_both, miss, save_pair
 from tests.unit.charts_tables import (
     DOSES,
     SPECTRA_NAMES,
@@ -703,6 +709,81 @@ def test_fills_match(case: str, qapp: QApplication) -> None:
 def test_survival_p_values_match(case: str, qapp: QApplication) -> None:
     spec, data = _survival_p(case)
     _check(spec, data, f"survival-p-{case}", mask_legend=case == "legend-inside")
+
+
+def _on(
+    kind: AnnotationKind, start: Point, end: Point, frame: PageFrame, **options: object
+) -> Annotation:
+    """An annotation between two places given as shares of the plot (from its top left)."""
+    plot = frame.plot
+    points = [(plot.left + x * plot.width, plot.top + y * plot.height) for x, y in (start, end)]
+    anchor = options.pop("anchor", Anchor.DATA)
+    style = AnnotationStyle(**options)  # type: ignore[arg-type]
+    text = "Peak at 5 µM" if kind is AnnotationKind.TEXT else ""
+    blank = Annotation(kind, 0.0, 0.0, anchor=anchor, text=text, style=style)  # type: ignore[arg-type]
+    return at_points(blank, frame, points[: len(blank.points)])
+
+
+def _annotated(case: str) -> tuple[ChartSpec, ChartData]:
+    """A graph with a text, an arrow, a line and a rectangle on its data, some past the
+    edges of the plot, and one of each on the page."""
+    spec, data = {
+        "scatter": _scatter,
+        "log": _line_with_fit,
+        "bar": lambda: _bars(ChartVariant.BAR),
+        "horizontal-bar": lambda: _spread(ChartVariant.HORIZONTAL_BAR),
+        "survival": _survival,
+        "break": lambda: _broken("line"),
+        "reversed": lambda: _extras("reversed"),
+    }[case]()
+    layout, _legend = graph_layout(spec, data, [])
+    page = tuple(v / CM_PER_INCH * 72 for v in spec.page_size_cm)
+    # Roughly where the plot is: the coordinates are read back from it, on any axis.
+    frame = PageFrame((page[0], page[1]), Box(40, 30, page[0] - 40, page[1] - 40), layout)
+    on_page = Anchor.PAGE
+    red, green, blue, brown = "#d00000", "#008040", "#7a00cc", "#885500"
+    k = AnnotationKind
+    text = _on(k.TEXT, (0.3, 0.55), (0, 0), frame, color=red, text_size=11.0)
+    rich = replace(
+        _on(k.TEXT, (0.02, 0.92), (0, 0), frame, color=red, anchor=on_page, bold=True),
+        text="R2 = 0.98",
+        spans=(TextSpan(0, 1, italic=True), TextSpan(1, 2, script=Script.SUPER)),
+    )
+    shapes = (
+        _on(
+            k.RECTANGLE, (0.7, -0.2), (0.9, 0.3), frame,
+            color=brown, fill="#ffcc00", line_width=1.5,
+        ),
+        _on(k.RECTANGLE, (-0.1, -0.05), (1.1, 1.2), frame, color=green, anchor=on_page),
+        _on(k.LINE, (0.5, 1.2), (1.2, 0.6), frame, color=blue),
+        # Dashes are counted from the start: far off, a plot a pixel wider moves them.
+        _on(k.LINE, (0.5, 0.93), (0.95, 0.93), frame, color=blue, line_style=LineStyle.DASH),
+        _on(k.LINE, (0.1, 1.1), (0.5, 1.1), frame, color=blue, anchor=on_page, line_width=3.0),
+        _on(k.ARROW, (0.4, 0.4), (0.25, 0.7), frame, color=green, line_width=2.0),
+        _on(k.ARROW, (0.95, 1.1), (0.7, 0.8), frame, color=red, anchor=on_page),
+        _on(k.ARROW, (0.5, 0.9), (0.5, 1.4), frame, color=red, line_style=LineStyle.DOT),
+    )  # fmt: skip
+    return replace(spec, annotations=(*shapes, text, rich)), data
+
+
+ANNOTATION_CASES = ["scatter", "log", "bar", "horizontal-bar", "survival", "break", "reversed"]
+
+
+@pytest.mark.parametrize("case", ANNOTATION_CASES)
+def test_annotations_match(case: str, qapp: QApplication) -> None:
+    """The shapes on the data by the usual measures; then all of them, with the texts and
+    those on the page, by their own colours over the whole page (the plot measure lays
+    plot on plot, and these do not move with the plot)."""
+    spec, data = _annotated(case)
+    on_data = tuple(
+        a for a in spec.annotations if a.anchor is Anchor.DATA and a.kind is not AnnotationKind.TEXT
+    )
+    _check(replace(spec, annotations=on_data), data, f"annotations-{case}")
+    screen, _box, export, _export_box = draw_both(spec, data)
+    colors = [_rgb(c) for c in sorted({a.style.color or "" for a in spec.annotations})]
+    missed = miss(screen, export, colors, PLOT_RADIUS)
+    print(f"annotations-{case}: all {missed:.4f}")
+    assert missed <= PLOT_THRESHOLD
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

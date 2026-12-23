@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.annotations import Box, PageFrame, text_runs, text_size
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
@@ -106,6 +107,7 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.render_qt.annotations import AnnotationsItem
 from curvis.charts.richtext import (
     Run,
     is_formatted,
@@ -119,6 +121,7 @@ from curvis.charts.richtext import (
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
+    Annotation,
     ChartFamily,
     ChartSpec,
     ChartVariant,
@@ -1065,6 +1068,8 @@ class ChartView(QWidget):
     label_activated = Signal(str)
     """(series source): the name of a legend entry was double-clicked (only when
     :attr:`labels_editable`); the entry may stand for more series than this one."""
+    rendered = Signal()
+    """The chart was drawn again (:meth:`render_chart`, or for a new size)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1121,6 +1126,13 @@ class ChartView(QWidget):
         self.p_text.setVisible(False)
         self._p_corner: Corner | None = None
         self.plot_item.vb.sigResized.connect(self._position_p_text)
+        self.annotations = AnnotationsItem(
+            self.plot_widget.ci,
+            self.page_frame,
+            lambda: self._px(1.0),
+            self._draw_annotation_text,
+        )
+        self.plot_item.vb.sigResized.connect(lambda *_args: self.annotations.update())
         self._xy_parts: _XYParts | None = None
         self.spec: ChartSpec | None = None
         self.data: ChartData | None = None
@@ -1197,6 +1209,7 @@ class ChartView(QWidget):
                 self._update_xy(spec, warp_data(data, layout))
                 self._apply_layout(spec, self.layout_)
                 self._fit_y_title()
+                self._show_annotations()
                 return
         self._redraw()
 
@@ -1239,6 +1252,48 @@ class ChartView(QWidget):
         self._apply_layout(spec, self.layout_)
         self._fill_page()
         self._fit_y_title()
+        self._show_annotations()
+
+    def _show_annotations(self) -> None:
+        self.annotations.set_spec(self.spec, self.plot_widget.ci.geometry())
+        self.rendered.emit()
+
+    def page_frame(self) -> PageFrame | None:
+        """Where the plot is on the page now, for the annotations (None: nothing drawn)."""
+        px = self._px(1.0)
+        page = self.plot_widget.ci.geometry()
+        plot = self.plot_item.vb.sceneBoundingRect()
+        if self.layout_ is None or not px or plot.width() <= 0 or plot.height() <= 0:
+            return None
+        return PageFrame(
+            (page.width() / px, page.height() / px),
+            Box(plot.left() / px, plot.top() / px, plot.right() / px, plot.bottom() / px),
+            self.layout_,
+        )
+
+    def _draw_annotation_text(
+        self, painter: QPainter, runs: tuple[Run, ...], size: float, x: float, baseline: float
+    ) -> None:
+        RunFonts(self.family, self._font_pt(size), self._px(size)).draw(painter, runs, x, baseline)
+
+    def annotation_width(self, annotation: Annotation) -> float:
+        """The width of the text of ``annotation``, in points on the page."""
+        if self.spec is None:
+            return 0.0
+        size = text_size(self.spec, annotation.style)
+        fonts = RunFonts(self.family, self._font_pt(size), self._px(size))
+        return place_line(text_runs(annotation), fonts.measure)[1] * size
+
+    def page_point(self, position: QPointF) -> tuple[float, float]:
+        """A place in this widget, in points on the page."""
+        scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
+        px = self._px(1.0)
+        return scene.x() / px, scene.y() / px
+
+    def from_page(self, point: tuple[float, float]) -> QPointF:
+        """A place on the page (in points) in this widget's coordinates."""
+        px = self._px(1.0)
+        return self._from_scene(QPointF(point[0] * px, point[1] * px))
 
     def _fill_page(self) -> None:
         """Size the graph's layout to the page again. pyqtgraph sizes it only when the
@@ -2239,7 +2294,9 @@ def _ticks(axis: AxisLayout) -> list[list[tuple[float, str]]]:
 def _xy_key(spec: ChartSpec, data: ChartData) -> object:
     """What decides which items an XY graph has. While it stays the same, a redraw only
     updates the items' data and visibility."""
-    shown = replace(spec, series=tuple(replace(s, visible=True) for s in spec.series))
+    shown = replace(
+        spec, series=tuple(replace(s, visible=True) for s in spec.series), annotations=()
+    )
     return (
         shown,
         tuple((s.source, s.name) for s in data.xy),
