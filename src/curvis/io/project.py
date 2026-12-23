@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -528,6 +528,25 @@ def _lines_and_bands(data: dict[str, Any]) -> dict[str, Any]:
     """Format 30 adds four kinds of annotation: lines and bands across the plot, whose
     points are single values. A format-29 graph has none, so nothing changes; the new
     number keeps builds that do not know them from opening the file."""
+    return data
+
+
+@register_migration(30)
+def _second_y_axis(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 31 stores a second, right-hand Y axis of XY graphs (``y2_axis``), and the
+    one of the two each series is on and each annotation follows (``axis``; only lines and
+    bands at Y values can follow the right one). In a format-30 graph that is the left one."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if not isinstance(graph, dict):
+            continue
+        graph.setdefault("y2_axis", {})
+        for key in ("series", "annotations"):
+            items = graph.get(key)
+            for item in items if isinstance(items, list) else []:
+                if isinstance(item, dict):
+                    item.setdefault("axis", "y")
     return data
 
 

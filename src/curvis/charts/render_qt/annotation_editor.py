@@ -473,7 +473,8 @@ class AnnotationEditor(AnnotationPicker):
                 new = replace(new, id=drag.result.id)
             drag.result = new
         elif drag.handle is not None:
-            point = snap_point(spec, drag.annotation.kind, frame, point, reach)
+            own = frame.of(drag.annotation)
+            point = snap_point(spec, drag.annotation.kind, own, point, reach)
             drag.result = with_handle(drag.annotation, frame, drag.handle, point, straight=shift)
         else:
             dx, dy = point[0] - drag.start[0], point[1] - drag.start[1]

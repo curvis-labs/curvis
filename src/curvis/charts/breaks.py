@@ -11,6 +11,9 @@ display coordinates (curvis.charts.warp):
   crosses the gap is cut in two, a shape's corners in the skipped range go to the
   nearer side of the gap, and points in it are left out.
 
+Series on a second, right-hand Y axis are first put on the left one's coordinates
+(:func:`on_left_scale`), so every line, band and hit test of a renderer works on one plot.
+
 Without a break each returns what it was given, so graphs without one are drawn as
 before.
 """
@@ -28,7 +31,39 @@ from curvis.charts.warp import FloatArray, Warp
 
 
 def has_break(layout: AxesLayout) -> bool:
-    return layout.x.warp is not None or layout.y.warp is not None
+    axes = (layout.x, layout.y, layout.y2)
+    return any(axis is not None and axis.warp is not None for axis in axes)
+
+
+def on_left_scale(data: ChartData, layout: AxesLayout) -> ChartData:
+    """``data`` with the series and fitted curves on the right-hand Y axis in the plot
+    coordinates of the left one (:meth:`AxesLayout.to_left`), before any break."""
+    if layout.y2 is None:
+        return data
+    return replace(
+        data,
+        xy=tuple(_series_to_left(s, layout) if s.source in layout.right else s for s in data.xy),
+        curves=tuple(
+            _curve_to_left(c, layout) if c.series_source in layout.right else c for c in data.curves
+        ),
+    )
+
+
+def _series_to_left(s: XYSeriesData, layout: AxesLayout) -> XYSeriesData:
+    py = layout.to_left(s.py)
+    low = layout.to_left(s.py - s.err_low) - py
+    high = layout.to_left(s.py + s.err_high) - py
+    # Where the axes run opposite ways, the larger end is the lower one.
+    flipped = layout.of(s.source).flipped
+    err_low, err_high = (-high, low) if flipped else (-low, high)
+    return replace(s, py=py, err_low=err_low, err_high=err_high)
+
+
+def _curve_to_left(c: CurveData, layout: AxesLayout) -> CurveData:
+    low, high = layout.to_left(c.low), layout.to_left(c.high)
+    if layout.of(c.series_source).flipped:
+        low, high = high, low
+    return replace(c, py=layout.to_left(c.py), low=low, high=high)
 
 
 def _map(warp: Warp | None, v: FloatArray) -> FloatArray:
@@ -43,12 +78,14 @@ def _ends(warp: Warp | None, base: FloatArray, size: FloatArray) -> FloatArray:
 
 
 def warp_data(data: ChartData, layout: AxesLayout) -> ChartData:
-    """``data`` with the coordinates it draws in display coordinates."""
-    wx, wy = layout.x.warp, layout.y.warp
-    if wx is None and wy is None:
+    """``data`` with the coordinates it draws in display coordinates, those on the
+    right-hand Y axis among them (:func:`on_left_scale`)."""
+    data = on_left_scale(data, layout)
+    if not has_break(layout):
         return data
-    xy = tuple(_warp_series(s, wx, wy) for s in data.xy)
-    curves = tuple(_warp_curve(c, wx, wy) for c in data.curves)
+    wx, wy = layout.x.warp, layout.y.warp
+    xy = tuple(_warp_series(s, wx, layout.of(s.source).y.warp) for s in data.xy)
+    curves = tuple(_warp_curve(c, wx, layout.of(c.series_source).y.warp) for c in data.curves)
     survival = tuple(_warp_survival(c, wx, wy) for c in data.survival)
     return replace(data, xy=xy, curves=curves, survival=survival)
 
@@ -255,4 +292,4 @@ def _warp_hit(hit: Hit, wx: Warp | None, wy: Warp | None) -> Hit:
     return replace(hit, x0=float(x0), x1=float(x1), y0=float(y0), y1=float(y1))
 
 
-__all__ = ("cut", "cut_x", "error_lines", "has_break", "warp_data", "warp_marks")
+__all__ = ("cut", "cut_x", "error_lines", "has_break", "on_left_scale", "warp_data", "warp_marks")

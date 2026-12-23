@@ -37,6 +37,7 @@ from curvis.charts.annotations import (
     is_shown,
     new_across,
     new_annotation,
+    on_axis,
     with_text_align,
 )
 from curvis.charts.axes import BAND_ALPHA
@@ -52,6 +53,7 @@ from curvis.charts.spec import (
     ChartSpec,
     LineStyle,
     TextAlign,
+    YAxis,
     annotation_problem,
 )
 from curvis.ui.dialogs import (
@@ -116,7 +118,8 @@ def annotation_label(annotation: Annotation, annotations: Sequence[Annotation] =
     if annotation.kind.across is not None:
         what = "Band" if annotation.kind.is_band else "Line"
         values = " to ".join(f"{v:.6g}" for v in annotation.values)
-        return f"{what}: {'XY'[annotation.kind.across]} = {values}"
+        side = "right " if annotation.axis is YAxis.RIGHT and annotation.kind.across else ""
+        return f"{what}: {side}{'XY'[annotation.kind.across]} = {values}"
     if annotation.kind is AnnotationKind.TEXT:
         return f"Text: {' '.join(annotation.text.split())}"
     same = [a.id for a in annotations if a.kind is annotation.kind]
@@ -204,6 +207,15 @@ class AnnotationsPage(QWidget):
         self.anchor_row.addWidget(self.anchor)
         self.anchor_row.addStretch(1)
         form.addRow(buddy_label("A&nchored to", self.anchor), self.anchor_row)
+        # In place of the anchor, for a line or band at Y values on a graph with two Y axes.
+        self.y_axis = QComboBox()
+        for y_side in YAxis:
+            self.y_axis.addItem(y_side.label, y_side)
+        self.y_axis.setToolTip("The Y axis whose values it follows")
+        self.y_axis_row = QHBoxLayout()
+        self.y_axis_row.addWidget(self.y_axis)
+        self.y_axis_row.addStretch(1)
+        form.addRow(buddy_label("&Y axis", self.y_axis), self.y_axis_row)
         self.place: list[QLineEdit] = []
         row = QHBoxLayout()
         self.to_label = QLabel("to")
@@ -279,10 +291,18 @@ class AnnotationsPage(QWidget):
         outer.addWidget(self.error)
         self.note = secondary_label()
         outer.addWidget(self.note)
-        for combo in (self.anchor, self.color, self.line_style, self.fill, self.text_align):
+        for combo in (
+            self.anchor,
+            self.y_axis,
+            self.color,
+            self.line_style,
+            self.fill,
+            self.text_align,
+        ):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.text_edit.textEdited.connect(lambda _t: self._on_text())
         self.anchor.activated.connect(lambda _i: self._on_anchor())
+        self.y_axis.activated.connect(lambda _i: self._on_y_axis())
         self.text_align.activated.connect(lambda _i: self._on_align())
         self.color.activated.connect(lambda _i: self._on_color("color", self.color))
         self.fill.activated.connect(lambda _i: self._on_color("fill", self.fill))
@@ -307,6 +327,7 @@ class AnnotationsPage(QWidget):
             self.down_button,
             self.text_edit,
             self.anchor,
+            self.y_axis,
             *self.place,
             self.color,
             self.line_style,
@@ -366,6 +387,8 @@ class AnnotationsPage(QWidget):
         self.form.setRowVisible(self.line_row, not text)
         self.form.setRowVisible(self.fill_row, rectangle or kind.is_band)
         self.form.setRowVisible(self.anchor_row, kind.across is None)
+        two_axes = self._spec().has_right_axis
+        self.form.setRowVisible(self.y_axis_row, kind.across == 1 and two_axes)
         self._set_place_fields(kind)
         if annotation is None:
             for edit in self.place:
@@ -377,6 +400,8 @@ class AnnotationsPage(QWidget):
             self.text_edit.set_title(annotation.text, annotation.spans)
         with QSignalBlocker(self.anchor):
             self.anchor.setCurrentIndex(self.anchor.findData(annotation.anchor))
+        with QSignalBlocker(self.y_axis):
+            self.y_axis.setCurrentIndex(self.y_axis.findData(annotation.axis))
         with QSignalBlocker(self.text_align):
             self.text_align.setCurrentIndex(self.text_align.findData(annotation.align))
         self._load_place(annotation)
@@ -511,6 +536,14 @@ class AnnotationsPage(QWidget):
             self._load_options()
             return
         if self._set(anchored(annotation, frame, Anchor(self.anchor.currentData()))):
+            self._load_options()
+
+    def _on_y_axis(self) -> None:
+        annotation, frame = self.selected, self._frame()
+        if annotation is None or frame is None:
+            self._load_options()
+            return
+        if self._set(on_axis(annotation, frame, YAxis(self.y_axis.currentData()))):
             self._load_options()
 
     def _on_align(self) -> None:

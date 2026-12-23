@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QApplication, QLabel, QMenu
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_qt.annotation_editor import AnnotationEditor
@@ -22,8 +22,9 @@ from curvis.charts.spec import (
     ChartSpec,
     LineStyle,
     TextAlign,
+    YAxis,
 )
-from curvis.core import AddTable, set_annotation
+from curvis.core import AddTable, edit_graph, set_annotation
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.graph_panel import PLACE_HINTS, TEXT_HINT
 from curvis.ui.main_window import ALIGN_ACTIONS, ANNOTATE_ACTIONS, MainWindow
@@ -760,3 +761,99 @@ def test_the_menu_of_a_line_has_no_anchor(tab: DocumentTab, qtbot: QtBot) -> Non
     texts = [a.text().replace("&", "") for a in menu.actions() if a.text()]
     assert texts[:3] == ["Edit value", "Format annotation…", "Delete line at X"]
     assert not any("Anchor" in text or "Align" in text for text in texts)
+
+
+def on_two_axes(tab: DocumentTab, qtbot: QtBot, *, all_right: bool = False) -> None:
+    """Put the last series (or all) of the graph on the right-hand Y axis, from 0 to 1000."""
+    doc, spec = tab.document, graph(tab)
+    last = len(spec.series) - 1
+    series = tuple(
+        replace(s, axis=YAxis.RIGHT) if all_right or i == last else s
+        for i, s in enumerate(spec.series)
+    )
+    y2 = replace(spec.y2_axis, minimum=0.0, maximum=1000.0)
+    doc.execute(edit_graph(doc, replace(spec, series=series, y2_axis=y2)))
+    settle(qtbot, tab)
+
+
+def choose_right(field: AxisValueEditor, qtbot: QtBot) -> None:
+    """Open the list of Y axes with a click, and pick Right in it."""
+    assert field.y_axis is not None
+    qtbot.mouseClick(field.y_axis, Qt.MouseButton.LeftButton)
+    assert field.y_axis.view().isVisible() and not field.is_closed
+    qtbot.keyClick(field.y_axis.view(), Qt.Key.Key_Down)
+    qtbot.keyClick(field.y_axis.view(), Qt.Key.Key_Return)
+    qtbot.wait(200)  # the list is a window of its own: the field stays when it closes
+    assert not field.is_closed and field.y_axis.currentData() == YAxis.RIGHT
+
+
+def test_the_field_asks_for_the_y_axis_of_a_new_line(tab: DocumentTab, qtbot: QtBot) -> None:
+    on_two_axes(tab, qtbot)
+    tab.add_annotation(AnnotationKind.Y_LINE)
+    field = value_editor(tab)
+    assert field.y_axis is not None and field.y_axis.currentData() == YAxis.LEFT
+    assert [field.y_axis.itemText(i) for i in range(2)] == ["Left Y", "Right Y"]
+    assert "=" in [label.text() for label in field.findChildren(QLabel)]
+    choose_right(field, qtbot)
+    qtbot.keyClicks(field.fields[0], "300")  # the value is ready to be typed over
+    shown = editor(tab).spec
+    assert shown is not None and shown.annotations[0].axis is YAxis.RIGHT
+    qtbot.keyClick(field.fields[0], Qt.Key.Key_Return)
+    [line] = graph(tab).annotations
+    assert (line.y, line.axis) == (300.0, YAxis.RIGHT)
+
+
+def test_a_typed_value_stays_when_the_axis_is_chosen(tab: DocumentTab, qtbot: QtBot) -> None:
+    on_two_axes(tab, qtbot)
+    tab.add_annotation(AnnotationKind.Y_BAND)
+    field = value_editor(tab)
+    qtbot.keyClicks(field.fields[0], "20")
+    qtbot.keyClick(field.fields[0], Qt.Key.Key_Tab)
+    qtbot.keyClicks(field.fields[1], "40")
+    qtbot.keyClick(field.fields[1], Qt.Key.Key_Tab)
+    assert field.y_axis is not None and field.y_axis.hasFocus()
+    qtbot.keyClick(field.y_axis, Qt.Key.Key_Down)
+    qtbot.keyClick(field.fields[0], Qt.Key.Key_Return)
+    [band] = graph(tab).annotations
+    assert (band.values, band.axis) == ((20.0, 40.0), YAxis.RIGHT)
+
+
+def test_an_old_line_stays_in_place_on_the_other_axis(tab: DocumentTab, qtbot: QtBot) -> None:
+    on_two_axes(tab, qtbot)
+    line = Annotation(AnnotationKind.Y_LINE, 0, 40)
+    add(tab, line)
+    settle(qtbot, tab)
+    tab.graph_panel.edit_annotation(line.id)
+    field = value_editor(tab)
+    choose_right(field, qtbot)
+    field.commit()
+    [moved] = graph(tab).annotations
+    frame = editor(tab).frame
+    assert frame is not None and moved.axis is YAxis.RIGHT and moved.y != line.y
+    before, after = frame.of(line).points(line), frame.of(moved).points(moved)
+    assert after[0][1] == pytest.approx(before[0][1], abs=0.05)
+    assert undo_text(tab) == "Edit line at Y"
+
+
+def test_the_y_axis_is_asked_only_where_there_is_a_choice(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.Y_LINE)
+    assert value_editor(tab).y_axis is None
+    value_editor(tab).cancel()
+    on_two_axes(tab, qtbot, all_right=True)
+    tab.add_annotation(AnnotationKind.X_LINE)
+    assert value_editor(tab).y_axis is None
+    value_editor(tab).cancel()
+    tab.add_annotation(AnnotationKind.Y_LINE)
+    chooser = value_editor(tab).y_axis
+    assert chooser is not None and chooser.currentData() == YAxis.RIGHT
+
+
+def test_a_click_elsewhere_keeps_the_axis_chosen(tab: DocumentTab, qtbot: QtBot) -> None:
+    on_two_axes(tab, qtbot)
+    tab.add_annotation(AnnotationKind.Y_BAND)
+    field = value_editor(tab)
+    choose_right(field, qtbot)
+    tab.window().activateWindow()  # as a click in it does
+    qtbot.waitUntil(field.fields[0].hasFocus)
+    chart(tab).plot_widget.setFocus()
+    assert field.is_closed and graph(tab).annotations[0].axis is YAxis.RIGHT

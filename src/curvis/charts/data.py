@@ -136,7 +136,9 @@ def data_key(spec: ChartSpec) -> object:
     return (
         spec.family,
         spec.variant,
-        tuple((s.source, s.error_bars, s.error_column) for s in spec.series),
+        tuple(
+            (s.source, s.error_bars, s.error_column, spec.y_axis_of(s).scale) for s in spec.series
+        ),
         spec.x_axis.scale,
         spec.y_axis.scale,
         tuple((o.analysis_id, o.show_band) for o in spec.overlays),
@@ -758,7 +760,7 @@ def _qq(inputs: ChartInputs) -> tuple[tuple[QQSeriesData, ...], list[str]]:
 
 def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
     spec = inputs.spec
-    x_scale, y_scale = spec.x_axis.scale, spec.y_axis.scale
+    x_scale = spec.x_axis.scale
     if inputs.x is None:
         return (), 0
     x_all = inputs.x
@@ -767,6 +769,7 @@ def _xy(inputs: ChartInputs) -> tuple[tuple[XYSeriesData, ...], int]:
     for s in inputs.series:
         style = spec.series_for(s.source)
         assert style is not None
+        y_scale = spec.y_axis_of(style).scale
         reps = np.column_stack(s.columns) if s.columns else np.empty((len(x_all), 0))
         kind = style.error_bars
         if len(s.columns) == 1:
@@ -979,10 +982,11 @@ def _survival(inputs: ChartInputs) -> tuple[tuple[SurvivalCurveData, ...], list[
 
 def _curves(inputs: ChartInputs) -> tuple[CurveData, ...]:
     spec = inputs.spec
-    x_scale, y_scale = spec.x_axis.scale, spec.y_axis.scale
+    x_scale = spec.x_axis.scale
     out: list[CurveData] = []
     for item in inputs.curves:
         c = item.curve
+        y_scale = spec.y_axis_of(spec.series_for(c.series_id)).scale
         x, y = np.asarray(c.x, dtype=np.float64), np.asarray(c.y, dtype=np.float64)
         low, high = np.asarray(c.lower, dtype=np.float64), np.asarray(c.upper, dtype=np.float64)
         keep = _log_mask(x, x_scale) & _log_mask(y, y_scale)

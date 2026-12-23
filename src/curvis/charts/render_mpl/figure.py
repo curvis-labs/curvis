@@ -80,6 +80,7 @@ from curvis.charts.richtext import (
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
+    AxisSpec,
     ChartFamily,
     ChartSpec,
     ChartVariant,
@@ -352,33 +353,37 @@ def _title_layout() -> type[Any]:
                 if not any(changed):
                     break
                 result = super().execute(fig)
-            for ax in fig.axes:
-                if isinstance(ax, chart_axes):
-                    _fit_y_title(fig, ax)
+            _fit_y_titles(fig, [ax for ax in fig.axes if isinstance(ax, chart_axes)])
             return result
 
     return TitleLayout
 
 
-def _fit_y_title(fig: Any, ax: Any) -> None:
-    """Shrink the plot so that its Y axis title, centred on it, fits the page
+def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
+    """Shrink the plot so that its Y axis titles, centred on it, fit the page
     (:func:`~curvis.charts.axes.fit_centred_title`), as the Graph panel does. The
     constrained layout leaves the title's length out (only its width counts), so a title
-    longer than the plot would otherwise run off the page."""
-    label = ax.yaxis.label
-    if not label.get_visible() or not label.get_text():
-        return
-    extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
+    longer than the plot would otherwise run off the page. ``axes`` share one plot: the
+    graph's, and those of a right-hand Y axis."""
     height = fig.bbox.height
     pad = PAGE_PAD_PT / 72 * fig.dpi
-    box = ax.get_position()
-    low, high = fit_centred_title(
-        (box.y0 * height, box.y1 * height), (extent.y0, extent.y1), (pad, height - pad)
-    )
-    if low or high:
-        ax._set_position(  # as the constrained layout places it (both positions)
-            [box.x0, box.y0 + low / height, box.width, box.height - (low + high) / height]
+    low = high = 0.0
+    for ax in axes:
+        label = ax.yaxis.label
+        if not label.get_visible() or not label.get_text():
+            continue
+        extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
+        box = ax.get_position()
+        found = fit_centred_title(
+            (box.y0 * height, box.y1 * height), (extent.y0, extent.y1), (pad, height - pad)
         )
+        low, high = max(low, found[0]), max(high, found[1])
+    if low or high:
+        for ax in axes:
+            box = ax.get_position()
+            ax._set_position(  # as the constrained layout places it (both positions)
+                [box.x0, box.y0 + low / height, box.width, box.height - (low + high) / height]
+            )
 
 
 # --- frame -------------------------------------------------------------------------------
@@ -417,50 +422,84 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
         ax.full_title = spec.title  # type: ignore[attr-defined]  # ChartAxes
         ax.title_runs = runs if formatted else ()  # type: ignore[attr-defined]
     ax.chart_font = font  # type: ignore[attr-defined]  # ChartAxes
-    for axis_spec, label in ((spec.x_axis, ax.xaxis.label), (spec.y_axis, ax.yaxis.label)):
-        label.set_text(axis_spec.title)
-        label.set_fontsize(spec.axis_title_pt)
-        label.set_color(ink)
-        title_style = styles.axis_titles
-        runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
-        if label is ax.yaxis.label and axis_spec.title:
-            ax.y_title_runs = runs  # type: ignore[attr-defined]  # wrapped by ChartAxes
-            ax.y_title_lines = (one_line(runs),)  # type: ignore[attr-defined]
-        if is_formatted(axis_spec.title_runs):
-            from curvis.charts.render_mpl.rich import set_rich
-
-            set_rich(label, [one_line(runs)], font)
-        else:
-            label.update(_font_options(styles.axis_titles))
-    _axis_ticks(ax, "x", layout.x, spec.x_axis.show_labels)
-    _axis_ticks(ax, "y", layout.y, spec.y_axis.show_labels)
-    ax.tick_params(
-        which="both",
-        direction=_TICK_DIRECTIONS[spec.tick_direction],
-        width=spec.axis_width_pt,
-        colors=ink,
-        labelsize=spec.tick_pt,
-        pad=TICK_LENGTH_PT * 0.8,
-    )
-    tick_style = _font_options(styles.tick_labels)
-    for text in (*ax.get_xticklabels(), *ax.get_yticklabels()):
-        text.update(tick_style)
-    for axis_spec, mpl_axis, axis_layout in (
-        (spec.x_axis, ax.xaxis, layout.x),
-        (spec.y_axis, ax.yaxis, layout.y),
-    ):
-        if axis_spec.show_labels:
-            _rich_tick_labels(mpl_axis, axis_layout, styles.tick_labels, font)
-    ax.tick_params(which="major", length=spec.tick_length_pt)
-    ax.tick_params(which="minor", length=spec.minor_tick_length_pt)
+    _style_axis(ax, "x", spec, spec.x_axis, layout.x)
+    _style_axis(ax, "y", spec, spec.y_axis, layout.y)
     x_ends, y_ends = (layout.x.low, layout.x.high), (layout.y.low, layout.y.high)
     ax.set_xlim(*(x_ends[::-1] if layout.x.reversed else x_ends))
     ax.set_ylim(*(y_ends[::-1] if layout.y.reversed else y_ends))
+    if layout.right_axis is not None:
+        _right_axis(ax, spec, layout.right_axis)
     _gridlines(ax, colors, layout)
     _breaks(ax, spec, colors, layout)
     # Ticks over the marks, as the Graph panel draws its axes over the plot: ticks that
-    # point in show on a bar (Matplotlib draws them under the marks by default).
+    # point in show on a bar or a symbol (Matplotlib draws them under the marks by default).
     ax.set_axisbelow(False)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_zorder(TICKS_ZORDER)
+
+
+TICKS_ZORDER = 15
+"""Over every mark and under a survival graph's P value and the annotations."""
+
+
+def _style_axis(
+    ax: Axes, which: Literal["x", "y"], spec: ChartSpec, axis_spec: AxisSpec, axis: AxisLayout
+) -> None:
+    """The title, ticks and tick labels of the X or Y axis of ``ax``."""
+    styles = spec.text_styles
+    font = chart_font_info(spec.font)
+    mpl_axis: Any = ax.xaxis if which == "x" else ax.yaxis
+    label = mpl_axis.label
+    label.set_text(axis_spec.title)
+    label.set_fontsize(spec.axis_title_pt)
+    label.set_color(spec.palette.ink)
+    title_style = styles.axis_titles
+    runs = with_style(axis_spec.title_runs, title_style.bold, title_style.italic)
+    if which == "y" and axis_spec.title:
+        ax.y_title_runs = runs  # type: ignore[attr-defined]  # wrapped by ChartAxes
+        ax.y_title_lines = (one_line(runs),)  # type: ignore[attr-defined]
+    if is_formatted(axis_spec.title_runs):
+        from curvis.charts.render_mpl.rich import set_rich
+
+        set_rich(label, [one_line(runs)], font)
+    else:
+        label.update(_font_options(title_style))
+    _axis_ticks(ax, which, axis, axis_spec.show_labels)
+    ax.tick_params(
+        axis=which,
+        which="both",
+        direction=_TICK_DIRECTIONS[spec.tick_direction],
+        width=spec.axis_width_pt,
+        colors=spec.palette.ink,
+        labelsize=spec.tick_pt,
+        pad=TICK_LENGTH_PT * 0.8,
+    )
+    for text in mpl_axis.get_ticklabels():
+        text.update(_font_options(styles.tick_labels))
+    if axis_spec.show_labels:
+        _rich_tick_labels(mpl_axis, axis, styles.tick_labels, font)
+    ax.tick_params(axis=which, which="major", length=spec.tick_length_pt)
+    ax.tick_params(axis=which, which="minor", length=spec.minor_tick_length_pt)
+
+
+def _right_axis(ax: Axes, spec: ChartSpec, axis: AxisLayout) -> None:
+    """The second Y axis on the right, as axes over ``ax`` that hold only it. ``axis`` is in
+    the coordinates of the left one, so everything is drawn on ``ax``."""
+    chart_axes: Any = _chart_axes()
+    twin = ax.twinx(axes_class=chart_axes)
+    twin.chart_font = chart_font_info(spec.font)  # type: ignore[attr-defined]  # ChartAxes
+    twin.patch.set_visible(False)
+    twin.xaxis.set_visible(False)
+    for side in ("left", "bottom", "top"):
+        twin.spines[side].set_visible(False)
+    ax.spines["right"].set_visible(False)  # with a Box frame too, the line is drawn once
+    line = twin.spines["right"]
+    line.set_visible(axis.warp is None)  # _breaks draws a broken one
+    line.set_color(spec.palette.ink)
+    line.set_linewidth(spec.axis_width_pt)
+    line.set_capstyle("projecting")
+    twin.set_ylim(ax.get_ylim())
+    _style_axis(twin, "y", spec, spec.y2_axis, axis)
 
 
 def _breaks(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -> None:
@@ -469,19 +508,24 @@ def _breaks(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) 
     from matplotlib.path import Path
     from matplotlib.transforms import blended_transform_factory
 
-    for which, axis in (("x", layout.x), ("y", layout.y)):
-        if axis.warp is None:
+    right = layout.right_axis
+    for which, axis in (("x", layout.x), ("y", layout.y), ("y2", right)):
+        if axis is None or axis.warp is None:
             continue
         gap_start, gap_end = axis.warp.gap
-        sides = (0.0, 1.0) if spec.frame is Frame.BOX else (0.0,)
+        sides: tuple[float, ...] = (0.0, 1.0) if spec.frame is Frame.BOX else (0.0,)
+        if which == "y2":
+            sides = (1.0,)
+        elif which == "y" and right is not None:
+            sides = (0.0,)  # the line on the right is the second axis'
         if which == "x":
             transform = blended_transform_factory(ax.transData, ax.transAxes)
             mark = Path([(-0.25, -0.5), (0.25, 0.5)])
-            spines = ("bottom", "top")
+            spines: tuple[str, ...] = ("bottom", "top")
         else:
             transform = blended_transform_factory(ax.transAxes, ax.transData)
             mark = Path([(-0.5, -0.25), (0.5, 0.25)])
-            spines = ("left", "right")
+            spines = ("right",) if which == "y2" else ("left", "right")
         for side, name in zip(sides, spines, strict=False):
             ax.spines[name].set_visible(False)
             for a, b in ((axis.low, gap_start), (gap_end, axis.high)):
@@ -524,8 +568,8 @@ def _gridlines(ax: Axes, colors: ColorScheme, layout: AxesLayout) -> None:
     """Lines across the plot at the ticks of each axis that has them, behind the data
     (zorder 0.5: under every mark), minor ones dotted."""
     color = grid_color(colors.ink, colors.page)
-    for which, axis in (("x", layout.x), ("y", layout.y)):
-        if axis.gridlines is Gridlines.NONE:
+    for which, axis in (("x", layout.x), ("y", layout.y), ("y2", layout.right_axis)):
+        if axis is None or axis.gridlines is Gridlines.NONE:
             continue
         across = layout.y if which == "x" else layout.x
         lines: list[tuple[list[float], str]] = [([t.value for t in axis.major], "-")]
@@ -598,18 +642,20 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             continue
         if curve.show_band:
             _band(ax, curve.px, curve.py, curve.low, curve.high, style.color)
-        cx, cy = cut(curve.px, curve.py, layout) if broken else (curve.px, curve.py)
+        on = layout.of(curve.series_source)
+        cx, cy = cut(curve.px, curve.py, on) if broken else (curve.px, curve.py)
         ax.plot(cx, cy, color=style.color, linewidth=style.line_width, zorder=2)
     for z, series in enumerate(data.xy):
         style = styles[series.source]
         if not style.visible:
             continue
+        on = layout.of(series.source)
         line = style.line_style
         if spec.variant in LINE_VARIANTS and line is LineStyle.NONE:
             line = LineStyle.SOLID
         if broken:
             # The line is cut at the gap, which adds points: the symbols go on their own.
-            lx, ly = cut(series.px, series.py, layout)
+            lx, ly = cut(series.px, series.py, on)
             ax.plot(
                 lx,
                 ly,
@@ -633,19 +679,19 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             _dashes(ax.lines[-1], line, style.line_width)
         if shows_fill(spec, style):
             # Behind every line, symbol and band of every series.
-            sides = fill_polygons(series, fill_baseline(spec, style), layout)
+            sides = fill_polygons(series, fill_baseline(spec, style, layout), on)
             for polygons, (fill, opacity) in zip(sides, xy_fill_look(style), strict=True):
                 for fx, fy in polygons:
                     ax.fill(fx, fy, color=fill, alpha=opacity, linewidth=0, zorder=0.9)
         if shows_band(spec, style):
             fill, opacity = xy_band_look(style)
-            for bx, by in error_band(series, layout):
+            for bx, by in error_band(series, on):
                 ax.fill(bx, by, color=fill, alpha=opacity, linewidth=0, zorder=1)
             continue
         color, width, cap = xy_error_bar_look(spec, style, layout)
         xs, ys = error_lines(series, cap)
         if broken:
-            xs, ys = cut(xs, ys, layout)
+            xs, ys = cut(xs, ys, on)
         if len(xs):
             # One line with gaps, not a collection of segments: a PDF writes it in one
             # go, where 12,000 separate segments take seconds.

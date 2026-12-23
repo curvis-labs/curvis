@@ -41,6 +41,7 @@ from curvis.charts.spec import (
     TextStyle,
     TextStyles,
     TickDirection,
+    YAxis,
 )
 from curvis.charts.style import (
     ALL_PARTS,
@@ -90,7 +91,10 @@ def data_links(spec: ChartSpec) -> object:
         spec.y_axis.title,
         spec.y_axis.title_spans,
         spec.y_axis.show_labels,
-        tuple((s.source, s.visible, s.in_legend, s.error_column) for s in spec.series),
+        spec.y2_axis.title,
+        spec.y2_axis.title_spans,
+        spec.y2_axis.show_labels,
+        tuple((s.source, s.visible, s.in_legend, s.error_column, s.axis) for s in spec.series),
         spec.overlays,
         spec.analysis_id,
         spec.comparisons.analysis_id if spec.comparisons else None,
@@ -164,6 +168,7 @@ def series_specs(draw: st.DrawFn, n: int, family: ChartFamily) -> tuple[SeriesSp
                 fill=AreaFill(on=draw(st.booleans()), baseline=draw(st.floats(1, 5))),
                 visible=draw(st.booleans()),
                 in_legend=draw(st.booleans()),
+                axis=draw(st.sampled_from(list(YAxis))),
             )
         )
     return tuple(out)
@@ -216,6 +221,7 @@ def specs(draw: st.DrawFn) -> ChartSpec:
             title=draw(st.sampled_from(["", "Viability"])),
             x_axis=draw(axes()),
             y_axis=draw(axes()),
+            y2_axis=draw(axes()),
             aspect_ratio=aspect,
             custom_size=(draw(st.floats(3, 20)), draw(st.floats(3, 20)))
             if aspect == "custom"

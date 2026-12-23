@@ -380,10 +380,11 @@ Added Dec 23, 2026.
 - Series on an XY graph can be assigned to a right-hand Y axis, with its own title, range, scale and number format.
 
 **Done when**
-- [ ] Both axes format independently and export correctly; Match style handles graphs with and without a second axis.
+- [x] Both axes format independently and export correctly; Match style handles graphs with and without a second axis.
 
-**Decisions to confirm**
-- XY graphs only, or bar graphs too?
+**Decided (Dec 23, 2026)**
+- XY graphs only (scatter and line). A graph changed to another type keeps its right-hand axis for when it is an XY graph again.
+- Match style never moves a series to the other axis: it copies the look of the right-hand axis to graphs that have one. Lines and bands at Y values (step 10.3b) follow either axis; other annotations on the data follow the left one. Projects are saved in format 31.
 
 ### Step 10.5 — Layouts *(format change)*
 

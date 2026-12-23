@@ -68,8 +68,9 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QPlainTextE
 # Buttons that act on a selection in a crowded dialog may go without a mnemonic when
 # no letter is free (DESIGN.md, section 4).
 # The Edit style dialog is the Format dialog, which uses every letter but J on some tab:
-# its own two controls go without one.
-NO_MNEMONIC_NEEDED = {"Set role A", "Set role B", "Preview with", "Export…"}
+# its own two controls go without one. So does the button of the right-hand Y axis, which
+# the arrow keys reach from the other axes' buttons.
+NO_MNEMONIC_NEEDED = {"Set role A", "Set role B", "Preview with", "Export…", "Right Y axis"}
 
 WORKBENCH = {
     "import",

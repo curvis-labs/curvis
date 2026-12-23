@@ -129,7 +129,8 @@ at 0 and the next at 1, so a band from 0.5 to 1.5 shades the second group.
 
 **Format graph…** (Ctrl+Shift+F, or double-click the graph) has five sections. The
 preview shows each change; **Apply** keeps them. Or double-click the part of the graph to
-change, or right-click it: **Format title…**, **Format X axis…**, **Format Y axis…** or **Format graph…** (the
+change, or right-click it: **Format title…**, **Format X axis…**, **Format Y axis…** (or **Format
+right Y axis…**) or **Format graph…** (the
 series) opens the dialog on those options. Do so on a point, line or bar, or right-click a
 legend entry, to open it with that series selected.
 
@@ -155,6 +156,15 @@ and the angle of the X tick labels (Auto, horizontal, 45° or 90°; Auto turns t
 they do not fit side by side).
 
 ![Format graph: the Axes section](images/format-axes.png)
+
+**A second Y axis.** To show two measurements with different units on one XY graph, such as
+cell density and glucose over time, select a series in the Series section and set *Y axis* to
+**Right**. The graph gets a Y axis on the right for the series on it, and the Axes section a
+**Right Y axis** button for its title, range, scale, ticks and numbers. The titles are filled
+in from the names and units of the series; type your own to change them. Set every series back
+to **Left** to remove the axis. Annotations anchored to the data follow the left axis; for a line or band at a Y
+value, choose **Left Y** or **Right Y** in the field where you type the value, or later with
+*Y axis* in the Annotations section.
 
 **Series**: for each series, whether it is shown on the graph (the eye in the list, on XY
 and survival graphs), its symbol, symbol size, line style, line width, color,
@@ -232,7 +242,8 @@ source continues its pattern: the next palette color and the next symbol. Axis r
 as they are, unless you pick *Same as the source* or *One range that fits all the graphs*,
 which gives every ticked graph (and the source graph) the same range. What a graph cannot
 take, such as error bands on a bar graph or a log scale on an axis with values at or below
-0, is skipped, and the line under the preview says so. Data, titles, series names, fitted
+0, is skipped, and the line under the preview says so. A right-hand Y axis takes the look of
+the source's, if both graphs have one; series stay on the axis they are on. Data, titles, series names, fitted
 curves, comparisons and the annotations themselves never change.
 
 **Save as style…** keeps the look of a graph under a name, in this project or for all

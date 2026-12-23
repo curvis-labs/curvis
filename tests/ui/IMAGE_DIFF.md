@@ -220,3 +220,10 @@ the plot measure lays on each other. Measured on Linux (offscreen): plot 0 to 0.
 back an exported PNG, TIFF, SVG and PDF (the drawings with Qt) and compares each with the
 screen: 0 in every format. Qt reads no clip paths, so the SVG is compared without the shapes
 the plot cuts off, and those are checked for their clip path in the file.
+
+Step 10.4 added the second Y axis: a line graph with one series on a right-hand axis, plain
+(with and without a legend), log, with decimals and a suffix and ticks in, reversed with a
+two-colour fill, with a break, with a Box frame and gridlines, with every series on the
+right, with a title longer than the plot, and with the legend inside. The new cases found two
+differences that graphs with one Y axis had too, now fixed: the line on screen was not cut at
+an axis break, and ticks pointing in were under the symbols in exports.

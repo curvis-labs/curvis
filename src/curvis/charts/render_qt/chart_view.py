@@ -123,6 +123,7 @@ from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
     Annotation,
+    AxisSpec,
     ChartFamily,
     ChartSpec,
     ChartVariant,
@@ -433,6 +434,10 @@ class RichLabel(QGraphicsTextItem):
             self.fonts.draw(painter, line, (self.width_px - width) / 2, baseline)
 
 
+SIDES = ("left", "right")
+"""The upright axes (of :class:`ChartAxis`)."""
+
+
 class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     """An axis laid out like the export's.
 
@@ -470,6 +475,9 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     ticks_across = False
     ticks_drawn = True
     """False for ticks of length 0: Qt would draw a dot for each."""
+    blank = False
+    """The axis has no ticks at all (a left axis without series): its title sits next to
+    the line, as on export."""
     line_drawn = True
     """False when the plot's border draws the axis line (Frame.BOX), so it is drawn once."""
     """Ticks reach as far into the plot as out of it (TickDirection.ACROSS): the style's
@@ -500,8 +508,10 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         size = self.size()
         # The label's line starts at the outer edge of the axis' area.
         shift = self._title_shift()
-        if self.orientation == "left":
-            self.label.setPos(QPointF(-shift, size.height() / 2 + br.width() / 2))
+        if self.orientation in SIDES:
+            # Read upwards on both sides: on the right the line's top is towards the plot.
+            x = size.width() - self._title_line() if self.orientation == "right" else 0.0
+            self.label.setPos(QPointF(x - shift, size.height() / 2 + br.width() / 2))
         elif self.orientation == "bottom":
             self.label.setPos(
                 QPointF(
@@ -546,12 +556,12 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         return self._title_line() + self.label_gap
 
     def _updateWidth(self) -> None:  # noqa: N802 (pyqtgraph API)
-        if self.orientation != "left" or self.fixedWidth is not None or not self.isVisible():
+        if self.orientation not in SIDES or self.fixedWidth is not None or not self.isVisible():
             super()._updateWidth()
             return
-        shown = self.style["showValues"]
+        shown = self.style["showValues"] and not self.blank
         w = (self.textWidth + self.style["tickTextOffset"][0]) if shown else 0
-        w += max(0, self.style["tickLength"]) + self._title_room()
+        w += self._title_room() + (0 if self.blank else max(0, self.style["tickLength"]))
         self.setMaximumWidth(w)
         self.setMinimumWidth(w)
 
@@ -603,11 +613,11 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
             if self.rich_ticks:
                 text_specs = self._split_rich(p, text_specs)
         if plain_size is not None and not self._turned:
-            if self.orientation == "left":  # as wide as the labels are drawn
+            if self.orientation in SIDES:  # as wide as the labels are drawn
                 plain_size = self._labels_width(p)
             super()._updateMaxTextSize(plain_size)
         rects = [r for r, _f, _t in text_specs] + [r for r, _runs, _at in self._rich]
-        if self.orientation == "left":
+        if self.orientation in SIDES:
             before = max((bounds.top() - r.top() for r in rects), default=0.0)
             after = max((r.bottom() - bounds.bottom() for r in rects), default=0.0)
         elif self._turned:
@@ -662,6 +672,8 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
             width = self._rich_width(runs)
             if self.orientation == "left":
                 x = rect.right() - width
+            elif self.orientation == "right":
+                x = rect.left()
             else:
                 x = rect.center().x() - width / 2
             box = QRectF(x, drawn.top(), width, drawn.height())
@@ -738,8 +750,11 @@ class BreakLines(QGraphicsItem):
         self._vb = plot.vb
         self.setZValue(1000)
         self.gaps: dict[str, tuple[float, float] | None] = {}
-        """The gap of each axis ("x", "y") in view coordinates; None: no break."""
+        """The gap of each axis ("x", "y", and "y2" on the right) in view coordinates;
+        None: no break."""
         self.box = False
+        self.right = False
+        """The graph has a second Y axis, whose line is the one on the right."""
         self.pen = QPen()
         self.mark = 0.0
         """How far a slanted line reaches across the axis line, in pixels."""
@@ -751,9 +766,14 @@ class BreakLines(QGraphicsItem):
         self.update()
 
     def set(
-        self, gaps: dict[str, tuple[float, float] | None], box: bool, pen: QPen, mark: float
+        self,
+        gaps: dict[str, tuple[float, float] | None],
+        box: bool,
+        right: bool,
+        pen: QPen,
+        mark: float,
     ) -> None:
-        self.gaps, self.box, self.pen, self.mark = gaps, box, pen, mark
+        self.gaps, self.box, self.right, self.pen, self.mark = gaps, box, right, pen, mark
         self.setVisible(any(g is not None for g in gaps.values()))
         self._moved()
 
@@ -782,6 +802,9 @@ class BreakLines(QGraphicsItem):
         sides = {"x": [rect.bottom()], "y": [rect.left()]}
         if self.box:
             sides["x"].append(rect.top())
+        if self.right:
+            sides["y2"] = [rect.right()]
+        elif self.box:
             sides["y"].append(rect.right())
         for which, across in sides.items():
             gap = self.gaps.get(which)
@@ -1094,8 +1117,9 @@ class ChartView(QWidget):
         self.plot_widget = pg.GraphicsLayoutWidget(self)
         self.plot_widget.setAccessibleName("Graph")
         self.plot_item: pg.PlotItem = pg.PlotItem(
-            axisItems={"bottom": ChartAxis("bottom"), "left": ChartAxis("left")}
+            axisItems={name: ChartAxis(name) for name in ("bottom", *SIDES)}
         )
+        self.plot_item.hideAxis("right")
         self.plot_item.setMenuEnabled(False)
         self.plot_item.hideButtons()
         self.plot_item.vb.setMouseEnabled(False, False)
@@ -1166,11 +1190,11 @@ class ChartView(QWidget):
         self._drawn = _Drawn()
         self._margins = (0.0, 0.0, 0.0)
         self._title_fit = (0.0, 0.0)
-        self._y_lines: tuple[tuple[Run, ...], ...] = ()
-        """The lines the Y axis title is drawn in (:meth:`_wrap_y_title`)."""
         """How much the plot is shrunk at its top and bottom so that a long Y axis title
         fits the page (:meth:`_fit_y_title`)."""
-        for name in ("bottom", "left"):
+        self._y_lines: dict[str, tuple[tuple[Run, ...], ...]] = {}
+        """The lines the title of each Y axis is drawn in (:meth:`_wrap_y_title`)."""
+        for name in ("bottom", *SIDES):
             self._axis(name).on_overflow = self._update_margins
         self.plot_item.vb.sigResized.connect(self._fit_y_title)
         self.plot_widget.scene().sigMouseMoved.connect(self._on_mouse_moved)
@@ -1339,9 +1363,15 @@ class ChartView(QWidget):
         on_x &= scene.y() <= self.plot_item.getAxis("bottom").sceneBoundingRect().bottom()
         on_y = left > 0 and plot.top() - reach < scene.y()
         on_y &= scene.x() >= self.plot_item.getAxis("left").sceneBoundingRect().left()
+        y_part = ChartPart.Y_AXIS
+        if self.spec.has_right_axis and scene.x() > plot.center().x():
+            left = scene.x() - plot.right() + AXIS_REACH_PX  # the axis on the right
+            on_y = left > 0 and plot.top() - reach < scene.y()
+            on_y &= scene.x() <= self.plot_item.getAxis("right").sceneBoundingRect().right()
+            y_part = ChartPart.Y2_AXIS
         if on_x and (not on_y or below >= left):
             return ChartPart.X_AXIS
-        return ChartPart.Y_AXIS if on_y and scene.y() < plot.bottom() + reach else ChartPart.GRAPH
+        return y_part if on_y and scene.y() < plot.bottom() + reach else ChartPart.GRAPH
 
     def series_at(self, position: QPointF) -> tuple[str, ...]:
         """The sources of the series at ``position`` in this widget: the one whose symbol,
@@ -1426,7 +1456,7 @@ class ChartView(QWidget):
         ink = QColor(colors.ink)
         widget.setBackground(QColor(colors.page))
         self._set_margins()
-        self._y_lines = ()  # the Y axis title on one line, as set below
+        self._y_lines = {}  # the Y axis titles on one line, as set below
         widget.ci.setSpacing(0)
         styles = spec.text_styles
         tick_font = styled_font(self.family, styles.tick_labels, self._font_pt(spec.tick_pt))
@@ -1467,7 +1497,11 @@ class ChartView(QWidget):
             tick = -tick
         elif direction is TickDirection.ACROSS:
             tick = max(1, round(tick_px / 2)) if tick_px > 0 else 0
-        broken = spec.x_axis.has_break or spec.y_axis.has_break
+        shown_axes = {"bottom": spec.x_axis, "left": spec.y_axis}
+        if spec.has_right_axis:
+            shown_axes["right"] = spec.y2_axis
+        plot.showAxis("right", spec.has_right_axis)
+        broken = any(axis_spec.has_break for axis_spec in shown_axes.values())
         # As on export: lines with square ends and corners, ticks with flat ends (pyqtgraph
         # pens have round ones, which show on thick lines).
         line_pen = pg.mkPen(ink, width=self._px(spec.axis_width_pt))
@@ -1476,7 +1510,7 @@ class ChartView(QWidget):
         tick_pen = QPen(line_pen)
         tick_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         plot.vb.setBorder(line_pen if spec.frame is Frame.BOX and not broken else None)
-        for name, axis_spec in (("bottom", spec.x_axis), ("left", spec.y_axis)):
+        for name, axis_spec in shown_axes.items():
             axis = plot.getAxis(name)
             axis.setPen(line_pen)
             axis.setTickPen(tick_pen)
@@ -1539,12 +1573,16 @@ class ChartView(QWidget):
         if self.spec is None:
             return
         bottom, left_axis = self._axis("bottom"), self._axis("left")
+        over, right_width = left_axis.overflow[0], 0.0
+        if self.spec.has_right_axis:
+            right_axis = self._axis("right")
+            over, right_width = max(over, right_axis.overflow[0]), right_axis.width()
         before, after = bottom.overflow
         above = self.title.size().height() if self.title.isVisible() else 0.0
         wanted = (
             max(0.0, before - left_axis.width()),
-            max(0.0, left_axis.overflow[0] - above),
-            max(0.0, after),
+            max(0.0, over - above),
+            max(0.0, after - right_width),
         )
         # Grow at once, shrink only by more than a pixel: the room changes the plot's
         # width, which moves the labels a little.
@@ -1561,33 +1599,49 @@ class ChartView(QWidget):
         (:meth:`_wrap_y_title`); a shorter one longer than the plot shrinks the plot so
         that the title, centred on it, fits (:func:`~curvis.charts.axes.fit_centred_title`).
         The room goes round the plot item, so the graph title moves down with the plot
-        and a legend below it stays where it is."""
+        and a legend below it stays where it is. With a Y axis on each side, both titles
+        get the room they need."""
         top, bottom = self._title_fit
         wanted = (0.0, 0.0)
-        label = self._axis("left").label
-        if self.spec is not None and self.spec.y_axis.title and label.isVisible():
+        for name in SIDES:
+            axis = self._side_axis(name)
+            label = self._axis(name).label
+            if self.spec is None or axis is None or not axis.title or not label.isVisible():
+                continue
             plot = self.plot_item.vb.sceneBoundingRect()
             page = self.plot_widget.ci.geometry()
             pad = self._px(PAGE_PAD_PT)
             start, end = plot.top() - top, plot.bottom() + bottom  # before any shrinking
             room = (page.top() + pad, page.bottom() - pad)
-            self._wrap_y_title(self.spec, room[1] - room[0], end - start)
+            self._wrap_y_title(name, axis, room[1] - room[0], end - start)
             length = label.boundingRect().width()  # turned: its width is its height
             centre = (start + end) / 2
-            wanted = fit_centred_title(
+            found = fit_centred_title(
                 (start, end), (centre - length / 2, centre + length / 2), room
             )
+            wanted = (max(wanted[0], found[0]), max(wanted[1], found[1]))
         if all(abs(a - b) < 0.5 for a, b in zip(wanted, self._title_fit, strict=True)):
             return
         self._title_fit = wanted
         self.plot_item.layout.setContentsMargins(0, wanted[0], 0, wanted[1])
 
-    def _wrap_y_title(self, spec: ChartSpec, room: float, plot: float) -> None:
-        """Break the Y axis title into lines no longer than ``plot`` pixels when it is
-        longer than ``room`` (the page's height less its padding), as the export does
+    def _side_axis(self, name: str) -> AxisSpec | None:
+        """The spec of the Y axis on side ``name`` (None: the graph draws none there)."""
+        if self.spec is None:
+            return None
+        if name == "left":
+            return self.spec.y_axis
+        return self.spec.y2_axis if self.spec.has_right_axis else None
+
+    def _wrap_y_title(self, name: str, axis_spec: AxisSpec, room: float, plot: float) -> None:
+        """Break the title of the Y axis on side ``name`` into lines no longer than
+        ``plot`` pixels when it is longer than ``room`` (the page's height less its
+        padding), as the export does
         (``render_mpl.figure``); else draw it on one line, as :meth:`_style` set it."""
+        spec = self.spec
+        assert spec is not None
         style = spec.text_styles.axis_titles
-        runs = with_style(spec.y_axis.title_runs, style.bold, style.italic)
+        runs = with_style(axis_spec.title_runs, style.bold, style.italic)
         fonts = RunFonts(
             self.family, self._font_pt(spec.axis_title_pt), self._px(spec.axis_title_pt)
         )
@@ -1595,13 +1649,13 @@ class ChartView(QWidget):
         lines: tuple[tuple[Run, ...], ...] = (whole,)
         if fonts.em and place_line(whole, fonts.measure)[1] * fonts.em > room:
             lines = wrap_runs(runs, plot / fonts.em, fonts.measure)
-        if lines == self._y_lines:
+        if lines == self._y_lines.get(name, ()):
             return
-        self._y_lines = lines
-        axis = self._axis("left")
+        self._y_lines[name] = lines
+        axis = self._axis(name)
         if len(lines) > 1:
             axis.label.set_lines(lines, fonts, QColor(spec.palette.ink), self.font_info)
-        elif is_formatted(spec.y_axis.title_runs):
+        elif is_formatted(axis_spec.title_runs):
             axis.label.set_runs(lines[0], fonts, QColor(spec.palette.ink), self.font_info)
         else:
             axis.label.set_runs(())
@@ -1892,7 +1946,8 @@ class ChartView(QWidget):
         for curve, (line, upper, lower, band) in zip(visible_curves, parts.curves, strict=True):
             shown = styles[curve.series_source].visible and len(curve.px) > 0
             if parts.broken:
-                line.setData(*cut(curve.px, curve.py, layout), connect="finite")
+                on = layout.of(curve.series_source)
+                line.setData(*cut(curve.px, curve.py, on), connect="finite")
             else:
                 line.setData(curve.px, curve.py)
             line.setVisible(shown)
@@ -1907,32 +1962,35 @@ class ChartView(QWidget):
             shown = style.visible
             item.setData(series.px, series.py)
             if parts.broken:
-                item.curve.hide()  # parts.lines draws the line, cut at the gap
+                # parts.lines draws the line, cut at the gap. Not hide(): pyqtgraph shows the
+                # curve again when the view changes.
+                item.curve.setOpacity(0.0)
             item.setVisible(shown)
             _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
+            on = layout.of(series.source)
             up, down = bars
             fills = parts.fills[i]
             if fills is not None:
-                sides = fill_polygons(series, fill_baseline(spec, style), layout)
+                sides = fill_polygons(series, fill_baseline(spec, style, layout), on)
                 for side, polygons in zip(fills, sides, strict=True):
                     side.setPath(_polygons_path(polygons))
                     side.setVisible(shown)
             band = parts.bands[i]
             if band is not None:
-                band.setPath(_polygons_path(error_band(series, layout)))
+                band.setPath(_polygons_path(error_band(series, on)))
                 band.setVisible(shown)
                 up.setVisible(False)
                 down.setVisible(False)
                 if parts.broken:
                     line, errors = parts.lines[i], parts.error_lines[i]
-                    line.setData(*cut(series.px, series.py, layout), connect="finite")
+                    line.setData(*cut(series.px, series.py, on), connect="finite")
                     line.setVisible(shown)
                     errors.setVisible(False)
             elif parts.broken:
                 line, errors = parts.lines[i], parts.error_lines[i]
-                line.setData(*cut(series.px, series.py, layout), connect="finite")
+                line.setData(*cut(series.px, series.py, on), connect="finite")
                 line.setVisible(shown)
-                errors.setData(*cut(*error_lines(series, cap), layout), connect="finite")
+                errors.setData(*cut(*error_lines(series, cap), on), connect="finite")
                 errors.setVisible(shown)
                 up.setVisible(False)
                 down.setVisible(False)
@@ -2082,7 +2140,11 @@ class ChartView(QWidget):
         """Set the ticks and ranges, only where they changed: new ticks make pyqtgraph
         lay out the axis text again, which costs more than the rest of a data redraw."""
         plot = self.plot_item
-        for name, axis_layout in (("bottom", layout.x), ("left", layout.y)):
+        right = layout.right_axis
+        shown = [("bottom", layout.x), ("left", layout.y)]
+        if right is not None:
+            shown.append(("right", right))
+        for name, axis_layout in shown:
             axis = self._axis(name)
             ticks = _ticks(axis_layout)
             if getattr(axis, "_curvis_ticks", None) != ticks:
@@ -2094,6 +2156,10 @@ class ChartView(QWidget):
                 }
                 axis.setTicks(ticks)
                 axis._curvis_ticks = ticks
+                blank = not any(ticks)
+                if axis.blank != blank:
+                    axis.blank = blank
+                    axis._updateWidth()
             if axis.label_angle != axis_layout.label_angle:
                 axis.label_angle = axis_layout.label_angle
                 axis.picture = None
@@ -2113,11 +2179,16 @@ class ChartView(QWidget):
             "x": layout.x.warp.gap if layout.x.warp is not None else None,
             "y": layout.y.warp.gap if layout.y.warp is not None else None,
         }
+        right = layout.right_axis
+        if right is not None:
+            gaps["y2"] = right.warp.gap if right.warp is not None else None
         pen = pg.mkPen(QColor(spec.palette.ink), width=self._px(spec.axis_width_pt))
         pen.setCapStyle(Qt.PenCapStyle.SquareCap)
-        self.break_lines.set(gaps, spec.frame is Frame.BOX, pen, self._px(BREAK_MARK_PT))
+        self.break_lines.set(
+            gaps, spec.frame is Frame.BOX, right is not None, pen, self._px(BREAK_MARK_PT)
+        )
         broken = has_break(layout)
-        for name in ("bottom", "left"):
+        for name in ("bottom", *SIDES):
             axis = self._axis(name)
             drawn = spec.frame is not Frame.BOX and not broken
             if axis.line_drawn != drawn:
@@ -2135,8 +2206,12 @@ class ChartView(QWidget):
         self._grid_items = []
         color = QColor(grid_color(spec.palette.ink, spec.palette.page))
         width = self._px(GRID_WIDTH_PT)
-        for which, axis, across in (("x", layout.x, layout.y), ("y", layout.y, layout.x)):
-            if axis.gridlines is Gridlines.NONE:
+        for which, axis, across in (
+            ("x", layout.x, layout.y),
+            ("y", layout.y, layout.x),
+            ("y2", layout.right_axis, layout.x),
+        ):
+            if axis is None or axis.gridlines is Gridlines.NONE:
                 continue
             lines = [([t.value for t in axis.major], False)]
             if axis.gridlines is Gridlines.MAJOR_MINOR:

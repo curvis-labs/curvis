@@ -452,15 +452,29 @@ def _format_error_band(ctx: Context) -> QDialog:
     return dialog
 
 
-def _format_annotations(kind_name: str) -> Callable[[Context], QDialog]:
-    """The Annotations section with one annotation of each kind, ``kind_name`` selected."""
+def _format_annotations(kind_name: str, *, right: bool = False) -> Callable[[Context], QDialog]:
+    """The Annotations section with one annotation of each kind, ``kind_name`` selected
+    (``right``: on a graph with a right-hand Y axis)."""
 
     def make(ctx: Context) -> QDialog:
-        from curvis.charts.spec import Annotation, AnnotationKind, AnnotationStyle, LineStyle
-        from curvis.core import set_annotation
+        from dataclasses import replace
+
+        from curvis.charts.spec import (
+            Annotation,
+            AnnotationKind,
+            AnnotationStyle,
+            LineStyle,
+            YAxis,
+        )
+        from curvis.core import edit_graph, set_annotation
         from curvis.ui.format_dialog import FormatDialog
 
         doc, graph_id = graph_document()
+        if right:
+            graph = doc.graph(graph_id)
+            last = replace(graph.series[-1], axis=YAxis.RIGHT)
+            graph = replace(graph, series=(*graph.series[:-1], last))
+            doc.execute(edit_graph(doc, graph))
         shade = AnnotationStyle(fill="#e69f00", line_style=LineStyle.NONE)
         shown = ""
         dashed = AnnotationStyle(line_style=LineStyle.DASH)
@@ -505,6 +519,31 @@ def _format_fill(ctx: Context) -> QDialog:
     dialog.set_section(SERIES)
     dialog.select_series([first.source])
     return dialog
+
+
+def _format_right_axis(section: int) -> Callable[[Context], QDialog]:
+    """The Axes or Series section of an XY graph with a series on a right-hand Y axis."""
+
+    def make(ctx: Context) -> QDialog:
+        from curvis.charts.builder import with_y_axis
+        from curvis.charts.spec import YAxis
+        from curvis.core import edit_graph
+        from curvis.ui.format_dialog import AXES, FormatDialog
+
+        doc, graph_id = graph_document()
+        graph = doc.graph(graph_id)
+        last = graph.series[-1].source
+        table = doc.table(graph.table_id)
+        doc.execute(edit_graph(doc, with_y_axis(graph, [last], YAxis.RIGHT, table)))
+        dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+        if section == AXES:
+            dialog.axes_list.setCurrentRow(2)
+        else:
+            dialog.select_series([last])
+        dialog.set_section(section)
+        return dialog
+
+    return make
 
 
 def _format_interaction_series(ctx: Context) -> QDialog:
@@ -807,10 +846,13 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_bar_series": _format_bar_series,
     "format_error_band": _format_error_band,
     "format_fill": _format_fill,
+    "format_right_axis": _format_right_axis(1),
+    "format_right_axis_series": _format_right_axis(2),
     "format_annotations_text": _format_annotations("text"),
     "format_annotations_arrow": _format_annotations("arrow"),
     "format_annotations_rectangle": _format_annotations("rectangle"),
     "format_annotations_line_at_y": _format_annotations("y-line"),
+    "format_annotations_right_axis": _format_annotations("y-line", right=True),
     "format_annotations_band_over_x": _format_annotations("x-band"),
     "format_grouped_bar": _format_variant("bar"),
     "format_violin": _format_variant("violin"),

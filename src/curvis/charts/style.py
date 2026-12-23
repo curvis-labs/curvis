@@ -80,6 +80,7 @@ from curvis.charts.spec import (
     annotation_style_problem,
     annotation_style_to_json,
     axis_ticks_problem,
+    fill_fits,
     palette_from_json,
     palette_to_json,
     spec_problem,
@@ -150,8 +151,9 @@ class StyleLocation(StrEnum):
         return {"project": "This project", "settings": "All projects"}[self.value]
 
 
-X, Y = "x", "y"
-"""Axis roles. Y is the value axis (drawn across on a horizontal bar graph)."""
+X, Y, Y2 = "x", "y", "y2"
+"""Axis roles. Y is the value axis (drawn across on a horizontal bar graph), Y2 the
+right-hand Y axis of an XY graph with a series on it."""
 
 AXIS_STYLE_FIELDS = (
     "scale",
@@ -190,7 +192,8 @@ class SeriesStyle:
 class GraphStyle:
     """How a graph looks, without what it draws.
 
-    ``x_axis`` and ``y_axis`` are by role (:data:`X`, :data:`Y`), and hold only the
+    ``x_axis``, ``y_axis`` and ``y2_axis`` are by role (:data:`X`, :data:`Y`,
+    :data:`Y2`), and hold only the
     fields of :data:`AXIS_STYLE_FIELDS`; ``number_axes`` are the roles that were number
     axes on the graph the style came from (the others hold defaults).
     """
@@ -204,6 +207,7 @@ class GraphStyle:
     number_axes: frozenset[str] = frozenset({X, Y})
     x_axis: AxisSpec = field(default_factory=AxisSpec)
     y_axis: AxisSpec = field(default_factory=AxisSpec)
+    y2_axis: AxisSpec = field(default_factory=AxisSpec)
     x_label_angle: LabelAngle = LabelAngle.AUTO
     frame: Frame = Frame.OPEN
     tick_direction: TickDirection = TickDirection.OUT
@@ -223,7 +227,7 @@ class GraphStyle:
     what they say or where they are: those are that graph's own."""
 
     def axis(self, role: str) -> AxisSpec:
-        return self.x_axis if role == X else self.y_axis
+        return {X: self.x_axis, Y: self.y_axis, Y2: self.y2_axis}[role]
 
 
 @dataclass(frozen=True)
@@ -245,7 +249,10 @@ MAX_STYLES = 100
 
 
 def axis_key(spec: ChartSpec, role: str) -> str:
-    """The spec field (``x_axis`` or ``y_axis``) that draws the axis of ``role``."""
+    """The spec field (``x_axis``, ``y_axis`` or ``y2_axis``) that draws the axis of
+    ``role``."""
+    if role == Y2:
+        return "y2_axis"
     if spec.variant in HORIZONTAL_VARIANTS:
         return "x_axis" if role == Y else "y_axis"
     return "x_axis" if role == X else "y_axis"
@@ -258,6 +265,8 @@ def number_axes(spec: ChartSpec) -> frozenset[str]:
         return frozenset({X, Y})
     if spec.family in (ChartFamily.BAR, ChartFamily.INTERACTION):
         return frozenset({Y})
+    if spec.has_right_axis:
+        return frozenset({X, Y, Y2})
     return frozenset({X, Y})
 
 
@@ -315,7 +324,7 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
     roles = number_axes(spec)
     axes = {
         role: _axis_style(getattr(spec, axis_key(spec, role))) if role in roles else AxisSpec()
-        for role in (X, Y)
+        for role in (X, Y, Y2)
     }
     comparisons = spec.comparisons
     return GraphStyle(
@@ -327,6 +336,7 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
         number_axes=roles,
         x_axis=axes[X],
         y_axis=axes[Y],
+        y2_axis=axes[Y2],
         x_label_angle=spec.x_axis.label_angle,
         frame=spec.frame,
         tick_direction=spec.tick_direction,
@@ -443,6 +453,7 @@ SKIP_ANNOTATIONS = "Annotation styles"
 SKIP_LOG = "A log scale"
 SKIP_BREAK = "An axis break"
 SKIP_STEP = "A tick step"
+SKIP_RIGHT_AXIS = "A right Y axis"
 SKIP_ERROR_TYPE = "An error-bar type"
 
 SKIP_REASONS = {
@@ -452,6 +463,7 @@ SKIP_REASONS = {
     SKIP_ANNOTATIONS: "which has no annotations of that kind",
     SKIP_LOG: "which cannot show it",
     SKIP_BREAK: "outside its range",
+    SKIP_RIGHT_AXIS: "which has none",
     SKIP_STEP: "which would get too many ticks",
     SKIP_ERROR_TYPE: "which does not offer it",
 }
@@ -590,15 +602,13 @@ def _styled_series(
         styled.append(replace(s, **changes))
     result = tuple(styled)
     # A fill baseline at or below 0 cannot go on a log Y axis: keep the series' own.
-    if spec.y_axis.scale is Scale.LOG:
-        fixed = []
-        for old, new in zip(spec.series, result, strict=True):
-            if new.fill.on and new.fill.baseline <= 0:
-                notes.append(SKIP_FILLS)
-                new = replace(new, fill=old.fill)
-            fixed.append(new)
-        result = tuple(fixed)
-    return result, notes
+    fixed = []
+    for old, new in zip(spec.series, result, strict=True):
+        if not fill_fits(new, spec.y_axis, spec.y2_axis):
+            notes.append(SKIP_FILLS)
+            new = replace(new, fill=old.fill)
+        fixed.append(new)
+    return tuple(fixed), notes
 
 
 def _styled_axes(
@@ -611,16 +621,31 @@ def _styled_axes(
         axis_width=style.axis_width,
         tick_length=style.tick_length,
     )
-    axes: dict[str, Any] = {"x_axis": spec.x_axis, "y_axis": spec.y_axis}
+    axes: dict[str, Any] = {
+        "x_axis": spec.x_axis,
+        "y_axis": spec.y_axis,
+        "y2_axis": spec.y2_axis,
+    }
+    # Which series are on the right-hand Y axis is the graph's own: a style with one gives
+    # it to a graph that has one too, and one without leaves it as it is.
+    if Y2 in style.number_axes - number_axes(spec):
+        notes.append(SKIP_RIGHT_AXIS)
     for role in number_axes(spec) & style.number_axes:
         key = axis_key(spec, role)
         own = axes[key]
         axis, axis_notes = _styled_axis(spec, role, own, style.axis(role), drawn.get(role))
         if (
-            key == "y_axis"
+            key != "x_axis"
             and axis.scale is Scale.LOG
             and own.scale is not Scale.LOG
-            and any(s.fill.on and s.fill.baseline <= 0 for s in spec.series)
+            and not all(
+                fill_fits(
+                    s,
+                    axis if key == "y_axis" else axes["y_axis"],
+                    axis if key == "y2_axis" else axes["y2_axis"],
+                )
+                for s in spec.series
+            )
         ):
             axis = replace(axis, scale=own.scale, **_linear_ticks(axis, own))
             axis_notes.append(SKIP_LOG)
@@ -808,7 +833,7 @@ def _series_style_to_json(s: SeriesStyle) -> dict[str, Any]:
             fill=s.fill,
         )
     )
-    for key in ("source", "error_column", "visible", "in_legend"):
+    for key in ("source", "error_column", "visible", "in_legend", "axis"):
         del data[key]
     return {"name": s.name, **data}
 
@@ -835,9 +860,10 @@ def style_to_json(style: GraphStyle) -> dict[str, Any]:
         "custom_size": None if style.custom_size is None else list(style.custom_size),
         "show_legend": style.show_legend,
         "legend_position": style.legend_position.value,
-        "number_axes": sorted(style.number_axes),
+        "number_axes": sorted(style.number_axes - {Y2}),  # earlier versions know only x, y
         "x_axis": _axis_json(style.x_axis),
         "y_axis": _axis_json(style.y_axis),
+        "y2_axis": _axis_json(style.y2_axis) if Y2 in style.number_axes else None,
         "x_label_angle": style.x_label_angle.value,
         "frame": style.frame.value,
         "tick_direction": style.tick_direction.value,
@@ -883,6 +909,10 @@ def style_from_json(data: Any) -> GraphStyle:
     )
     if not roles <= {X, Y}:
         raise ValueError("number_axes may hold only x and y")
+    y2_axis = AxisSpec()
+    if obj.get("y2_axis") is not None:
+        roles |= {Y2}
+        y2_axis = _axis_style(_axis_from_json(obj["y2_axis"], "y2_axis"))
     style = GraphStyle(
         variant=_enum(ChartVariant, obj.get("variant", default.variant), "variant"),
         aspect_ratio=_str(obj.get("aspect_ratio", DEFAULT_ASPECT), "aspect_ratio"),
@@ -894,6 +924,7 @@ def style_from_json(data: Any) -> GraphStyle:
         number_axes=roles,
         x_axis=_axis_style(_axis_from_json(obj.get("x_axis", {}), "x_axis")),
         y_axis=_axis_style(_axis_from_json(obj.get("y_axis", {}), "y_axis")),
+        y2_axis=y2_axis,
         x_label_angle=_enum(LabelAngle, obj.get("x_label_angle", "auto"), "x_label_angle"),
         frame=_enum(Frame, obj.get("frame", Frame.OPEN), "frame"),
         tick_direction=_enum(
@@ -955,6 +986,7 @@ def _sample_spec(style: GraphStyle) -> ChartSpec:
         series=series,
         x_axis=replace(style.x_axis, label_angle=style.x_label_angle),
         y_axis=style.y_axis,
+        y2_axis=style.y2_axis,
         aspect_ratio=style.aspect_ratio,
         custom_size=style.custom_size,
         palette=style.palette,
