@@ -9,6 +9,8 @@ import pytest
 from PySide6.QtCore import QSettings
 from pytestqt.qtbot import QtBot
 
+from curvis.analysis.fit.user import UserEquation
+from curvis.charts.style import GraphStyle, SavedStyle
 from curvis.core import Document, RenameTable
 from curvis.data import Table
 from curvis.io import project
@@ -293,6 +295,26 @@ def test_open_restores_a_saved_project_with_its_file(
     assert project.load(saved).tables[-1].name == "Unsaved work"
     assert window.recovery is not None
     assert copies(tmp_path / "recovery") == []
+
+
+def test_a_recovered_project_keeps_its_styles_and_equations(
+    make_window, qtbot: QtBot, tmp_path: Path
+) -> None:
+    styles = [SavedStyle("Journal", GraphStyle(text_size=7.0))]
+    equations = [UserEquation("Decay", "Y = a*exp(-k*X)")]
+    saved = tmp_path / "Assay.cvp"
+    doc = Document(name="Assay", tables=[Table.blank()], styles=styles, equations=equations)
+    project.save(doc, saved)
+    _, window = recovered_window(make_window, saved)
+    window.open_recovered(window.launcher.recovered[0])
+    qtbot.waitUntil(lambda: window.current_tab is not None)
+    tab = window.current_tab
+    assert tab is not None
+    assert tab.document.styles == styles
+    assert tab.document.equations == equations
+    assert window.save_tab(tab)  # saving the recovered project must not drop them either
+    assert project.load(saved).styles == styles
+    assert project.load(saved).equations == equations
 
 
 def test_save_warns_when_the_file_changed_since_the_copy(
