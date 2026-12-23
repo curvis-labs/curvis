@@ -71,8 +71,6 @@ class GraphPanel(QWidget):
 
     toggle_requested = Signal(str, str, bool)
     """(graph id, series source, visible): a legend entry was clicked."""
-    format_requested = Signal()
-    """The graph was double-clicked."""
     current_changed = Signal()
     rename_requested = Signal(str)
     """(graph id): *Rename graph* was chosen in the graph list's context menu."""
@@ -86,7 +84,8 @@ class GraphPanel(QWidget):
     added or changed."""
     annotation_deleted = Signal(str)
     part_format_requested = Signal(object, object)
-    """(ChartPart, sources of the series pointed at): *Format …* in the graph's own menu."""
+    """(ChartPart, sources of the series pointed at): *Format …* in the graph's own menu,
+    or a double-click on that part."""
     annotation_format_requested = Signal(str)
     """(annotation id): *Format annotation…*, or a double-click on an arrow, line or
     rectangle."""
@@ -380,6 +379,11 @@ class GraphPanel(QWidget):
             self._exec_menu(menu, self.chart.mapToGlobal(pos))
             menu.deleteLater()
 
+    def _format_part_at(self, at: QPointF) -> None:
+        """A double-click formats what the menu there offers to format."""
+        if self.chart is not None and self.current_id is not None and self.chart.spec is not None:
+            self.part_format_requested.emit(self.chart.part_at(at), self.chart.series_at(at))
+
     def _exec_menu(self, menu: QMenu, pos: QPoint) -> None:
         """Show ``menu`` until the user picks or leaves it (tests replace this)."""
         menu.exec(pos)
@@ -428,7 +432,7 @@ class GraphPanel(QWidget):
 
             self.chart = ChartView(self.stack)
             self.chart.series_toggled.connect(self._on_series_toggled)
-            self.chart.double_clicked.connect(self.format_requested)
+            self.chart.double_clicked.connect(self._format_part_at)
             self.chart.labels_editable = True
             self.chart.label_activated.connect(self.label_requested)
             # The plot leaves right-clicks to the chart around it.

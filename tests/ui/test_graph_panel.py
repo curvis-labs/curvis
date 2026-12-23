@@ -402,8 +402,8 @@ def test_double_click_a_legend_name_to_edit_it(
 ) -> None:
     chart = xy_graph(window, tab, qtbot)
     formatted: list[bool] = []
-    tab.graph_panel.format_requested.disconnect()
-    tab.graph_panel.format_requested.connect(lambda: formatted.append(True))
+    tab.graph_panel.part_format_requested.disconnect()
+    tab.graph_panel.part_format_requested.connect(lambda *_: formatted.append(True))
     source = chart.label_sources()[1]
     rect = chart.label_rect(source)
     assert rect is not None

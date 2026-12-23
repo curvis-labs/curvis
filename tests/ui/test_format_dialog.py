@@ -458,17 +458,6 @@ def test_cancel_and_no_change_add_no_step(
     assert tab.document.undo_stack.undo_text == steps
 
 
-def test_double_click_on_the_graph_opens_format(tab: DocumentTab, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    opened: list[str] = []
-    monkeypatch.setattr(tab, "format_graph", lambda graph_id=None: opened.append("format"))
-    tab.graph_panel.format_requested.disconnect()
-    tab.graph_panel.format_requested.connect(tab.format_graph)
-    chart = tab.graph_panel.chart
-    assert chart is not None
-    chart.double_clicked.emit()
-    assert opened == ["format"]
-
-
 # --- the Graph panel's toolbar and Change graph type -------------------------------------
 
 

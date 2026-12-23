@@ -24,8 +24,8 @@ version opens in every later version.
   pointing at its value when the axes change, or to the page. *Match style* can copy their
   look. Projects are saved in format 29; older projects open unchanged.
 
-- **Right-click to format**: right-click the title, an axis or the graph to open the Format
-  dialog on those options, with the series you clicked selected.
+- **Format what you click**: double-click or right-click the title, an axis or the graph
+  to open the Format dialog on those options, with the series you clicked selected.
 
 ### Fixed
 

@@ -1077,7 +1077,8 @@ class ChartView(QWidget):
 
     series_toggled = Signal(str, bool)
     """(series source, visible): a legend entry was clicked."""
-    double_clicked = Signal()
+    double_clicked = Signal(QPointF)
+    """(position in this widget): a double-click, except on a name that can be edited."""
     label_activated = Signal(str)
     """(series source): the name of a legend entry was double-clicked (only when
     :attr:`labels_editable`); the entry may stand for more series than this one."""
@@ -2153,7 +2154,7 @@ class ChartView(QWidget):
         if source is not None:
             self.label_activated.emit(source)
         else:
-            self.double_clicked.emit()
+            self.double_clicked.emit(self._from_scene(event.scenePos()))
 
     def label_at(self, scene_pos: QPointF) -> str | None:
         """The series source of the legend entry whose name is at ``scene_pos``."""

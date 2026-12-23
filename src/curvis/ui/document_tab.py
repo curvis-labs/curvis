@@ -203,7 +203,6 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel = GraphPanel(document, self.graph_engine, self.side_tabs)
         self.graph_panel.current_changed.connect(self.state_changed)
         self.graph_panel.toggle_requested.connect(self._toggle_series)
-        self.graph_panel.format_requested.connect(self.format_graph)
         self.graph_panel.rename_requested.connect(self.rename_graph)
         self.graph_panel.match_requested.connect(self.match_style)
         self.graph_panel.label_requested.connect(self.edit_legend_label)

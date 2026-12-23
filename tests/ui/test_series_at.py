@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtWidgets import QMenu
 from pytestqt.qtbot import QtBot
 
@@ -26,7 +26,7 @@ from curvis.charts.spec import (
 )
 from curvis.core import AddTable
 from curvis.data import Table
-from curvis.ui.format_dialog import SERIES, FormatDialog
+from curvis.ui.format_dialog import AXES, GRAPH, SERIES, FormatDialog
 from curvis.ui.main_window import MainWindow
 from tests.ui.test_graph_panel import chart_of, settle
 from tests.ui.test_legend_place import draw, view_of
@@ -148,6 +148,48 @@ def test_format_graph_opens_with_the_series_pointed_at(
     panel._show_chart_menu(place(chart, series.px[2], series.py[2]).toPoint())
     panel._show_chart_menu(chart.plot_rect().center().toPoint())  # on no series
     assert opened == [(SERIES, [second], 1), (SERIES, [first], 0)]
+
+
+def test_a_double_click_formats_what_is_under_the_pointer(
+    window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tab = window.new_document()
+    tab.document.execute(AddTable(replicate_table(), 0))
+    tab.plot(ChartFamily.XY)
+    settle(qtbot, tab)
+    window.show()
+    chart = chart_of(tab)
+    opened: list[tuple[int, int, list[str]]] = []
+
+    def look(dialog: FormatDialog) -> bool:
+        axis = dialog.axes_list.currentRow()
+        opened.append((dialog.tabs.currentIndex(), axis, dialog.selected_sources()))
+        return False
+
+    monkeypatch.setattr(tab, "_exec_dialog", look)
+    first, second = sources(tab.document.graphs[0])
+    series, plot = chart._drawn.xy[1][0], chart.plot_rect()
+    places = {
+        "series": place(chart, series.px[2], series.py[2]),
+        "title": chart._from_scene(chart.title.sceneBoundingRect().center()),
+        "X": QPointF(plot.center().x(), plot.bottom() + 12),
+        "Y": QPointF(plot.left() - 12, plot.center().y()),
+        "legend": chart._from_scene(chart.legend.items[1][0].sceneBoundingRect().center()),
+    }
+    left, viewport = Qt.MouseButton.LeftButton, chart.plot_widget.viewport()
+    for position in places.values():
+        at = position.toPoint() - chart.plot_widget.pos()
+        qtbot.mouseClick(viewport, left, pos=at)
+        qtbot.mouseDClick(viewport, left, pos=at)
+        qtbot.mouseRelease(viewport, left, pos=at)
+    assert opened == [
+        (SERIES, 0, [second]),
+        (GRAPH, 0, [first]),
+        (AXES, 0, [first]),
+        (AXES, 1, [first]),
+        (SERIES, 0, [second]),
+    ]
+    assert all(s.visible for s in tab.document.graphs[0].series)
 
 
 def test_a_shared_legend_entry_selects_all_its_series(qtbot: QtBot) -> None:

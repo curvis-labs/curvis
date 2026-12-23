@@ -265,14 +265,14 @@ Mockup: `docs/mockups/toolbars.html`.
   cannot draw is disabled with its reason, as in the Plot menu. *Show comparisons* opens a
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on
-  graphs that cannot show brackets. Double-clicking the graph opens *Format graph…*.
-  Double-clicking a name in the legend edits it in place, in a title field with its format
+  graphs that cannot show brackets. Double-clicking the title, an axis or the graph opens
+  what a right-click there offers to format (below). Double-clicking a name in the legend edits it in place, in a title field with its format
   buttons over the name (Enter keeps it, Esc cancels, Tab goes to the next name); *Edit
   legend labels* in the Graph menu and the command palette opens the first.
   Right-clicking it offers *Format title…*, *Format X axis…*, *Format Y axis…* or *Format
   graph…* for what is under the pointer, which open the dialog on Graph, on that axis or on
-  Series with the series under the pointer selected (8 px reach), and *Copy graph*. All buttons are equally wide; one that opens a menu has a small
-  corner mark (4.5 px, `PlaceholderText`) at its lower right.
+  Series with the series under the pointer selected (8 px reach), and *Copy graph*. All
+  buttons are equally wide; one that opens a menu has a small corner mark (4.5 px, `PlaceholderText`) at its lower right.
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
   (drag, click, Enter or Esc); the tool is used once. A text is typed in a title field with
