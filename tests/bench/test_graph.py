@@ -17,9 +17,13 @@ import pytest
 from PySide6.QtCore import QEvent, QEventLoop, QObject
 from PySide6.QtWidgets import QApplication
 
-from curvis.analysis.result import FittedCurve, Result
+from curvis.analysis.anchored import AnchoredValue, ValueRef
+from curvis.analysis.result import FittedCurve, Result, Value
 from curvis.charts.builder import default_spec
 from curvis.charts.spec import (
+    VALUE_MARK,
+    Annotation,
+    AnnotationKind,
     AreaFill,
     ChartFamily,
     ChartSpec,
@@ -30,9 +34,10 @@ from curvis.charts.spec import (
 from curvis.compute import Scheduler
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.graph_engine import GraphEngine
-from curvis.core import AddTable, Document, SetCellValue, add_graph
+from curvis.core import AddTable, Document, SetCellValue, add_analysis, add_graph
 from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 from curvis.ui.graph_panel import GraphPanel
+from tests.unit.charts_tables import hill_fit
 
 REDRAW_TARGET_S = 0.050
 ROWS = 1_000
@@ -90,6 +95,7 @@ class GraphBench:
         variant: ChartVariant,
         band: bool = False,
         fill: bool = False,
+        values: bool = False,
     ) -> None:
         self.doc = Document()
         self.table = big_table()
@@ -123,6 +129,22 @@ class GraphBench:
             )
             analyses.results["fit"] = Result("m", "s", curves=(curve,))
             spec = replace(spec, overlays=(FitOverlay("fit", show_band=True),))
+        if values:
+            # A large result, with a text and a line that follow two of its values.
+            fit = replace(hill_fit(self.table), id="fit")
+            self.doc.execute(add_analysis(self.doc, fit))
+            named = tuple(Value(f"Value {i}", 20.0 + i / 100) for i in range(2000))
+            analyses.results["fit"] = replace(analyses.results["fit"], values=named)
+            text, line = (
+                AnchoredValue(ValueRef("fit", None, (f"Value {i}",))) for i in (1998, 1999)
+            )
+            spec = replace(
+                spec,
+                annotations=(
+                    Annotation(AnnotationKind.TEXT, 1, 60, text=VALUE_MARK, inserted=(text,)),
+                    Annotation(AnnotationKind.Y_LINE, 0, 0).with_link(0, line),
+                ),
+            )
         self.calc = CalcEngine(self.doc, scheduler)
         self.engine = GraphEngine(self.doc, self.calc, analyses)  # type: ignore[arg-type]
         self.panel = GraphPanel(self.doc, self.engine)
@@ -174,12 +196,14 @@ def run_redraw(
     variant: ChartVariant,
     band: bool = False,
     fill: bool = False,
+    values: bool = False,
 ) -> None:
-    bench = GraphBench(scheduler, family, variant, band, fill)
+    bench = GraphBench(scheduler, family, variant, band, fill, values)
     try:
         benchmark.pedantic(bench.edit_and_redraw, rounds=30, warmup_rounds=3)
         chart = bench.panel.chart
         assert chart is not None and chart.data is not None
+        assert not values or not any(a.lost for a in chart.spec.annotations)  # type: ignore[union-attr]
         assert benchmark.stats.stats.min < REDRAW_TARGET_S
     finally:
         bench.close()
@@ -199,6 +223,11 @@ def test_xy_band_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) ->
 def test_xy_fill_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
     """XY as above, each group filled to a baseline in two colours (step 6.3)."""
     run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, fill=True)
+
+
+def test_xy_calculated_values_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """XY as above, with a text and a line that follow calculated values (step 10.4b)."""
+    run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, values=True)
 
 
 def test_bar_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:

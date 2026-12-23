@@ -53,6 +53,12 @@ def belongings(analyses: Sequence[Analysis], graphs: Sequence[ChartSpec]) -> lis
     return lines
 
 
+def values_lost(graphs: int) -> list[str]:
+    """The line that says that annotations on ``graphs`` graphs lose calculated values."""
+    where = "a graph" if graphs == 1 else f"{graphs} graphs"
+    return [f"The calculated values it gives to annotations on {where}"] if graphs else []
+
+
 class DeleteDialog(QDialog):
     """Asks before something is deleted (docs/DESIGN.md section 8): a warning icon,
     ``lead`` (what is deleted), the ``items`` that go with it, and that Undo brings it
@@ -118,7 +124,8 @@ class DeleteDialog(QDialog):
 
 
 class CloseTableDialog(DeleteDialog):
-    """Asks whether to delete the table ``name`` with its ``analyses`` and ``graphs``."""
+    """Asks whether to delete the table ``name`` with its ``analyses`` and ``graphs``.
+    ``annotated`` graphs of other tables use values of the analyses in annotations."""
 
     def __init__(
         self,
@@ -126,11 +133,13 @@ class CloseTableDialog(DeleteDialog):
         analyses: Sequence[Analysis] = (),
         graphs: Sequence[ChartSpec] = (),
         parent: QWidget | None = None,
+        *,
+        annotated: int = 0,
     ) -> None:
         super().__init__(
             "Close table",
             f"Closing “{name}” deletes the table from the project.",
             "Delete table",
-            belongings(analyses, graphs),
+            [*belongings(analyses, graphs), *values_lost(annotated)],
             parent,
         )

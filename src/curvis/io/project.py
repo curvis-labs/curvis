@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -547,6 +547,21 @@ def _second_y_axis(data: dict[str, Any]) -> dict[str, Any]:
             for item in items if isinstance(items, list) else []:
                 if isinstance(item, dict):
                     item.setdefault("axis", "y")
+    return data
+
+
+@register_migration(31)
+def _anchored_values(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 32 stores the calculated values in the text of an annotation (``inserted``)
+    and those a line or band follows (``links``). A format-31 graph has none."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        items = graph.get("annotations") if isinstance(graph, dict) else None
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict):
+                item.setdefault("inserted", [])
+                item.setdefault("links", [])
     return data
 
 

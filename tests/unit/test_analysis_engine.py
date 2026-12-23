@@ -16,6 +16,7 @@ from curvis.compute.analysis_engine import AnalysisEngine
 from curvis.compute.calc_engine import CalcEngine
 from curvis.core import (
     AddTable,
+    BulkRename,
     Calculation,
     Document,
     GroupColumns,
@@ -135,6 +136,15 @@ def test_a_renamed_series_column_reruns_it(lab: Lab) -> None:
     lab.doc.execute(RenameColumn("T", "b", "Drug"))
     lab.settle()
     assert lab.result(analysis).tables[0].title == "Drug"
+
+
+def test_a_renamed_group_reruns_it(lab: Lab) -> None:
+    analysis = lab.add()
+    before = str(lab.result(analysis))
+    assert "New name" not in before
+    lab.doc.execute(BulkRename("T", groups={"gA": "New name"}))
+    lab.settle()
+    assert "New name" in str(lab.result(analysis))
 
 
 def test_a_series_that_was_regrouped_says_what_to_do(lab: Lab) -> None:

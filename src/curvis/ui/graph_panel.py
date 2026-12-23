@@ -40,6 +40,7 @@ from curvis.ui.inline_edit import InlineEditor
 from curvis.ui.title_field import InlineTitleEditor
 from curvis.ui.toolbar_icons import ICON_SIZE
 from curvis.ui.value_editor import AxisValueEditor
+from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
     from curvis.charts.parts import ChartPart
@@ -68,6 +69,8 @@ TEXT_HINT = "Enter keeps the text. Shift+Enter starts a new line. Esc cancels."
 """What the status bar says while a text annotation is typed."""
 VALUE_HINT = "Type the value on the axis. Enter keeps it. Esc cancels."
 """What the status bar says while the values of a line or band are typed."""
+FOLLOW_HINT = "Double-click it to change that."
+"""What the status bar adds when a line or band that follows a calculated value is selected."""
 
 EMPTY_TEXT = "No graphs yet.\nClick Plot to draw this table."
 RECALCULATING = "Recalculating…"
@@ -420,6 +423,22 @@ class GraphPanel(QWidget):
         else:
             self.annotation_format_requested.emit(annotation_id)
 
+    def value_source(self) -> ValueSource | None:
+        """The calculated values an annotation can use."""
+        engine = self.engine
+        if engine is None or engine.analysis_engine is None:
+            return None
+        results = engine.analysis_engine.results
+        return ValueSource(self.document, self.table_id, results, engine.p_display, self)
+
+    def _on_annotation_selected(self) -> None:
+        """Say what a line or band follows, because it cannot be dragged away from it."""
+        chosen = self.annotations.selected if self.annotations is not None else None
+        source = self.value_source() if chosen is not None and chosen.linked else None
+        if chosen is not None and source is not None:
+            self.hint.emit(f"{source.follows(chosen)} {FOLLOW_HINT}")
+        self.annotation_selection_changed.emit()
+
     def _type_text(self, annotation: Annotation) -> None:
         """Type the text of ``annotation`` where it is. Left blank, a new one is not added,
         and one that was there is deleted."""
@@ -429,10 +448,11 @@ class GraphPanel(QWidget):
         old = (annotation.text, annotation.spans)
 
         def commit(text: str, spans: tuple[TextSpan, ...], _step: int) -> None:
-            if (text, spans) == old:
+            values = field.edit.values()
+            if (text, spans, values) == (*old, annotation.inserted):
                 return
             if text.strip():
-                changed = replace(annotation, text=text, spans=spans)
+                changed = replace(annotation, text=text, spans=spans, inserted=values)
                 self.annotation_changed.emit((changed,), "Edit")
                 editor.select(annotation.id)
             elif old[0]:
@@ -442,11 +462,18 @@ class GraphPanel(QWidget):
         at = QRectF(
             chart.from_page((box.left, box.top)), chart.from_page((box.right, box.bottom))
         ).toRect()
-        self.text_editor = InlineTitleEditor(
-            chart, at, "Annotation text", commit, restore_focus=chart.plot_widget, multiline=True
+        field = InlineTitleEditor(
+            chart,
+            at,
+            "Annotation text",
+            commit,
+            restore_focus=chart.plot_widget,
+            multiline=True,
+            values=self.value_source(),
         )
-        self.text_editor.closed.connect(lambda: self.hint.emit(""))
-        self.text_editor.open(*old, "Type a text")
+        self.text_editor = field
+        field.closed.connect(lambda: self.hint.emit(""))
+        field.open(*old, "Type a text", annotation.inserted)
         self.hint.emit(TEXT_HINT)
 
     def _type_values(self, annotation: Annotation) -> None:
@@ -471,7 +498,9 @@ class GraphPanel(QWidget):
         points = frame.points(annotation)
         x = sum(min(max(p[0], frame.plot.left), frame.plot.right) for p in points) / 2
         y = sum(min(max(p[1], frame.plot.top), frame.plot.bottom) for p in points) / 2
-        field = AxisValueEditor(chart, spec, annotation, frame, commit, chart.plot_widget)
+        field = AxisValueEditor(
+            chart, spec, annotation, frame, commit, chart.plot_widget, self.value_source()
+        )
         self.value_editor = field
         field.changed.connect(editor.preview)
         field.closed.connect(closed)
@@ -563,7 +592,7 @@ class GraphPanel(QWidget):
             editor.text_placed.connect(self._type_text)
             editor.edit_requested.connect(self.edit_annotation)
             editor.tool_changed.connect(self._on_tool_changed)
-            editor.selection_changed.connect(self.annotation_selection_changed)
+            editor.selection_changed.connect(self._on_annotation_selected)
         return self.chart
 
     def _on_tool_changed(self) -> None:

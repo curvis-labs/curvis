@@ -290,6 +290,9 @@ class EditStyleDialog(FormatDialog):
 
     # --- the graph drawn -----------------------------------------------------------------
 
+    def _results_document(self) -> Document:
+        return self._source_doc
+
     def _scratch(self, graph: ChartSpec) -> Document:
         """A document holding ``graph`` with the style's series in place of its own (the
         Format dialog edits that; nothing is changed in the project)."""

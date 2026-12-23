@@ -452,6 +452,26 @@ def _format_error_band(ctx: Context) -> QDialog:
     return dialog
 
 
+def _pick_value(for_text: bool, style: str = "results") -> Callable[[Context], QDialog]:
+    """Insert calculated value, with the results of a fit."""
+
+    def make(ctx: Context) -> QDialog:
+        from curvis.analysis.anchored import NumberStyle
+        from curvis.compute.analysis_engine import analysis_job
+        from curvis.samples import dose_response
+        from curvis.ui.value_picker import ValuePicker, ValueSource
+
+        doc = dose_response()
+        table, analysis = doc.tables[0], doc.analyses[0]
+        job = analysis_job(table, analysis)
+        source = ValueSource(doc, table.id, {analysis.id: job.fn(*job.args)})
+        dialog = ValuePicker(source, for_text=for_text)
+        dialog.style_combo.setCurrentIndex(dialog.style_combo.findData(NumberStyle(style)))
+        return dialog
+
+    return make
+
+
 def _format_annotations(kind_name: str, *, right: bool = False) -> Callable[[Context], QDialog]:
     """The Annotations section with one annotation of each kind, ``kind_name`` selected
     (``right``: on a graph with a right-hand Y axis)."""
@@ -854,6 +874,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_annotations_line_at_y": _format_annotations("y-line"),
     "format_annotations_right_axis": _format_annotations("y-line", right=True),
     "format_annotations_band_over_x": _format_annotations("x-band"),
+    "pick_value": _pick_value(True),
+    "pick_value_decimals": _pick_value(True, "decimals"),
+    "pick_value_line": _pick_value(False),
     "format_grouped_bar": _format_variant("bar"),
     "format_violin": _format_variant("violin"),
     "format_histogram": _format_variant("histogram"),

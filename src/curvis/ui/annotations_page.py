@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -65,6 +66,8 @@ from curvis.ui.dialogs import (
     secondary_label,
 )
 from curvis.ui.title_field import TitleField
+from curvis.ui.value_editor import follow_value, shown_number, typed_values
+from curvis.ui.value_picker import FOLLOW_TIP, ValueSource, value_button, value_shortcut
 
 NEW_TEXT = "Text"
 """What a text added in the dialog says until the user types something else."""
@@ -84,6 +87,7 @@ ACROSS_NOTE = "In the units of the axis. It goes across the whole plot"
 BEHIND_NOTE = "behind the data"
 CATEGORY_NOTE = "On an axis with names, the first is at 0, the next at 1."
 NOT_SHOWN = "It is not visible now: the axes do not reach this place."
+VALUE_LOST = "It is not drawn now: the results do not have this value."
 NOTHING = "Add a text, an arrow, a line, a rectangle or a band, here or on the graph."
 ADD_LABELS = {
     AnnotationKind.TEXT: "&Text",
@@ -117,11 +121,15 @@ def annotation_label(annotation: Annotation, annotations: Sequence[Annotation] =
     ``annotations``."""
     if annotation.kind.across is not None:
         what = "Band" if annotation.kind.is_band else "Line"
-        values = " to ".join(f"{v:.6g}" for v in annotation.values)
+        links = annotation.links or (None,) * len(annotation.values)
+        values = " to ".join(
+            link.text if link is not None and not link.shown else f"{v:.6g}"
+            for v, link in zip(annotation.values, links, strict=True)
+        )
         side = "right " if annotation.axis is YAxis.RIGHT and annotation.kind.across else ""
         return f"{what}: {side}{'XY'[annotation.kind.across]} = {values}"
     if annotation.kind is AnnotationKind.TEXT:
-        return f"Text: {' '.join(annotation.text.split())}"
+        return f"Text: {' '.join(annotation.shown_text.split())}"
     same = [a.id for a in annotations if a.kind is annotation.kind]
     number = f" {same.index(annotation.id) + 1}" if len(same) > 1 else ""
     return f"{annotation.kind.label}{number}"
@@ -140,8 +148,10 @@ class AnnotationsPage(QWidget):
         frame: Callable[[], PageFrame | None],
         ask_color: Callable[[QColor], str | None],
         text_width: Callable[[Annotation], float],
+        source: ValueSource,
     ) -> None:
         super().__init__()
+        self._source = source
         self._spec, self._apply, self._frame, self._ask_color = get_spec, apply, frame, ask_color
         self._text_width = text_width
         layout = QVBoxLayout(self)
@@ -193,7 +203,7 @@ class AnnotationsPage(QWidget):
         box = QGroupBox("Selected annotation")
         outer = QVBoxLayout(box)
         self.form = form = form_layout()
-        self.text_field = TitleField("Annotation text", multiline=True)
+        self.text_field = TitleField("Annotation text", multiline=True, values=self._source)
         self.text_edit = self.text_field.edit
         form.addRow(buddy_label("&Text", self.text_edit), self.text_field)
         self.anchor = QComboBox()
@@ -217,16 +227,24 @@ class AnnotationsPage(QWidget):
         self.y_axis_row.addStretch(1)
         form.addRow(buddy_label("&Y axis", self.y_axis), self.y_axis_row)
         self.place: list[QLineEdit] = []
+        self.value_buttons: list[QToolButton] = []
+        """Lines and bands across the plot: follow a calculated value."""
         row = QHBoxLayout()
         self.to_label = QLabel("to")
         for i in range(4):
             edit = QLineEdit()
             edit.setMaximumWidth(FIELD_WIDTH * 3 // 5)
-            edit.textEdited.connect(lambda _t: self._on_place())
+            edit.textEdited.connect(lambda _t, edit=edit: self._on_place(edit))
             if i == 2:
                 row.addWidget(self.to_label)
             row.addWidget(edit)
             self.place.append(edit)
+            if i % 2 == 0:  # the values of a line or band across the plot
+                button = value_button("value", FOLLOW_TIP, self._source)
+                button.clicked.connect(lambda _c=False, i=i // 2: self.pick_value(i))
+                value_shortcut(edit, button)
+                row.addWidget(button)
+                self.value_buttons.append(button)
         row.setSpacing(SPACING // 2)
         row.addStretch(1)
         self.place_label = buddy_label("&Place (X, Y)", self.place[0])
@@ -397,7 +415,7 @@ class AnnotationsPage(QWidget):
             return
         style = annotation.style
         with QSignalBlocker(self.text_edit):
-            self.text_edit.set_title(annotation.text, annotation.spans)
+            self.text_edit.set_title(annotation.text, annotation.spans, annotation.inserted)
         with QSignalBlocker(self.anchor):
             self.anchor.setCurrentIndex(self.anchor.findData(annotation.anchor))
         with QSignalBlocker(self.y_axis):
@@ -446,14 +464,16 @@ class AnnotationsPage(QWidget):
         for edit in self.place:
             edit.setVisible(edit in fields)
         self.to_label.setVisible(self.place[2] in fields)
+        for button, edit in zip(self.value_buttons, self.place[::2], strict=True):
+            button.setVisible(kind.across is not None and edit in fields)
+            button.setAccessibleName(f"{FOLLOW_TIP} ({edit.accessibleName()})")
         self.place_label.setText(f"&Place ({', '.join(axes)})")
 
     def _load_place(self, annotation: Annotation) -> None:
         scale = 100.0 if annotation.anchor is Anchor.PAGE else 1.0
-        values = [v * scale for v in annotation.values]
-        for edit, value in zip(self._place_fields(annotation.kind), values, strict=True):
+        for i, edit in enumerate(self._place_fields(annotation.kind)):
             with QSignalBlocker(edit):
-                edit.setText(f"{value:.10g}")
+                edit.setText(shown_number(annotation, i, scale))
 
     def _show_note(self) -> None:
         annotation, frame, spec = self.selected, self._frame(), self._spec()
@@ -466,7 +486,10 @@ class AnnotationsPage(QWidget):
         names = _names_axis(spec)
         if annotation.anchor is Anchor.DATA and names is not None and across in (None, names):
             note = f"{note} {CATEGORY_NOTE}"
-        if frame is not None and not is_shown(spec, annotation, frame):
+        note = " ".join(t for t in (self._source.follows(annotation), note) if t)
+        if annotation.lost:
+            note = f"{note} {VALUE_LOST}"
+        elif frame is not None and not is_shown(spec, annotation, frame):
             note = f"{note} {NOT_SHOWN}"
         self.note.setText(note)
 
@@ -512,23 +535,36 @@ class AnnotationsPage(QWidget):
             return
         text, spans = self.text_edit.title()
         if text.strip():
-            self._set(replace(annotation, text=text, spans=spans))
+            values = self.text_edit.values()
+            self._set(replace(annotation, text=text, spans=spans, inserted=values))
         else:
             self._show_problem("Type a text, or remove the annotation.")
 
-    def _on_place(self) -> None:
+    def _on_place(self, edited: QLineEdit) -> None:
         annotation = self.selected
         if annotation is None:
             return
         edits = self._place_fields(annotation.kind)
+        if edited in edits and annotation.link(edits.index(edited)) is not None:
+            # A number that is typed no longer follows a calculated value.
+            annotation = annotation.with_link(edits.index(edited), None)
         try:
-            values = [float(edit.text().strip().replace(",", ".")) for edit in edits]
+            values = typed_values(annotation, edits)
         except ValueError:
             self._show_problem("Enter a number for each place.")
             return
         if annotation.anchor is Anchor.PAGE:
             values = [v / 100 for v in values]
         self._set(annotation.with_values(values))
+
+    def pick_value(self, index: int) -> None:
+        """Ask which calculated value the value ``index`` of a line or band follows."""
+        annotation = self.selected
+        if annotation is None:
+            return
+        changed = follow_value(self._source, annotation, index)
+        if changed is not None and self._set(changed):
+            self._load_place(changed)
 
     def _on_anchor(self) -> None:
         annotation, frame = self.selected, self._frame()

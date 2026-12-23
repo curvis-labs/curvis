@@ -310,6 +310,8 @@ def _draw_across(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> l
     width."""
     across = annotation.kind.across
     assert across is not None
+    if annotation.lost:
+        return []  # a calculated value it follows is gone: an old place would mislead
     frame = frame.of(annotation)
     style = annotation.style
     auto = across_color(spec.palette)
@@ -621,11 +623,12 @@ def _distance(p: Point, a: Point, b: Point) -> float:
 
 def _placed(annotation: Annotation, frame: PageFrame, points: Sequence[Point]) -> Annotation:
     """``annotation`` at ``points`` of the page. A coordinate that stays where it was keeps
-    its value to the last digit."""
+    its value to the last digit, and one that follows a calculated value stays."""
     frame = frame.of(annotation)
     values = [
-        was if abs(page - new) < 1e-9 else moved
-        for was, page, new, moved in zip(
+        was if annotation.link(i) is not None or abs(page - new) < 1e-9 else moved
+        for i, was, page, new, moved in zip(
+            range(len(annotation.values)),
             annotation.values,
             _placing(annotation, frame.points(annotation)),
             _placing(annotation, points),
@@ -647,7 +650,9 @@ def _placing(annotation: Annotation, points: Sequence[Point]) -> list[float]:
 
 def moved(annotation: Annotation, frame: PageFrame, dx: float, dy: float) -> Annotation:
     """``annotation`` moved over the page by ``dx``, ``dy`` points. A line or band across the
-    plot stays in it."""
+    plot stays in it, and one that follows a calculated value stays where it is."""
+    if annotation.linked:
+        return annotation
     across = annotation.kind.across
     if across is not None:
         places = _placing(annotation, frame.points(annotation))
@@ -782,10 +787,15 @@ def _first_axis(frame: PageFrame, kind: AnnotationKind) -> YAxis:
 
 def on_axis(annotation: Annotation, frame: PageFrame, axis: YAxis) -> Annotation:
     """A line or band at Y values that follows ``axis`` instead, where it is on the page
-    now."""
+    now. What follows a calculated value keeps that value."""
     if axis is annotation.axis:
         return annotation
-    return at_points(replace(annotation, axis=axis), frame, frame.points(annotation))
+    placed = at_points(replace(annotation, axis=axis), frame, frame.points(annotation))
+    values = [
+        was if annotation.link(i) is not None else new
+        for i, (was, new) in enumerate(zip(annotation.values, placed.values, strict=True))
+    ]
+    return placed.with_values(values)
 
 
 def snap_shift(

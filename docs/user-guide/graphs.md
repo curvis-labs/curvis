@@ -125,6 +125,26 @@ the data and lines in front. They do not stretch an axis: if a line is outside t
 set the range of the axis so it includes the value. On an axis with names, the first name is
 at 0 and the next at 1, so a band from 0.5 to 1.5 shades the second group.
 
+### Calculated values in annotations
+
+A text can show a number from your results, such as a Km, and a line or band can follow one.
+The number changes when the results do.
+
+1. While you type a text, click the last button of its field, **Insert a calculated value**
+   (Ctrl+Shift+V). For a line or band, click the button after its value.
+2. Pick the analysis, click a number in its results and click **Insert**. For a text,
+   **Show as** sets how the number is written.
+3. Type the rest of the text, such as the unit.
+
+For a band over the 95% confidence interval of a Km, use *Lower 95% CI of Km* for the
+first value and *Upper 95% CI of Km* for the second. A value goes on the axis as it is: on an axis of
+log concentrations, use the LogEC50 instead of the EC50.
+
+A line that follows a value cannot be dragged. Double-click it and type a number to make it
+an ordinary line again. If the text shows "?" or the line is gone, the results do not have
+the number any more, for example because the analysis was deleted. A note under the graph
+says so.
+
 ## The Format dialog
 
 **Format graph…** (Ctrl+Shift+F, or double-click the graph) has five sections. The

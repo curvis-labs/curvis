@@ -1241,6 +1241,8 @@ class ChartView(QWidget):
 
     def render_chart(self, spec: ChartSpec, data: ChartData | None) -> None:
         """Draw ``spec`` with ``data`` (None: the frame and titles only)."""
+        if data is not None:
+            spec = spec.looked_up(data.anchored)
         page_changed = self.spec is None or self.spec.page_size_cm != spec.page_size_cm
         self.spec, self.data = spec, data
         if page_changed:

@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from curvis.analysis.anchored import Names
 from curvis.analysis.base import Analysis
 from curvis.charts.spec import ChartSpec
 from curvis.charts.style import SavedStyle
@@ -86,6 +87,15 @@ class Document:
     def is_calculated(self, column_id: str) -> bool:
         """True if the column ``column_id`` is a calculated column."""
         return self.calculation_of(column_id) is not None
+
+    def names_in(self, analysis_id: str) -> Names | None:
+        """The names of columns and groups in the results of an analysis (None: it or its
+        table was deleted), to look up anchored values."""
+        try:
+            analysis = self.analysis(analysis_id)
+            return Names.of(self.table(analysis.table_id), analysis)
+        except KeyError:
+            return None
 
     def constant(self, constant_id: str) -> ProjectConstant:
         """The project constant with ``constant_id``; raises ``KeyError`` if there is none."""

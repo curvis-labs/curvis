@@ -298,7 +298,7 @@ class AnnotationEditor(AnnotationPicker):
         if with_it:
             said = f"{len(self.selection)} annotations selected"
         elif found is not None:
-            said = f"{found.kind.label} selected{': ' + found.text if found.text else ''}"
+            said = f"{found.kind.label} selected{': ' + found.shown_text if found.text else ''}"
         self._view.setAccessibleDescription(said)
         self._refresh()
         self.selection_changed.emit()

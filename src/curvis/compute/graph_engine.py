@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from curvis.analysis.memory import Remembered
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay
-from curvis.charts.data import ChartData, compute, gather
+from curvis.charts.data import ChartData, anchored_values, compute, gather
 from curvis.charts.spec import ChartFamily, ChartSpec, ErrorBars, PLabel
 from curvis.compute.analysis_engine import AnalysisEngine
 from curvis.compute.calc_engine import CalcEngine
@@ -31,7 +32,13 @@ type _Signature = tuple[ChartSpec, tuple[str, ...]]
 
 def graph_reads(table: Table, spec: ChartSpec) -> list[str]:
     """What a graph reads: its table, the columns it draws, the fits it overlays, the
-    analysis it draws (interaction graphs) and the one whose comparisons it shows."""
+    analysis it draws (interaction graphs), the one whose comparisons it shows and those
+    its annotations take values from."""
+    anchored = [ref.analysis_id for ref in spec.value_refs]
+    return list(dict.fromkeys([*_drawn_reads(table, spec), *anchored]))
+
+
+def _drawn_reads(table: Table, spec: ChartSpec) -> list[str]:
     reads = [table.id]
     if spec.family is ChartFamily.SURVIVAL:
         pairs = {p.source: p for p in survival_pairs(table)}
@@ -108,8 +115,13 @@ class GraphEngine(QObject):
         nodes = [
             g.id
             for g in self.document.graphs
-            if g.comparisons is not None
-            and (g.comparisons.label is PLabel.P_VALUE or g.family is ChartFamily.SURVIVAL)
+            if (
+                bool(g.value_refs)
+                or (
+                    g.comparisons is not None
+                    and (g.comparisons.label is PLabel.P_VALUE or g.family is ChartFamily.SURVIVAL)
+                )
+            )
             and g.id in self._signatures
         ]
         if nodes:
@@ -171,7 +183,8 @@ class GraphEngine(QObject):
             raise ValueError("The table of this graph was deleted.") from None
         results = self.analysis_engine.results if self.analysis_engine is not None else {}
         # Graphs leave excluded values out, as if they were deleted.
-        inputs = gather(table.included(), spec, results, self.p_display)
+        anchored = anchored_values(self.document, spec, results, self.p_display)
+        inputs = gather(table.included(), spec, results, self.p_display, anchored)
         return NodeJob(Job(compute, (inputs,)))
 
     # --- following the recalculator ----------------------------------------------------
@@ -187,11 +200,24 @@ class GraphEngine(QObject):
                 self.state_changed.emit(node)
 
     def _on_finished(self, node: str, result: object) -> None:
+        if isinstance(result, Remembered) and not result.pending:
+            self._completed(node)
         if node not in self._signatures or not isinstance(result, ChartData):
             return
         self.data[node] = result
         self.errors.pop(node, None)
         self.state_changed.emit(node)
+
+    def _completed(self, analysis_id: str) -> None:
+        """An analysis has its confidence intervals. Its curves were drawn from its first
+        result, but an annotation can show one of the limits, which that did not have."""
+        nodes = [
+            spec.id
+            for spec, _reads in self._signatures.values()
+            if any(ref.analysis_id == analysis_id for ref in spec.value_refs)
+        ]
+        if nodes:
+            self.calc_engine.recalculator.recompute(nodes)
 
     def _on_failed(self, node: str, error: JobError) -> None:
         if node not in self._signatures:

@@ -8,7 +8,7 @@ computes them after the command and again whenever the inputs change.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -195,6 +195,11 @@ def compared_on(doc: Document, analysis_id: str) -> list[ChartSpec]:
         for g in doc.graphs
         if g.comparisons is not None and g.comparisons.analysis_id == analysis_id
     ]
+
+
+def anchored_on(doc: Document, analysis_ids: Collection[str]) -> list[ChartSpec]:
+    """The graphs whose annotations take values from the analyses ``analysis_ids``."""
+    return [g for g in doc.graphs if any(r.analysis_id in analysis_ids for r in g.value_refs)]
 
 
 def drawn_by(doc: Document, analysis_id: str) -> list[ChartSpec]:
