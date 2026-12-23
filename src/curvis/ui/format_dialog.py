@@ -73,6 +73,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
+from curvis.charts.annotations import PageFrame
 from curvis.charts.axes import BAND_ALPHA, BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     GRAPH_TYPES,
@@ -657,8 +658,10 @@ class FormatDialog(QDialog):
         self.left_stack.addWidget(self._build_colors())
         preview = self._build_preview()
         self.annotations_page = AnnotationsPage(
-            lambda: self.spec, self._apply, self.preview.page_frame, self._ask_annotation_color
+            lambda: self.spec, self._apply, self._annotation_frame, self._ask_annotation_color
         )
+        self.preview.rendered.connect(self.annotations_page.update_add)
+        self.annotations_page.update_add()
         self.annotations_page.problem_changed.connect(self._on_annotation_problem)
         self.left_stack.addWidget(self.annotations_page)
         left.addWidget(self.left_stack, 1)
@@ -1859,6 +1862,11 @@ class FormatDialog(QDialog):
         self.annotations_page.load(annotation_id)
         self.annotations_page.list.setFocus()
 
+    def _annotation_frame(self) -> PageFrame | None:
+        """Where the plot is on the preview's page. None until its data are there: the axes
+        do not have their ranges yet, so a new annotation would get the wrong values."""
+        return self.preview.page_frame() if self.preview_ready() else None
+
     def _on_annotation_problem(self, problem: str) -> None:
         if problem:
             self._problems["annotations"] = problem
@@ -2972,7 +2980,7 @@ class FormatDialog(QDialog):
         super().done(result)
 
     def preview_ready(self) -> bool:
-        """True when the preview shows the current spec's plot data (for tests)."""
+        """True when the preview shows the current spec's plot data."""
         return self._data is not None and self._data_key == data_key(self._preview_spec())
 
 

@@ -17,15 +17,17 @@ version opens in every later version.
 - **Editable legend labels**: double-click a name in a graph's legend to change it, or use
   *Legend label* in the Format dialog (Series) or *Graph › Edit legend labels*. Labels can
   have superscript, subscript, bold and italic parts, stay when the column is renamed, and
-  leave the table alone; a blank label gives the column's name back. Projects are saved in
-  format 28; older projects open unchanged.
+  leave the table alone; a blank label gives the column's name back.
+- **Annotations**: draw texts, arrows, lines and rectangles on a graph with *Annotate graph*
+  (the Graph panel's toolbar and the Graph menu), then drag, resize or edit them in place, or
+  set them exactly in the Format dialog. Each is anchored to the data, so an arrow keeps
+  pointing at its value when the axes change, or to the page. *Match style* can copy their
+  look. Projects are saved in format 29; older projects open unchanged.
 
 ### Fixed
 
 - Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
-
-### Fixed
-
+- An exported SVG keeps the space after a superscript or subscript in a title ("R² = 0.98").
 - With the crash log on, closing Curvis on Windows no longer ends in an error when the
   crash log's file is in use, for example by a second Curvis window.
 

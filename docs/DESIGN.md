@@ -205,7 +205,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
-  | — | Edit legend labels, Include values, Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
+  | — | Edit legend labels, Add text, arrow, line or rectangle, Include values, Rename column, Constants, Edit analysis, Delete analysis, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
 - **Accessible names**: every control has a buddy label, visible text or `setAccessibleName`.
@@ -255,9 +255,9 @@ Mockup: `docs/mockups/toolbars.html`.
   data | columns | results groups).
 - **Keyboard.** The toolbars are not in the Tab order, because every button has a shortcut or
   menu entry. The tooltips name the shortcut.
-- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Seven icon-only
+- **Graph panel toolbar.** Mockup: `docs/mockups/graph-panel.html`. Eight icon-only
   buttons at the right of the Graph panel's header, after the graph list: *Change graph
-  type*, *Show comparisons*, *Format graph…*, *Match style…* (section 13), *Delete graph*,
+  type*, *Show comparisons*, *Annotate graph* (since 1.7), *Format graph…*, *Match style…* (section 13), *Delete graph*,
   *Copy graph* (since 1.7), *Export graph…*. Same buttons, states and icon
   rules as the main toolbar (28 px, 4 px apart, two tones, tooltip with name and shortcut,
   disabled with the reason: “There is no graph to format”). *Change graph type* opens a
@@ -270,6 +270,15 @@ Mockup: `docs/mockups/toolbars.html`.
   buttons over the name (Enter keeps it, Esc cancels, Tab goes to the next name); *Edit
   legend labels* in the Graph menu and the command palette opens the first.
   Right-clicking it offers *Copy graph*.
+- **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
+  Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
+  (drag, click, Enter or Esc); the tool is used once. A text is typed in a title field with
+  its format buttons over its place. The selected annotation has handles (8 px squares in
+  `Highlight` on `Base`) at its ends or corners, a text a thin outline; they are never
+  exported. Keys: arrows move it 1 pt (Shift: 10 pt), Tab selects the next and then leaves
+  the graph, Enter opens its text or options, Delete deletes it, Esc deselects.
+  Right-clicking it offers *Edit text*, *Format annotation…*, *Anchor to the data*, *Anchor
+  to the page* (the present one checked) and *Delete annotation*.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 
@@ -411,11 +420,11 @@ A workbench dialog (section 1) with one change of layout:
 ## 12. Format dialog
 
 Mockup: `docs/mockups/format-dialog.html`. A workbench dialog (section 1) whose sections are
-the tabs *Graph*, *Axes*, *Series* and *Colors and text*, with two changes:
+the tabs *Graph*, *Axes*, *Series*, *Colors and text* and *Annotations*, with two changes:
 
 ```
 ┌ Format graph ────────────────────────────────────────────────────────┐
-│ [Graph] [Axes] [Series] [Colors and text]                            │
+│ [Graph] [Axes] [Series] [Colors and text] [Annotations]              │
 │ One sentence on the section.                                         │
 │ Axis [X axis|Y axis]           ┌ Preview ───────────────────────────┐ │
 │ ┌ Title and scale ─────────┐   │                                    │ │
@@ -439,6 +448,10 @@ the tabs *Graph*, *Axes*, *Series* and *Colors and text*, with two changes:
   three rows (it then scrolls); a taller dialog shows more rows. *Legend label* is
   disabled unless one entry of the legend is selected. Under it, *Symbol and line*
   and *Error bars*, or *Comparisons* when only the comparisons are selected.
+- **Annotations** (since 1.7). The list, with *Add…*, *Remove*, *Move up* and *Move down*, over
+  *Selected annotation*. Its rows depend on the kind (a text has no line, an arrow no fill),
+  so rows that do not apply are left out here. A line under them says what the anchor means
+  for the numbers in *Place*: units of the axes, or percent of the page.
 
 ## 13. Match style dialog
 
@@ -452,7 +465,7 @@ Mockup: `docs/mockups/match-style.html`. A workbench dialog (section 1) without 
   targets, stretch 1): every graph of the project with a check box, grouped by table, with its
   type at the right, and a header check box that ticks all (partly ticked when some are).
   The source is shown with the disabled text colour and cannot be ticked.
-- **Right column.** *What to match*: six check boxes in two columns, then *Axis range* with
+- **Right column.** *What to match*: seven check boxes in two columns, then *Axis range* with
   three radio buttons, indented. Under it, *Preview* (stretch 1): a list to pick the ticked
   graph shown, *Now* and *After* side by side, and a three-column list of how its series are
   matched (series, the source series or *Next in pattern* with a colour swatch, and why, in

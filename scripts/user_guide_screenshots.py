@@ -26,7 +26,9 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QWidget
 from tests.ui.dialog_samples import SAMPLES, Context, settle, two_way_document
 
+from curvis.charts.spec import Annotation, AnnotationKind, AnnotationStyle, LineStyle
 from curvis.compute import Scheduler
+from curvis.core import set_annotation
 from curvis.settings import Settings, Theme
 from curvis.ui.main_window import MainWindow, SaveChoice
 from curvis.ui.theme import ThemeManager
@@ -50,6 +52,7 @@ DIALOGS = {
     "format-axes": "format_axes",
     "format-series": "format_series",
     "format-colors": "format_colors",
+    "format-annotations": "format_annotations_rectangle",
     "export-graph": "export_graph",
     "settings": "settings",
 }
@@ -102,6 +105,23 @@ def dose_response_results(window: MainWindow) -> None:
 def dose_response_graph(window: MainWindow) -> None:
     tab = window.new_from_sample("dose_response")
     tab.show_graph()
+
+
+def annotated_graph(window: MainWindow) -> None:
+    """The dose-response graph with a threshold, and an arrow and a text at a point."""
+    dose_response_graph(window)
+    pump(QApplication.instance(), window)  # type: ignore[arg-type]
+    tab = window.current_tab
+    assert tab is not None
+    doc = tab.document
+    red = AnnotationStyle(color="#d55e00", line_width=1.5)
+    dashed = AnnotationStyle(color="#7f7f7f", line_style=LineStyle.DASH)
+    for annotation in (
+        Annotation(AnnotationKind.LINE, 1e-6, 50.0, 1e6, 50.0, style=dashed),
+        Annotation(AnnotationKind.ARROW, 0.12, 74.0, 1.0, 53.0, style=red),
+        Annotation(AnnotationKind.TEXT, 0.015, 88.0, text="Half response", style=red),
+    ):
+        doc.execute(set_annotation(doc, doc.graphs[0].id, annotation))
 
 
 def group_comparison_results(window: MainWindow) -> None:
@@ -158,6 +178,7 @@ def main() -> None:
             window_shot(settings, app, "launcher", launcher, (1000, 700))
             window_shot(settings, app, "main-window", dose_response_results)
             window_shot(settings, app, "graph-panel", dose_response_graph)
+            window_shot(settings, app, "graph-annotations", annotated_graph)
             window_shot(settings, app, "results-panel", group_comparison_results)
             window_shot(settings, app, "graph-comparisons", group_comparison_brackets)
             window_shot(settings, app, "categories", categories, (1400, 620))

@@ -209,3 +209,14 @@ wide graph with the legend inside, and a wide graph with Gehan-Breslow-Wilcoxon 
 legend text. The P value, like an inside legend, is text the plot measure leaves out
 (`p_text_box` in `tests/ui/image_diff.py`); the page measure compares it. Measured on
 Linux (offscreen): plot 0 in every case, page 0 to 0.028.
+
+Step 10.3 added annotations: a text, arrows, lines and rectangles on the data and on the
+page, some past the edges of the plot, on seven graphs (linear, log, reversed and broken
+axes, bars upright and on their side, survival). The shapes on the data are compared by
+the usual measures. Then all of them are compared over the whole page by their own colours,
+within the plot's radius and threshold: those on the page do not move with the plot, which
+the plot measure lays on each other. Measured on Linux (offscreen): plot 0 to 0.0084, page
+0 to 0.028, all by their colours 0 to 0.0094. `test_annotations_match_in_every_export` reads
+back an exported PNG, TIFF, SVG and PDF (the drawings with Qt) and compares each with the
+screen: 0 in every format. Qt reads no clip paths, so the SVG is compared without the shapes
+the plot cuts off, and those are checked for their clip path in the file.

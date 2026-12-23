@@ -306,6 +306,10 @@ class AnnotationsPage(QWidget):
             )
         self._load_options()
 
+    def update_add(self) -> None:
+        """Offer *Add* once the graph is drawn, so a new one has a place on its axes."""
+        self.add_button.setEnabled(self._frame() is not None)
+
     def _load_options(self) -> None:
         self._show_problem("")
         annotation = self.selected
@@ -439,6 +443,7 @@ class AnnotationsPage(QWidget):
     def _on_anchor(self) -> None:
         annotation, frame = self.selected, self._frame()
         if annotation is None or frame is None:
+            self._load_options()
             return
         if self._set(anchored(annotation, frame, Anchor(self.anchor.currentData()))):
             self._load_options()

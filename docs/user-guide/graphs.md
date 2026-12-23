@@ -19,7 +19,7 @@ draws the whole group. With no whole column selected, every series of the table 
 
 The graph appears in the **Graph** panel next to the table (**View › Graph panel**). Pick
 the graph to show at the top. Its small toolbar changes the graph type, shows comparisons,
-formats, deletes, copies and exports the graph shown. Deleting a graph asks first; Undo brings it
+annotates, formats, deletes, copies and exports the graph shown. Deleting a graph asks first; Undo brings it
 back.
 
 Graphs are named after their type ("Bar graph", "Bar graph 2") until you rename them. To
@@ -83,9 +83,32 @@ table in the same way (**Show comparisons**, or **Add** in the Format dialog): t
 name with its P value under it, in an empty corner of the plot, in the legend's text style.
 Pairwise P values are not drawn on the graph.
 
+## Annotations
+
+Click **Annotate graph** on the Graph panel toolbar (or **Graph › Annotate graph**) and pick
+a text, arrow, line or rectangle. Then drag over the graph, or click for one of a default
+size. For a text, click where it goes, type it and press Enter; its buttons format it as in
+the titles.
+
+![A graph with a threshold line, an arrow and a text](images/graph-annotations.png)
+
+Click an annotation to select it. Drag it to move it, or drag a handle to resize it; hold
+Shift to keep a line level or a rectangle square. Double-click a text to edit it, and
+anything else to open its options. From the keyboard, Tab selects the next annotation, the
+arrow keys move it (with Shift, in larger steps), Enter opens it and Delete deletes it.
+Undo takes back any of these.
+
+An annotation is anchored to one of two things. Right-click it to switch:
+
+- **The data** (the default): it stays at its values on the axes. Change the range or switch
+  to a log scale, and an arrow still points at the same peak. It is hidden while the axes do
+  not show its place, and cut off at the edges of the plot.
+- **The page**: it stays at its place on the page, whatever the axes do. Use it for a panel
+  letter or a note such as "n = 6". What you draw outside the plot is anchored to the page.
+
 ## The Format dialog
 
-**Format graph…** (Ctrl+Shift+F, or double-click the graph) has four sections. The
+**Format graph…** (Ctrl+Shift+F, or double-click the graph) has five sections. The
 preview shows each change; **Apply** keeps them.
 
 **Graph**: the name (shown in the graph list), the title, the graph type (XY and bar graphs can change between the types of
@@ -144,6 +167,13 @@ looks the same on screen, in an export and on every computer.
 
 ![Format graph: Colors and text](images/format-colors.png)
 
+**Annotations**: the texts, arrows, lines and rectangles on the graph (see
+[Annotations](#annotations)). Add, remove or reorder them (the last is drawn on top), and
+set what the selected one is anchored to, its exact place, color, line and text size. A
+rectangle can have a fill, for example to shade a range, and no outline.
+
+![Format graph: Annotations](images/format-annotations.png)
+
 The page leaves room for everything the graph shows: tick labels that reach past the plot
 get a margin, turned labels too long for the page are shortened with "…", and a legend
 too wide or too tall for the right of the plot moves under it. A long Y axis title makes
@@ -170,8 +200,8 @@ New graphs, *Style* picks a saved style for every new graph instead.
 **Match style…** (Ctrl+Shift+L, the stamp on the Graph panel toolbar, **Graph › Match
 style…**, or right-click the graph) makes graphs look like another graph or a saved style.
 Pick what they should look like, tick the graphs to change (of any table), and tick what to
-match: size and legend, colors, axes and ticks, series styles, font and text sizes, and
-comparison labels. The preview shows a graph now and after. OK changes all the ticked graphs
+match: size and legend, colors, axes and ticks, series styles, font and text sizes,
+comparison labels, and annotation styles. The preview shows a graph now and after. OK changes all the ticked graphs
 in one step, so one Undo takes it back.
 
 Series are matched by name first, then by position. A graph with more series than the
@@ -180,7 +210,7 @@ as they are, unless you pick *Same as the source* or *One range that fits all th
 which gives every ticked graph (and the source graph) the same range. What a graph cannot
 take, such as error bands on a bar graph or a log scale on an axis with values at or below
 0, is skipped, and the line under the preview says so. Data, titles, series names, fitted
-curves and comparisons never change.
+curves, comparisons and the annotations themselves never change.
 
 **Save as style…** keeps the look of a graph under a name, in this project or for all
 projects (Settings). **Edit…** opens a saved style in the Format dialog, previewed on a

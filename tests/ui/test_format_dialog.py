@@ -1525,3 +1525,19 @@ def test_annotations_tab_refuses_a_place_that_is_no_number(qtbot: QtBot, context
     _type(page.place[0], "2.5")
     assert dialog.spec.annotations[0].x == 2.5
     assert dialog.skeleton.ok_button.isEnabled()
+
+
+def test_an_annotation_can_be_added_once_the_axes_are_known(qtbot: QtBot, context: Context) -> None:
+    doc, graph_id = graph_document()
+    dialog = FormatDialog(doc, graph_id, scheduler=context.scheduler)
+    qtbot.addWidget(dialog)
+    dialog.set_section(ANNOTATIONS)
+    dialog.show()
+    page = dialog.annotations_page
+    assert not dialog.preview_ready() and not page.add_button.isEnabled()
+    page.add(AnnotationKind.LINE)
+    assert dialog.spec.annotations == ()
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    assert page.add_button.isEnabled()
+    page.add(AnnotationKind.LINE)
+    assert 10 < dialog.spec.annotations[0].y < 60  # in the middle of the data

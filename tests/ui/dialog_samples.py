@@ -456,17 +456,24 @@ def _format_annotations(kind_name: str) -> Callable[[Context], QDialog]:
     """The Annotations section with one annotation of each kind, ``kind_name`` selected."""
 
     def make(ctx: Context) -> QDialog:
-        from curvis.charts.spec import AnnotationKind
-        from curvis.ui.format_dialog import ANNOTATIONS, FormatDialog
+        from curvis.charts.spec import Annotation, AnnotationKind, AnnotationStyle, LineStyle
+        from curvis.core import set_annotation
+        from curvis.ui.format_dialog import FormatDialog
 
         doc, graph_id = graph_document()
+        shade = AnnotationStyle(fill="#e69f00", line_style=LineStyle.NONE)
+        shown = ""
+        for annotation in (
+            Annotation(AnnotationKind.RECTANGLE, 5.0, 5.0, 15.0, 65.0, style=shade),
+            Annotation(AnnotationKind.LINE, -100.0, 30.0, 100.0, 30.0),
+            Annotation(AnnotationKind.ARROW, 20.0, 40.0, 11.0, 54.0),
+            Annotation(AnnotationKind.TEXT, 16.0, 39.0, text="Plateau"),
+        ):
+            doc.execute(set_annotation(doc, graph_id, annotation))
+            if annotation.kind is AnnotationKind(kind_name):
+                shown = annotation.id
         dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
-        dialog.set_section(ANNOTATIONS)
-        for kind in AnnotationKind:
-            dialog.annotations_page.add(kind)
-        dialog.annotations_page.list.setCurrentRow(
-            list(AnnotationKind).index(AnnotationKind(kind_name))
-        )
+        dialog.show_annotation(shown)
         return dialog
 
     return make

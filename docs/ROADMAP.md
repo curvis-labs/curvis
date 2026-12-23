@@ -349,11 +349,12 @@ This was already planned after 1.0. A series can have a legend label that differ
 - Part of the chart spec, so both renderers draw them; Match style can copy annotation styles but never the annotations themselves.
 
 **Done when**
-- [ ] Annotations draw identically on screen and in every export format (image-diff test).
-- [ ] Adding, moving and deleting annotations is undoable.
+- [x] Annotations draw identically on screen and in every export format (image-diff test).
+- [x] Adding, moving and deleting annotations is undoable.
 
-**Decisions to confirm**
-- Default anchoring: data or page?
+**Decided (Dec 23, 2026)**
+- A new annotation is anchored to the data, and each can be switched to the page and back. One started outside the plot (such as a panel letter) is anchored to the page, as the data has no place there.
+- A text is one line, formatted like the titles. Projects are saved in format 29.
 
 ### Step 10.4 — Second Y axis *(format change)*
 
