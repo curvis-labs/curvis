@@ -548,9 +548,12 @@ def test_bands_are_drawn_behind_and_the_rest_over_the_data() -> None:
     graph = spec(Annotation(X_BAND, 1, 0, 2, 0, style=plain), Annotation(Y_LINE, 0, 50))
     [band] = drawing(graph, frame(), behind=True)
     [line] = drawing(graph, frame())
-    assert isinstance(band, Outline) and band.closed and band.fill == graph.palette.ink
+    assert isinstance(band, Outline) and band.closed and band.fill == "#000000"  # light grey
     assert band.fill_alpha == BAND_ALPHA
-    assert isinstance(line, Outline) and not line.closed
+    assert isinstance(line, Outline) and not line.closed and line.color == "#000000"
+    dark = replace(graph, palette=replace(graph.palette, page="#101010", ink="#eeeeee"))
+    [line] = drawing(dark, frame())
+    assert isinstance(line, Outline) and line.color == "#eeeeee"  # black would not show
 
 
 def test_the_edges_of_a_band_can_have_lines() -> None:

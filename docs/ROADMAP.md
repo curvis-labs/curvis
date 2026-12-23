@@ -366,11 +366,12 @@ Added Dec 23, 2026.
 
 **Done when**
 - [x] Lines and bands draw identically on screen and in every export format, also on log, reversed and broken axes (image-diff test).
-- [x] They can be placed on the graph and by typing their values, and every change is undoable.
+- [x] They can be placed by typing their values and moved on the graph, and every change is undoable.
 
 **Decided (Dec 23, 2026)**
 - Always on the data, never on the page. Bands are drawn behind the data, lines over it.
-- On the graph they snap to the ticks, and on a category axis also halfway between two names.
+- Adding one opens a field on the graph for its values, as for a text. New lines are black, new bands light grey.
+- Dragged on the graph they snap to the ticks, and on a category axis also halfway between two names.
 - They do not change the range of an axis on Auto: a line outside it is not visible, and the Format dialog says so.
 - Projects are saved in format 30. Until step 10.4, Y values are those of the left axis.
 

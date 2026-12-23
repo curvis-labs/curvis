@@ -286,10 +286,11 @@ Mockup: `docs/mockups/toolbars.html`.
   *Align in the plot* (or *in the page*) and *Delete annotation*. Ctrl- or Shift-click
   selects several, each with a thin dashed box and no handles; their menu has *Align with
   each other* and *Delete N annotations*.
-  The menu also has, after a separator, *Add line at X*, *Add line at Y*, *Add band over X*
-  and *Add band over Y*. These snap to ticks within 6 px. A line across the plot has a
-  handle at each end, a band one in the middle of each edge; their menu has no anchor and
-  no alignment.
+  The menu also has, after a separator, *Add line at X*, *Add line at Y*, *Add band
+  over X* and *Add band over Y*, which open a small field on the graph with one value (*X =*)
+  or two (*X from … to …*; Tab goes between them). A note or an error goes under it. Dragged, they snap to ticks within 6 px. A line across the plot has a
+  handle at each end, a band one in the middle of each edge; their menu starts with *Edit value* and
+  has no anchor and no alignment.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 

@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout
+from curvis.charts.colors import ColorScheme
 from curvis.charts.fonts import chart_font_info
 from curvis.charts.richtext import Run, line_extent, typed_lines
 from curvis.charts.spec import (
@@ -285,6 +286,14 @@ def drawing(spec: ChartSpec, frame: PageFrame, *, behind: bool = False) -> list[
     return drawn
 
 
+def across_color(palette: ColorScheme) -> str:
+    """Auto for a line or band across the plot: black, or the ink of the graph on a dark
+    page, where black would not show. A band's opacity makes it a light grey."""
+    red, green, blue = (int(palette.page[i : i + 2], 16) for i in (1, 3, 5))
+    light = 0.299 * red + 0.587 * green + 0.114 * blue >= 128
+    return "#000000" if light else palette.ink
+
+
 def _draw_across(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[Drawn]:
     """What to draw for a line or band across the plot: one piece in each part of a broken
     axis, so nothing has to be cut off, and a line on the edge of the plot keeps its
@@ -292,7 +301,8 @@ def _draw_across(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> l
     across = annotation.kind.across
     assert across is not None
     style = annotation.style
-    color = style.color or spec.palette.ink
+    auto = across_color(spec.palette)
+    color = style.color or auto
     axis = (frame.axes.x, frame.axes.y)[across]
     places = [p[across] for p in frame.points(annotation)][: len(annotation.values)]
     drawn: list[Drawn] = []
@@ -312,7 +322,7 @@ def _draw_across(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> l
                 (box.left, box.bottom),
             )
             alpha = BAND_ALPHA if style.fill_opacity is None else style.fill_opacity
-            fill = style.fill or spec.palette.ink
+            fill = style.fill or auto
             drawn.append(Outline(corners, closed=True, fill=fill, fill_alpha=alpha))
     if style.line_style is LineStyle.NONE:
         return drawn
@@ -862,6 +872,7 @@ __all__ = (
     "Outline",
     "PageFrame",
     "TextLine",
+    "across_color",
     "anchored",
     "at_points",
     "draw_one",

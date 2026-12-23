@@ -15,7 +15,7 @@ Until the chart is drawn again, it shows the annotations as the user left them.
   edits. A click with Ctrl or Shift adds an annotation to those selected, or takes it out;
   they are then moved, deleted and lined up (:meth:`~AnnotationEditor.align`) together.
 - **Lines and bands across the plot** snap to the ticks of their axis while they are
-  dragged; Enter puts a new line at 0.
+  dragged. New ones are not placed here: their values are typed in a field on the graph.
 - **Keyboard.** Tab goes through the annotations and then on to the next widget; the arrow
   keys move the selected one (Shift: further), Enter edits it, Delete removes it and Esc
   lets it go. Ctrl+A selects all of them once one is selected.
@@ -50,7 +50,6 @@ from curvis.charts.annotations import (
     is_shown,
     lined_up,
     moved,
-    new_across,
     new_annotation,
     snap_point,
     snap_shift,
@@ -323,6 +322,10 @@ class AnnotationEditor(AnnotationPicker):
         first = self._selected if self._selected in ids else ids[-1] if ids else ""
         self.select(first, *ids)
 
+    def preview(self, annotation: Annotation) -> None:
+        """Show the chart with ``annotation``, without changing it (:meth:`cancel` ends it)."""
+        self._show((annotation,))
+
     def align(self, how: Align) -> None:
         """Line up the selected annotations with each other, or a single one in the plot."""
         spec, frame = self.spec, self.frame
@@ -372,9 +375,6 @@ class AnnotationEditor(AnnotationPicker):
     def _add_in_middle(self) -> None:
         frame = self.frame
         if self.tool is None or frame is None:
-            return
-        if self.tool.across is not None and self.spec is not None:
-            self._add(new_across(self.spec, self.tool, frame))
             return
         kind, center = self.tool, frame.plot.center
         placed = new_annotation(kind, frame, center)
@@ -452,19 +452,6 @@ class AnnotationEditor(AnnotationPicker):
         self._drag = _Drag(point, annotation, handle, group, toggle)
         return True
 
-    def _new(self, frame: PageFrame, start: Point, end: Point | None = None) -> Annotation:
-        """The annotation the tool makes from ``start`` to ``end``; a line across the plot is
-        where the pointer is."""
-        tool, spec = self.tool, self.spec
-        assert tool is not None and spec is not None
-        if tool.across is not None:
-            reach = SNAP_PX / self.px
-            if not tool.is_band:
-                start = end or start
-            start = snap_point(spec, tool, frame, start, reach)
-            end = snap_point(spec, tool, frame, end, reach) if end is not None else None
-        return new_annotation(tool, frame, start, end)
-
     def _move(self, position: QPointF, shift: bool) -> None:
         drag, frame = self._drag, self.frame
         spec = self.spec
@@ -481,7 +468,7 @@ class AnnotationEditor(AnnotationPicker):
             if shift:
                 straight = squared if self.tool is AnnotationKind.RECTANGLE else snapped
                 point = straight(drag.start, point)
-            new = self._new(frame, drag.start, point)
+            new = new_annotation(self.tool, frame, drag.start, point)
             if drag.result is not None:
                 new = replace(new, id=drag.result.id)
             drag.result = new
@@ -508,7 +495,7 @@ class AnnotationEditor(AnnotationPicker):
             return
         if drag.annotation is None:
             if self.tool is not None:
-                self._add(drag.result or self._new(frame, drag.start))
+                self._add(drag.result or new_annotation(self.tool, frame, drag.start))
         elif drag.toggle and not drag.going:
             self._toggle(drag.toggle)
         elif drag.result is not None and drag.result != drag.annotation:
