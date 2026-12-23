@@ -89,6 +89,7 @@ CATEGORY_NOTE = "On an axis with names, the first is at 0, the next at 1."
 NOT_SHOWN = "It is not visible now: the axes do not reach this place."
 VALUE_LOST = "It is not drawn now: the results do not have this value."
 NOTHING = "Add a text, an arrow, a line, a rectangle or a band, here or on the graph."
+NOTHING_ON_PAGE = "Add a text, an arrow, a line or a rectangle, here or on the page."
 ADD_LABELS = {
     AnnotationKind.TEXT: "&Text",
     AnnotationKind.ARROW: "&Arrow",
@@ -149,8 +150,13 @@ class AnnotationsPage(QWidget):
         ask_color: Callable[[QColor], str | None],
         text_width: Callable[[Annotation], float],
         source: ValueSource,
+        *,
+        on_page: bool = False,
     ) -> None:
+        """``on_page``: they are on a page without axes (a layout), so nothing is anchored
+        to data or goes across a plot."""
         super().__init__()
+        self._on_page = on_page
         self._source = source
         self._spec, self._apply, self._frame, self._ask_color = get_spec, apply, frame, ask_color
         self._text_width = text_width
@@ -178,6 +184,8 @@ class AnnotationsPage(QWidget):
         self.add_button = QPushButton("&Add…")
         self.add_menu = QMenu(self.add_button)
         for kind in AnnotationKind:
+            if self._on_page and kind.across is not None:
+                continue
             if kind is AnnotationKind.X_LINE:
                 self.add_menu.addSeparator()
             self.add_menu.addAction(ADD_LABELS[kind], functools.partial(self.add, kind))
@@ -288,7 +296,9 @@ class AnnotationsPage(QWidget):
         self.text_size.setSuffix(" pt")
         self.text_size.setSpecialValueText(AUTO)
         self.text_size.setMaximumWidth(FIELD_WIDTH)
-        self.text_size.setToolTip("Auto: the chart text size")
+        self.text_size.setToolTip(
+            f"Auto: the text size of the {'page' if self._on_page else 'chart'}"
+        )
         self.size_row = QHBoxLayout()
         self.size_row.addWidget(self.text_size)
         self.text_align = QComboBox()
@@ -404,14 +414,14 @@ class AnnotationsPage(QWidget):
         self.form.setRowVisible(self.size_row, text)
         self.form.setRowVisible(self.line_row, not text)
         self.form.setRowVisible(self.fill_row, rectangle or kind.is_band)
-        self.form.setRowVisible(self.anchor_row, kind.across is None)
+        self.form.setRowVisible(self.anchor_row, kind.across is None and not self._on_page)
         two_axes = self._spec().has_right_axis
         self.form.setRowVisible(self.y_axis_row, kind.across == 1 and two_axes)
         self._set_place_fields(kind)
         if annotation is None:
             for edit in self.place:
                 edit.clear()
-            self.note.setText(NOTHING)
+            self.note.setText(NOTHING_ON_PAGE if self._on_page else NOTHING)
             return
         style = annotation.style
         with QSignalBlocker(self.text_edit):

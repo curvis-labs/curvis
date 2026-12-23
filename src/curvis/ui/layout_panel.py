@@ -84,6 +84,8 @@ ON_PAGE = "On this page"
 ADD_TIP = "Drag onto the page, or press Enter"
 NO_GRAPHS = "There are no graphs yet. Show a table and click Plot to make one."
 NO_MATCH = "No graph has this name."
+ONE_ANNOTATION = "Drag it or use the arrow keys to move it. Double-click it to change it."
+ANNOTATIONS = "Drag them or use the arrow keys to move them. Right-click them to line them up."
 NOTHING_SELECTED = (
     "Click a panel to set its place and size. Shift+click, or drag over the empty page, "
     "to select several."
@@ -92,7 +94,7 @@ ALIGN_IDS = tuple(
     f"graph.align.{how}" for how in ("left", "center", "right", "top", "middle", "bottom")
 )
 DISTRIBUTE_IDS = ("layout.distribute.horizontal", "layout.distribute.vertical")
-ONE_IDS = ("graph.format", "layout.go_to_graph", "layout.remove_panels")
+ONE_IDS = ("graph.format", "layout.go_to_graph", "layout.remove_panels", "layout.letter_panels")
 """The buttons under the place and size of one panel."""
 
 
@@ -456,7 +458,7 @@ class LayoutPanel(QWidget):
             button = self._button(actions[action_id], self.actions_row)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self._buttons.addWidget(button, *divmod(i, 2), Qt.AlignmentFlag.AlignLeft)
-            if action_id != "layout.remove_panels":
+            if action_id in ("graph.format", "layout.go_to_graph"):
                 self._one_buttons.append(button)
         self._buttons.setColumnStretch(2, 1)
 
@@ -522,6 +524,7 @@ class LayoutPanel(QWidget):
         self.title.setText(
             name if one else f"{len(panels)} panels selected" if panels else "Selected panel"
         )
+        self.hint.setText(NOTHING_SELECTED)
         self.hint.setVisible(not panels)
         self.one.setVisible(one)
         self.several.setVisible(len(panels) > 1)
@@ -533,6 +536,13 @@ class LayoutPanel(QWidget):
             for key, field in self.fields.items():
                 field.setValue(getattr(self._panel, key))
             self._filling = False
+
+    def show_annotations(self, names: Sequence[str]) -> None:
+        """Say which annotations are selected in place of panels."""
+        self.show_selection(())
+        one = len(names) == 1
+        self.title.setText(names[0] if one else f"{len(names)} annotations selected")
+        self.hint.setText(ONE_ANNOTATION if one else ANNOTATIONS)
 
     def show_note(self, text: str) -> None:
         """Say ``text`` under the panel ("": nothing)."""

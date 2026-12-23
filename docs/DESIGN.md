@@ -526,21 +526,32 @@ with a splitter between them. The table, Results and Graph panels are hidden, an
 are disabled with a reason.
 
 - **Layout toolbar**: the page size with a menu (*Single column* … *Custom*, the present one
-  checked, then *Page setup…*) and *Match style*.
+  checked, then *Page setup…*), *Letters* (A, a, (a) or none, then *Letters and annotations…*),
+  *Annotate* (text, arrow, line, rectangle) and *Match style*.
 - **Page.** White in both themes, as large as fits with 24 px around it, on a `Window` darkened
   by 8 %. An empty page says how to start. A selected panel has a 1.5 px `Highlight` outline, and
   handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
   thin lines show what it snapped to (6 px reach).
+- **Letters** are drawn in the upper left corner of the panels, over them. *Letter the panel*
+  (side panel and right-click menu) leaves a panel out, and the next one gets its letter.
+- **Annotations** are drawn over the panels and edited as on a graph (section 7), always
+  anchored to the page. Panels and annotations are never selected together. Lines and bands at
+  axis values are disabled with a reason: they belong to a graph.
+- **Letters and annotations dialog** (workbench): *Letters* has their style, size, bold and
+  italic, and the font and text size of the page; *Annotations* is the page of the Format dialog
+  without the anchor. The preview is the page.
 - **Side panel.** *Graphs* with a filter beside it, then a list of cards by table: a picture,
   the name, and “On this page” in `PlaceholderText`. A card is dragged onto the page; Enter or a
   double-click puts it in the first free place. Under it is what is selected: one panel has *X*,
   *Y*, *Width* and *Height* in mm, *Format graph*, *Go to graph* and *Remove from layout*;
   several have *Align* and *Distribute* (icon buttons, tooltip with the name) and *Remove from
-  layout*.
-- **Feedback.** A note at the bottom of the side panel says when panels reach past the page.
+  layout*. A selected annotation shows its name and how to move or change it.
+- **Feedback.** A note at the bottom of the side panel says when panels reach past the page, or
+  when a calculated value in a text is no longer in the results. Deleting an analysis or a table
+  names the layouts whose texts use its values.
   Every change is one undo step named after it (“Move 2 panels”).
-- **Keyboard.** Arrows move the selection 1 mm (Shift: 10 mm), Tab selects the next panel, Enter
-  opens the Format dialog, Delete removes, Ctrl+A selects all, Esc none, F6 goes between the
+- **Keyboard.** Arrows move the selection 1 mm (Shift: 10 mm), Tab selects the next panel and then
+  the annotations, Enter opens the Format dialog, Delete removes, Ctrl+A selects all, Esc none, F6 goes between the
   page and the side panel.
 - **Drawing.** Each panel is drawn by itself, so an edit redraws only the panels it changes, one
   after another. Until the new one is there a panel keeps its last image.

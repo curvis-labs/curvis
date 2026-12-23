@@ -4,11 +4,13 @@ the actions on the panels selected (SPEC.md, Layouts)."""
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction
-from curvis.charts.layout import LayoutSpec, PageSize
+from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize
+from curvis.charts.spec import AnnotationKind
 from curvis.core import (
     Command,
     CommandError,
@@ -17,6 +19,7 @@ from curvis.core import (
     UndoEvent,
     add_layout,
     change_layout,
+    letter_panels,
     new_layout_name,
     remove_layout,
     rename_layout,
@@ -124,7 +127,9 @@ class LayoutActions:
             assert isinstance(self, QWidget)
             page = LayoutPage(self.document, self.graph_engine, self._execute, self)
             page.message.connect(self.message)
+            page.hint.connect(self.message)
             page.state_changed.connect(self.state_changed)
+            page.annotation_format_requested.connect(self.format_layout_text)
             page.format_requested.connect(
                 lambda graph_id, part, series: self.format_graph(graph_id, part=part, series=series)
             )
@@ -228,6 +233,65 @@ class LayoutActions:
         if note := off_page_note(new):
             self.message.emit(note)
         return True
+
+    # --- letters and annotations ---------------------------------------------------------
+
+    def set_letter_style(self, style: LetterStyle) -> bool:
+        """Letter the panels of the layout shown another way."""
+        layout = self.current_layout
+        if layout is None or layout.letter_style is style:
+            return False
+        new = replace(layout, letter_style=style)
+        summary = f"Change the letters of '{layout.name}'"
+        return self._execute(change_layout(self.document, new, summary))
+
+    @property
+    def panels_lettered(self) -> bool:
+        """Whether all the panels selected have a letter."""
+        page = self.layout_page if self._layout_id is not None else None
+        chosen = page.selection if page is not None else ()
+        return bool(chosen) and all(p.lettered for p in chosen)
+
+    def toggle_letters(self) -> bool:
+        """Give the panels selected a letter, or leave them out if they all have one."""
+        page = self.layout_page
+        if self._layout_id is None or page is None or not page.selection:
+            return False
+        ids = [p.id for p in page.selection]
+        return self._execute(
+            letter_panels(self.document, self._layout_id, ids, not self.panels_lettered)
+        )
+
+    @property
+    def selected_layout_annotations(self) -> int:
+        """How many annotations are selected on the layout shown."""
+        page = self.layout_page if self._layout_id is not None else None
+        editor = page.annotations if page is not None else None
+        return len(editor.selection) if editor is not None else 0
+
+    def annotate_layout(self, kind: AnnotationKind) -> bool:
+        """Let the user place a new annotation of ``kind`` on the layout shown."""
+        if self._layout_id is None or self.layout_page is None:
+            return False
+        return self.layout_page.start_annotation(kind)
+
+    def format_layout_text(self, annotation_id: str = "") -> bool:
+        """Open the *Letters and annotations* dialog, on an annotation if one is given."""
+        from curvis.ui.layout_text_dialog import LayoutTextDialog
+
+        layout, page = self.current_layout, self.layout_page
+        if layout is None or page is None:
+            return False
+        dialog = LayoutTextDialog(layout, page.source, page.value_source(), page)
+        if annotation_id:
+            dialog.show_annotation(annotation_id)
+        try:
+            if not self._exec_dialog(dialog) or not dialog.changed:
+                return False
+            summary = f"Format the letters and annotations of '{layout.name}'"
+            return self._execute(change_layout(self.document, dialog.layout_spec, summary))
+        finally:
+            dialog.deleteLater()
 
     # --- the panels selected -------------------------------------------------------------
 

@@ -369,6 +369,35 @@ def _page_setup(_ctx: Context) -> QDialog:
     return dialog
 
 
+def _layout_text(section: int, kind: str = "text") -> Callable[[Context], QDialog]:
+    """The letters and annotations of a layout: a section, with an annotation selected."""
+
+    def make(_ctx: Context) -> QDialog:
+        from curvis.charts.layout import LayoutSpec, Panel
+        from curvis.charts.render_qt.layout_view import Source
+        from curvis.charts.spec import Anchor, Annotation, AnnotationKind
+        from curvis.ui.layout_text_dialog import LayoutTextDialog
+        from curvis.ui.value_picker import ValueSource
+
+        doc, graph_id = graph_document()
+        page = Anchor.PAGE
+        annotations = (
+            Annotation(AnnotationKind.ARROW, 0.5, 0.8, 0.7, 0.7, anchor=page),
+            Annotation(AnnotationKind.RECTANGLE, 0.1, 0.6, 0.4, 0.9, anchor=page),
+            Annotation(AnnotationKind.TEXT, 0.5, 0.6, anchor=page, text="n = 4 per group"),
+        )
+        panels = (Panel(graph_id, 0, 0, 88, 58), Panel(graph_id, 92, 0, 88, 58))
+        layout = LayoutSpec("Figure 1", panels=panels, annotations=annotations)
+        dialog = LayoutTextDialog(
+            layout, lambda i: Source(doc.graph(i), None), ValueSource(doc, None, {})
+        )
+        if section:
+            dialog.show_annotation(next(a.id for a in annotations if a.kind.value == kind))
+        return dialog
+
+    return make
+
+
 def _delete_analysis(_ctx: Context) -> QDialog:
     from curvis.ui.close_table_dialog import DeleteDialog
 
@@ -853,6 +882,9 @@ def _equation(equation: str | None, place_settings: bool = False) -> Callable[[C
 
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "page_setup": _page_setup,
+    "layout_letters": _layout_text(0),
+    "layout_annotations_text": _layout_text(1),
+    "layout_annotations_rectangle": _layout_text(1, "rectangle"),
     "analyze_user_fit": _analyze_user_fit,
     "analyze_no_equations": _analyze_no_equations,
     "pick_equation": _pick_equation,

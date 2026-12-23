@@ -1,8 +1,9 @@
-"""Adding, moving, resizing and picking the annotations of a graph on screen (SPEC.md,
-Graphs: annotations).
+"""Adding, moving, resizing and picking the annotations of a graph or a layout on screen
+(SPEC.md, Graphs: annotations; Layouts).
 
-:class:`AnnotationEditor` watches the mouse and the keyboard of a
-:class:`~curvis.charts.render_qt.chart_view.ChartView`. It changes nothing in the
+:class:`AnnotationEditor` watches the mouse and the keyboard of what shows them
+(:class:`AnnotationHost`): a :class:`~curvis.charts.render_qt.chart_view.ChartView` or a
+:class:`~curvis.charts.render_qt.layout_view.LayoutView`. It changes nothing in the
 document: it says what the user did (:attr:`~AnnotationEditor.added`,
 :attr:`~AnnotationEditor.changed`, …), and the owner turns that into undoable commands.
 Until the chart is drawn again, it shows the annotations as the user left them.
@@ -26,7 +27,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol, cast
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -38,7 +39,13 @@ from PySide6.QtGui import (
     QPalette,
     QPen,
 )
-from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
+from PySide6.QtWidgets import (
+    QAbstractScrollArea,
+    QGraphicsItem,
+    QGraphicsLayoutItem,
+    QStyleOptionGraphicsItem,
+    QWidget,
+)
 
 from curvis.charts.annotations import (
     Align,
@@ -60,9 +67,6 @@ from curvis.charts.annotations import (
 )
 from curvis.charts.spec import Annotation, AnnotationKind, ChartSpec
 
-if TYPE_CHECKING:
-    from curvis.charts.render_qt.chart_view import ChartView
-
 HANDLE_PX = 8.0
 REACH_PX = 6.0
 """An annotation is picked this close to it, in pixels."""
@@ -83,6 +87,39 @@ _ARROWS = {
 }
 
 
+class AnnotationHost(Protocol):
+    """What shows the annotations: a widget, whose places are given in pixels."""
+
+    @property
+    def spec(self) -> ChartSpec | None:
+        """The graph with the annotations (for a layout: its page as one)."""
+
+    @property
+    def rendered(self) -> Any:
+        """Signal: it was drawn again."""
+
+    @property
+    def annotation_canvas(self) -> QWidget:
+        """The widget in it that has the mouse and the keyboard."""
+
+    @property
+    def annotation_layer(self) -> Any:
+        """The graphics item the selection is drawn in (None: the host paints it itself,
+        with :func:`paint_selection`)."""
+
+    @property
+    def annotation_px(self) -> float:
+        """Pixels per point."""
+
+    def page_frame(self) -> PageFrame | None: ...
+    def page_point(self, position: QPointF) -> Point: ...
+    def from_page(self, point: Point) -> QPointF: ...
+    def annotation_width(self, annotation: Annotation) -> float: ...
+    def series_at(self, position: QPointF) -> tuple[str, ...]: ...
+    def draw_annotations(self, spec: ChartSpec | None) -> None: ...
+    def palette(self) -> QPalette: ...
+
+
 @dataclass
 class _Drag:
     start: Point
@@ -101,12 +138,40 @@ class _Drag:
     """The group, moved."""
 
 
-class SelectionItem(QGraphicsItem):
+def paint_selection(painter: QPainter, editor: AnnotationPicker) -> None:
     """The handles of the selected annotation, or the box round a selected text; a box
-    round each when several are selected."""
+    round each when several are selected. The painter starts at the corner of the page."""
+    frame, spec = editor.frame, editor.spec
+    if frame is None or spec is None:
+        return
+    px = editor.px
+    palette = editor.chart.palette()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    color = palette.color(QPalette.ColorRole.Highlight)
+    selection = [a for a in editor.selection if is_shown(spec, a, frame)]
+    boxed = [a for a in selection if a.kind is AnnotationKind.TEXT or len(editor.selection) > 1]
+    for annotation in boxed:
+        text = annotation.kind is AnnotationKind.TEXT
+        box = editor.text_box(annotation) if text else Box.around(frame.points(annotation))
+        box = box.grown((2 if text else 4) / px if px else 0)
+        painter.setPen(QPen(color, 1.0, Qt.PenStyle.DashLine))
+        painter.drawRect(QRectF(box.left * px, box.top * px, box.width * px, box.height * px))
+    if boxed or not selection:
+        return
+    [annotation] = selection
+    painter.setPen(QPen(color, 1.5))
+    painter.setBrush(palette.color(QPalette.ColorRole.Base))
+    half = HANDLE_PX / 2
+    for x, y in handles(annotation, frame):
+        painter.drawRect(QRectF(x * px - half, y * px - half, HANDLE_PX, HANDLE_PX))
 
-    def __init__(self, editor: AnnotationPicker) -> None:
-        super().__init__(editor.chart.plot_widget.ci)
+
+class SelectionItem(QGraphicsItem):
+    """The selection over a chart."""
+
+    def __init__(self, editor: AnnotationPicker, layer: QGraphicsItem) -> None:
+        super().__init__(layer)
         self._editor = editor
         self._rect = QRectF()
         self.setZValue(2001)
@@ -124,30 +189,7 @@ class SelectionItem(QGraphicsItem):
     def paint(
         self, painter: QPainter, _option: QStyleOptionGraphicsItem, _widget: Any = None
     ) -> None:
-        editor = self._editor
-        frame, spec = editor.frame, editor.spec
-        if frame is None or spec is None:
-            return
-        px = editor.px
-        palette = editor.chart.palette()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = palette.color(QPalette.ColorRole.Highlight)
-        selection = [a for a in editor.selection if is_shown(spec, a, frame)]
-        boxed = [a for a in selection if a.kind is AnnotationKind.TEXT or len(editor.selection) > 1]
-        for annotation in boxed:
-            text = annotation.kind is AnnotationKind.TEXT
-            box = editor.text_box(annotation) if text else Box.around(frame.points(annotation))
-            box = box.grown((2 if text else 4) / px if px else 0)
-            painter.setPen(QPen(color, 1.0, Qt.PenStyle.DashLine))
-            painter.drawRect(QRectF(box.left * px, box.top * px, box.width * px, box.height * px))
-        if boxed or not selection:
-            return
-        [annotation] = selection
-        painter.setPen(QPen(color, 1.5))
-        painter.setBrush(palette.color(QPalette.ColorRole.Base))
-        half = HANDLE_PX / 2
-        for x, y in handles(annotation, frame):
-            painter.drawRect(QRectF(x * px - half, y * px - half, HANDLE_PX, HANDLE_PX))
+        paint_selection(painter, self._editor)
 
 
 class AnnotationPicker(QObject):
@@ -155,20 +197,23 @@ class AnnotationPicker(QObject):
 
     selection_changed = Signal()
 
-    def __init__(self, chart: ChartView) -> None:
-        super().__init__(chart)
+    def __init__(self, chart: AnnotationHost) -> None:
+        super().__init__(cast(QObject, chart))
         self.chart = chart
         self._selected = ""
-        self._view = chart.plot_widget
-        self._viewport = self._view.viewport()  # kept: events still come as it is deleted
-        self.item = SelectionItem(self)
+        self._view = view = chart.annotation_canvas
+        # Kept: events still come as it is deleted.
+        self._viewport = view.viewport() if isinstance(view, QAbstractScrollArea) else view
+        layer = chart.annotation_layer
+        self._layer: QGraphicsLayoutItem | None = layer
+        self.item = SelectionItem(self, layer) if layer is not None else None
         self._viewport.installEventFilter(self)
         chart.rendered.connect(self._on_rendered)
 
     @property
     def px(self) -> float:
         """Pixels per point."""
-        return self.chart._px(1.0)
+        return self.chart.annotation_px
 
     @property
     def frame(self) -> PageFrame | None:
@@ -222,7 +267,15 @@ class AnnotationPicker(QObject):
         self._refresh()
 
     def _refresh(self) -> None:
-        self.item.follow(self._view.ci.geometry())
+        if self.item is not None and self._layer is not None:
+            self.item.follow(self._layer.geometry())
+        else:
+            self._view.update()
+
+    def _place(self, event: QMouseEvent) -> QPointF:
+        """Where a mouse event is, in the host."""
+        inside = cast(object, self._view) is not self.chart
+        return event.position() + QPointF(self._view.pos()) if inside else event.position()
 
 
 class AnnotationMarker(AnnotationPicker):
@@ -241,7 +294,7 @@ class AnnotationMarker(AnnotationPicker):
             and event.type() == QEvent.Type.MouseButtonPress
             and event.button() == Qt.MouseButton.LeftButton
         ):
-            found = self.at(event.position() + QPointF(self._view.pos()))
+            found = self.at(self._place(event))
             if found is not None:
                 self.picked.emit(found.id)
                 return True
@@ -261,7 +314,8 @@ class AnnotationEditor(AnnotationPicker):
     """(id): double-clicked, or Enter."""
     tool_changed = Signal()
 
-    def __init__(self, chart: ChartView) -> None:
+    def __init__(self, chart: AnnotationHost, *, takes_tab: bool = True) -> None:
+        """``takes_tab``: Tab goes through the annotations (False: the host does that)."""
         super().__init__(chart)
         self.tool: AnnotationKind | None = None
         """The kind being added, while the chart waits for its place."""
@@ -271,6 +325,7 @@ class AnnotationEditor(AnnotationPicker):
         self._nudge: tuple[tuple[Annotation, ...], float, float] | None = None
         self._others: frozenset[str] = frozenset()
         """The ids selected with :attr:`_selected`."""
+        self._takes_tab = takes_tab
         self._view.installEventFilter(self)
 
     # --- state ---------------------------------------------------------------------------
@@ -345,7 +400,7 @@ class AnnotationEditor(AnnotationPicker):
         self.select("")
         self.tool = kind
         self._view.setFocus(Qt.FocusReason.OtherFocusReason)
-        self._view.viewport().setCursor(Qt.CursorShape.CrossCursor)
+        self._viewport.setCursor(Qt.CursorShape.CrossCursor)
         self.tool_changed.emit()
 
     def cancel(self) -> None:
@@ -359,7 +414,7 @@ class AnnotationEditor(AnnotationPicker):
     def _stop_tool(self) -> None:
         if self.tool is not None:
             self.tool = None
-            self._view.viewport().unsetCursor()
+            self._viewport.unsetCursor()
             self.tool_changed.emit()
 
     def _add(self, annotation: Annotation) -> None:
@@ -408,7 +463,7 @@ class AnnotationEditor(AnnotationPicker):
 
     def _refresh(self) -> None:
         self.chart.draw_annotations(self.spec)
-        self.item.follow(self._view.ci.geometry())
+        super()._refresh()
 
     # --- mouse ---------------------------------------------------------------------------
 
@@ -509,7 +564,7 @@ class AnnotationEditor(AnnotationPicker):
     def _hover(self, position: QPointF) -> None:
         if self.tool is not None:
             return
-        viewport = self._view.viewport()
+        viewport = self._viewport
         if self._handle_at(position) is not None:
             viewport.setCursor(Qt.CursorShape.CrossCursor)
         elif self.at(position) is not None:
@@ -536,12 +591,12 @@ class AnnotationEditor(AnnotationPicker):
 
     def _key(self, event: QKeyEvent) -> bool:
         key = Qt.Key(event.key())
-        if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab) and self.tool is None:
+        if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab) and self.tool is None and self._takes_tab:
             return self._step(-1 if key == Qt.Key.Key_Backtab else 1)
         if not self._wants(event):
             return False
         if event.matches(QKeySequence.StandardKey.SelectAll):
-            self.select(self._selected, *self._shown_ids())
+            self.select(self._selected, *self.shown_ids())
             return True
         if key == Qt.Key.Key_Escape:
             if self.tool is not None or self._drag is not None:
@@ -569,7 +624,7 @@ class AnnotationEditor(AnnotationPicker):
     def _step(self, by: int) -> bool:
         """Select the next annotation shown, or none after the last (then the focus goes
         on to the next widget)."""
-        ids = self._shown_ids()
+        ids = self.shown_ids()
         at = ids.index(self._selected) + by if self._selected in ids else -1
         if 0 <= at < len(ids):
             self.select(ids[at])
@@ -577,7 +632,15 @@ class AnnotationEditor(AnnotationPicker):
         self.select("")
         return False
 
-    def _shown_ids(self) -> list[str]:
+    def holds(self, position: QPointF) -> bool:
+        """Whether a press at ``position`` is for an annotation, or for the tool."""
+        return (
+            self.tool is not None
+            or self._handle_at(position) is not None
+            or self.at(position) is not None
+        )
+
+    def shown_ids(self) -> list[str]:
         spec, frame = self.spec, self.frame
         if spec is None or frame is None:
             return []
@@ -605,7 +668,9 @@ class AnnotationEditor(AnnotationPicker):
     # --- events --------------------------------------------------------------------------
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
-        if watched is self._viewport:
+        if watched is self._viewport and (
+            isinstance(event, QMouseEvent) or watched is not self._view
+        ):
             return self._mouse_event(event)
         kind = event.type()
         if isinstance(event, QKeyEvent):
@@ -619,8 +684,8 @@ class AnnotationEditor(AnnotationPicker):
         elif isinstance(event, QFocusEvent):
             if event.lostFocus():
                 self._finish_nudge()
-            elif event.reason() in _BY_TAB:
-                ids = self._shown_ids()
+            elif event.reason() in _BY_TAB and self._takes_tab:
+                ids = self.shown_ids()
                 if ids:
                     backwards = event.reason() == Qt.FocusReason.BacktabFocusReason
                     self.select(ids[-1 if backwards else 0])
@@ -630,7 +695,7 @@ class AnnotationEditor(AnnotationPicker):
         if not isinstance(event, QMouseEvent) or self.chart.spec is None:
             return False
         kind = event.type()
-        position = event.position() + QPointF(self._view.pos())
+        position = self._place(event)
         left = event.button() == Qt.MouseButton.LeftButton
         if kind == QEvent.Type.MouseButtonPress and left:
             return self._press(position, event.modifiers())
@@ -659,4 +724,11 @@ _BY_TAB = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason)
 _DELETE = (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
 _PLAIN = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
 
-__all__ = ("AnnotationEditor", "AnnotationMarker", "AnnotationPicker", "SelectionItem")
+__all__ = (
+    "AnnotationEditor",
+    "AnnotationHost",
+    "AnnotationMarker",
+    "AnnotationPicker",
+    "SelectionItem",
+    "paint_selection",
+)

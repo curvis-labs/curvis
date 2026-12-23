@@ -16,20 +16,27 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
 
+from curvis.analysis.result import DEFAULT_P_DISPLAY
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction, aligned, distributed, free_place
 from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, Panel
 from curvis.charts.render_qt.layout_view import LayoutView, Source
+from curvis.charts.spec import Annotation, AnnotationKind
 from curvis.core import (
     Command,
     CommandError,
     Document,
     add_panels,
+    delete_layout_annotations,
     graph_name,
     remove_panels,
+    set_layout_annotations,
     set_panels,
 )
+from curvis.ui.annotation_tools import PLACE_HINTS, AnnotationTools
+from curvis.ui.annotations_page import annotation_label
 from curvis.ui.layout_panel import ALIGN_IDS, DISTRIBUTE_IDS, LayoutPanel
+from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
     from curvis.compute.graph_engine import GraphEngine
@@ -49,6 +56,14 @@ def off_page_note(layout: LayoutSpec) -> str:
     return f"{what} past the page. Move or resize {'it' if n == 1 else 'them'}."
 
 
+def lost_note(lost: int) -> str:
+    """What to say when ``lost`` calculated values have no number now, or ""."""
+    if not lost:
+        return ""
+    what = "1 calculated value" if lost == 1 else f"{lost} calculated values"
+    return f"{what} in the texts {'is' if lost == 1 else 'are'} not in the results now."
+
+
 def new_panel_size(layout: LayoutSpec, aspect: float) -> tuple[float, float]:
     """The size in mm of a new panel for a graph with this ``aspect`` (width by height)."""
     width = min(NEW_PANEL_MM, layout.width)
@@ -58,7 +73,7 @@ def new_panel_size(layout: LayoutSpec, aspect: float) -> tuple[float, float]:
     return max(width, MIN_PANEL_MM), max(height, MIN_PANEL_MM)
 
 
-class LayoutPage(QWidget):
+class LayoutPage(AnnotationTools, QWidget):
     """The page and the side panel of the layout shown."""
 
     message = Signal(str)
@@ -66,6 +81,14 @@ class LayoutPage(QWidget):
     """Other panels are selected."""
     format_requested = Signal(str, object, object)
     """(graph id, ChartPart or None, sources of the series pointed at)"""
+    annotation_changed = Signal(object, str)
+    """(annotations, how: "Move", "Resize", "Change")"""
+    annotation_deleted = Signal(object)
+    """(ids)"""
+    annotation_format_requested = Signal(str)
+    """(annotation id)"""
+    hint = Signal(str)
+    """Something to say in the status bar."""
 
     def __init__(
         self,
@@ -82,8 +105,10 @@ class LayoutPage(QWidget):
         self._actions: Mapping[str, QAction] = {}
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setChildrenCollapsible(False)
-        self.view = LayoutView(self._source, self._new_size, self.splitter)
-        self.panel = LayoutPanel(document, self._source, self.splitter)
+        self.view = LayoutView(self.source, self._new_size, self.splitter)
+        self.annotations = self.view.annotations
+        self.text_editor = None
+        self.panel = LayoutPanel(document, self.source, self.splitter)
         self.panel.setMinimumWidth(250)
         self.splitter.addWidget(self.view)
         self.splitter.addWidget(self.panel)
@@ -101,8 +126,21 @@ class LayoutPage(QWidget):
         self.view.menu_requested.connect(self._show_menu)
         self.panel.add_requested.connect(self.add_graph)
         self.panel.changed.connect(self.change_panels)
+        self.annotation_changed.connect(self.change_annotations)
+        self.annotation_deleted.connect(self.delete_annotations)
+        editor = self.annotations
+        assert editor is not None
+        editor.added.connect(lambda a: self.annotation_changed.emit((a,), "Add"))
+        editor.changed.connect(self.annotation_changed)
+        editor.deleted.connect(self.annotation_deleted)
+        editor.text_placed.connect(self._type_text)
+        editor.edit_requested.connect(self.edit_annotation)
+        editor.tool_changed.connect(self._on_tool_changed)
+        editor.selection_changed.connect(self._on_selection)
         if engine is not None:
             engine.state_changed.connect(self._on_graph_state)
+            if engine.analysis_engine is not None:
+                engine.analysis_engine.state_changed.connect(self._on_analysis_state)
 
     def set_actions(self, actions: Mapping[str, QAction]) -> None:
         self._actions = actions
@@ -125,20 +163,38 @@ class LayoutPage(QWidget):
         self.view.show_layout(layout)
         if layout is None:
             return
+        self.refresh_values()
         self.view.setAccessibleName(f"Layout {layout.name}")
         self.panel.set_used(layout.graph_ids)
-        self.panel.show_note(off_page_note(layout))
         self._on_selection()
+
+    def refresh_values(self) -> None:
+        """Show the calculated values in the annotations as they are now, and say what is
+        wrong on the page."""
+        layout = self.layout_spec
+        if layout is None:
+            return
+        refs, found = layout.value_refs, None
+        if refs:
+            found = self.value_source().look_up(*refs)
+        if refs or self.view.has_values:
+            self.view.show_values(found)
+        spec = self.view.spec
+        shown = [v for a in spec.annotations for v in a.inserted] if spec is not None else []
+        lost = sum(1 for v in shown if not v.shown)
+        self.panel.show_note(" ".join(t for t in (off_page_note(layout), lost_note(lost)) if t))
 
     def close_page(self) -> None:
         """Let go of the graphs drawn (the tab is closing)."""
         if self.engine is not None:
             self.engine.state_changed.disconnect(self._on_graph_state)
+            if self.engine.analysis_engine is not None:
+                self.engine.analysis_engine.state_changed.disconnect(self._on_analysis_state)
             self.engine = None
         self.view.close_drawings()
         self.panel.pictures.close()
 
-    def _source(self, graph_id: str) -> Source | None:
+    def source(self, graph_id: str) -> Source | None:
         try:
             spec = self.document.graph(graph_id)
         except KeyError:
@@ -162,6 +218,14 @@ class LayoutPage(QWidget):
             self.view.refresh(graph_id)
             self.panel.refresh_pictures()
 
+    def _on_analysis_state(self, analysis_id: str) -> None:
+        """An analysis has another result: show its values, once it is up to date."""
+        layout, engine = self.layout_spec, self.engine
+        if layout is None or engine is None or engine.is_stale(analysis_id):
+            return
+        if any(ref.analysis_id == analysis_id for ref in layout.value_refs):
+            self.refresh_values()
+
     # --- the selection -------------------------------------------------------------------
 
     @property
@@ -183,6 +247,11 @@ class LayoutPage(QWidget):
             except KeyError:
                 return  # it is being removed
         self.panel.show_selection(chosen, name)
+        annotations = self.annotations.selection if self.annotations is not None else ()
+        if annotations:  # its editor says what is selected
+            self.panel.show_annotations([annotation_label(a) for a in annotations])
+            self.state_changed.emit()
+            return
         text = name or (f"{len(chosen)} panels selected" if chosen else "")
         self.view.setAccessibleDescription(text)
         self.state_changed.emit()
@@ -234,7 +303,11 @@ class LayoutPage(QWidget):
         return self._run(lambda layout_id: remove_panels(self.document, layout_id, ids))
 
     def align(self, how: Align) -> bool:
-        """Line up the selected panels with each other."""
+        """Line up the selected panels with each other, or the selected annotations (a single
+        one on the page)."""
+        if self.annotations is not None and self.annotations.selection:
+            self.align_annotations(how)
+            return True
         chosen = self.selection
         new = aligned(chosen, how)
         return len(chosen) > 1 and new != chosen and self.change_panels(new, "Align")
@@ -245,12 +318,64 @@ class LayoutPage(QWidget):
         new = distributed(chosen, way)
         return len(chosen) > 2 and new != chosen and self.change_panels(new, "Distribute")
 
+    # --- annotations ---------------------------------------------------------------------
+
+    @property
+    def _host(self) -> LayoutView:
+        return self.view
+
+    def value_source(self) -> ValueSource:
+        """The calculated values a text can show."""
+        engine = self.engine
+        analyses = engine.analysis_engine if engine is not None else None
+        results = analyses.results if analyses is not None else {}
+        display = engine.p_display if engine is not None else DEFAULT_P_DISPLAY
+        return ValueSource(self.document, None, results, display, self)
+
+    def start_annotation(self, kind: AnnotationKind) -> bool:
+        """Let the user place a new annotation of ``kind`` on the page."""
+        if self._layout_id is None or self.annotations is None or kind.across is not None:
+            return False
+        self.view.select([])
+        self.annotations.start(kind)
+        self.hint.emit(PLACE_HINTS[kind])
+        return True
+
+    def edit_annotation(self, annotation_id: str) -> None:
+        """Type the text of a text in place; the others open the dialog."""
+        spec = self.view.spec
+        annotation = spec.annotation(annotation_id) if spec is not None else None
+        if annotation is None:
+            return
+        if annotation.kind is AnnotationKind.TEXT:
+            self._type_text(annotation)
+        else:
+            self.annotation_format_requested.emit(annotation_id)
+
+    def change_annotations(self, annotations: Sequence[Annotation], verb: str) -> bool:
+        return self._run(
+            lambda layout_id: set_layout_annotations(self.document, layout_id, annotations, verb)
+        )
+
+    def delete_annotations(self, annotation_ids: Sequence[str]) -> bool:
+        return self._run(
+            lambda layout_id: delete_layout_annotations(self.document, layout_id, annotation_ids)
+        )
+
+    def _on_tool_changed(self) -> None:
+        if self.annotations is not None and self.annotations.tool is None:
+            self.hint.emit("")  # placed or cancelled
+
     # --- the menu ------------------------------------------------------------------------
 
     def context_menu(self) -> QMenu:
         """What can be done with the selected panels, or with the page."""
         menu, a = QMenu(self), self._actions
         menu.setToolTipsVisible(True)
+        annotation = self.annotations.selected if self.annotations is not None else None
+        if annotation is not None:
+            self._fill_annotation_menu(menu, annotation)
+            return menu
         chosen = self.selection
         if len(chosen) == 1:
             menu.addActions([a["graph.format"], a["layout.go_to_graph"]])
@@ -261,8 +386,10 @@ class LayoutPage(QWidget):
             distribute.addActions([a[i] for i in DISTRIBUTE_IDS])
         else:
             menu.addAction(a["layout.page_setup"])
+            menu.addAction(a["layout.text"])
         menu.addAction(a["graph.match_style"])
         if chosen:
+            menu.addAction(a["layout.letter_panels"])
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
         return menu

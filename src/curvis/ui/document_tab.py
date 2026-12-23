@@ -274,6 +274,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         self.results_panel.set_p_display(display)
         if self.graph_engine is not None:
             self.graph_engine.set_p_display(display)
+        if self.layout_page is not None:
+            self.layout_page.refresh_values()
 
     def set_decimal_places(self, places: int) -> None:
         self._decimal_places = places
@@ -509,6 +511,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
             anchored_on,
             constants_on,
             drawn_by,
+            layouts_anchored_on,
             overlaid_on,
             remove_analysis,
         )
@@ -538,7 +541,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         gone = {g.id for g in drawn_by(self.document, analysis_id)}
         annotated = [g for g in anchored_on(self.document, {analysis_id}) if g.id not in gone]
         constants = constants_on(self.document, {analysis_id})
-        items += values_lost(len(annotated), [c.name for c in constants])
+        pages = [x.name for x in layouts_anchored_on(self.document, {analysis_id})]
+        items += values_lost(len(annotated), [c.name for c in constants], pages)
         dialog = DeleteDialog(
             "Delete analysis",
             f"Deleting “{name}” removes the analysis and its results from the project.",
@@ -864,7 +868,10 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         return True
 
     def add_annotation(self, kind: AnnotationKind) -> bool:
-        """Let the user place a new text, arrow, line or rectangle on the graph shown."""
+        """Let the user place a new text, arrow, line or rectangle on the graph or the layout
+        shown."""
+        if self.current_layout_id is not None:
+            return self.annotate_layout(kind)
         if self.current_graph_id is None:
             return False
         self.show_graph()
@@ -1205,7 +1212,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         analyses = self.document.analyses_of(table_id)
         graphs = self.document.graphs_of(table_id)
         if not (is_empty_table(table) and not analyses and not graphs):
-            from curvis.core import anchored_on, constants_on
+            from curvis.core import anchored_on, constants_on, layouts_anchored_on
             from curvis.ui.close_table_dialog import CloseTableDialog
 
             ids = {a.id for a in analyses}
@@ -1219,6 +1226,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
                 annotated=others,
                 constants=constants,
                 layouts=on_layouts(self.document, [g.id for g in graphs]),
+                annotated_layouts=[x.name for x in layouts_anchored_on(self.document, ids)],
             )
             try:
                 if self._exec_dialog(dialog) != QDialog.DialogCode.Accepted:

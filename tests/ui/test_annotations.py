@@ -25,8 +25,8 @@ from curvis.charts.spec import (
     YAxis,
 )
 from curvis.core import AddTable, edit_graph, set_annotation
+from curvis.ui.annotation_tools import PLACE_HINTS, TEXT_HINT
 from curvis.ui.document_tab import DocumentTab
-from curvis.ui.graph_panel import PLACE_HINTS, TEXT_HINT
 from curvis.ui.main_window import ALIGN_ACTIONS, ANNOTATE_ACTIONS, MainWindow
 from curvis.ui.value_editor import AxisValueEditor
 from tests.ui.test_graph_panel import settle
