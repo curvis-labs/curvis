@@ -11,7 +11,14 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from curvis.charts.richtext import TextSpan, plain_text
-from curvis.charts.spec import ChartFamily, ChartSpec
+from curvis.charts.spec import (
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    ChartFamily,
+    ChartSpec,
+    annotation_problem,
+)
 from curvis.core.commands import Command, CommandError
 from curvis.data.names import name_key
 
@@ -201,6 +208,55 @@ def set_legend_label(
     if before == after:
         return SetGraph(changed, f"Format legend label '{after}'")
     return SetGraph(changed, f"Change legend label '{before}' to '{after}'")
+
+
+SHOWN_TEXT = 40
+"""Longest annotation text a summary quotes, in characters."""
+
+
+def annotation_name(annotation: Annotation) -> str:
+    """What a summary or a list calls ``annotation``: "arrow", "text 'Peak'"."""
+    if annotation.kind is not AnnotationKind.TEXT:
+        return annotation.kind.value
+    text = " ".join(annotation.text.split())
+    return f"text '{text if len(text) <= SHOWN_TEXT else text[: SHOWN_TEXT - 1] + '…'}'"
+
+
+def set_annotation(
+    doc: Document, graph_id: str, annotation: Annotation, verb: str = "Change"
+) -> Command:
+    """A command that adds ``annotation`` to the graph, or puts it in place of the one with
+    its id. ``verb`` says how it is changed ("Move", "Resize", …)."""
+    try:
+        graph = doc.graph(graph_id)
+    except KeyError:
+        raise CommandError("There is no such graph.") from None
+    problem = annotation_problem(annotation)
+    if problem is not None:
+        raise CommandError(f"{problem[0].upper()}{problem[1:]}.")
+    old = graph.annotation(annotation.id)
+    if old == annotation:
+        raise CommandError("The annotation has not changed.")
+    changed = graph.with_annotation(annotation)
+    name = annotation_name(annotation)
+    if old is None:
+        return SetGraph(changed, f"Add {name}")
+    if old.anchor is not annotation.anchor:
+        to = "data" if annotation.anchor is Anchor.DATA else "page"
+        return SetGraph(changed, f"Anchor {name} to the {to}")
+    return SetGraph(changed, f"{verb} {name}")
+
+
+def delete_annotation(doc: Document, graph_id: str, annotation_id: str) -> Command:
+    """A command that deletes one annotation of a graph."""
+    try:
+        graph = doc.graph(graph_id)
+    except KeyError:
+        raise CommandError("There is no such graph.") from None
+    old = graph.annotation(annotation_id)
+    if old is None:
+        raise CommandError("There is no such annotation.")
+    return SetGraph(graph.without_annotation(annotation_id), f"Delete {annotation_name(old)}")
 
 
 def _series_name(doc: Document, graph: ChartSpec, source: str) -> str:

@@ -12,10 +12,12 @@ pyqtgraph) is made when the first graph is shown, so opening a project stays qui
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
@@ -29,8 +31,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.annotations import anchored
 from curvis.charts.richtext import TextSpan
-from curvis.charts.spec import ChartSpec
+from curvis.charts.spec import Anchor, Annotation, AnnotationKind, ChartSpec
 from curvis.core import Document, default_graph_names
 from curvis.ui.dialogs import SPACING, secondary_label
 from curvis.ui.inline_edit import InlineEditor
@@ -38,8 +41,17 @@ from curvis.ui.title_field import InlineTitleEditor
 from curvis.ui.toolbar_icons import ICON_SIZE
 
 if TYPE_CHECKING:
+    from curvis.charts.render_qt.annotation_editor import AnnotationEditor
     from curvis.charts.render_qt.chart_view import ChartView
     from curvis.compute.graph_engine import GraphEngine
+
+PLACE_HINTS = {
+    AnnotationKind.TEXT: "Click where the text goes. Esc cancels.",
+    AnnotationKind.ARROW: "Drag from the start of the arrow to its tip. Esc cancels.",
+    AnnotationKind.LINE: "Drag from one end of the line to the other. Esc cancels.",
+    AnnotationKind.RECTANGLE: "Drag from one corner of the rectangle to the other. Esc cancels.",
+}
+"""What the status bar says while a new annotation waits for its place."""
 
 EMPTY_TEXT = "No graphs yet.\nClick Plot to draw this table."
 RECALCULATING = "Recalculating…"
@@ -68,6 +80,16 @@ class GraphPanel(QWidget):
     match_requested = Signal(str)
     """(graph id): *Match style…* was chosen in the graph list's context menu."""
 
+    annotation_changed = Signal(object, str)
+    """(annotation, how: "Move", "Resize", "Change"): an annotation of the graph shown was
+    added or changed."""
+    annotation_deleted = Signal(str)
+    annotation_format_requested = Signal(str)
+    """(annotation id): *Format annotation…*, or a double-click on an arrow, line or
+    rectangle."""
+    hint = Signal(str)
+    """Something to say in the status bar."""
+
     def __init__(
         self,
         document: Document,
@@ -80,6 +102,10 @@ class GraphPanel(QWidget):
         self.engine = engine
         self.table_id: str | None = None
         self.chart: ChartView | None = None
+        self.annotations: AnnotationEditor | None = None
+        """The annotations of the chart (made with it)."""
+        self.text_editor: InlineTitleEditor | None = None
+        """The field of the text annotation being typed."""
         self._copy_action: QAction | None = None
 
         layout = QVBoxLayout(self)
@@ -234,15 +260,102 @@ class GraphPanel(QWidget):
             menu.deleteLater()
 
     def chart_menu(self) -> QMenu | None:
-        """The graph's own menu: *Copy graph*, the registered action (None before the
-        window gives the panel its actions)."""
-        if self._copy_action is None:
+        """The graph's own menu: what can be done with the selected annotation, and *Copy
+        graph*, the registered action (None before the window gives the panel its
+        actions, with no annotation selected)."""
+        annotation = self.annotations.selected if self.annotations is not None else None
+        if self._copy_action is None and annotation is None:
             return None
         menu = QMenu(self)
-        menu.addAction(self._copy_action)
+        if annotation is not None:
+            self._fill_annotation_menu(menu, annotation)
+        if self._copy_action is not None:
+            menu.addAction(self._copy_action)
         return menu
 
+    def _fill_annotation_menu(self, menu: QMenu, annotation: Annotation) -> None:
+        if annotation.kind is AnnotationKind.TEXT:
+            menu.addAction("&Edit text", lambda: self.edit_annotation(annotation.id))
+        menu.addAction(
+            "&Format annotation…", lambda: self.annotation_format_requested.emit(annotation.id)
+        )
+        menu.addSeparator()
+        for anchor, text in (
+            (Anchor.DATA, "Anchor to the &data"),
+            (Anchor.PAGE, "Anchor to the &page"),
+        ):
+            item = menu.addAction(
+                text, functools.partial(self.anchor_annotation, annotation.id, anchor)
+            )
+            item.setCheckable(True)
+            item.setChecked(annotation.anchor is anchor)
+        menu.addSeparator()
+        menu.addAction(
+            f"De&lete {annotation.kind.value}",
+            lambda: self.annotation_deleted.emit(annotation.id),
+        )
+        menu.addSeparator()
+
+    # --- annotations -------------------------------------------------------------------
+
+    def start_annotation(self, kind: AnnotationKind) -> None:
+        """Let the user place a new annotation of ``kind`` on the graph shown."""
+        if self.current_id is None or self.annotations is None:
+            return
+        self.annotations.start(kind)
+        self.hint.emit(PLACE_HINTS[kind])
+
+    def anchor_annotation(self, annotation_id: str, anchor: Anchor) -> None:
+        """Anchor an annotation to the data or the page, where it is now."""
+        spec = self.chart.spec if self.chart is not None else None
+        frame = self.chart.page_frame() if self.chart is not None else None
+        annotation = spec.annotation(annotation_id) if spec is not None else None
+        if annotation is None or frame is None or annotation.anchor is anchor:
+            return
+        self.annotation_changed.emit(anchored(annotation, frame, anchor), "Change")
+
+    def edit_annotation(self, annotation_id: str) -> None:
+        """Edit the text of a text annotation in place; the others open the Format dialog."""
+        editor = self.annotations
+        annotation = editor.spec.annotation(annotation_id) if editor and editor.spec else None
+        if annotation is None:
+            return
+        if annotation.kind is AnnotationKind.TEXT:
+            self._type_text(annotation)
+        else:
+            self.annotation_format_requested.emit(annotation_id)
+
+    def _type_text(self, annotation: Annotation) -> None:
+        """Type the text of ``annotation`` where it is. Left blank, a new one is not added,
+        and one that was there is deleted."""
+        chart, editor = self.chart, self.annotations
+        if chart is None or editor is None or editor.frame is None:
+            return
+        old = (annotation.text, annotation.spans)
+
+        def commit(text: str, spans: tuple[TextSpan, ...], _step: int) -> None:
+            if (text, spans) == old:
+                return
+            if text.strip():
+                changed = replace(annotation, text=text, spans=spans)
+                self.annotation_changed.emit(changed, "Edit")
+                editor.select(annotation.id)
+            elif old[0]:
+                self.annotation_deleted.emit(annotation.id)
+
+        box = editor.text_box(annotation)
+        at = QRectF(
+            chart.from_page((box.left, box.top)), chart.from_page((box.right, box.bottom))
+        ).toRect()
+        self.text_editor = InlineTitleEditor(
+            chart, at, "Annotation text", commit, restore_focus=chart.plot_widget
+        )
+        self.text_editor.open(*old, "Type a text")
+
     def _show_chart_menu(self, pos: QPoint) -> None:
+        if self.annotations is not None:
+            self.annotations.cancel()
+            self.annotations.select_at(QPointF(pos))
         menu = self.chart_menu()
         if menu is not None and self.chart is not None:
             self._exec_menu(menu, self.chart.mapToGlobal(pos))
@@ -291,6 +404,7 @@ class GraphPanel(QWidget):
 
     def _ensure_chart(self) -> ChartView:
         if self.chart is None:
+            from curvis.charts.render_qt.annotation_editor import AnnotationEditor
             from curvis.charts.render_qt.chart_view import ChartView
 
             self.chart = ChartView(self.stack)
@@ -303,7 +417,18 @@ class GraphPanel(QWidget):
             self.chart.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.chart.customContextMenuRequested.connect(self._show_chart_menu)
             self.stack.addWidget(self.chart)
+            editor = self.annotations = AnnotationEditor(self.chart)
+            editor.added.connect(lambda a: self.annotation_changed.emit(a, "Add"))
+            editor.changed.connect(self.annotation_changed)
+            editor.deleted.connect(self.annotation_deleted)
+            editor.text_placed.connect(self._type_text)
+            editor.edit_requested.connect(self.edit_annotation)
+            editor.tool_changed.connect(self._on_tool_changed)
         return self.chart
+
+    def _on_tool_changed(self) -> None:
+        if self.annotations is not None and self.annotations.tool is None:
+            self.hint.emit("")  # placed or cancelled
 
     def _show(self) -> None:
         graph_id = self.current_id

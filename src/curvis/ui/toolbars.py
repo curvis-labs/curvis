@@ -67,6 +67,7 @@ TABLE_BUTTONS: tuple[Button | None, ...] = (
 GRAPH_BUTTONS: tuple[Button, ...] = (
     Button("graph.type", "graph_type", "Change graph type"),
     Button("graph.comparisons", "comparisons", "Show comparisons"),
+    Button("graph.annotate", "annotate", "Annotate graph"),
     Button("graph.format", "format_graph", "Format graph"),
     Button("graph.match_style", "match_style", "Match style"),
     Button("graph.delete", "delete_graph", "Delete graph"),

@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.spec import ChartFamily, ChartVariant
+from curvis.charts.spec import AnnotationKind, ChartFamily, ChartVariant
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
@@ -127,6 +127,7 @@ SELECT_TO_GROUP = "Select columns to group"
 SELECT_FOR_CATEGORY = "Select columns to set their category"
 NO_GRAPH = "There is no graph to delete"
 NO_GRAPH_TO_FORMAT = "There is no graph to format"
+NO_GRAPH_TO_ANNOTATE = "There is no graph to annotate"
 NO_GRAPH_TO_COPY = "There is no graph to copy"
 NO_GRAPH_TO_EXPORT = "There is no graph to export"
 NO_GRAPH_TO_CHANGE = "There is no graph to change"
@@ -149,6 +150,14 @@ NO_ANALYSIS = {
 }
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
+
+ANNOTATE_ACTIONS = {
+    "graph.annotate.text": (AnnotationKind.TEXT, "Add &text"),
+    "graph.annotate.arrow": (AnnotationKind.ARROW, "Add &arrow"),
+    "graph.annotate.line": (AnnotationKind.LINE, "Add &line"),
+    "graph.annotate.rectangle": (AnnotationKind.RECTANGLE, "Add &rectangle"),
+}
+"""The kinds of annotation of the *Annotate graph* menu."""
 
 ANALYSIS_ACTIONS = ("analyze.edit", "analyze.delete")
 """Actions that need an analysis shown in the Results panel."""
@@ -642,6 +651,14 @@ class MainWindow(QMainWindow):
         self.comparisons_menu = QMenu("Show &comparisons", self)
         self.comparisons_menu.aboutToShow.connect(self._fill_comparisons_menu)
         comparisons.setMenu(self.comparisons_menu)
+        annotate = r.register(
+            "graph.annotate", "&Annotate graph", self.show_annotate_menu, category="Graph"
+        )
+        self.annotate_menu = QMenu("&Annotate graph", self)
+        for action_id, (kind, text) in ANNOTATE_ACTIONS.items():
+            r.register(action_id, text, self._annotate_call(kind), category="Annotate graph")
+            self.annotate_menu.addAction(r.action(action_id))
+        annotate.setMenu(self.annotate_menu)
         r.register(
             "view.results",
             "&Results panel",
@@ -808,6 +825,7 @@ class MainWindow(QMainWindow):
                 a("graph.comparisons"),
                 a("graph.rename"),
                 a("graph.legend_labels"),
+                a("graph.annotate"),
                 a("graph.format"),
                 a("graph.match_style"),
                 a("graph.copy"),
@@ -1353,6 +1371,19 @@ class MainWindow(QMainWindow):
         else:
             self.comparisons_menu.popup(QCursor.pos())
 
+    def _annotate_call(self, kind: AnnotationKind) -> Callable[[], None]:
+        return self._tab_call(functools.partial(DocumentTab.add_annotation, kind=kind))
+
+    def show_annotate_menu(self) -> None:
+        """Open the annotations menu under the panel's button (or at the pointer)."""
+        tab = self.current_tab
+        action = self.registry.action("graph.annotate")
+        button = tab.graph_panel.toolbar.widgetForAction(action) if tab is not None else None
+        if button is not None and button.isVisible():
+            self.annotate_menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+        else:
+            self.annotate_menu.popup(QCursor.pos())
+
     def _fill_comparisons_menu(self) -> None:
         """The analyses of the graph's table whose comparisons it can show (the one it
         shows checked), and *Hide comparisons*."""
@@ -1581,6 +1612,8 @@ class MainWindow(QMainWindow):
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),
             ("graph.format", NO_GRAPH_TO_FORMAT),
+            ("graph.annotate", NO_GRAPH_TO_ANNOTATE),
+            *((action_id, NO_GRAPH_TO_ANNOTATE) for action_id in ANNOTATE_ACTIONS),
             ("graph.copy", NO_GRAPH_TO_COPY),
             ("graph.export", NO_GRAPH_TO_EXPORT),
             ("graph.type", NO_GRAPH_TO_CHANGE),

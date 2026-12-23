@@ -66,7 +66,7 @@ from curvis.ui.dialogs import (
     secondary_label,
     size_simple,
 )
-from curvis.ui.format_dialog import FormatDialog
+from curvis.ui.format_dialog import ANNOTATIONS, FormatDialog
 
 STYLE_FILTER = f"Curvis styles (*{STYLE_FILE_SUFFIX})"
 PATTERN_NOTE = "Further series continue the pattern"
@@ -323,6 +323,7 @@ class EditStyleDialog(FormatDialog):
             p_label=found.p_label if shows else base.p_label,
             show_ns=found.show_ns if shows else base.show_ns,
             has_comparisons=base.has_comparisons or shows,
+            annotations=base.annotations,
         )
 
     def edited_style(self) -> GraphStyle:
@@ -400,6 +401,8 @@ class EditStyleDialog(FormatDialog):
                 shown = label.widget() if label is not None else None
                 if isinstance(shown, QLabel) and shown.buddy() is self.axis_from:
                     form.setRowVisible(i, False)
+        # The annotations of the graph drawn are not the style's. It keeps the looks it has.
+        self.tabs.setTabVisible(ANNOTATIONS, False)
         for hidden in (self.axis_labels, self.in_legend):
             hidden.setVisible(False)
 

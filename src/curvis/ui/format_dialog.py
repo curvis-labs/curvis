@@ -5,9 +5,11 @@ A workbench dialog (docs/DESIGN.md §1, mockup in docs/mockups/index.html, board
 - the sections as tabs: **Graph** (title, graph type, size, legend, and for bar-family graphs the
   clusters of category groups, individual values, violin ends and histogram bins),
   **Axes**, **Series** and **Colors and text** (color scheme, palette editor, chart
-  font and text size), each with one sentence on what it changes;
+  font and text size) and **Annotations** (curvis.ui.annotations_page),
+  each with one sentence on what it changes;
 - the items to format on the left (the axes; the series, several at once, with Add…,
-  Remove, Move up and Move down), their options on the right. Graph and Colors and text
+  Remove, Move up and Move down; the annotations, one at a time), their options on the
+  right. Graph and Colors and text
   have nothing to pick, so their options take the left column;
 - the **preview** on the right: the Graph panel's renderer drawing the edited spec.
   Options that change what is plotted (scales, error bars, series) recompute the plot
@@ -151,6 +153,7 @@ from curvis.charts.spec import (
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
 from curvis.data import series as _table_series
+from curvis.ui.annotations_page import AnnotationsPage
 from curvis.ui.dialogs import (
     FIELD_WIDTH,
     SPACING,
@@ -172,14 +175,15 @@ if TYPE_CHECKING:
     from curvis.charts.render_qt.chart_view import ChartView
     from curvis.compute import Scheduler
 
-GRAPH, AXES, SERIES, COLORS = range(4)
-SECTIONS = ("Graph", "Axes", "Series", "Colors and text")
+GRAPH, AXES, SERIES, COLORS, ANNOTATIONS = range(5)
+SECTIONS = ("Graph", "Axes", "Series", "Colors and text", "Annotations")
 DESCRIPTIONS = (
     "The name, title, type, size and legend of the graph.",
     "Titles, ranges, labels and scales of the axes.",
     "Symbols, lines, colors, error bars, fitted curves and comparisons. Select several "
     "series to change them together.",
     "The colors, the font, and the size and style of the graph's text.",
+    "Texts, arrows, lines and rectangles drawn over the graph.",
 )
 MIXED = "Mixed"
 AUTO = "Auto"
@@ -651,8 +655,14 @@ class FormatDialog(QDialog):
         self.left_stack.addWidget(self._build_axes_page())
         self.left_stack.addWidget(self._build_series_page())
         self.left_stack.addWidget(self._build_colors())
+        preview = self._build_preview()
+        self.annotations_page = AnnotationsPage(
+            lambda: self.spec, self._apply, self.preview.page_frame, self._ask_annotation_color
+        )
+        self.annotations_page.problem_changed.connect(self._on_annotation_problem)
+        self.left_stack.addWidget(self.annotations_page)
         left.addWidget(self.left_stack, 1)
-        right.addWidget(self._build_preview(), 1)
+        right.addWidget(preview, 1)
         self.tabs.currentChanged.connect(self._on_section_changed)
 
     def _build_graph(self) -> QGroupBox:
@@ -1839,7 +1849,27 @@ class FormatDialog(QDialog):
         elif section == SERIES:
             self.options.setCurrentIndex(0)
             self._load_series_options()
+        elif section == ANNOTATIONS:
+            self.annotations_page.load()  # the palette or the axes may have changed
         self._set_focus_order(section)
+
+    def show_annotation(self, annotation_id: str) -> None:
+        """Open on the annotation with this id."""
+        self.set_section(ANNOTATIONS)
+        self.annotations_page.load(annotation_id)
+        self.annotations_page.list.setFocus()
+
+    def _on_annotation_problem(self, problem: str) -> None:
+        if problem:
+            self._problems["annotations"] = problem
+        elif self._problems.pop("annotations", None) is None:
+            return
+        self._show_problem()
+
+    def _ask_annotation_color(self, start: QColor) -> str | None:
+        """Ask for the colour of an annotation (tests replace this)."""
+        color = QColorDialog.getColor(start, self, "Annotation color")
+        return color.name() if color.isValid() else None
 
     def _set_focus_order(self, section: int) -> None:
         widgets: list[QWidget] = [self.tabs]
@@ -1912,6 +1942,8 @@ class FormatDialog(QDialog):
                 self.comparison_label,
                 self.show_ns,
             ]
+        elif section == ANNOTATIONS:
+            widgets += self.annotations_page.focus_order()
         else:
             widgets += [self.scheme_combo, self.edit_colors, self.font_combo, self.text_size]
             for element in TextElement:
@@ -2894,6 +2926,7 @@ class FormatDialog(QDialog):
             "break": self.break_error,
             "lines": self.lines_error,
             "fill": self.fill_error,
+            "annotations": self.annotations_page.error,
         }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 

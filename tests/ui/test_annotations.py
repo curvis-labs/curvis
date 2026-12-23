@@ -1,0 +1,410 @@
+"""Annotations on the Graph panel (step 10.3): adding, picking, moving, resizing, typing and
+deleting them, with the mouse and from the keyboard, each as one undo step."""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import QApplication, QMenu
+from pytestqt.qtbot import QtBot
+
+from curvis.charts.render_qt.annotation_editor import AnnotationEditor
+from curvis.charts.render_qt.chart_view import ChartView
+from curvis.charts.spec import (
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    AnnotationStyle,
+    ChartFamily,
+    ChartSpec,
+)
+from curvis.core import AddTable, set_annotation
+from curvis.ui.document_tab import DocumentTab
+from curvis.ui.graph_panel import PLACE_HINTS
+from curvis.ui.main_window import ANNOTATE_ACTIONS, MainWindow
+from tests.ui.test_graph_panel import settle
+from tests.unit.charts_tables import replicate_table
+
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+NONE = Qt.KeyboardModifier.NoModifier
+
+
+@pytest.fixture
+def tab(window: MainWindow, qtbot: QtBot) -> DocumentTab:
+    tab = window.new_document()
+    tab.document.execute(AddTable(replicate_table(), 0))
+    tab.plot(ChartFamily.XY)
+    settle(qtbot, tab)
+    return tab
+
+
+def chart(tab: DocumentTab) -> ChartView:
+    assert tab.graph_panel.chart is not None
+    return tab.graph_panel.chart
+
+
+def editor(tab: DocumentTab) -> AnnotationEditor:
+    assert tab.graph_panel.annotations is not None
+    return tab.graph_panel.annotations
+
+
+def graph(tab: DocumentTab) -> ChartSpec:
+    return tab.document.graphs[0]
+
+
+def undo_text(tab: DocumentTab) -> str | None:
+    return tab.document.undo_stack.undo_text
+
+
+def at(tab: DocumentTab, x: float, y: float) -> QPointF:
+    """A place in the chart, as shares of the plot from its top left corner."""
+    rect = chart(tab).plot_rect()
+    return QPointF(rect.left() + x * rect.width(), rect.top() + y * rect.height())
+
+
+def on(tab: DocumentTab, x: float, y: float) -> QPointF:
+    """Where the values ``x``, ``y`` are in the chart."""
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    return chart(tab).from_page(frame.to_page((x, y), Anchor.DATA))
+
+
+def mouse(
+    tab: DocumentTab,
+    kind: QEvent.Type,
+    position: QPointF,
+    modifiers: Qt.KeyboardModifier = NONE,
+) -> None:
+    view = chart(tab).plot_widget
+    local = position - QPointF(view.pos())
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    button = none if kind == QEvent.Type.MouseMove else left
+    buttons = none if kind == QEvent.Type.MouseButtonRelease else left
+    QApplication.sendEvent(
+        view.viewport(),
+        QMouseEvent(
+            kind, local, QPointF(view.viewport().mapToGlobal(local)), button, buttons, modifiers
+        ),
+    )
+
+
+def drag(
+    tab: DocumentTab, start: QPointF, end: QPointF, modifiers: Qt.KeyboardModifier = NONE
+) -> None:
+    mouse(tab, QEvent.Type.MouseButtonPress, start)
+    mouse(tab, QEvent.Type.MouseMove, (start + end) / 2, modifiers)
+    mouse(tab, QEvent.Type.MouseMove, end, modifiers)
+    mouse(tab, QEvent.Type.MouseButtonRelease, end, modifiers)
+
+
+def click(tab: DocumentTab, position: QPointF) -> None:
+    mouse(tab, QEvent.Type.MouseButtonPress, position)
+    mouse(tab, QEvent.Type.MouseButtonRelease, position)
+
+
+def key(tab: DocumentTab, code: Qt.Key, modifiers: Qt.KeyboardModifier = NONE) -> None:
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+        QApplication.sendEvent(chart(tab).plot_widget, QKeyEvent(kind, code, modifiers))
+
+
+def add(tab: DocumentTab, *annotations: Annotation) -> None:
+    for annotation in annotations:
+        tab.document.execute(set_annotation(tab.document, graph(tab).id, annotation))
+
+
+def arrow(**options: object) -> Annotation:
+    return Annotation(AnnotationKind.ARROW, 20.0, 40.0, 60.0, 30.0, **options)  # type: ignore[arg-type]
+
+
+# --- adding ------------------------------------------------------------------------------
+
+
+def test_every_kind_can_be_added_from_the_menu_and_the_palette(
+    window: MainWindow, tab: DocumentTab
+) -> None:
+    entries = {e.id for e in window.registry.entries()}
+    assert set(ANNOTATE_ACTIONS) <= entries
+    for action_id, (kind, _text) in ANNOTATE_ACTIONS.items():
+        window.registry.action(action_id).trigger()
+        assert editor(tab).tool is kind
+        editor(tab).cancel()
+    assert graph(tab).annotations == ()
+
+
+def test_the_actions_need_a_graph(window: MainWindow) -> None:
+    window.new_document()
+    for action_id in ("graph.annotate", *ANNOTATE_ACTIONS):
+        action = window.registry.action(action_id)
+        assert not action.isEnabled()
+    tip = window.registry.action("graph.annotate").toolTip()
+    assert "There is no graph to annotate" in tip
+
+
+def test_drawing_an_arrow(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> None:
+    hints: list[str] = []
+    tab.message.connect(hints.append)
+    window.registry.action("graph.annotate.arrow").trigger()
+    assert hints[-1] == PLACE_HINTS[AnnotationKind.ARROW]
+    drag(tab, on(tab, 20, 40), on(tab, 60, 30))
+    [added] = graph(tab).annotations
+    assert added.kind is AnnotationKind.ARROW
+    assert added.anchor is Anchor.DATA  # the default
+    assert added.points == (
+        (pytest.approx(20, abs=0.5), pytest.approx(40, abs=0.5)),
+        (pytest.approx(60, abs=0.5), pytest.approx(30, abs=0.5)),
+    )
+    assert undo_text(tab) == "Add arrow"
+    assert editor(tab).tool is None and editor(tab).selected == added
+    settle(qtbot, tab)
+    assert editor(tab).selected == added
+    tab.document.undo_stack.undo()
+    settle(qtbot, tab)
+    assert graph(tab).annotations == () and editor(tab).selected is None
+
+
+def test_a_click_adds_one_of_a_default_size(tab: DocumentTab) -> None:
+    tab.add_annotation(AnnotationKind.RECTANGLE)
+    click(tab, at(tab, 0.5, 0.5))
+    [added] = graph(tab).annotations
+    assert added.x != added.x2 and added.y != added.y2
+
+
+def test_enter_adds_it_in_the_middle_and_esc_cancels(tab: DocumentTab) -> None:
+    tab.add_annotation(AnnotationKind.LINE)
+    key(tab, Qt.Key.Key_Escape)
+    assert editor(tab).tool is None and graph(tab).annotations == ()
+    tab.add_annotation(AnnotationKind.LINE)
+    key(tab, Qt.Key.Key_Return)
+    [added] = graph(tab).annotations
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    (x, y), (x2, y2) = frame.points(added)
+    assert ((x + x2) / 2, (y + y2) / 2) == pytest.approx(frame.plot.center, abs=1)
+
+
+def test_one_drawn_outside_the_plot_is_anchored_to_the_page(tab: DocumentTab) -> None:
+    tab.add_annotation(AnnotationKind.LINE)
+    drag(tab, at(tab, 0.2, 1.1), at(tab, 0.6, 1.1))
+    assert graph(tab).annotations[0].anchor is Anchor.PAGE
+
+
+def test_shift_draws_a_level_line(tab: DocumentTab) -> None:
+    tab.add_annotation(AnnotationKind.LINE)
+    drag(tab, at(tab, 0.2, 0.5), at(tab, 0.7, 0.53), SHIFT)
+    [line] = graph(tab).annotations
+    assert line.y == line.y2 and line.x != line.x2
+
+
+def test_typing_a_text(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.TEXT)
+    click(tab, on(tab, 50, 40))
+    field = tab.graph_panel.text_editor
+    assert field is not None and graph(tab).annotations == ()  # nothing yet
+    qtbot.keyClicks(field.edit, "Peak")
+    field.commit()
+    [text] = graph(tab).annotations
+    assert text.text == "Peak"
+    assert (text.x, text.y) == (pytest.approx(50, abs=0.5), pytest.approx(40, abs=0.5))
+    assert undo_text(tab) == "Add text 'Peak'"
+    settle(qtbot, tab)
+    tab.graph_panel.edit_annotation(text.id)
+    field = tab.graph_panel.text_editor
+    assert field is not None and field.edit.text() == "Peak"
+    field.edit.setText("Top")
+    field.commit()
+    assert graph(tab).annotations[0].text == "Top" and undo_text(tab) == "Edit text 'Top'"
+
+
+def test_a_text_left_blank_is_not_added_or_goes(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.TEXT)
+    click(tab, at(tab, 0.5, 0.5))
+    assert tab.graph_panel.text_editor is not None
+    tab.graph_panel.text_editor.commit()
+    assert graph(tab).annotations == ()
+    old = Annotation(AnnotationKind.TEXT, 50.0, 40.0, text="Peak")
+    add(tab, old)
+    settle(qtbot, tab)
+    tab.graph_panel.edit_annotation(old.id)
+    tab.graph_panel.text_editor.edit.setText("  ")
+    tab.graph_panel.text_editor.commit()
+    assert graph(tab).annotations == () and undo_text(tab) == "Delete text 'Peak'"
+
+
+# --- changing ----------------------------------------------------------------------------
+
+
+def test_dragging_moves_and_one_undo_puts_it_back(tab: DocumentTab, qtbot: QtBot) -> None:
+    old = arrow()
+    add(tab, old)
+    settle(qtbot, tab)
+    drag(tab, on(tab, 40, 35), on(tab, 50, 45))
+    [moved] = graph(tab).annotations
+    assert moved.points == (
+        (pytest.approx(30, abs=1), pytest.approx(50, abs=1)),
+        (pytest.approx(70, abs=1), pytest.approx(40, abs=1)),
+    )
+    assert undo_text(tab) == "Move arrow"
+    # What is shown is already the new place, also before the graph is drawn again.
+    shown = chart(tab).annotations.spec
+    assert shown is not None and shown.annotations == (moved,)
+    tab.document.undo_stack.undo()
+    assert graph(tab).annotations == (old,)
+
+
+def test_dragging_a_handle_resizes(tab: DocumentTab, qtbot: QtBot) -> None:
+    add(tab, arrow())
+    settle(qtbot, tab)
+    click(tab, on(tab, 40, 35))
+    assert undo_text(tab) == "Add arrow"  # a click changes nothing
+    drag(tab, on(tab, 60, 30), on(tab, 80, 50))
+    [changed] = graph(tab).annotations
+    assert (changed.x, changed.y) == (20.0, 40.0)
+    assert (changed.x2, changed.y2) == (pytest.approx(80, abs=1), pytest.approx(50, abs=1))
+    assert undo_text(tab) == "Resize arrow"
+
+
+def test_the_one_on_top_is_picked_and_the_inside_of_an_empty_rectangle_is_not(
+    tab: DocumentTab, qtbot: QtBot
+) -> None:
+    box = Annotation(AnnotationKind.RECTANGLE, 10.0, 60.0, 90.0, 20.0)
+    filled = Annotation(
+        AnnotationKind.RECTANGLE, 30.0, 50.0, 70.0, 30.0, style=AnnotationStyle(fill="#ffcc00")
+    )
+    add(tab, box, filled)
+    settle(qtbot, tab)
+    view = editor(tab)
+    assert view.at(on(tab, 50, 40)) == filled
+    assert view.at(on(tab, 20, 25)) is None
+    assert view.at(on(tab, 10, 40)) == box
+    click(tab, on(tab, 50, 40))
+    assert view.selected == filled
+    click(tab, on(tab, 20, 25))
+    assert view.selected is None
+
+
+def test_the_keyboard_does_it_all(tab: DocumentTab, qtbot: QtBot) -> None:
+    first, second = arrow(), Annotation(AnnotationKind.LINE, 10.0, 20.0, 90.0, 20.0)
+    add(tab, first, second)
+    settle(qtbot, tab)
+    view = chart(tab).plot_widget
+    view.setFocus(Qt.FocusReason.TabFocusReason)
+    if not view.hasFocus():
+        editor(tab).select(first.id)
+    assert editor(tab).selected == first
+    key(tab, Qt.Key.Key_Tab)
+    assert editor(tab).selected == second
+    count = len(tab.document.change_log)
+    for _ in range(3):  # held down: presses, then one release
+        QApplication.sendEvent(view, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Up, SHIFT))
+    QApplication.sendEvent(view, QKeyEvent(QEvent.Type.KeyRelease, Qt.Key.Key_Up, SHIFT))
+    assert len(tab.document.change_log) == count + 1 and undo_text(tab) == "Move line"
+    moved = graph(tab).annotations[1]
+    assert moved.y == moved.y2 > 20 and (moved.x, moved.x2) == (10.0, 90.0)
+    override = QKeyEvent(QEvent.Type.ShortcutOverride, Qt.Key.Key_Delete, NONE)
+    override.ignore()
+    QApplication.sendEvent(view, override)
+    assert override.isAccepted()  # not "Clear cells" of the table
+    key(tab, Qt.Key.Key_Delete)
+    assert graph(tab).annotations == (first,) and undo_text(tab) == "Delete line"
+
+
+def test_tab_leaves_the_graph_after_the_last(tab: DocumentTab, qtbot: QtBot) -> None:
+    add(tab, arrow())
+    settle(qtbot, tab)
+    view = editor(tab)
+    view.select(graph(tab).annotations[0].id)
+    assert view._step(1) is False  # the focus goes on
+    assert view.selected is None
+
+
+def test_enter_and_a_double_click_open_the_options(
+    tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from curvis.ui.format_dialog import ANNOTATIONS, FormatDialog
+
+    opened: list[tuple[int, str]] = []
+
+    def look(_self: DocumentTab, dialog: FormatDialog) -> bool:
+        chosen = dialog.annotations_page.selected
+        opened.append((dialog.tabs.currentIndex(), chosen.id if chosen is not None else ""))
+        return False
+
+    monkeypatch.setattr(DocumentTab, "_exec_dialog", look)
+    add(tab, Annotation(AnnotationKind.LINE, 10.0, 20.0, 90.0, 20.0), arrow())
+    settle(qtbot, tab)
+    second = graph(tab).annotations[1]
+    editor(tab).select(second.id)
+    key(tab, Qt.Key.Key_Return)
+    mouse(tab, QEvent.Type.MouseButtonDblClick, on(tab, 40, 35))
+    assert opened == [(ANNOTATIONS, second.id)] * 2
+
+
+def test_the_menu_anchors_and_deletes(
+    tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add(tab, arrow())
+    settle(qtbot, tab)
+    panel = tab.graph_panel
+    menus: list[list[str]] = []
+
+    def pick(text: str) -> None:
+        def run(menu: QMenu, _pos: object) -> None:
+            actions = {a.text().replace("&", ""): a for a in menu.actions() if a.text()}
+            menus.append(list(actions))
+            actions[text].trigger()
+
+        monkeypatch.setattr(panel, "_exec_menu", run)
+        panel._show_chart_menu(on(tab, 40, 35).toPoint())
+
+    before = chart(tab).page_frame()
+    assert before is not None
+    places = before.points(graph(tab).annotations[0])
+    pick("Anchor to the page")
+    [changed] = graph(tab).annotations
+    assert changed.anchor is Anchor.PAGE and undo_text(tab) == "Anchor arrow to the page"
+    for old, new in zip(places, before.points(changed), strict=True):
+        assert new == pytest.approx(old, abs=0.1)  # it stays where it is
+    settle(qtbot, tab)
+    pick("Delete arrow")
+    assert graph(tab).annotations == ()
+    assert menus[0] == [
+        "Format annotation…",
+        "Anchor to the data",
+        "Anchor to the page",
+        "Delete arrow",
+        "Copy graph",
+    ]
+
+
+def test_only_the_annotations_are_drawn_again(tab: DocumentTab, qtbot: QtBot) -> None:
+    items = chart(tab)._xy_parts
+    add(tab, arrow())
+    settle(qtbot, tab)
+    drawn = chart(tab).annotations.spec
+    assert drawn is not None and len(drawn.annotations) == 1
+    assert chart(tab)._xy_parts is items
+
+
+def test_a_data_annotation_follows_the_axis_and_a_page_one_stays(
+    tab: DocumentTab, qtbot: QtBot
+) -> None:
+    from dataclasses import replace
+
+    from curvis.core import edit_graph
+
+    on_data = arrow()
+    on_page = Annotation(AnnotationKind.LINE, 0.4, 0.4, 0.6, 0.4, anchor=Anchor.PAGE)
+    add(tab, on_data, on_page)
+    settle(qtbot, tab)
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    before = [frame.points(a) for a in (on_data, on_page)]
+    spec = graph(tab)
+    wider = replace(spec, x_axis=replace(spec.x_axis, minimum=0.0, maximum=200.0))
+    tab.document.execute(edit_graph(tab.document, wider, "Format graph"))
+    settle(qtbot, tab)
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    assert frame.points(on_data)[1][0] < before[0][1][0] - 5
+    assert frame.points(on_page) == before[1]
