@@ -37,6 +37,11 @@ version opens in every later version.
   calculated again when the results change. Right-click a number in the results and pick *Make
   constant from result…*, or click the button beside *Value* in the Constants dialog. The uncertainty of the value is not carried into what is calculated with it.
   Projects are saved in format 34; older projects open unchanged.
+- **Layouts**: put several graphs on one page for a figure (*New layout* in the File and Graph
+  menus). Drag graphs from the side panel, then move, resize, align and distribute them, with
+  the mouse, the keyboard or in millimeters. Each graph is redrawn at the size of its panel, so
+  its text keeps its size, and it follows the data. Pages are 85 or 180 mm wide, A4, Letter or
+  your own size.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
   together. The right axis has its own title, range, scale, ticks, number format and break,
