@@ -32,8 +32,10 @@ from dataclasses import replace
 import numpy as np
 
 from curvis.analysis.base import Analysis, Family, rows_match_x, x_column_id
+from curvis.charts.axes import is_grouped
 from curvis.charts.colors import CURVIS, ColorScheme, recolored
 from curvis.charts.grouping import Entry, grouped_layout
+from curvis.charts.legend_labels import LegendItem
 from curvis.charts.spec import (
     DISTRIBUTION_VARIANTS,
     GROUPABLE_VARIANTS,
@@ -686,6 +688,16 @@ def group_entries(spec: ChartSpec, table: Table) -> list[Entry]:
         category = categories.get(known.category_id or "") if known is not None else None
         entries.append(Entry(s.source, name, category))
     return entries
+
+
+def legend_items(spec: ChartSpec, table: Table) -> list[LegendItem]:
+    """The entries the legend of ``spec`` can list, from ``table``: one per series, or per
+    colour of a grouped graph."""
+    if is_grouped(spec):
+        found = grouped_layout(group_entries(spec, table), spec.grouping)
+        return [(found.sources(key), name) for key, name in found.legend()]
+    names = graph_series_names(table, spec)
+    return [((s.source,), names.get(s.source, "")) for s in spec.series]
 
 
 def grouped_color_indexes(entries: Sequence[Entry], grouping: Grouping) -> list[int]:

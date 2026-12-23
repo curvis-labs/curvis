@@ -134,6 +134,7 @@ class Label:
 @dataclass(frozen=True)
 class LegendEntry:
     name: str
+    """The entry's own name (a label typed for it: curvis.charts.legend_labels)."""
     color: str
     fill_alpha: float = 1.0
     edge: str | None = None
@@ -141,6 +142,8 @@ class LegendEntry:
     symbol: Symbol | None = None
     """A symbol instead of a patch."""
     size_pt: float = 7.0
+    sources: tuple[str, ...] = ()
+    """The series the entry stands for."""
 
 
 @dataclass(frozen=True)
@@ -378,7 +381,8 @@ def _histogram(spec: ChartSpec, data: ChartData) -> Marks:
             marks.shapes.append(Rect(x0, 0.0, x1, float(count), color, alpha, ink, AXIS_WIDTH_PT))
             marks.hits.append(Hit(x0, 0.0, x1, float(count), source, k))
         if spec.show_legend and styles[source].in_legend:
-            marks.legend.append(LegendEntry(names.get(source, ""), color, alpha, ink))
+            name = names.get(source, "")
+            marks.legend.append(LegendEntry(name, color, alpha, ink, sources=(source,)))
     return marks
 
 
@@ -405,7 +409,11 @@ def _qq(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
         for k, (x, y) in enumerate(zip(q.actual.tolist(), q.predicted.tolist(), strict=True)):
             marks.hits.append(Hit(x - dx, y - dy, x + dx, y + dy, q.source, k))
         if spec.show_legend and style.in_legend:
-            marks.legend.append(LegendEntry(q.name, style.color, symbol=symbol, size_pt=style.size))
+            marks.legend.append(
+                LegendEntry(
+                    q.name, style.color, symbol=symbol, size_pt=style.size, sources=(q.source,)
+                )
+            )
     return marks
 
 
@@ -419,11 +427,13 @@ def _category_legend(marks: Marks, spec: ChartSpec, data: ChartData, layout: Axe
     ink = spec.palette.ink
     scatter = spec.variant is ChartVariant.COLUMN_SCATTER
 
-    def entry(name: str, style: SeriesSpec) -> LegendEntry:
+    def entry(name: str, style: SeriesSpec, sources: tuple[str, ...]) -> LegendEntry:
         if scatter:
             symbol = style.symbol if style.symbol is not Symbol.NONE else Symbol.CIRCLE
-            return LegendEntry(name, style.color, symbol=symbol, size_pt=style.size)
-        return LegendEntry(name, style.color, edge=ink)
+            return LegendEntry(
+                name, style.color, symbol=symbol, size_pt=style.size, sources=sources
+            )
+        return LegendEntry(name, style.color, edge=ink, sources=sources)
 
     if is_grouped(spec):
         found = grouped_layout(grouped_entries(spec, data), spec.grouping)
@@ -435,11 +445,11 @@ def _category_legend(marks: Marks, spec: ChartSpec, data: ChartData, layout: Axe
             listed[p.color_key] = listed.get(p.color_key, False) or style.in_legend
         for key, name in found.legend():
             if listed.get(key):
-                marks.legend.append(entry(name, first[key]))
+                marks.legend.append(entry(name, first[key], found.sources(key)))
         return
     for c in data.categories:
         if c.source in layout.positions and styles[c.source].in_legend:
-            marks.legend.append(entry(c.name, styles[c.source]))
+            marks.legend.append(entry(c.name, styles[c.source], (c.source,)))
 
 
 # --- spreading values ----------------------------------------------------------------

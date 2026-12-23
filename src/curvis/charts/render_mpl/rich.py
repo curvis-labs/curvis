@@ -91,6 +91,7 @@ def _rich_class() -> type[Any]:
     class RichText(base):  # type: ignore[misc]
         rich_lines: tuple[tuple[Run, ...], ...] = ()
         font: ChartFont | None = None
+        plain_height = False
 
         def line_metrics(self, renderer: Any, line: str) -> tuple[float, float, float] | None:
             """(width, height, descent) in pixels of the line whose plain text is ``line``,
@@ -104,6 +105,12 @@ def _rich_class() -> type[Any]:
             assert self.font is not None
             em = em_px(self)
             _placed, width = place_line(runs, measure_with(renderer, self._fontproperties, em))
+            if self.plain_height:
+                # Matplotlib's height of a line of plain text without tall letters.
+                _w, height, below = renderer.get_text_width_height_descent(
+                    "lp", self._fontproperties, ismath=False
+                )
+                return width * em, height, below
             ascent, descent = line_extent(runs, self.font.ascent_em, self.font.descent_em)
             return width * em, (ascent + descent) * em, descent * em
 
@@ -154,13 +161,18 @@ def _rich_class() -> type[Any]:
     return RichText
 
 
-def set_rich(text: Any, lines: Sequence[Sequence[Run]], font: ChartFont) -> None:
-    """Draw ``text`` (a Matplotlib ``Text``) as the formatted ``lines``."""
+def set_rich(
+    text: Any, lines: Sequence[Sequence[Run]], font: ChartFont, *, plain_height: bool = False
+) -> None:
+    """Draw ``text`` (a Matplotlib ``Text``) as the formatted ``lines``. ``plain_height``:
+    a line is as high as plain text whatever it holds (a legend's rows are evenly spaced,
+    with room for a superscript between them)."""
     _install()
     if not isinstance(text, _rich_class()):
         text.__class__ = _rich_class()
     text.rich_lines = tuple(tuple(line) for line in lines)
     text.font = font
+    text.plain_height = plain_height
     text.set_text("\n".join(plain_text(line) for line in text.rich_lines))
 
 

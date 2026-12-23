@@ -621,6 +621,29 @@ class Comparisons:
 
 
 @dataclass(frozen=True)
+class LegendLabel:
+    """A name typed for an entry of the legend, shown instead of the entry's own name (of
+    its column, group or category; since 1.7).
+
+    ``sources`` are the series the entry stood for when it was typed: one, or on a grouped
+    graph every series that shares the entry's colour. The label belongs to the entry that
+    has the first of them still drawn, so it survives renaming, and deleting some of them.
+    A grouped graph lists other things than the same graph not grouped, so a label counts
+    only for the ``grouping`` it was typed for, and comes back with it
+    (:mod:`curvis.charts.legend_labels`)."""
+
+    sources: tuple[str, ...]
+    text: str
+    spans: tuple[TextSpan, ...] = ()
+    """The formatted parts of the text (curvis.charts.richtext)."""
+    grouping: Grouping = Grouping.NONE
+
+    @property
+    def runs(self) -> tuple[Run, ...]:
+        return runs_of(self.text, self.spans)
+
+
+@dataclass(frozen=True)
 class ChartSpec:
     """A graph as the document stores it."""
 
@@ -646,6 +669,8 @@ class ChartSpec:
     show_legend: bool = True
     legend_position: LegendPosition = LegendPosition.OUTSIDE
     """Where the legend goes (when the graph shows one)."""
+    legend_labels: tuple[LegendLabel, ...] = ()
+    """Names typed for entries of the legend."""
     analysis_id: str | None = None
     """The analysis the graph draws: the two-way ANOVA of an interaction graph (its series
     are the category groups of the table: one line per level of the second factor), or
@@ -805,6 +830,12 @@ def spec_problem(spec: ChartSpec) -> str | None:
     problem = spans_problem(spec.title, spec.title_spans)
     if problem is not None:
         return problem
+    for label in spec.legend_labels:
+        if not label.sources or not label.text.strip():
+            return "a legend label needs a series and a text"
+        problem = spans_problem(label.text, label.spans)
+        if problem is not None:
+            return problem
     for axis in (spec.x_axis, spec.y_axis):
         problem = spans_problem(axis.title, axis.title_spans) or axis_ticks_problem(axis)
         if problem is not None:
@@ -956,6 +987,15 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         ],
         "show_legend": spec.show_legend,
         "legend_position": spec.legend_position.value,
+        "legend_labels": [
+            {
+                "sources": list(label.sources),
+                "text": label.text,
+                "spans": spans_to_json(label.spans),
+                "grouping": label.grouping.value,
+            }
+            for label in spec.legend_labels
+        ],
         "analysis_id": spec.analysis_id,
         "show_bands": spec.show_bands,
         "grouping": spec.grouping.value,
@@ -1177,6 +1217,10 @@ def spec_from_json(data: Any) -> ChartSpec:
                 obj.get("legend_position", LegendPosition.OUTSIDE),
                 "legend_position",
             ),
+            legend_labels=tuple(
+                _legend_label_from_json(item)
+                for item in _list(obj.get("legend_labels", []), "legend_labels")
+            ),
             analysis_id=_optional_str(obj.get("analysis_id"), "analysis_id"),
             show_bands=_bool(obj.get("show_bands", True), "show_bands"),
             grouping=_enum(Grouping, obj.get("grouping", Grouping.NONE), "grouping"),
@@ -1187,6 +1231,19 @@ def spec_from_json(data: Any) -> ChartSpec:
         )
     except TypeError as exc:  # pragma: no cover - guarded by the checks above
         raise ValueError(str(exc)) from None
+
+
+def _legend_label_from_json(data: Any) -> LegendLabel:
+    obj = _obj(data, "legend label")
+    return LegendLabel(
+        sources=tuple(
+            _str(s, "legend label source")
+            for s in _list(obj.get("sources"), "legend label sources")
+        ),
+        text=_str(obj.get("text"), "legend label text"),
+        spans=spans_from_json(obj.get("spans", []), "legend label spans"),
+        grouping=_enum(Grouping, obj.get("grouping", Grouping.NONE), "legend label grouping"),
+    )
 
 
 def _bins_from_json(data: Any) -> HistogramBins:
