@@ -100,6 +100,9 @@ can calculate with it:
 3. Type a unit if you want one, and click **Add**. The **From** column says where the value
    comes from.
 
+Or start from the results: right-click a number in the Results panel, pick **Make constant
+from result…**, and change the name and unit if you like.
+
 Use the name in formulas and in your own fit equations like any other constant. When the
 results change, everything that uses it is calculated again, with the number at full
 precision, not as it is shown.

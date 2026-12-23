@@ -8,9 +8,9 @@ import math
 
 import numpy as np
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMenu
 from pytestqt.qtbot import QtBot
 
 from curvis.core import AddConstant, Calculation, ProjectConstant, SetCellValue, add_calculation
@@ -240,3 +240,79 @@ def test_deleting_the_analysis_warns_and_the_column_says_why(
     np.testing.assert_array_equal(table.column(column).values, expected)
     dialog.refresh()
     assert cells(dialog)[1] == f"{exact:.6g}"
+
+
+def test_right_click_a_result_to_make_a_constant(
+    qtbot: QtBot, window: MainWindow, tab: DocumentTab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.show()
+    tab.show_results()
+    panel = tab.results_panel
+    action = window.registry.action("analyze.make_constant")
+    assert not action.isEnabled()
+    grid = panel.grids[0]
+    index = grid.model().index(1, 1)
+    offered: list[tuple[str, bool]] = []
+
+    def pick(menu: QMenu, _pos: QPoint) -> None:
+        offered[:] = [(a.text(), a.isEnabled()) for a in menu.actions() if a.text()]
+        if menu.actions()[-1].isEnabled():
+            menu.actions()[-1].trigger()
+
+    editors: list[ConstantEditor] = []
+
+    def enter(editor: ConstantEditor) -> int:
+        editors.append(editor)
+        assert editor.problem == "" and editor.ok.text().replace("&", "") == "Add"
+        assert "Follows" in editor.note.text() and editor.name.selectedText() == editor.name.text()
+        editor.unit.setText("µM")
+        return int(QDialog.DialogCode.Accepted)
+
+    monkeypatch.setattr(panel, "_exec_menu", pick)
+    monkeypatch.setattr(tab, "_exec_dialog", enter)
+
+    def right_click() -> None:
+        pos = grid.visualRect(index).center()
+        QTest.mouseClick(grid.viewport(), Qt.MouseButton.RightButton, pos=pos)
+        if not offered:  # no context menu event of its own on this platform
+            grid.customContextMenuRequested.emit(pos)
+
+    right_click()
+    assert offered == [("&Copy", True), ("Make &constant from result…", True)]
+    constant = tab.document.constants[0]
+    assert constant.link == any_value(tab).ref and constant.unit == "µM"
+    assert constant.name.isidentifier()
+    # The next one gets another name.
+    offered.clear()
+    right_click()
+    assert tab.document.constants[1].name == f"{constant.name}_2"
+    assert tab.document.constants[1].link == constant.link
+    tab.document.undo()
+    tab.document.undo()
+    assert tab.document.constants == []
+
+    # Several cells, or a cell without a number, cannot be one.
+    grid.selectAll()
+    assert not action.isEnabled() and tab.make_constant() is False
+    grid.clearSelection()
+    grid.setCurrentIndex(grid.model().index(1, 0))
+    assert not action.isEnabled()
+    grid.setCurrentIndex(index)
+    assert action.isEnabled()
+    # New results have nothing selected.
+    table = tab.document.tables[0]
+    tab.document.execute(SetCellValue(table.id, table.columns[1].id, 0, 77.0))
+    done(qtbot, tab)
+    assert not action.isEnabled()
+    assert len(editors) == 2
+
+
+def test_suggested_names_avoid_circles(tab: DocumentTab) -> None:
+    values = tab.result_values()
+    assert values is not None
+    ref = any_value(tab).ref
+    first = values.suggested(ref).name
+    values.problem = lambda name, _id: "taken by the equation" if name == first else None
+    assert values.suggested(ref).name == f"{first}_2"
+    values.problem = lambda _name, _id: "a circle whatever the name"
+    assert values.suggested(ref).name  # ends, and the dialog gives the reason

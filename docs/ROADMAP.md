@@ -416,6 +416,7 @@ Added Dec 23, 2026.
 
 **Decided (Dec 23, 2026)**
 - Global constants stay typed numbers: they are shared by all projects.
+- A right-click on a number in the results makes a constant from it.
 - The uncertainty of the value is not carried into what is calculated with it, and the dialog says so.
 - A circle that a later change closes (for example, adding the column to the fit) shows an error where it was closed, until a change opens it.
 - Projects are saved in format 33.

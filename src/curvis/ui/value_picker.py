@@ -343,6 +343,16 @@ class ValueSource:
         finally:
             dialog.deleteLater()
 
+    def ref_in_grid(self, analysis_id: str, section: int, row: int, column: int) -> ValueRef | None:
+        """The link to a cell of the results as they are shown (None: it holds no number)."""
+        result, names = self.results.get(analysis_id), self.document.names_in(analysis_id)
+        if result is None or names is None:
+            return None
+        columns = _grid_columns(result)[section]
+        if column not in columns:  # the stars of a P value
+            return None
+        return ref_at(analysis_id, result, names, section, row, columns.index(column))
+
     def look_up(self, *refs: ValueRef) -> LookedUp:
         return look_up(refs, self.results, self.document.names_in, self.p_display)
 

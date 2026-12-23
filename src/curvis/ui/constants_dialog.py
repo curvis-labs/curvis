@@ -10,6 +10,7 @@ A project constant can take its value from the results of an analysis (SPEC.md, 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -49,6 +50,7 @@ from curvis.ui.value_picker import ValueSource, value_button, value_shortcut
 
 _ID = Qt.ItemDataRole.UserRole
 NO_VALUE = "No value"
+MAX_SUGGESTIONS = 100
 TAKE_TIP = "Take the value from the results"
 INFINITE = "This value is infinite, so it cannot be a constant."
 UNCERTAINTY = "Its uncertainty is not carried into what is calculated with it."
@@ -72,6 +74,18 @@ class ResultValues:
         found = self.source.look_up(ref).values[ref]
         return found.value if found is not None and math.isfinite(found.value) else None
 
+    def suggested(self, ref: ValueRef) -> ProjectConstant:
+        """A new constant that follows ``ref``, with a name that can be used: "Km_Control"."""
+        words = re.sub(r"\W+", "_", self.source.label(ref)).strip("_") or "value"
+        base = words if words[0].isalpha() else f"v_{words.lstrip('_')}"
+        taken = {c.name for c in self.source.document.constants}
+        name, n = base, 2
+        while name in taken or constant_name_problem(name) or self.problem(name, ref.analysis_id):
+            if n > MAX_SUGGESTIONS:  # it is a circle whatever the name; the dialog says so
+                break
+            name, n = f"{base}_{n}", n + 1
+        return ProjectConstant(name, math.nan, link=ref)
+
     def shown(self, ref: ValueRef, missing: str) -> str:
         number = self.number(ref)
         return missing if number is None else f"{number:.6g}"
@@ -79,7 +93,8 @@ class ResultValues:
 
 class ConstantEditor(QDialog):
     """Ask for a constant's name, value and unit. With ``values`` it can take its value from
-    the results; typing a number ends that."""
+    the results; typing a number ends that. ``new``: ``constant`` is a suggestion for one
+    to add."""
 
     def __init__(
         self,
@@ -87,14 +102,16 @@ class ConstantEditor(QDialog):
         constant: ProjectConstant | None = None,
         parent: QWidget | None = None,
         values: ResultValues | None = None,
+        *,
+        new: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.skeleton = DialogSkeleton(self, "Save" if constant else "Add")
+        self.skeleton = DialogSkeleton(self, "Save" if constant and not new else "Add")
         self.name = QLineEdit(constant.name if constant else "")
         self.link = constant.link if constant else None
         """The result it takes its value from (None: the number typed)."""
-        self._first_link, self._values = self.link, values
+        self._first_link, self._values = (None if new else self.link), values
         self.value = QLineEdit(repr(constant.value) if constant and not self.link else "")
         self.unit = QLineEdit(constant.unit if constant else "")
         self.unit.setPlaceholderText("Optional, e.g. 1/s")
@@ -124,6 +141,8 @@ class ConstantEditor(QDialog):
             edit.textChanged.connect(self._validate)
         self.value.textEdited.connect(lambda _text: self._set_link(None))
         self._set_link(self.link)
+        if new:
+            self.name.selectAll()
 
     def pick_value(self) -> None:
         """Ask which calculated value the constant takes."""
