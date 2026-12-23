@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.annotations import Box, PageFrame, TextLine, text_lines, text_size
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
@@ -106,6 +107,8 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.parts import ChartPart
+from curvis.charts.render_qt.annotations import AnnotationsItem
 from curvis.charts.richtext import (
     Run,
     is_formatted,
@@ -119,6 +122,7 @@ from curvis.charts.richtext import (
 from curvis.charts.spec import (
     LINE_VARIANTS,
     XY_VARIANTS,
+    Annotation,
     ChartFamily,
     ChartSpec,
     ChartVariant,
@@ -261,6 +265,12 @@ class LegendSample(pg.ItemSample):  # type: ignore[misc]
 
             path = Symbols[symbol]
             painter.drawPath(path)
+
+
+AXIS_REACH_PX = 4.0
+"""The line of an axis is hit this far inside the plot, in pixels."""
+LABEL_REACH_PX = 20.0
+"""How far the last tick label of an axis can reach past the plot, in pixels."""
 
 
 class ChartLegend(pg.LegendItem):  # type: ignore[misc]
@@ -1054,6 +1064,12 @@ class _Drawn:
     """id(item) -> series source, for legend clicks."""
     survival: list[tuple[SurvivalCurveData, Any]] = field(default_factory=list)
     """(survival curve, its step PlotDataItem)."""
+    entries: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    """First source -> every series source, of a legend entry that stands for several."""
+    curves: list[tuple[str, Any]] = field(default_factory=list)
+    """(series source, the line item of its fitted curve)."""
+    areas: list[tuple[str, Any]] = field(default_factory=list)
+    """(series source, the item of a band or fill)."""
 
 
 class ChartView(QWidget):
@@ -1061,10 +1077,13 @@ class ChartView(QWidget):
 
     series_toggled = Signal(str, bool)
     """(series source, visible): a legend entry was clicked."""
-    double_clicked = Signal()
+    double_clicked = Signal(QPointF)
+    """(position in this widget): a double-click, except on a name that can be edited."""
     label_activated = Signal(str)
     """(series source): the name of a legend entry was double-clicked (only when
     :attr:`labels_editable`); the entry may stand for more series than this one."""
+    rendered = Signal()
+    """The chart was drawn again (:meth:`render_chart`, or for a new size)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1121,6 +1140,13 @@ class ChartView(QWidget):
         self.p_text.setVisible(False)
         self._p_corner: Corner | None = None
         self.plot_item.vb.sigResized.connect(self._position_p_text)
+        self.annotations = AnnotationsItem(
+            self.plot_widget.ci,
+            self.page_frame,
+            lambda: self._px(1.0),
+            self._draw_annotation_text,
+        )
+        self.plot_item.vb.sigResized.connect(lambda *_args: self.annotations.update())
         self._xy_parts: _XYParts | None = None
         self.spec: ChartSpec | None = None
         self.data: ChartData | None = None
@@ -1197,6 +1223,7 @@ class ChartView(QWidget):
                 self._update_xy(spec, warp_data(data, layout))
                 self._apply_layout(spec, self.layout_)
                 self._fit_y_title()
+                self._show_annotations()
                 return
         self._redraw()
 
@@ -1239,6 +1266,137 @@ class ChartView(QWidget):
         self._apply_layout(spec, self.layout_)
         self._fill_page()
         self._fit_y_title()
+        self._show_annotations()
+
+    def _show_annotations(self) -> None:
+        self.annotations.set_spec(self.spec, self.plot_widget.ci.geometry())
+        self.rendered.emit()
+
+    def page_frame(self) -> PageFrame | None:
+        """Where the plot is on the page now, for the annotations (None: nothing drawn)."""
+        px = self._px(1.0)
+        page = self.plot_widget.ci.geometry()
+        plot = self.plot_item.vb.sceneBoundingRect()
+        if self.layout_ is None or not px or plot.width() <= 0 or plot.height() <= 0:
+            return None
+        return PageFrame(
+            (page.width() / px, page.height() / px),
+            Box(plot.left() / px, plot.top() / px, plot.right() / px, plot.bottom() / px),
+            self.layout_,
+        )
+
+    def _draw_annotation_text(self, painter: QPainter, line: TextLine, scale: float) -> None:
+        fonts = RunFonts(self.family, self._font_pt(line.size), self._px(line.size))
+        x = line.x * scale
+        if line.align.share:
+            x -= line.align.share * place_line(line.runs, fonts.measure)[1] * fonts.em
+        fonts.draw(painter, line.runs, x, line.y * scale)
+
+    def annotation_width(self, annotation: Annotation) -> float:
+        """The width of the widest line of the text of ``annotation``, in points on the page."""
+        if self.spec is None:
+            return 0.0
+        size = text_size(self.spec, annotation.style)
+        fonts = RunFonts(self.family, self._font_pt(size), self._px(size))
+        widths = [place_line(line, fonts.measure)[1] for line in text_lines(annotation)]
+        return max(widths, default=0.0) * size
+
+    def page_point(self, position: QPointF) -> tuple[float, float]:
+        """A place in this widget, in points on the page."""
+        scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
+        px = self._px(1.0)
+        return scene.x() / px, scene.y() / px
+
+    def part_at(self, position: QPointF) -> ChartPart:
+        """What is at ``position`` in this widget: an axis with its line, labels and title,
+        the graph title, or the graph."""
+        if self.spec is None:
+            return ChartPart.GRAPH
+        scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
+        if self._legend_shown and self.legend.sceneBoundingRect().contains(scene):
+            return ChartPart.GRAPH
+        if self.title.isVisible() and self.title.sceneBoundingRect().contains(scene):
+            return ChartPart.TITLE
+        plot = self.plot_item.vb.sceneBoundingRect()
+        left = plot.left() + AXIS_REACH_PX - scene.x()
+        below = scene.y() - plot.bottom() + AXIS_REACH_PX
+        reach = LABEL_REACH_PX
+        on_x = below > 0 and scene.x() < plot.right() + reach
+        on_x &= scene.y() <= self.plot_item.getAxis("bottom").sceneBoundingRect().bottom()
+        on_y = left > 0 and plot.top() - reach < scene.y()
+        on_y &= scene.x() >= self.plot_item.getAxis("left").sceneBoundingRect().left()
+        if on_x and (not on_y or below >= left):
+            return ChartPart.X_AXIS
+        return ChartPart.Y_AXIS if on_y and scene.y() < plot.bottom() + reach else ChartPart.GRAPH
+
+    def series_at(self, position: QPointF) -> tuple[str, ...]:
+        """The sources of the series at ``position`` in this widget: the one whose symbol,
+        line, error bar, fitted curve, bar or box is nearest within reach, else whose band or
+        fill is there, or those a legend entry stands for. Empty away from any."""
+        if self.spec is None:
+            return ()
+        scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
+        if self._legend_shown and self.legend.sceneBoundingRect().contains(scene):
+            return self._legend_series_at(scene)
+        vb = self.plot_item.vb
+        if not vb.sceneBoundingRect().contains(scene):
+            return ()
+        origin, unit = vb.mapViewToScene(QPointF(0, 0)), vb.mapViewToScene(QPointF(1, 1))
+        sx, sy = unit.x() - origin.x(), unit.y() - origin.y()
+
+        def reach(x: Any, y: Any) -> tuple[Any, Any]:
+            """Plot coordinates as pixels from the pointer."""
+            return origin.x() + x * sx - scene.x(), origin.y() + y * sy - scene.y()
+
+        styles = {s.source: s for s in self.spec.series}
+        symbols: list[tuple[float, str]] = []
+        lines: list[tuple[float, str]] = []
+        for series, item in self._drawn.xy:
+            if not item.isVisible():
+                continue
+            style = styles[series.source]
+            x, y = reach(series.px, series.py)
+            if item.opts["symbol"] is not None:
+                # From the edge of a symbol larger than the reach
+                edge = max(0.0, self._px(style.size) / 2 - HOVER_RADIUS_PX)
+                symbols.append((_nearest(np.hypot(x, y) - edge), series.source))
+            if item.opts["pen"] is not None:
+                lines.append((_nearest(_segment_distances(x, y)), series.source))
+            if not shows_band(self.spec, style):
+                _x, low = reach(series.px, series.py - np.nan_to_num(series.err_low))
+                _x, high = reach(series.px, series.py + np.nan_to_num(series.err_high))
+                past = np.maximum(np.minimum(low, high), -np.maximum(low, high))
+                lines.append((_nearest(np.hypot(x, np.maximum(past, 0.0))), series.source))
+        steps = [(curve.source, item) for curve, item in self._drawn.survival]
+        for source, item in self._drawn.curves + steps:
+            px, py = item.getData() if item.isVisible() else (None, None)
+            if px is not None:
+                lines.append((_nearest(_segment_distances(*reach(px, py))), source))
+        for hit in self._drawn.hits:
+            x0, y0 = reach(hit.x0, hit.y0)
+            x1, y1 = reach(hit.x1, hit.y1)
+            away = max(min(x0, x1), -max(x0, x1), 0.0), max(min(y0, y1), -max(y0, y1), 0.0)
+            symbols.append((math.hypot(*away), hit.source))
+        for found in (symbols, lines):  # a symbol is on top of the lines through it
+            distance, source = min(found, key=lambda f: f[0], default=(math.inf, ""))
+            if distance <= HOVER_RADIUS_PX:
+                return (source,)
+        for source, item in reversed(self._drawn.areas):
+            if item.isVisible() and item.contains(item.mapFromScene(scene)):
+                return (source,)
+        return ()
+
+    def _legend_series_at(self, scene: QPointF) -> tuple[str, ...]:
+        for source, (sample, label) in zip(self.label_sources(), self.legend.items, strict=False):
+            row = sample.sceneBoundingRect() | label.sceneBoundingRect()
+            if row.contains(scene):
+                return self._drawn.entries.get(source, (source,))
+        return ()
+
+    def from_page(self, point: tuple[float, float]) -> QPointF:
+        """A place on the page (in points) in this widget's coordinates."""
+        px = self._px(1.0)
+        return self._from_scene(QPointF(point[0] * px, point[1] * px))
 
     def _fill_page(self) -> None:
         """Size the graph's layout to the page again. pyqtgraph sizes it only when the
@@ -1628,9 +1786,11 @@ class ChartView(QWidget):
                 band = pg.FillBetweenItem(upper, lower, brush=fill)
                 band.setZValue(-1)
                 plot.addItem(band)
+                self._drawn.areas.append((style.source, band))
             pen = pg.mkPen(color, width=self._px(style.line_width))
             line = pg.PlotCurveItem(pen=pen)
             plot.addItem(line)
+            self._drawn.curves.append((style.source, line))
             parts.curves.append((line, upper, lower, band))
         for series in data.xy:
             style = styles[series.source]
@@ -1654,6 +1814,7 @@ class ChartView(QWidget):
                 band.setBrush(fill)
                 band.setZValue(-1)
                 plot.addItem(band)
+                self._drawn.areas.append((style.source, band))
             parts.bands.append(band)
             fills = None
             if shows_fill(spec, style):
@@ -1666,6 +1827,7 @@ class ChartView(QWidget):
                     side.setBrush(brush)
                     side.setZValue(-2)  # behind every line, symbol and band
                     plot.addItem(side)
+                    self._drawn.areas.append((style.source, side))
                     fills.append(side)
             parts.fills.append(fills)
             for half in bars:
@@ -1788,6 +1950,7 @@ class ChartView(QWidget):
                 band.setZValue(-1)
                 band.setVisible(shown)
                 plot.addItem(band)
+                self._drawn.areas.append((style.source, band))
             line_style = style.line_style
             if line_style is LineStyle.NONE:
                 line_style = LineStyle.SOLID  # a survival curve is always drawn
@@ -1839,6 +2002,7 @@ class ChartView(QWidget):
             for entry in marks.legend:
                 item = self._legend_item(entry)
                 source = entry.sources[0] if entry.sources else ""
+                self._drawn.entries[source] = entry.sources
                 self._add_legend_entry(item, source, entry.symbol is None, clickable=False)
         if marks.shapes or marks.lines:
             plot.addItem(MarksItem(marks, self._px))
@@ -1993,7 +2157,7 @@ class ChartView(QWidget):
         if source is not None:
             self.label_activated.emit(source)
         else:
-            self.double_clicked.emit()
+            self.double_clicked.emit(self._from_scene(event.scenePos()))
 
     def label_at(self, scene_pos: QPointF) -> str | None:
         """The series source of the legend entry whose name is at ``scene_pos``."""
@@ -2137,12 +2301,7 @@ class ChartView(QWidget):
             y = origin.y() + curve.py * sy
             if len(x) < 2:
                 continue
-            ax, ay, dx, dy = x[:-1], y[:-1], np.diff(x), np.diff(y)
-            length = dx * dx + dy * dy
-            with np.errstate(invalid="ignore", divide="ignore"):
-                t = np.clip(((px - ax) * dx + (py - ay) * dy) / length, 0.0, 1.0)
-            t = np.where(length > 0, t, 0.0)
-            distance = np.hypot(ax + t * dx - px, ay + t * dy - py)
+            distance = _segment_distances(x - px, y - py)
             k = int(np.argmin(distance))
             if distance[k] <= HOVER_RADIUS_PX and (best_step is None or distance[k] < best_step[0]):
                 best_step = (float(distance[k]), curve, k)
@@ -2192,6 +2351,22 @@ class ChartView(QWidget):
             QToolTip.hideText()
 
 
+def _segment_distances(x: Any, y: Any) -> Any:
+    """How far the origin is from each segment of the line through ``x`` and ``y``."""
+    ax, ay, dx, dy = x[:-1], y[:-1], np.diff(x), np.diff(y)
+    length = dx * dx + dy * dy
+    with np.errstate(invalid="ignore", divide="ignore"):
+        t = np.clip(-(ax * dx + ay * dy) / length, 0.0, 1.0)
+    t = np.where(length > 0, t, 0.0)
+    return np.hypot(ax + t * dx, ay + t * dy)
+
+
+def _nearest(distances: Any) -> float:
+    """The smallest of ``distances`` that is a number (infinite without one)."""
+    known = distances[np.isfinite(distances)]
+    return float(known.min()) if len(known) else math.inf
+
+
 def render_page(
     spec: ChartSpec, data: ChartData | None, scale: float = 1.0
 ) -> tuple[QImage, QRectF]:
@@ -2239,7 +2414,9 @@ def _ticks(axis: AxisLayout) -> list[list[tuple[float, str]]]:
 def _xy_key(spec: ChartSpec, data: ChartData) -> object:
     """What decides which items an XY graph has. While it stays the same, a redraw only
     updates the items' data and visibility."""
-    shown = replace(spec, series=tuple(replace(s, visible=True) for s in spec.series))
+    shown = replace(
+        spec, series=tuple(replace(s, visible=True) for s in spec.series), annotations=()
+    )
     return (
         shown,
         tuple((s.source, s.name) for s in data.xy),

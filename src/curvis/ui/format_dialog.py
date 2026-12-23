@@ -5,9 +5,11 @@ A workbench dialog (docs/DESIGN.md §1, mockup in docs/mockups/index.html, board
 - the sections as tabs: **Graph** (title, graph type, size, legend, and for bar-family graphs the
   clusters of category groups, individual values, violin ends and histogram bins),
   **Axes**, **Series** and **Colors and text** (color scheme, palette editor, chart
-  font and text size), each with one sentence on what it changes;
+  font and text size) and **Annotations** (curvis.ui.annotations_page),
+  each with one sentence on what it changes;
 - the items to format on the left (the axes; the series, several at once, with Add…,
-  Remove, Move up and Move down), their options on the right. Graph and Colors and text
+  Remove, Move up and Move down; the annotations, one at a time), their options on the
+  right. Graph and Colors and text
   have nothing to pick, so their options take the left column;
 - the **preview** on the right: the Graph panel's renderer drawing the edited spec.
   Options that change what is plotted (scales, error bars, series) recompute the plot
@@ -30,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import (
     QAbstractItemModel,
     QEvent,
+    QItemSelectionModel,
     QModelIndex,
     QPersistentModelIndex,
     QRect,
@@ -71,6 +74,7 @@ from PySide6.QtWidgets import (
 
 from curvis.analysis.base import Analysis, analysis_labels
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
+from curvis.charts.annotations import PageFrame
 from curvis.charts.axes import BAND_ALPHA, BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     GRAPH_TYPES,
@@ -96,6 +100,7 @@ from curvis.charts.colors import SCHEMES, ColorScheme
 from curvis.charts.data import ChartData, compute, data_key, gather
 from curvis.charts.fonts import FONTS
 from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
+from curvis.charts.parts import ChartPart
 from curvis.charts.richtext import TextSpan, spans_of
 from curvis.charts.spec import (
     ASPECT_LABELS,
@@ -151,6 +156,7 @@ from curvis.charts.spec import (
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
 from curvis.data import series as _table_series
+from curvis.ui.annotations_page import AnnotationsPage
 from curvis.ui.dialogs import (
     FIELD_WIDTH,
     SPACING,
@@ -172,14 +178,15 @@ if TYPE_CHECKING:
     from curvis.charts.render_qt.chart_view import ChartView
     from curvis.compute import Scheduler
 
-GRAPH, AXES, SERIES, COLORS = range(4)
-SECTIONS = ("Graph", "Axes", "Series", "Colors and text")
+GRAPH, AXES, SERIES, COLORS, ANNOTATIONS = range(5)
+SECTIONS = ("Graph", "Axes", "Series", "Colors and text", "Annotations")
 DESCRIPTIONS = (
     "The name, title, type, size and legend of the graph.",
     "Titles, ranges, labels and scales of the axes.",
     "Symbols, lines, colors, error bars, fitted curves and comparisons. Select several "
     "series to change them together.",
     "The colors, the font, and the size and style of the graph's text.",
+    "Texts, arrows, lines and rectangles drawn over the graph.",
 )
 MIXED = "Mixed"
 AUTO = "Auto"
@@ -651,8 +658,25 @@ class FormatDialog(QDialog):
         self.left_stack.addWidget(self._build_axes_page())
         self.left_stack.addWidget(self._build_series_page())
         self.left_stack.addWidget(self._build_colors())
+        preview = self._build_preview()
+        self.annotations_page = AnnotationsPage(
+            lambda: self.spec,
+            self._apply,
+            self._annotation_frame,
+            self._ask_annotation_color,
+            self.preview.annotation_width,
+        )
+        self.preview.rendered.connect(self.annotations_page.on_rendered)
+        self.annotations_page.on_rendered()
+        from curvis.charts.render_qt.annotation_editor import AnnotationMarker
+
+        self.marker = AnnotationMarker(self.preview)
+        self.marker.picked.connect(self.annotations_page.load)
+        self.annotations_page.selection_changed.connect(self._mark_annotation)
+        self.annotations_page.problem_changed.connect(self._on_annotation_problem)
+        self.left_stack.addWidget(self.annotations_page)
         left.addWidget(self.left_stack, 1)
-        right.addWidget(self._build_preview(), 1)
+        right.addWidget(preview, 1)
         self.tabs.currentChanged.connect(self._on_section_changed)
 
     def _build_graph(self) -> QGroupBox:
@@ -1839,7 +1863,58 @@ class FormatDialog(QDialog):
         elif section == SERIES:
             self.options.setCurrentIndex(0)
             self._load_series_options()
+        elif section == ANNOTATIONS:
+            self.annotations_page.load()  # the palette or the axes may have changed
+        self._mark_annotation()
         self._set_focus_order(section)
+
+    def _mark_annotation(self, _id: str = "") -> None:
+        """Show in the preview which annotation the options are for."""
+        self.marker.active = self.tabs.currentIndex() == ANNOTATIONS
+        found = self.annotations_page.selected if self.marker.active else None
+        self.marker.select(found.id if found is not None else "")
+
+    def show_part(self, part: ChartPart, series: Sequence[str] = ()) -> None:
+        """Open on the options of what the user pointed at in the graph: the title, an axis,
+        or the series, with those whose sources are in ``series`` selected."""
+        if part is ChartPart.TITLE:
+            self.set_section(GRAPH)
+            self.title_edit.setFocus()
+        elif part is ChartPart.GRAPH:
+            self.set_section(SERIES)
+            if any(s.source in series for s in self.spec.series):
+                self.select_series(series)
+                # The keyboard goes on from the one pointed at, and the list shows it.
+                first = self.series_list.selectedItems()[0]
+                self.series_list.setCurrentItem(first, QItemSelectionModel.SelectionFlag.NoUpdate)
+            self.series_list.setFocus()
+        else:
+            self.axes_list.setCurrentRow(0 if part is ChartPart.X_AXIS else 1)
+            self.set_section(AXES)
+            self.axis_title.setFocus()
+
+    def show_annotation(self, annotation_id: str) -> None:
+        """Open on the annotation with this id."""
+        self.set_section(ANNOTATIONS)
+        self.annotations_page.load(annotation_id)
+        self.annotations_page.list.setFocus()
+
+    def _annotation_frame(self) -> PageFrame | None:
+        """Where the plot is on the preview's page. None until its data are there: the axes
+        do not have their ranges yet, so a new annotation would get the wrong values."""
+        return self.preview.page_frame() if self.preview_ready() else None
+
+    def _on_annotation_problem(self, problem: str) -> None:
+        if problem:
+            self._problems["annotations"] = problem
+        elif self._problems.pop("annotations", None) is None:
+            return
+        self._show_problem()
+
+    def _ask_annotation_color(self, start: QColor) -> str | None:
+        """Ask for the colour of an annotation (tests replace this)."""
+        color = QColorDialog.getColor(start, self, "Annotation color")
+        return color.name() if color.isValid() else None
 
     def _set_focus_order(self, section: int) -> None:
         widgets: list[QWidget] = [self.tabs]
@@ -1912,6 +1987,8 @@ class FormatDialog(QDialog):
                 self.comparison_label,
                 self.show_ns,
             ]
+        elif section == ANNOTATIONS:
+            widgets += self.annotations_page.focus_order()
         else:
             widgets += [self.scheme_combo, self.edit_colors, self.font_combo, self.text_size]
             for element in TextElement:
@@ -2894,6 +2971,7 @@ class FormatDialog(QDialog):
             "break": self.break_error,
             "lines": self.lines_error,
             "fill": self.fill_error,
+            "annotations": self.annotations_page.error,
         }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)
 
@@ -2939,7 +3017,7 @@ class FormatDialog(QDialog):
         super().done(result)
 
     def preview_ready(self) -> bool:
-        """True when the preview shows the current spec's plot data (for tests)."""
+        """True when the preview shows the current spec's plot data."""
         return self._data is not None and self._data_key == data_key(self._preview_spec())
 
 

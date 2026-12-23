@@ -67,6 +67,7 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.render_mpl.annotations import add_annotations
 from curvis.charts.richtext import (
     Run,
     is_formatted,
@@ -197,6 +198,7 @@ def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
         _legend(ax, spec, data, colors, legend, marks)
     if data is not None and data.p_text and spec.variant is ChartVariant.KAPLAN_MEIER:
         _p_text(ax, spec, data, layout, legend)
+    add_annotations(ax, spec, layout)
     return fig
 
 

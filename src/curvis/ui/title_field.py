@@ -102,17 +102,29 @@ def _format_of(run: Run) -> QTextCharFormat:
     return fmt
 
 
+MAX_LINES = 5
+"""A field with several lines grows up to this many, then scrolls."""
+_BREAKS = ("\u2028", "\u2029")
+"""What a line break is in a Qt document."""
+
+
 class TitleEdit(QTextEdit):
-    """A one-line text field that shows formatted parts of its text."""
+    """A text field that shows formatted parts of its text. It has one line; with
+    ``multiline`` Shift+Enter starts a new one, and the field grows with its lines."""
 
     textEdited = Signal(str)  # noqa: N815 (as QLineEdit's)
     """The user changed the text or its formatting (not :meth:`setText`)."""
     formatAtCursor = Signal()  # noqa: N815 (Qt naming)
     """The format at the cursor may have changed (the buttons show it)."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    resized = Signal()
+    """The number of lines, and so the height of the field, changed."""
+
+    def __init__(self, parent: QWidget | None = None, *, multiline: bool = False) -> None:
         super().__init__(parent)
         self._loading = False
+        self.multiline = multiline
+        self._lines = 1
         self.setProperty("oneLine", True)  # a line edit to the dialog design checks
         self.setAcceptRichText(False)
         self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
@@ -125,13 +137,17 @@ class TitleEdit(QTextEdit):
         self._probe = QLineEdit(self)  # measures a line edit's height in this style
         self._probe.hide()
         self.textChanged.connect(self._on_changed)
+        # From the document: a dialog blocks this widget's own signals while it fills it.
+        self.document().blockCountChanged.connect(self._on_lines)
         self.cursorPositionChanged.connect(self.formatAtCursor)
         self.selectionChanged.connect(self.formatAtCursor)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         # As high as a line edit, with room for a superscript above the letters.
         self._probe.setFont(self.font())
-        return QSize(super().sizeHint().width(), self._probe.sizeHint().height() + 2)
+        more = min(self._lines, MAX_LINES) - 1
+        height = self._probe.sizeHint().height() + 2 + more * self.fontMetrics().lineSpacing()
+        return QSize(super().sizeHint().width(), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         return QSize(60, self.sizeHint().height())
@@ -164,6 +180,8 @@ class TitleEdit(QTextEdit):
         runs: list[Run] = []
         block = self.document().begin()
         while block.isValid():
+            if block.blockNumber():
+                runs.append(Run("\n"))
             it = block.begin()
             while not it.atEnd():
                 fragment = it.fragment()
@@ -188,6 +206,11 @@ class TitleEdit(QTextEdit):
             block = block.next()
         return spans_of(runs)
 
+    def _on_lines(self, lines: int) -> None:
+        self._lines = lines
+        self.updateGeometry()
+        self.resized.emit()
+
     def _on_changed(self) -> None:
         if not self._loading:
             self.textEdited.emit(self.text())
@@ -202,6 +225,8 @@ class TitleEdit(QTextEdit):
         start, end = cursor.selectionStart(), cursor.selectionEnd()
         probe = QTextCursor(self.document())
         for position in range(start, end):
+            if self.document().characterAt(position) in _BREAKS:
+                continue
             probe.setPosition(position + 1)
             if not _has(probe.charFormat(), kind):
                 return False
@@ -229,7 +254,11 @@ class TitleEdit(QTextEdit):
         key, mods = event.key(), event.modifiers()
         ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            event.ignore()  # one line: Enter is the dialog's
+            if self.multiline and mods & Qt.KeyboardModifier.ShiftModifier:
+                self.textCursor().insertText("\n")
+                self.ensureCursorVisible()
+            else:
+                event.ignore()  # Enter is the dialog's
             return
         if ctrl and key in (Qt.Key.Key_Equal, Qt.Key.Key_Plus):
             shift = bool(mods & Qt.KeyboardModifier.ShiftModifier) or key == Qt.Key.Key_Plus
@@ -244,8 +273,9 @@ class TitleEdit(QTextEdit):
         super().keyPressEvent(event)
 
     def insertFromMimeData(self, source: QMimeData) -> None:  # noqa: N802 (Qt API)
-        """Paste as plain text on one line."""
-        self.textCursor().insertText(" ".join(source.text().split()))
+        """Paste as plain text, on one line unless the field can have more."""
+        lines = source.text().splitlines() if self.multiline else [source.text()]
+        self.textCursor().insertText("\n".join(" ".join(line.split()) for line in lines))
 
     def canInsertFromMimeData(self, source: QMimeData) -> bool:  # noqa: N802 (Qt API)
         return source.hasText()
@@ -254,12 +284,18 @@ class TitleEdit(QTextEdit):
 class TitleField(QWidget):
     """A :class:`TitleEdit` with buttons that format the selected text and a Symbol menu."""
 
-    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, name: str, parent: QWidget | None = None, *, multiline: bool = False
+    ) -> None:
         super().__init__(parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        self.edit = TitleEdit()
+        self.edit = TitleEdit(multiline=multiline)
+        if multiline:
+            self.edit.setToolTip("Shift+Enter starts a new line")
+        # The buttons stay beside the first line.
+        side = Qt.AlignmentFlag.AlignTop if multiline else Qt.AlignmentFlag(0)
         self.edit.setAccessibleName(name)
         layout.addWidget(self.edit, 1)
         self.buttons: dict[str, QToolButton] = {}
@@ -277,7 +313,7 @@ class TitleField(QWidget):
             button.setToolTip(f"{label} ({keys})")
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the selection stays in the field
             button.clicked.connect(lambda _c=False, k=kind: self._toggle(k))
-            layout.addWidget(button)
+            layout.addWidget(button, 0, side)
             self.buttons[kind] = button
         self.symbol_button = QToolButton()
         self.symbol_button.setIcon(toolbar_icon("insert_symbol"))
@@ -287,7 +323,7 @@ class TitleField(QWidget):
         self.symbol_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.symbol_menu = self._symbol_menu()
         self.symbol_button.setMenu(self.symbol_menu)
-        layout.addWidget(self.symbol_button)
+        layout.addWidget(self.symbol_button, 0, side)
         self.edit.formatAtCursor.connect(self._show_format)
         self._show_format()
 
@@ -331,12 +367,15 @@ class InlineTitleEditor(QFrame):
     replaces (docs/DESIGN.md, section 7): the labels in a graph's legend. As
     :class:`~curvis.ui.inline_edit.InlineEditor`:
 
-    - Enter, or a click elsewhere, keeps the text; Esc cancels.
+    - Enter, or a click elsewhere, keeps the text; Esc cancels. With ``multiline``,
+      Shift+Enter starts a new line.
     - Tab and Shift+Tab keep it and ask for the next or previous one (``step`` 1 or -1).
 
     ``on_commit(text, spans, step)`` gets the text; the field closes. ``at`` is where the
     text it replaces starts and how high it is, in ``parent``; the field stays within
     ``parent``. While it is open its formatting shortcuts win over the window's."""
+
+    closed = Signal()
 
     def __init__(
         self,
@@ -345,6 +384,8 @@ class InlineTitleEditor(QFrame):
         name: str,
         on_commit: Callable[[str, tuple[TextSpan, ...], int], None],
         restore_focus: QWidget | None = None,
+        *,
+        multiline: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("inlineTitleEditor")
@@ -355,11 +396,12 @@ class InlineTitleEditor(QFrame):
         self.setAutoFillBackground(True)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
-        self.field = TitleField(name)
+        self.field = TitleField(name, multiline=multiline)
         self.edit = self.field.edit
         layout.addWidget(self.field)
         self._at = at
         self.edit.installEventFilter(self)
+        self.edit.resized.connect(self._grow)
 
     def open(self, text: str, spans: tuple[TextSpan, ...], placeholder: str) -> None:
         """Show the field with ``text`` selected."""
@@ -382,6 +424,17 @@ class InlineTitleEditor(QFrame):
         y = self._at.center().y() - hint.height() // 2
         y = max(0, min(y, parent.height() - hint.height()))
         self.setGeometry(x, y, width, hint.height())
+
+    def _grow(self) -> None:
+        """Make room for the lines downwards, as far as the parent goes."""
+        parent = self.parentWidget()
+        if self.isVisible() and parent is not None:
+            layout = self.layout()
+            assert layout is not None
+            layout.activate()
+            height = self.sizeHint().height()
+            y = max(0, min(self.y(), parent.height() - height))
+            self.setGeometry(self.x(), y, self.width(), height)
 
     @property
     def is_closed(self) -> bool:
@@ -406,6 +459,7 @@ class InlineTitleEditor(QFrame):
         if target is not None and self.edit.hasFocus() and shiboken6.isValid(target):
             target.setFocus(Qt.FocusReason.OtherFocusReason)
         self.hide()
+        self.closed.emit()
         self.deleteLater()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
@@ -419,6 +473,8 @@ class InlineTitleEditor(QFrame):
         elif kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             key = event.key()
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                if self.edit.multiline and event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                    return False  # a new line
                 self.commit()
                 return True
             if key == Qt.Key.Key_Escape:

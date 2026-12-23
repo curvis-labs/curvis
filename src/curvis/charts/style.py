@@ -3,11 +3,12 @@
 *Match style* (SPEC.md, Graphs) makes graphs look like another graph or a saved style.
 The chart spec is split here, with pure functions, into
 
-- its **style** (:class:`GraphStyle`): the six parts of *What to match* (:class:`StylePart`)
+- its **style** (:class:`GraphStyle`): the seven parts of *What to match* (:class:`StylePart`)
   and the style of each series in order, with the name of the series it came from; and
 - its **data links**: everything else (the table, the graph type, the series drawn and
   whether they are shown or listed, Error columns, titles, the name, fitted curves, the
-  analysis it draws or compares, histogram bins, grouping, and the axis ranges).
+  analysis it draws or compares, histogram bins, grouping, the axis ranges, and the
+  annotations: what they are, what they say and where they are).
 
 :func:`extract_style` takes a spec's style; :func:`apply_style` puts a style on a spec
 for the parts chosen, matching its series by name and then by position, and never
@@ -39,6 +40,9 @@ from curvis.charts.spec import (
     HORIZONTAL_VARIANTS,
     MAX_TICKS,
     SYMBOL_CYCLE,
+    Annotation,
+    AnnotationKind,
+    AnnotationStyle,
     AreaFill,
     AxisSpec,
     ChartFamily,
@@ -72,6 +76,9 @@ from curvis.charts.spec import (
     _str,
     _text_style_to_json,
     _text_styles_from_json,
+    annotation_style_from_json,
+    annotation_style_problem,
+    annotation_style_to_json,
     axis_ticks_problem,
     palette_from_json,
     palette_to_json,
@@ -89,6 +96,7 @@ class StylePart(StrEnum):
     COLORS = "colors"
     SERIES = "series"
     COMPARISONS = "comparisons"
+    ANNOTATIONS = "annotations"
 
     @property
     def label(self) -> str:
@@ -102,6 +110,7 @@ _PART_LABELS = {
     StylePart.COLORS: "Colors",
     StylePart.SERIES: "Series styles",
     StylePart.COMPARISONS: "Comparison labels",
+    StylePart.ANNOTATIONS: "Annotation styles",
 }
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -209,6 +218,9 @@ class GraphStyle:
     show_ns: bool = False
     has_comparisons: bool = False
     """Whether the graph it came from showed comparisons (and so has labels to give)."""
+    annotations: tuple[tuple[AnnotationKind, AnnotationStyle], ...] = ()
+    """The kind and the look of each annotation of the graph it came from, in order. Not
+    what they say or where they are: those are that graph's own."""
 
     def axis(self, role: str) -> AxisSpec:
         return self.x_axis if role == X else self.y_axis
@@ -328,6 +340,7 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
         p_label=comparisons.label if comparisons is not None else PLabel.STARS,
         show_ns=comparisons.show_ns if comparisons is not None else False,
         has_comparisons=comparisons is not None,
+        annotations=tuple((a.kind, a.style) for a in spec.annotations),
     )
 
 
@@ -426,6 +439,7 @@ class Matched:
 SKIP_BANDS = "Error bands"
 SKIP_FILLS = "Fills to a baseline"
 SKIP_COMPARISONS = "Comparison labels"
+SKIP_ANNOTATIONS = "Annotation styles"
 SKIP_LOG = "A log scale"
 SKIP_BREAK = "An axis break"
 SKIP_STEP = "A tick step"
@@ -435,6 +449,7 @@ SKIP_REASONS = {
     SKIP_BANDS: "which has none",
     SKIP_FILLS: "which has none",
     SKIP_COMPARISONS: "which shows no comparisons",
+    SKIP_ANNOTATIONS: "which has no annotations of that kind",
     SKIP_LOG: "which cannot show it",
     SKIP_BREAK: "outside its range",
     SKIP_STEP: "which would get too many ticks",
@@ -484,6 +499,12 @@ def apply_style(
             changes["comparisons"] = replace(
                 spec.comparisons, label=style.p_label, show_ns=style.show_ns
             )
+    if StylePart.ANNOTATIONS in chosen and style.annotations:
+        styled = _styled_annotations(spec, style)
+        if styled is None:
+            skipped.append(SKIP_ANNOTATIONS)
+        else:
+            changes["annotations"] = styled
     matches = match_series([s.source for s in spec.series], names, [s.name for s in style.series])
     if chosen & {StylePart.COLORS, StylePart.SERIES}:
         series, notes = _styled_series(spec, style, chosen, matches, error_columns)
@@ -496,6 +517,26 @@ def apply_style(
     if spec_problem(new) is not None:  # pragma: no cover - every part is checked above
         new = spec
     return Matched(new, matches, tuple(dict.fromkeys(skipped)))
+
+
+def _styled_annotations(spec: ChartSpec, style: GraphStyle) -> tuple[Annotation, ...] | None:
+    """The annotations of ``spec``, each looking like the source's of the same kind in the
+    same place among them (more than the source has: like its last one); None if the
+    source has none of their kinds."""
+    looks: dict[AnnotationKind, list[AnnotationStyle]] = {}
+    for kind, look in style.annotations:
+        looks.setdefault(kind, []).append(look)
+    seen: dict[AnnotationKind, int] = {}
+    styled: list[Annotation] = []
+    for annotation in spec.annotations:
+        kind = annotation.kind
+        at = seen.get(kind, 0)
+        seen[kind] = at + 1
+        found = looks.get(kind)
+        if found is not None:
+            annotation = replace(annotation, style=found[min(at, len(found) - 1)])
+        styled.append(annotation)
+    return tuple(styled) if any(kind in looks for kind in seen) else None
 
 
 def _styled_series(
@@ -810,6 +851,10 @@ def style_to_json(style: GraphStyle) -> dict[str, Any]:
         "p_label": style.p_label.value,
         "show_ns": style.show_ns,
         "has_comparisons": style.has_comparisons,
+        "annotations": [
+            {"kind": kind.value, **annotation_style_to_json(look)}
+            for kind, look in style.annotations
+        ],
     }
 
 
@@ -864,6 +909,13 @@ def style_from_json(data: Any) -> GraphStyle:
         p_label=_enum(PLabel, obj.get("p_label", PLabel.STARS), "p_label"),
         show_ns=_bool(obj.get("show_ns", False), "show_ns"),
         has_comparisons=_bool(obj.get("has_comparisons", False), "has_comparisons"),
+        annotations=tuple(
+            (
+                _enum(AnnotationKind, _obj(a, "annotation style").get("kind"), "annotation kind"),
+                annotation_style_from_json(a),
+            )
+            for a in _list(obj.get("annotations", []), "annotations")
+        ),
     )
     problem = style_problem(style)
     if problem is not None:
@@ -873,6 +925,10 @@ def style_from_json(data: Any) -> GraphStyle:
 
 def style_problem(style: GraphStyle) -> str | None:
     """Why ``style`` is not valid, or None: the checks of a chart spec holding it."""
+    for kind, look in style.annotations:
+        problem = annotation_style_problem(kind, look)
+        if problem is not None:
+            return problem
     return spec_problem(_sample_spec(style))
 
 

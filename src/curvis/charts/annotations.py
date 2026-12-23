@@ -1,0 +1,674 @@
+"""Where the annotations of a graph are on its page, what to draw for them, and how they
+change when the user moves them (SPEC.md, Graphs: annotations).
+
+Everything here is in **points on the page**, from its top left corner, y down. A
+:class:`PageFrame` says how big the page is and where the plot is on it; with the graph's
+:class:`~curvis.charts.axes.AxesLayout` it turns the coordinates of an annotation into a
+place on the page (:meth:`PageFrame.to_page`) and back (:meth:`PageFrame.from_page`), on
+number, log, reversed, broken and category axes alike.
+
+Both renderers draw what :func:`drawing` gives them: filled and stroked outlines and lines
+of text. An annotation anchored to the data is part of the plot: its shape is cut off at
+the plot's edges and at the gap of a broken axis, and its text shows while its corner is
+in the plot. One anchored to the page can be anywhere on it.
+
+No Qt and no Matplotlib, and nothing depends on the size of the text, which only a font
+engine knows: the caller gives the width of a text where one is needed (:func:`text_box`).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from enum import StrEnum
+
+from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout
+from curvis.charts.fonts import chart_font_info
+from curvis.charts.richtext import Run, line_extent, typed_lines
+from curvis.charts.spec import (
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    AnnotationStyle,
+    ChartSpec,
+    LineStyle,
+    TextAlign,
+)
+
+type Point = tuple[float, float]
+
+DASHES = {LineStyle.DASH: (4.0, 2.0), LineStyle.DOT: (1.0, 2.0)}
+"""Dash patterns in line widths, as the lines of a graph."""
+HEAD_LENGTH_PT, HEAD_LENGTH_WIDTHS = 4.0, 3.0
+"""An arrow head is this long, plus this many times the line's width."""
+HEAD_HALF_WIDTH = 0.4
+"""Half the width of an arrow head, as a share of its length."""
+FAR = 1e4
+"""How many times the length of an axis a place can be from its start: far off the page."""
+DEFAULT_SIZE_PT = (60.0, 40.0)
+"""How far a new line, arrow or rectangle reaches when it is placed with a click."""
+
+
+@dataclass(frozen=True)
+class Box:
+    """A rectangle on the page, in points (y down)."""
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    @staticmethod
+    def around(points: Sequence[Point]) -> Box:
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        return Box(min(xs), min(ys), max(xs), max(ys))
+
+    @property
+    def width(self) -> float:
+        return self.right - self.left
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top
+
+    @property
+    def center(self) -> Point:
+        return (self.left + self.right) / 2, (self.top + self.bottom) / 2
+
+    def grown(self, by: float) -> Box:
+        return Box(self.left - by, self.top - by, self.right + by, self.bottom + by)
+
+    def contains(self, point: Point, slack: float = 1e-6) -> bool:
+        x, y = point
+        return (
+            self.left - slack <= x <= self.right + slack
+            and self.top - slack <= y <= self.bottom + slack
+        )
+
+
+@dataclass(frozen=True)
+class Outline:
+    """Straight lines from point to point, filled and/or stroked."""
+
+    points: tuple[Point, ...]
+    closed: bool = False
+    fill: str | None = None
+    fill_alpha: float = 1.0
+    color: str | None = None
+    """Of the stroke (None: not stroked)."""
+    width: float = 0.0
+    style: LineStyle = LineStyle.SOLID
+    clip: tuple[Box, ...] | None = None
+    """It shows only inside these boxes, which do not overlap (None: everywhere)."""
+
+
+@dataclass(frozen=True)
+class TextLine:
+    """A line of text at ``x`` (its left end, middle or right end, as ``align`` says), with
+    its baseline at ``y``."""
+
+    runs: tuple[Run, ...]
+    x: float
+    y: float
+    size: float
+    """In points."""
+    color: str
+    align: TextAlign = TextAlign.LEFT
+
+
+type Drawn = Outline | TextLine
+
+
+@dataclass(frozen=True)
+class PageFrame:
+    """The page of a graph, where its plot is on it, and what its axes show."""
+
+    page: Point
+    """Width and height."""
+    plot: Box
+    axes: AxesLayout
+
+    # --- places --------------------------------------------------------------------------
+
+    def to_page(self, point: Point, anchor: Anchor) -> Point:
+        """Where ``point`` of an annotation is on the page. A value an axis has no place
+        for goes to the nearest one it has: 0 and below on a log axis are far off its low
+        end, and a value skipped by an axis break is at the nearer side of the gap."""
+        x, y = point
+        if anchor is Anchor.PAGE:
+            return x * self.page[0], y * self.page[1]
+        across, up = _share(self.axes.x, x), _share(self.axes.y, y)
+        return (
+            self.plot.left + across * self.plot.width,
+            self.plot.bottom - up * self.plot.height,
+        )
+
+    def from_page(self, point: Point, anchor: Anchor) -> Point:
+        """The coordinates of a place on the page: the inverse of :meth:`to_page`, rounded
+        to about a thousandth of the axis (a value people can read)."""
+        x, y = point
+        if anchor is Anchor.PAGE:
+            return round(x / self.page[0], 4), round(y / self.page[1], 4)
+        across = (x - self.plot.left) / self.plot.width
+        up = (self.plot.bottom - y) / self.plot.height
+        return _value(self.axes.x, across), _value(self.axes.y, up)
+
+    def points(self, annotation: Annotation) -> tuple[Point, ...]:
+        """The points that place ``annotation``, on the page."""
+        return tuple(self.to_page(p, annotation.anchor) for p in annotation.points)
+
+    def shows(self, point: Point) -> bool:
+        """True if ``point``, in data coordinates, has a place in the plot."""
+        return all(
+            _has_place(axis, v) for axis, v in zip((self.axes.x, self.axes.y), point, strict=True)
+        ) and self.plot.contains(self.to_page(point, Anchor.DATA), slack=0.01)
+
+    @property
+    def parts(self) -> tuple[Box, ...]:
+        """The plot without the gaps of its broken axes."""
+        plot = self.plot
+        xs = [
+            (plot.left + a * plot.width, plot.left + b * plot.width) for a, b in _parts(self.axes.x)
+        ]
+        ys = [
+            (plot.bottom - b * plot.height, plot.bottom - a * plot.height)
+            for a, b in _parts(self.axes.y)
+        ]
+        return tuple(Box(left, top, right, bottom) for left, right in xs for top, bottom in ys)
+
+
+def _share(axis: AxisLayout, value: float) -> float:
+    """How far along the axis ``value`` is: 0 at its left or lower end, 1 at the other."""
+    if axis.log:
+        value = math.log10(value) if value > 0 else -math.inf
+    if axis.warp is not None and math.isfinite(value):
+        value = float(axis.warp.clamped(value))
+    share = (value - axis.low) / (axis.high - axis.low)
+    share = min(max(share, -FAR), FAR)
+    return 1 - share if axis.reversed else share
+
+
+def _value(axis: AxisLayout, share: float) -> float:
+    if axis.reversed:
+        share = 1 - share
+    shown = axis.low + share * (axis.high - axis.low)
+    warp = axis.warp
+    if warp is not None:
+        gap_start, gap_end = warp.gap
+        if shown < (gap_start + gap_end) / 2:
+            shown = min(shown, gap_start)
+            part = (shown - warp.low) / (gap_start - warp.low)
+            shown = warp.low + part * (warp.start - warp.low)
+        else:
+            shown = max(shown, gap_end)
+            part = (shown - gap_end) / (warp.high - gap_end)
+            shown = warp.end + part * (warp.high - warp.end)
+    if axis.log:
+        return float(f"{10 ** min(max(shown, -300.0), 300.0):.4g}")
+    span = axis.high - axis.low
+    return round(shown, 3 - math.floor(math.log10(span))) + 0.0  # + 0.0: no "-0"
+
+
+def _has_place(axis: AxisLayout, value: float) -> bool:
+    if axis.log:
+        if value <= 0:
+            return False
+        value = math.log10(value)
+    return axis.warp is None or axis.warp.shows(value)
+
+
+def _parts(axis: AxisLayout) -> list[tuple[float, float]]:
+    """The parts of the axis between its gaps, as shares of it from its left or lower end."""
+    if axis.warp is None:
+        return [(0.0, 1.0)]
+    start, end = ((v - axis.low) / (axis.high - axis.low) for v in axis.warp.gap)
+    if axis.reversed:
+        start, end = 1 - end, 1 - start
+    return [(0.0, start), (end, 1.0)]
+
+
+# --- drawing -----------------------------------------------------------------------------
+
+
+def text_lines(annotation: Annotation) -> tuple[tuple[Run, ...], ...]:
+    """The lines of the text of an annotation as they are drawn."""
+    return typed_lines(annotation.runs)
+
+
+def _baselines(
+    spec: ChartSpec, lines: Sequence[tuple[Run, ...]], size: float
+) -> tuple[list[float], float]:
+    """How far under the top of a text the baseline of each line is, and how high the text
+    is, in points: the lines are spaced as those of a title."""
+    font = chart_font_info(spec.font)
+    baselines: list[float] = []
+    bottom = 0.0
+    for line in lines:
+        above, below = line_extent(line, font.ascent_em, font.descent_em)
+        if baselines:
+            bottom += font.line_gap_em * size
+        baselines.append(bottom + above * size)
+        bottom += (above + below) * size
+    return baselines, bottom
+
+
+def text_size(spec: ChartSpec, style: AnnotationStyle) -> float:
+    return spec.text_size if style.text_size is None else style.text_size
+
+
+def drawing(spec: ChartSpec, frame: PageFrame) -> list[Drawn]:
+    """What to draw for the annotations of ``spec``, in order (the last on top)."""
+    drawn: list[Drawn] = []
+    for annotation in spec.annotations:
+        drawn.extend(draw_one(spec, annotation, frame))
+    return drawn
+
+
+def draw_one(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[Drawn]:
+    """What to draw for one annotation (nothing while it is outside what the axes show)."""
+    style = annotation.style
+    color = style.color or spec.palette.ink
+    on_data = annotation.anchor is Anchor.DATA
+    points = frame.points(annotation)
+    if annotation.kind is AnnotationKind.TEXT:
+        if on_data and not frame.shows((annotation.x, annotation.y)):
+            return []
+        lines, size = text_lines(annotation), text_size(spec, style)
+        baselines, _height = _baselines(spec, lines, size)
+        (x, y), *_ = points
+        return [
+            TextLine(line, x, y + baseline, size, color, annotation.align)
+            for line, baseline in zip(lines, baselines, strict=True)
+            if line
+        ]
+    clip = frame.parts if on_data else None
+    # What is far outside is cut off before it is drawn: a dashed line to a place a
+    # thousand pages away has a million dashes.
+    room = Box(0, 0, *frame.page).grown(max(frame.page))
+    if annotation.kind is AnnotationKind.RECTANGLE:
+        box = Box.around(points)
+        left, right = (min(max(v, room.left), room.right) for v in (box.left, box.right))
+        top, bottom = (min(max(v, room.top), room.bottom) for v in (box.top, box.bottom))
+        corners = ((left, top), (right, top), (right, bottom), (left, bottom))
+        stroked = style.line_style is not LineStyle.NONE
+        return [
+            Outline(
+                corners,
+                closed=True,
+                fill=style.fill,
+                fill_alpha=BAND_ALPHA if style.fill_opacity is None else style.fill_opacity,
+                color=color if stroked else None,
+                width=style.line_width if stroked else 0.0,
+                style=style.line_style if stroked else LineStyle.SOLID,
+                clip=clip,
+            )
+        ]
+    segment = _cut(points[0], points[1], room)
+    if segment is None or segment[0] == segment[1]:
+        return []
+    start, end = segment
+    head: list[Drawn] = []
+    if annotation.kind is AnnotationKind.ARROW and end == points[1]:
+        end, corners3 = _head(start, end, style.line_width)
+        head = [Outline(corners3, closed=True, fill=color, clip=clip)]
+    line = Outline(
+        (start, end), color=color, width=style.line_width, style=style.line_style, clip=clip
+    )
+    return [line, *head]
+
+
+def _head(start: Point, tip: Point, width: float) -> tuple[Point, tuple[Point, Point, Point]]:
+    """Where the line of an arrow ends (inside its head) and the corners of the head, which
+    is never longer than the arrow."""
+    length = math.dist(start, tip)
+    ux, uy = (tip[0] - start[0]) / length, (tip[1] - start[1]) / length
+    reach = min(HEAD_LENGTH_PT + HEAD_LENGTH_WIDTHS * width, length)
+    half = HEAD_HALF_WIDTH * reach
+    bx, by = tip[0] - reach * ux, tip[1] - reach * uy
+    end = (tip[0] - 0.9 * reach * ux, tip[1] - 0.9 * reach * uy)
+    return end, (tip, (bx - half * uy, by + half * ux), (bx + half * uy, by - half * ux))
+
+
+def _cut(a: Point, b: Point, box: Box) -> tuple[Point, Point] | None:
+    """The part of the line from ``a`` to ``b`` inside ``box`` (Liang-Barsky), or None."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t0, t1 = 0.0, 1.0
+    for delta, room in (
+        (-dx, a[0] - box.left),
+        (dx, box.right - a[0]),
+        (-dy, a[1] - box.top),
+        (dy, box.bottom - a[1]),
+    ):
+        if delta == 0:
+            if room < 0:
+                return None
+            continue
+        t = room / delta
+        if delta < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+    if t0 > t1:
+        return None
+    start = a if t0 == 0 else (a[0] + t0 * dx, a[1] + t0 * dy)
+    end = b if t1 == 1 else (a[0] + t1 * dx, a[1] + t1 * dy)
+    return start, end
+
+
+def text_box(spec: ChartSpec, annotation: Annotation, frame: PageFrame, width: float) -> Box:
+    """The room a text annotation takes on the page; ``width`` is that of its widest
+    line."""
+    size = text_size(spec, annotation.style)
+    _lines, height = _baselines(spec, text_lines(annotation), size)
+    (x, y), *_ = frame.points(annotation)
+    left = x - annotation.align.share * width
+    return Box(left, y, left + width, y + height)
+
+
+def is_shown(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> bool:
+    """False if nothing of ``annotation`` is on the page: anchored to data the axes do not
+    show, or off the page."""
+    drawn = draw_one(spec, annotation, frame)
+    for shape in drawn:
+        if isinstance(shape, TextLine):
+            return Box(0, 0, *frame.page).contains((shape.x, shape.y))
+        for box in shape.clip or (Box(0, 0, *frame.page),):
+            if shape.closed:
+                around = Box.around(shape.points)
+                if (
+                    around.left <= box.right
+                    and around.right >= box.left
+                    and around.top <= box.bottom
+                    and around.bottom >= box.top
+                ):
+                    return True
+            elif _cut(shape.points[0], shape.points[1], box) is not None:
+                return True
+    return False
+
+
+# --- lining up ---------------------------------------------------------------------------
+
+
+class Align(StrEnum):
+    """How annotations are lined up."""
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+    TOP = "top"
+    MIDDLE = "middle"
+    BOTTOM = "bottom"
+
+
+def _seen(
+    spec: ChartSpec, annotation: Annotation, frame: PageFrame, width: Callable[[Annotation], float]
+) -> Box:
+    """The room ``annotation`` takes, without what is cut off: a line drawn right across the
+    plot is as long as the plot, however far it goes on."""
+    if annotation.kind is AnnotationKind.TEXT:
+        return text_box(spec, annotation, frame, width(annotation))
+    box = Box.around(frame.points(annotation))
+    room = frame.plot if annotation.anchor is Anchor.DATA else Box(0, 0, *frame.page)
+    left, right = (min(max(v, room.left), room.right) for v in (box.left, box.right))
+    top, bottom = (min(max(v, room.top), room.bottom) for v in (box.top, box.bottom))
+    return Box(left, top, right, bottom)
+
+
+def lined_up(
+    spec: ChartSpec,
+    annotations: Sequence[Annotation],
+    frame: PageFrame,
+    how: Align,
+    width: Callable[[Annotation], float],
+) -> tuple[Annotation, ...]:
+    """``annotations`` moved to line up with each other, within the room they take together;
+    a single one within the plot, or the page if it is anchored to that. Those that show
+    nothing stay where they are. ``width`` gives the width of the text of an annotation."""
+    shown = [a for a in annotations if is_shown(spec, a, frame)]
+    boxes = {a.id: _seen(spec, a, frame, width) for a in shown}
+    if len(shown) == 1:
+        on_page = shown[0].anchor is Anchor.PAGE
+        room = Box(0, 0, *frame.page) if on_page else frame.plot
+    elif shown:
+        corners = [p for b in boxes.values() for p in ((b.left, b.top), (b.right, b.bottom))]
+        room = Box.around(corners)
+    result: list[Annotation] = []
+    for annotation in annotations:
+        box = boxes.get(annotation.id)
+        if box is None:
+            result.append(annotation)
+            continue
+        dx = {
+            Align.LEFT: room.left - box.left,
+            Align.CENTER: room.center[0] - box.center[0],
+            Align.RIGHT: room.right - box.right,
+        }.get(how, 0.0)
+        dy = {
+            Align.TOP: room.top - box.top,
+            Align.MIDDLE: room.center[1] - box.center[1],
+            Align.BOTTOM: room.bottom - box.bottom,
+        }.get(how, 0.0)
+        if abs(dx) < 1e-6 and abs(dy) < 1e-6:
+            result.append(annotation)
+            continue
+        new = moved(annotation, frame, dx, dy)
+        if not is_shown(spec, new, frame):
+            # The data has no place there (beside the plot, say): the page has.
+            points = [(x + dx, y + dy) for x, y in frame.points(annotation)]
+            new = at_points(replace(annotation, anchor=Anchor.PAGE), frame, points)
+        result.append(new)
+    return tuple(result)
+
+
+def with_text_align(
+    annotation: Annotation, frame: PageFrame, align: TextAlign, width: float
+) -> Annotation:
+    """A text with its lines aligned to another side, in the same room on the page (its
+    widest line stays where it is). ``width`` is that of its text."""
+    dx = (align.share - annotation.align.share) * width
+    return replace(moved(annotation, frame, dx, 0.0), align=align)
+
+
+# --- picking and changing ----------------------------------------------------------------
+
+
+def handles(annotation: Annotation, frame: PageFrame) -> tuple[Point, ...]:
+    """The points the user can drag to change its size: both ends of a line or arrow, the
+    four corners of a rectangle; none for a text."""
+    points = frame.points(annotation)
+    if annotation.kind is AnnotationKind.TEXT:
+        return ()
+    if annotation.kind is AnnotationKind.RECTANGLE:
+        (x, y), (x2, y2) = points
+        return (x, y), (x2, y), (x2, y2), (x, y2)
+    return points
+
+
+def is_hit(
+    spec: ChartSpec,
+    annotation: Annotation,
+    frame: PageFrame,
+    at: Point,
+    reach: float,
+    *,
+    width: float = 0.0,
+    inside: bool = False,
+) -> bool:
+    """True if ``at`` is on ``annotation``, or within ``reach`` points of it. ``width`` is
+    the width of its text. A rectangle without a fill is hit on its outline only, so what
+    is inside it stays within reach (``inside``: anywhere in it, once it is selected)."""
+    if not is_shown(spec, annotation, frame):
+        return False
+    if annotation.kind is AnnotationKind.TEXT:
+        return text_box(spec, annotation, frame, width).contains(at, slack=reach / 2)
+    if annotation.anchor is Anchor.DATA and not frame.plot.contains(at, slack=reach):
+        return False  # cut off there
+    points = frame.points(annotation)
+    reach += annotation.style.line_width / 2
+    if annotation.kind is AnnotationKind.RECTANGLE:
+        box = Box.around(points)
+        if not box.contains(at, slack=reach):
+            return False
+        if inside or annotation.style.fill is not None:
+            return True
+        return min(box.width, box.height) <= 2 * reach or not box.grown(-reach).contains(at)
+    return _distance(at, points[0], points[1]) <= reach
+
+
+def _distance(p: Point, a: Point, b: Point) -> float:
+    """From ``p`` to the line from ``a`` to ``b``."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if length == 0 else ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length
+    t = min(max(t, 0.0), 1.0)
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+def _placed(annotation: Annotation, frame: PageFrame, points: Sequence[Point]) -> Annotation:
+    """``annotation`` at ``points`` of the page. A coordinate that stays where it was keeps
+    its value to the last digit."""
+    values: list[float] = []
+    old = zip(annotation.points, frame.points(annotation), points, strict=True)
+    for was, page, new in old:
+        moved = frame.from_page(new, annotation.anchor)
+        values.extend(
+            w if abs(p - n) < 1e-9 else m for w, p, n, m in zip(was, page, new, moved, strict=True)
+        )
+    if len(values) == 2:
+        return replace(annotation, x=values[0], y=values[1])
+    return replace(annotation, x=values[0], y=values[1], x2=values[2], y2=values[3])
+
+
+def moved(annotation: Annotation, frame: PageFrame, dx: float, dy: float) -> Annotation:
+    """``annotation`` moved over the page by ``dx``, ``dy`` points."""
+    return _placed(annotation, frame, [(x + dx, y + dy) for x, y in frame.points(annotation)])
+
+
+def with_handle(
+    annotation: Annotation, frame: PageFrame, handle: int, at: Point, *, straight: bool = False
+) -> Annotation:
+    """``annotation`` with one of its :func:`handles` dragged to ``at``. ``straight``: a
+    line or arrow at a multiple of 45°, a rectangle with equal sides."""
+    (x, y), (x2, y2) = frame.points(annotation)
+    if annotation.kind is not AnnotationKind.RECTANGLE:
+        fixed = (x2, y2) if handle == 0 else (x, y)
+        if straight:
+            at = snapped(fixed, at)
+        return _placed(annotation, frame, [at, fixed] if handle == 0 else [fixed, at])
+    on_first_x, on_first_y = handle in (0, 3), handle in (0, 1)
+    fixed = (x2 if on_first_x else x, y2 if on_first_y else y)
+    if straight:
+        at = squared(fixed, at)
+    first = (at[0] if on_first_x else x, at[1] if on_first_y else y)
+    second = (x2 if on_first_x else at[0], y2 if on_first_y else at[1])
+    return _placed(annotation, frame, [first, second])
+
+
+def snapped(start: Point, end: Point) -> Point:
+    """``end`` moved so the line from ``start`` is level, upright or at 45°."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    angle = round(math.atan2(dy, dx) / (math.pi / 4)) * (math.pi / 4)
+    along = dx * math.cos(angle) + dy * math.sin(angle)
+    x = start[0] if abs(math.cos(angle)) < 1e-9 else start[0] + along * math.cos(angle)
+    y = start[1] if abs(math.sin(angle)) < 1e-9 else start[1] + along * math.sin(angle)
+    return x, y
+
+
+def squared(start: Point, end: Point) -> Point:
+    """``end`` moved so the rectangle from ``start`` has equal sides."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    side = max(abs(dx), abs(dy))
+    return start[0] + math.copysign(side, dx), start[1] + math.copysign(side, dy)
+
+
+def anchored(annotation: Annotation, frame: PageFrame, anchor: Anchor) -> Annotation:
+    """``annotation`` with ``anchor``, where it is on the page now. If the other anchor
+    could not show it there (outside the plot, or off the page) it is moved to where it
+    can be seen."""
+    if anchor is annotation.anchor:
+        return annotation
+    points = list(frame.points(annotation))
+    room = frame.plot if anchor is Anchor.DATA else Box(0, 0, *frame.page)
+    box = Box.around(points)
+    if box.width > room.width or box.height > room.height:
+        # Too long for it: its own ends, brought in.
+        points = [
+            (min(max(x, room.left), room.right), min(max(y, room.top), room.bottom))
+            for x, y in points
+        ]
+    else:
+        dx = max(room.left - box.left, 0.0) + min(room.right - box.right, 0.0)
+        dy = max(room.top - box.top, 0.0) + min(room.bottom - box.bottom, 0.0)
+        points = [(x + dx, y + dy) for x, y in points]
+    return at_points(replace(annotation, anchor=anchor), frame, points)
+
+
+def at_points(annotation: Annotation, frame: PageFrame, points: Sequence[Point]) -> Annotation:
+    """``annotation`` at ``points`` of the page, whatever its coordinates were."""
+    values = [v for p in points for v in frame.from_page(p, annotation.anchor)]
+    if len(values) == 2:
+        return replace(annotation, x=values[0], y=values[1])
+    return replace(annotation, x=values[0], y=values[1], x2=values[2], y2=values[3])
+
+
+def new_annotation(
+    kind: AnnotationKind,
+    frame: PageFrame,
+    start: Point,
+    end: Point | None = None,
+    *,
+    text: str = "",
+    style: AnnotationStyle | None = None,
+) -> Annotation:
+    """A new annotation from ``start`` to ``end`` on the page (None: of a default size). It
+    is anchored to the data; one that starts outside the plot is anchored to the page, as
+    the data has no place there."""
+    anchor = Anchor.DATA if frame.plot.contains(start) else Anchor.PAGE
+    blank = Annotation(kind, 0.0, 0.0, anchor=anchor, text=text, style=style or AnnotationStyle())
+    if kind is AnnotationKind.TEXT:
+        return at_points(blank, frame, [start])
+    if end is None:
+        width, height = DEFAULT_SIZE_PT
+        room = frame.plot if anchor is Anchor.DATA else Box(0, 0, *frame.page)
+        # Towards the side with more room, so it is all visible.
+        right = start[0] + width <= room.right or start[0] - width < room.left
+        up = kind is not AnnotationKind.RECTANGLE and kind is not AnnotationKind.LINE
+        height = 0.0 if kind is AnnotationKind.LINE else height
+        down = start[1] + height <= room.bottom or start[1] - height < room.top
+        if up:
+            down = start[1] - height < room.top
+        end = (
+            start[0] + (width if right else -width),
+            start[1] + (height if down else -height),
+        )
+    return at_points(blank, frame, [start, end])
+
+
+__all__ = (
+    "DASHES",
+    "Align",
+    "Box",
+    "Drawn",
+    "Outline",
+    "PageFrame",
+    "TextLine",
+    "anchored",
+    "at_points",
+    "draw_one",
+    "drawing",
+    "handles",
+    "is_hit",
+    "is_shown",
+    "lined_up",
+    "moved",
+    "new_annotation",
+    "snapped",
+    "squared",
+    "text_box",
+    "text_lines",
+    "text_size",
+    "with_handle",
+    "with_text_align",
+)

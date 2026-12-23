@@ -80,8 +80,9 @@ def draw_both(spec: ChartSpec, data: ChartData | None) -> tuple[Image.Image, Box
 
 
 def key_colors(spec: ChartSpec) -> list[tuple[int, int, int]]:
-    """The ink and the colours of the shown series."""
+    """The ink and the colours of the shown series and of the annotations."""
     hexes = {spec.palette.ink, *(s.color for s in spec.series if s.visible)}
+    hexes |= {a.style.color for a in spec.annotations if a.style.color is not None}
     return [_rgb(h) for h in sorted(hexes)]
 
 

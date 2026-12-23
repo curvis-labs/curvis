@@ -175,6 +175,8 @@ class AxisLayout:
     warp: Warp | None = None
     """The axis' break, if it has one: ``low``, ``high``, the ticks and everything drawn
     on it are then in display coordinates (curvis.charts.warp)."""
+    log: bool = False
+    """Plot coordinates are log10 of the values."""
 
 
 @dataclass(frozen=True)
@@ -875,7 +877,14 @@ def _axis(
         if axis.minor_ticks == 0:
             minor = ()
         return AxisLayout(
-            low, high, label_ticks(major, axis, log=True), minor, 0.0, axis.reversed, axis.gridlines
+            low,
+            high,
+            label_ticks(major, axis, log=True),
+            minor,
+            0.0,
+            axis.reversed,
+            axis.gridlines,
+            log=True,
         )
     warp = axis_warp(axis, low, high)
     if warp is not None:

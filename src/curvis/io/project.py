@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -507,6 +507,19 @@ def _legend_labels(data: dict[str, Any]) -> dict[str, Any]:
     for graph in graphs if isinstance(graphs, list) else []:
         if isinstance(graph, dict):
             graph.setdefault("legend_labels", [])
+    return data
+
+
+@register_migration(28)
+def _annotations(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 29 stores the texts, arrows, lines and rectangles drawn over a graph
+    (``annotations``), and in a saved style how those of the graph it came from looked. A
+    format-28 graph has none."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if isinstance(graph, dict):
+            graph.setdefault("annotations", [])
     return data
 
 

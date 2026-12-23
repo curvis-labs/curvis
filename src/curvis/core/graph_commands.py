@@ -7,11 +7,19 @@ command and whenever the data or the fits it shows change.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from curvis.charts.richtext import TextSpan, plain_text
-from curvis.charts.spec import ChartFamily, ChartSpec
+from curvis.charts.spec import (
+    Anchor,
+    Annotation,
+    AnnotationKind,
+    ChartFamily,
+    ChartSpec,
+    annotation_problem,
+)
 from curvis.core.commands import Command, CommandError
 from curvis.data.names import name_key
 
@@ -201,6 +209,80 @@ def set_legend_label(
     if before == after:
         return SetGraph(changed, f"Format legend label '{after}'")
     return SetGraph(changed, f"Change legend label '{before}' to '{after}'")
+
+
+SHOWN_TEXT = 40
+"""Longest annotation text a summary quotes, in characters."""
+
+
+def annotation_name(annotation: Annotation) -> str:
+    """What a summary or a list calls ``annotation``: "arrow", "text 'Peak'"."""
+    if annotation.kind is not AnnotationKind.TEXT:
+        return annotation.kind.value
+    text = " ".join(annotation.text.split())
+    return f"text '{text if len(text) <= SHOWN_TEXT else text[: SHOWN_TEXT - 1] + '…'}'"
+
+
+def set_annotation(
+    doc: Document, graph_id: str, annotation: Annotation, verb: str = "Change"
+) -> Command:
+    """:func:`set_annotations` for one annotation."""
+    return set_annotations(doc, graph_id, (annotation,), verb)
+
+
+def set_annotations(
+    doc: Document, graph_id: str, annotations: Sequence[Annotation], verb: str = "Change"
+) -> Command:
+    """A command that adds ``annotations`` to the graph, or puts each in place of the one
+    with its id. ``verb`` says how they are changed ("Move", "Resize", …)."""
+    try:
+        graph = changed = doc.graph(graph_id)
+    except KeyError:
+        raise CommandError("There is no such graph.") from None
+    new = [a for a in annotations if graph.annotation(a.id) != a]
+    for annotation in new:
+        problem = annotation_problem(annotation)
+        if problem is not None:
+            raise CommandError(f"{problem[0].upper()}{problem[1:]}.")
+        changed = changed.with_annotation(annotation)
+    if not new:
+        raise CommandError(
+            "The annotation has not changed."
+            if len(annotations) == 1
+            else "The annotations have not changed."
+        )
+    if len(new) > 1:
+        return SetGraph(changed, f"{verb} {len(new)} annotations")
+    [annotation] = new
+    name, old = annotation_name(annotation), graph.annotation(annotation.id)
+    if old is None:
+        return SetGraph(changed, f"Add {name}")
+    if old.anchor is not annotation.anchor and verb == "Change":
+        to = "data" if annotation.anchor is Anchor.DATA else "page"
+        return SetGraph(changed, f"Anchor {name} to the {to}")
+    return SetGraph(changed, f"{verb} {name}")
+
+
+def delete_annotation(doc: Document, graph_id: str, annotation_id: str) -> Command:
+    """:func:`delete_annotations` for one annotation."""
+    return delete_annotations(doc, graph_id, (annotation_id,))
+
+
+def delete_annotations(doc: Document, graph_id: str, annotation_ids: Sequence[str]) -> Command:
+    """A command that deletes annotations of a graph."""
+    try:
+        graph = changed = doc.graph(graph_id)
+    except KeyError:
+        raise CommandError("There is no such graph.") from None
+    old = [graph.annotation(annotation_id) for annotation_id in annotation_ids]
+    found = [annotation for annotation in old if annotation is not None]
+    if not found or len(found) < len(old):
+        raise CommandError("There is no such annotation.")
+    for annotation in found:
+        changed = changed.without_annotation(annotation.id)
+    one = len(found) == 1
+    name = annotation_name(found[0]) if one else f"{len(found)} annotations"
+    return SetGraph(changed, f"Delete {name}")
 
 
 def _series_name(doc: Document, graph: ChartSpec, source: str) -> str:

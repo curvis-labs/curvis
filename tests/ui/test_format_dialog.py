@@ -6,14 +6,16 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import ExportFormat, TiffColors
-from curvis.charts.richtext import Run
+from curvis.charts.richtext import Run, TextSpan
 from curvis.charts.spec import (
+    Anchor,
+    AnnotationKind,
     ChartFamily,
     ChartVariant,
     ErrorBars,
@@ -26,6 +28,7 @@ from curvis.charts.spec import (
     Scale,
     Separator,
     Symbol,
+    TextAlign,
     TickDirection,
 )
 from curvis.compute import Scheduler
@@ -34,6 +37,7 @@ from curvis.settings import Settings
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.export_dialog import ExportDialog
 from curvis.ui.format_dialog import (
+    ANNOTATIONS,
     AXES,
     COLORS,
     EYE_ROLE,
@@ -77,11 +81,12 @@ def test_opens_on_graph_with_the_title_focused(qtbot: QtBot, context: Context) -
     assert dialog.windowTitle() == "Format graph"
     assert dialog.tabs.currentIndex() == GRAPH
     assert dialog.focusWidget() is dialog.title_edit
-    assert [dialog.tabs.tabText(i) for i in range(4)] == [
+    assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
         "Graph",
         "Axes",
         "Series",
         "Colors and text",
+        "Annotations",
     ]
     assert dialog.aspect_buttons["wide"].isChecked()
     assert not dialog.width_spin.isEnabled()
@@ -454,17 +459,6 @@ def test_cancel_and_no_change_add_no_step(
     assert tab.document.undo_stack.undo_text == steps
 
 
-def test_double_click_on_the_graph_opens_format(tab: DocumentTab, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    opened: list[str] = []
-    monkeypatch.setattr(tab, "format_graph", lambda graph_id=None: opened.append("format"))
-    tab.graph_panel.format_requested.disconnect()
-    tab.graph_panel.format_requested.connect(tab.format_graph)
-    chart = tab.graph_panel.chart
-    assert chart is not None
-    chart.double_clicked.emit()
-    assert opened == ["format"]
-
-
 # --- the Graph panel's toolbar and Change graph type -------------------------------------
 
 
@@ -821,10 +815,56 @@ def test_symbol_menu_inserts_at_the_cursor(qtbot: QtBot, context: Context) -> No
     assert dialog.spec.x_axis.title == "Dose (µ\u03b1M)"
 
 
+def test_an_annotation_text_can_have_several_lines(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.TEXT)
+    edit = page.text_edit
+    one_line = edit.sizeHint().height()
+    edit.set_title("", ())
+    edit.toggle("bold")
+    qtbot.keyClicks(edit, "Peak")
+    qtbot.keyClick(edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    qtbot.keyClicks(edit, "top")
+    assert dialog.isVisible() and edit.sizeHint().height() > one_line
+    [text] = dialog.spec.annotations
+    assert text.text == "Peak\ntop"
+    assert text.spans == (TextSpan(0, 4, bold=True), TextSpan(5, 8, bold=True))
+    assert page.list.item(0).text() == "Text: Peak top"
+    page.load(text.id)  # filled by the dialog, it has room for its lines too
+    qtbot.waitUntil(lambda: edit.height() >= edit.sizeHint().height() > one_line)
+    edit.selectAll()
+    assert edit.has_format("bold")  # the line break has no format of its own
+    edit.set_title(text.text, text.spans)
+    assert edit.title() == (text.text, text.spans)
+    mime = QMimeData()
+    mime.setText("a  b\r\nc")
+    edit.selectAll()
+    edit.insertFromMimeData(mime)
+    assert edit.text() == "a b\nc"
+    title = dialog.title_edit  # a title stays on one line
+    before = title.text()
+    qtbot.keyClick(title, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    assert title.text() == before
+
+
+def test_the_dialog_aligns_the_lines_of_a_text(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.TEXT)
+    [before] = dialog.spec.annotations
+    page.text_align.setCurrentIndex(page.text_align.findData(TextAlign.RIGHT))
+    page.text_align.activated.emit(page.text_align.currentIndex())
+    [after] = dialog.spec.annotations
+    assert after.align is TextAlign.RIGHT and after.x > before.x
+    assert float(page.place[0].text()) == pytest.approx(after.x)  # shows its new place
+
+
 def test_enter_in_a_title_applies_and_paste_stays_on_one_line(
     qtbot: QtBot, context: Context
 ) -> None:
-    from PySide6.QtCore import QMimeData
 
     dialog, _doc = open_dialog(qtbot, context)
     edit = dialog.title_edit
@@ -1452,3 +1492,132 @@ def test_a_combo_with_short_choices_asks_for_its_minimum_width(qtbot: QtBot) -> 
     combo.minimumSizeHint()  # Qt keeps this answer for the empty box when it is filled
     combo.add_choice("A", "a")
     assert combo.sizeHint().width() >= combo.minimumSizeHint().width()
+
+
+# --- annotations --------------------------------------------------------------------------
+
+
+def test_annotations_tab_adds_changes_and_removes(
+    qtbot: QtBot, context: Context, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    assert not page.remove_button.isEnabled()
+    for kind in AnnotationKind:
+        page.add(kind)
+    assert [a.kind for a in dialog.spec.annotations] == list(AnnotationKind)
+    assert all(a.anchor is Anchor.DATA for a in dialog.spec.annotations)
+    assert page.selected == dialog.spec.annotations[-1]
+
+    _choose(page.fill, "#1d3557")
+    page.fill_opacity.setValue(40)
+    page.line_width.setValue(2.5)
+    style = dialog.spec.annotations[-1].style
+    assert (style.fill, style.fill_opacity, style.line_width) == ("#1d3557", 0.4, 2.5)
+
+    page.list.setCurrentRow(0)
+    page.text_edit.selectAll()
+    page.text_edit.insertPlainText("Peak")
+    assert dialog.spec.annotations[0].text == "Peak"
+    assert page.list.item(0).text() == "Text: Peak"
+
+    page.move_selected(1)
+    assert [a.kind for a in dialog.spec.annotations][:2] == [
+        AnnotationKind.ARROW,
+        AnnotationKind.TEXT,
+    ]
+    page.remove()
+    assert AnnotationKind.TEXT not in [a.kind for a in dialog.spec.annotations]
+    assert dialog.changed
+
+
+def test_the_preview_marks_the_selected_annotation(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page, marker = dialog.annotations_page, dialog.marker
+    page.add(AnnotationKind.ARROW)
+    assert page.list.item(0).text() == "Arrow"
+    page.add(AnnotationKind.ARROW)
+    assert [page.list.item(i).text() for i in range(2)] == ["Arrow 1", "Arrow 2"]
+    first, second = dialog.spec.annotations
+    assert marker.selected == second
+    page.place[0].setText("20")
+    page.place[0].textEdited.emit("20")
+    assert page.list.item(1).text() == "Arrow 2"
+    page.list.setCurrentRow(0)
+    assert marker.selected == first
+
+    # A click in the preview picks the other one.
+    frame = dialog.preview.page_frame()
+    assert frame is not None
+    start = frame.points(dialog.spec.annotations[1])[0]
+    view = dialog.preview.plot_widget
+    position = dialog.preview.from_page(start) - QPointF(view.pos())
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=position.toPoint())
+    assert page.list.currentRow() == 1 and marker.selected == dialog.spec.annotations[1]
+
+    dialog.set_section(GRAPH)
+    assert marker.selected is None  # only while the annotations are listed
+
+
+def test_annotations_tab_switches_the_anchor_in_place(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.RECTANGLE)
+    before = dialog.spec.annotations[0]
+    _choose(page.anchor, Anchor.PAGE)
+    on_page = dialog.spec.annotations[0]
+    assert on_page.anchor is Anchor.PAGE
+    assert all(0 <= v <= 1 for point in on_page.points for v in point)
+    assert float(page.place[0].text()) == pytest.approx(100 * on_page.x)
+    _choose(page.anchor, Anchor.DATA)
+    after = dialog.spec.annotations[0]
+    assert after.y == pytest.approx(before.y, rel=0.02)
+
+
+def test_annotations_tab_refuses_a_place_that_is_no_number(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.LINE)
+    kept = dialog.spec
+    _type(page.place[0], "abc")
+    assert dialog.spec == kept
+    assert "number" in page.error.text()
+    assert not dialog.skeleton.ok_button.isEnabled()
+    _type(page.place[0], "2.5")
+    assert dialog.spec.annotations[0].x == 2.5
+    assert dialog.skeleton.ok_button.isEnabled()
+
+
+def test_an_annotation_can_be_added_once_the_axes_are_known(qtbot: QtBot, context: Context) -> None:
+    doc, graph_id = graph_document()
+    dialog = FormatDialog(doc, graph_id, scheduler=context.scheduler)
+    qtbot.addWidget(dialog)
+    dialog.set_section(ANNOTATIONS)
+    dialog.show()
+    page = dialog.annotations_page
+    assert not dialog.preview_ready() and not page.add_button.isEnabled()
+    page.add(AnnotationKind.LINE)
+    assert dialog.spec.annotations == ()
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    assert page.add_button.isEnabled()
+    page.add(AnnotationKind.LINE)
+    assert 10 < dialog.spec.annotations[0].y < 60  # in the middle of the data
+
+
+def test_annotation_options_keep_their_height_when_the_note_wraps(
+    qtbot: QtBot, context: Context
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    for kind in AnnotationKind:  # a wide system font wraps the note under the options
+        page.add(kind)
+        page.note.setText("A note that is too long for one line under the options. " * 3)
+        lines = page.note.fontMetrics().height()
+        qtbot.waitUntil(lambda lines=lines: page.note.height() > 2 * lines, timeout=1000)
+        assert page.options.height() >= page.options.heightForWidth(page.options.width())
+        assert page.place[0].height() >= page.place[0].minimumSizeHint().height()

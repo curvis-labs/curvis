@@ -25,7 +25,14 @@ from PySide6.QtWidgets import (
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay
 from curvis.charts.colors import ColorScheme
 from curvis.charts.richtext import TextSpan
-from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, GraphDefaults
+from curvis.charts.spec import (
+    Annotation,
+    AnnotationKind,
+    ChartFamily,
+    ChartSpec,
+    ChartVariant,
+    GraphDefaults,
+)
 from curvis.charts.style import SavedStyle
 from curvis.core import (
     LAST_TABLE,
@@ -53,7 +60,9 @@ from curvis.ui.table_tabs import TableTabs
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
     from curvis.analysis.fit.user import UserEquation
+    from curvis.charts.annotations import Align
     from curvis.charts.data import ChartData
+    from curvis.charts.parts import ChartPart
     from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
     from curvis.compute import Scheduler
     from curvis.compute.analysis_engine import AnalysisEngine
@@ -195,10 +204,19 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel = GraphPanel(document, self.graph_engine, self.side_tabs)
         self.graph_panel.current_changed.connect(self.state_changed)
         self.graph_panel.toggle_requested.connect(self._toggle_series)
-        self.graph_panel.format_requested.connect(self.format_graph)
         self.graph_panel.rename_requested.connect(self.rename_graph)
         self.graph_panel.match_requested.connect(self.match_style)
         self.graph_panel.label_requested.connect(self.edit_legend_label)
+        self.graph_panel.annotation_changed.connect(self._set_annotations)
+        self.graph_panel.annotation_deleted.connect(self._delete_annotations)
+        self.graph_panel.annotation_selection_changed.connect(self.state_changed)
+        self.graph_panel.part_format_requested.connect(
+            lambda part, series: self.format_graph(part=part, series=series)
+        )
+        self.graph_panel.annotation_format_requested.connect(
+            lambda annotation_id: self.format_graph(annotation=annotation_id)
+        )
+        self.graph_panel.hint.connect(self.message)
         self.side_tabs.addTab(self.results_panel, "Results")
         self.side_tabs.addTab(self.graph_panel, "Graph")
         self.side_tabs.currentChanged.connect(lambda _i: self.state_changed.emit())
@@ -771,9 +789,53 @@ class DocumentTab(QWidget, StyleActions):
             return False
         return True
 
-    def format_graph(self, graph_id: str | None = None) -> bool:
-        """Open the Format dialog for ``graph_id`` (default: the one shown); Apply stores
-        the changes as one undo step."""
+    def add_annotation(self, kind: AnnotationKind) -> bool:
+        """Let the user place a new text, arrow, line or rectangle on the graph shown."""
+        if self.current_graph_id is None:
+            return False
+        self.show_graph()
+        self.graph_panel.start_annotation(kind)
+        return True
+
+    def align_annotations(self, how: Align) -> None:
+        """Line up the annotations selected on the graph shown."""
+        self.show_graph()
+        self.graph_panel.align_annotations(how)
+
+    def _set_annotations(self, annotations: Sequence[Annotation], verb: str) -> None:
+        from curvis.core import set_annotations
+
+        graph_id = self.current_graph_id
+        if graph_id is not None:
+            try:
+                command = set_annotations(self.document, graph_id, annotations, verb)
+            except CommandError as exc:
+                self.message.emit(str(exc))
+            else:
+                self._execute(command)
+
+    def _delete_annotations(self, annotation_ids: Sequence[str]) -> None:
+        from curvis.core import delete_annotations
+
+        graph_id = self.current_graph_id
+        if graph_id is not None:
+            try:
+                command = delete_annotations(self.document, graph_id, annotation_ids)
+            except CommandError as exc:
+                self.message.emit(str(exc))
+            else:
+                self._execute(command)
+
+    def format_graph(
+        self,
+        graph_id: str | None = None,
+        annotation: str = "",
+        part: ChartPart | None = None,
+        series: tuple[str, ...] = (),
+    ) -> bool:
+        """Open the Format dialog for ``graph_id`` (default: the one shown), on its
+        annotation with the id ``annotation`` or on the options of ``part`` (with ``series``
+        selected) if given; Apply stores the changes as one undo step."""
         from curvis.core import edit_graph
         from curvis.ui.format_dialog import FormatDialog
 
@@ -791,6 +853,10 @@ class DocumentTab(QWidget, StyleActions):
             parent=self,
             p_display=self._p_display,
         )
+        if annotation:
+            dialog.show_annotation(annotation)
+        elif part is not None:
+            dialog.show_part(part, series)
         try:
             if not self._exec_dialog(dialog) or not dialog.changed:
                 return False

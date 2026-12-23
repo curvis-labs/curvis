@@ -85,6 +85,7 @@ PART_TEXTS = {
     StylePart.SERIES: "Se&ries styles",
     StylePart.FONT: "&Font and text sizes",
     StylePart.COMPARISONS: "Compar&ison labels",
+    StylePart.ANNOTATIONS: "A&nnotation styles",
 }
 """In the dialog's order: two columns, filled row by row."""
 RANGE_TEXTS = {
