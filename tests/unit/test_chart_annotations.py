@@ -10,6 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from curvis.charts.annotations import (
+    Align,
     Box,
     Outline,
     PageFrame,
@@ -20,12 +21,14 @@ from curvis.charts.annotations import (
     handles,
     is_hit,
     is_shown,
+    lined_up,
     moved,
     new_annotation,
     snapped,
     squared,
     text_box,
     with_handle,
+    with_text_align,
 )
 from curvis.charts.axes import AxesLayout, AxisLayout
 from curvis.charts.builder import default_spec, with_variant
@@ -40,6 +43,7 @@ from curvis.charts.spec import (
     ChartVariant,
     LineStyle,
     SeriesSpec,
+    TextAlign,
     spec_from_json,
     spec_to_json,
 )
@@ -49,7 +53,9 @@ from curvis.core import (
     Document,
     add_graph,
     delete_annotation,
+    delete_annotations,
     set_annotation,
+    set_annotations,
 )
 from curvis.core.commands import CommandError
 from tests.unit.charts_tables import column_table
@@ -367,3 +373,111 @@ def test_commands_refuse_what_is_not_there_or_not_valid() -> None:
     doc.execute(set_annotation(doc, graph.id, arrow))
     with pytest.raises(CommandError, match="not changed"):
         set_annotation(doc, graph.id, arrow)
+
+
+# --- alignment ---------------------------------------------------------------------------
+
+
+def width(_annotation: Annotation) -> float:
+    return 30.0
+
+
+def test_text_lines_align_at_their_place() -> None:
+    f, graph = frame(), spec()
+    text = Annotation(TEXT, 5, 50, text="Peak\nat 5")
+    room = text_box(graph, text, f, 30)
+    for align, share in ((TextAlign.CENTER, 0.5), (TextAlign.RIGHT, 1.0)):
+        new = with_text_align(text, f, align, 30)
+        box = text_box(graph, new, f, 30)
+        assert (box.left, box.top) == (pytest.approx(room.left, abs=0.05), room.top)
+        lines = draw_one(graph, new, f)
+        assert [line.align for line in lines if isinstance(line, TextLine)] == [align] * 2
+        x, _y = f.points(new)[0]
+        assert x == pytest.approx(room.left + share * 30, abs=0.05)
+        back = with_text_align(new, f, TextAlign.LEFT, 30)
+        assert back.x == pytest.approx(text.x, abs=0.01)
+        saved = replace(graph, annotations=(new,))
+        assert spec_from_json(json.loads(json.dumps(spec_to_json(saved)))) == saved
+
+
+@pytest.mark.parametrize("how", Align)
+def test_annotations_line_up_with_each_other(how: Align) -> None:
+    f, graph = frame(), spec()
+    items = (
+        Annotation(TEXT, 2, 90, text="Peak"),
+        Annotation(ARROW, 4, 70, 7, 40),
+        Annotation(RECTANGLE, 0.3, 0.8, 0.5, 0.9, anchor=Anchor.PAGE),
+    )
+
+    def side(annotation: Annotation) -> float:
+        text = annotation.kind is TEXT
+        points = f.points(annotation)
+        box = text_box(graph, annotation, f, 30) if text else Box.around(points)
+        return {
+            Align.LEFT: box.left,
+            Align.CENTER: box.center[0],
+            Align.RIGHT: box.right,
+            Align.TOP: box.top,
+            Align.MIDDLE: box.center[1],
+            Align.BOTTOM: box.bottom,
+        }[how]
+
+    before = [side(a) for a in items]
+    after = lined_up(graph, items, f, how, width)
+    sides = [side(a) for a in after]
+    assert sides == pytest.approx([sides[0]] * 3, abs=0.1)
+    if how in (Align.LEFT, Align.TOP):
+        assert sides[0] == pytest.approx(min(before), abs=0.1)
+    elif how in (Align.RIGHT, Align.BOTTOM):
+        assert sides[0] == pytest.approx(max(before), abs=0.1)
+    for old, new in zip(items, after, strict=True):  # the other direction is untouched
+        across = how in (Align.LEFT, Align.CENTER, Align.RIGHT)
+        index = 1 if across else 0
+        assert [p[index] for p in f.points(new)] == pytest.approx(
+            [p[index] for p in f.points(old)], abs=0.05
+        )
+
+
+def test_a_single_annotation_lines_up_in_the_plot_or_the_page() -> None:
+    f, graph = frame(), spec()
+    [text] = lined_up(graph, [Annotation(TEXT, 2, 90, text="n = 6")], f, Align.RIGHT, width)
+    assert text_box(graph, text, f, 30).right == pytest.approx(f.plot.right, abs=0.05)
+    panel = Annotation(TEXT, 0.5, 0.5, text="A", anchor=Anchor.PAGE)
+    [text] = lined_up(graph, [panel], f, Align.LEFT, width)
+    assert (text.x, text.y) == (0, 0.5)
+
+
+def test_lining_up_with_a_line_across_the_plot_and_one_beside_it() -> None:
+    f, graph = frame(), spec()
+    across = Annotation(LINE, -1e4, 50, 1e4, 50)
+    text = Annotation(TEXT, 5, 90, text="Peak")
+    line, moved_text = lined_up(graph, [across, text], f, Align.LEFT, width)
+    assert line == across  # as long as the plot
+    assert f.points(moved_text)[0][0] == pytest.approx(f.plot.left, abs=0.05)
+    beside = Annotation(TEXT, 0.02, 0.5, text="A", anchor=Anchor.PAGE)
+    _panel, moved_text = lined_up(graph, [beside, text], f, Align.LEFT, width)
+    assert moved_text.anchor is Anchor.PAGE  # the axes have no place there
+    assert moved_text.x == pytest.approx(0.02) and is_shown(graph, moved_text, f)
+    hidden = Annotation(TEXT, 50, 50, text="off the axis")
+    assert lined_up(graph, [hidden], f, Align.LEFT, width) == (hidden,)
+
+
+def test_several_annotations_change_in_one_step() -> None:
+    doc = Document()
+    table = column_table()
+    doc.execute(AddTable(table, 0))
+    graph = default_spec(table, ChartFamily.BAR)
+    doc.execute(add_graph(doc, graph))
+    items = (Annotation(ARROW, 1, 2, 3, 4), Annotation(TEXT, 1, 2, text="Peak"))
+    doc.execute(set_annotations(doc, graph.id, items, "Add"))
+    assert doc.undo_stack.undo_text == "Add 2 annotations"
+    with pytest.raises(CommandError, match="annotations have not changed"):
+        set_annotations(doc, graph.id, items)
+    changed = replace(items[0], x=2)
+    doc.execute(set_annotations(doc, graph.id, (changed, items[1]), "Align"))
+    assert doc.undo_stack.undo_text == "Align arrow"  # the text was in place already
+    doc.execute(delete_annotations(doc, graph.id, [a.id for a in items]))
+    assert doc.graph(graph.id).annotations == ()
+    assert doc.undo_stack.undo_text == "Delete 2 annotations"
+    doc.undo_stack.undo()
+    assert doc.graph(graph.id).annotations == (changed, items[1])

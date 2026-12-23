@@ -62,7 +62,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import Box, PageFrame, text_lines, text_size
+from curvis.charts.annotations import Box, PageFrame, TextLine, text_lines, text_size
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
@@ -1285,10 +1285,12 @@ class ChartView(QWidget):
             self.layout_,
         )
 
-    def _draw_annotation_text(
-        self, painter: QPainter, runs: tuple[Run, ...], size: float, x: float, baseline: float
-    ) -> None:
-        RunFonts(self.family, self._font_pt(size), self._px(size)).draw(painter, runs, x, baseline)
+    def _draw_annotation_text(self, painter: QPainter, line: TextLine, scale: float) -> None:
+        fonts = RunFonts(self.family, self._font_pt(line.size), self._px(line.size))
+        x = line.x * scale
+        if line.align.share:
+            x -= line.align.share * place_line(line.runs, fonts.measure)[1] * fonts.em
+        fonts.draw(painter, line.runs, x, line.y * scale)
 
     def annotation_width(self, annotation: Annotation) -> float:
         """The width of the widest line of the text of ``annotation``, in points on the page."""

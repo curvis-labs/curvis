@@ -106,7 +106,7 @@ def _artist_class() -> type[Any]:
                 fontweight="bold" if whole is not None and whole.bold else "normal",
                 fontstyle="italic" if whole is not None and whole.italic else "normal",
                 verticalalignment="baseline",
-                horizontalalignment="left",
+                horizontalalignment=line.align.value,
                 transform=IdentityTransform(),
             )
             text.set_figure(self.ax.figure)

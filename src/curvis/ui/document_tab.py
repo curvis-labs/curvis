@@ -60,6 +60,7 @@ from curvis.ui.table_tabs import TableTabs
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
     from curvis.analysis.fit.user import UserEquation
+    from curvis.charts.annotations import Align
     from curvis.charts.data import ChartData
     from curvis.charts.parts import ChartPart
     from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
@@ -206,8 +207,9 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel.rename_requested.connect(self.rename_graph)
         self.graph_panel.match_requested.connect(self.match_style)
         self.graph_panel.label_requested.connect(self.edit_legend_label)
-        self.graph_panel.annotation_changed.connect(self._set_annotation)
-        self.graph_panel.annotation_deleted.connect(self._delete_annotation)
+        self.graph_panel.annotation_changed.connect(self._set_annotations)
+        self.graph_panel.annotation_deleted.connect(self._delete_annotations)
+        self.graph_panel.annotation_selection_changed.connect(self.state_changed)
         self.graph_panel.part_format_requested.connect(
             lambda part, series: self.format_graph(part=part, series=series)
         )
@@ -795,25 +797,30 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel.start_annotation(kind)
         return True
 
-    def _set_annotation(self, annotation: Annotation, verb: str) -> None:
-        from curvis.core import set_annotation
+    def align_annotations(self, how: Align) -> None:
+        """Line up the annotations selected on the graph shown."""
+        self.show_graph()
+        self.graph_panel.align_annotations(how)
+
+    def _set_annotations(self, annotations: Sequence[Annotation], verb: str) -> None:
+        from curvis.core import set_annotations
 
         graph_id = self.current_graph_id
         if graph_id is not None:
             try:
-                command = set_annotation(self.document, graph_id, annotation, verb)
+                command = set_annotations(self.document, graph_id, annotations, verb)
             except CommandError as exc:
                 self.message.emit(str(exc))
             else:
                 self._execute(command)
 
-    def _delete_annotation(self, annotation_id: str) -> None:
-        from curvis.core import delete_annotation
+    def _delete_annotations(self, annotation_ids: Sequence[str]) -> None:
+        from curvis.core import delete_annotations
 
         graph_id = self.current_graph_id
         if graph_id is not None:
             try:
-                command = delete_annotation(self.document, graph_id, annotation_id)
+                command = delete_annotations(self.document, graph_id, annotation_ids)
             except CommandError as exc:
                 self.message.emit(str(exc))
             else:

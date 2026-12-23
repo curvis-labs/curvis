@@ -22,11 +22,10 @@ from curvis.charts.annotations import (
     TextLine,
     drawing,
 )
-from curvis.charts.richtext import Run
 from curvis.charts.spec import ChartSpec
 
-type DrawText = Callable[[QPainter, tuple[Run, ...], float, float, float], None]
-"""(painter, runs, size in points, x, baseline in pixels)"""
+type DrawText = Callable[[QPainter, TextLine, float], None]
+"""(painter, line, pixels per point)"""
 
 
 class AnnotationsItem(QGraphicsItem):
@@ -68,7 +67,7 @@ class AnnotationsItem(QGraphicsItem):
         for shape in drawing(self.spec, frame):
             if isinstance(shape, TextLine):
                 painter.setPen(QColor(shape.color))
-                self._draw_text(painter, shape.runs, shape.size, shape.x * scale, shape.y * scale)
+                self._draw_text(painter, shape, scale)
             else:
                 self._outline(painter, shape, scale)
 

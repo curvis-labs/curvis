@@ -282,7 +282,10 @@ Mockup: `docs/mockups/toolbars.html`.
   exported. Keys: arrows move it 1 pt (Shift: 10 pt), Tab selects the next and then leaves
   the graph, Enter opens its text or options, Delete deletes it, Esc deselects.
   Right-clicking it offers *Edit text*, *Format annotation…*, *Anchor to the data*, *Anchor
-  to the page* (the present one checked) and *Delete annotation*.
+  to the page* (the present one checked), *Align text* (texts; the present side checked),
+  *Align in the plot* (or *in the page*) and *Delete annotation*. Ctrl- or Shift-click
+  selects several, each with a thin dashed box and no handles; their menu has *Align with
+  each other* and *Delete N annotations*.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 

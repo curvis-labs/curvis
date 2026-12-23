@@ -28,6 +28,7 @@ from curvis.charts.spec import (
     Scale,
     Separator,
     Symbol,
+    TextAlign,
     TickDirection,
 )
 from curvis.compute import Scheduler
@@ -846,6 +847,19 @@ def test_an_annotation_text_can_have_several_lines(qtbot: QtBot, context: Contex
     before = title.text()
     qtbot.keyClick(title, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
     assert title.text() == before
+
+
+def test_the_dialog_aligns_the_lines_of_a_text(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.TEXT)
+    [before] = dialog.spec.annotations
+    page.text_align.setCurrentIndex(page.text_align.findData(TextAlign.RIGHT))
+    page.text_align.activated.emit(page.text_align.currentIndex())
+    [after] = dialog.spec.annotations
+    assert after.align is TextAlign.RIGHT and after.x > before.x
+    assert float(page.place[0].text()) == pytest.approx(after.x)  # shows its new place
 
 
 def test_enter_in_a_title_applies_and_paste_stays_on_one_line(

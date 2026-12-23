@@ -98,6 +98,12 @@ anything else to open its options. From the keyboard, Tab selects the next annot
 arrow keys move it (with Shift, in larger steps), Enter opens it and Delete deletes it.
 Undo takes back any of these.
 
+To line annotations up, click the first, then Ctrl+click (or Shift+click) the others, and
+right-click one of them: **Align with each other** has Left, Center, Right, Top, Middle and
+Bottom. What is selected together also moves and is deleted together. With a single
+annotation, the menu lines it up in the plot instead. For a text of several lines, **Align
+text** in the same menu sets its lines to the left, centered or to the right.
+
 An annotation is anchored to one of two things. Right-click it to switch:
 
 - **The data** (the default): it stays at its values on the axes. Change the range or switch

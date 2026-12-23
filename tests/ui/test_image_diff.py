@@ -52,6 +52,7 @@ from curvis.charts.spec import (
     Scale,
     Separator,
     Symbol,
+    TextAlign,
     TextStyle,
     TextStyles,
     TickDirection,
@@ -760,6 +761,8 @@ def _annotated(case: str) -> tuple[ChartSpec, ChartData]:
     red, green, blue, brown = "#d00000", "#008040", "#7a00cc", "#885500"
     k = AnnotationKind
     text = _on(k.TEXT, (0.3, 0.55), (0, 0), frame, color=red, text_size=11.0)
+    # Aligned at the middle and at the right end of their lines.
+    centered = replace(_on(k.TEXT, (0.6, 0.02), (0, 0), frame, color=red), align=TextAlign.CENTER)
     rich = replace(
         _on(k.TEXT, (0.02, 0.92), (0, 0), frame, color=red, anchor=on_page),
         text="R2 = 0.98",
@@ -769,6 +772,8 @@ def _annotated(case: str) -> tuple[ChartSpec, ChartData]:
             TextSpan(2, 9, bold=True),
         ),
     )
+    x, y = frame.from_page((page[0] - 45, page[1] - 38), on_page)
+    right = replace(rich, id="right", x=x, y=y, align=TextAlign.RIGHT)
     shapes = (
         _on(
             k.RECTANGLE, (0.7, -0.2), (0.9, 0.3), frame,
@@ -783,7 +788,7 @@ def _annotated(case: str) -> tuple[ChartSpec, ChartData]:
         _on(k.ARROW, (0.95, 1.1), (0.7, 0.8), frame, color=red, anchor=on_page),
         _on(k.ARROW, (0.5, 0.9), (0.5, 1.4), frame, color=red, line_style=LineStyle.DOT),
     )  # fmt: skip
-    return replace(spec, annotations=(*shapes, text, rich)), data
+    return replace(spec, annotations=(*shapes, text, centered, rich, right)), data
 
 
 ANNOTATION_CASES = ["scatter", "log", "bar", "horizontal-bar", "survival", "break", "reversed"]

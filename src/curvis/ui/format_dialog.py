@@ -660,7 +660,11 @@ class FormatDialog(QDialog):
         self.left_stack.addWidget(self._build_colors())
         preview = self._build_preview()
         self.annotations_page = AnnotationsPage(
-            lambda: self.spec, self._apply, self._annotation_frame, self._ask_annotation_color
+            lambda: self.spec,
+            self._apply,
+            self._annotation_frame,
+            self._ask_annotation_color,
+            self.preview.annotation_width,
         )
         self.preview.rendered.connect(self.annotations_page.on_rendered)
         self.annotations_page.on_rendered()

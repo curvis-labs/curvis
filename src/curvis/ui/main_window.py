@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.annotations import Align
 from curvis.charts.spec import AnnotationKind, ChartFamily, ChartVariant
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
@@ -158,6 +159,16 @@ ANNOTATE_ACTIONS = {
     "graph.annotate.rectangle": (AnnotationKind.RECTANGLE, "Add &rectangle"),
 }
 """The kinds of annotation of the *Annotate graph* menu."""
+ALIGN_ACTIONS = {
+    "graph.align.left": (Align.LEFT, "Align &left"),
+    "graph.align.center": (Align.CENTER, "Align &center"),
+    "graph.align.right": (Align.RIGHT, "Align &right"),
+    "graph.align.top": (Align.TOP, "Align &top"),
+    "graph.align.middle": (Align.MIDDLE, "Align &middle"),
+    "graph.align.bottom": (Align.BOTTOM, "Align &bottom"),
+}
+"""What lines up the selected annotations: with each other, or a single one in the plot."""
+NOTHING_TO_ALIGN = "Select an annotation on the graph first"
 
 ANALYSIS_ACTIONS = ("analyze.edit", "analyze.delete")
 """Actions that need an analysis shown in the Results panel."""
@@ -658,6 +669,13 @@ class MainWindow(QMainWindow):
         for action_id, (kind, text) in ANNOTATE_ACTIONS.items():
             r.register(action_id, text, self._annotate_call(kind), category="Annotate graph")
             self.annotate_menu.addAction(r.action(action_id))
+        self.annotate_menu.addSeparator()
+        for action_id, (how, text) in ALIGN_ACTIONS.items():
+            r.register(action_id, text, self._align_call(how), category="Align annotations")
+        self.align_menu = self.annotate_menu.addMenu("Align a&nnotations")
+        self.align_menu.setToolTipsVisible(True)
+        self.align_menu.addActions([r.action(action_id) for action_id in ALIGN_ACTIONS])
+        self.align_menu.insertSeparator(r.action("graph.align.top"))
         annotate.setMenu(self.annotate_menu)
         r.register(
             "view.results",
@@ -1374,6 +1392,9 @@ class MainWindow(QMainWindow):
     def _annotate_call(self, kind: AnnotationKind) -> Callable[[], None]:
         return self._tab_call(functools.partial(DocumentTab.add_annotation, kind=kind))
 
+    def _align_call(self, how: Align) -> Callable[[], None]:
+        return self._tab_call(functools.partial(DocumentTab.align_annotations, how=how))
+
     def show_annotate_menu(self) -> None:
         """Open the annotations menu under the panel's button (or at the pointer)."""
         tab = self.current_tab
@@ -1621,6 +1642,13 @@ class MainWindow(QMainWindow):
         ):
             a(action_id).setEnabled(has_graph)
             reasons[action_id] = reason
+        editor = tab.graph_panel.annotations if has_graph and tab is not None else None
+        alignable = editor is not None and editor.selected is not None
+        for action_id in ALIGN_ACTIONS:
+            action = a(action_id)
+            action.setEnabled(alignable)
+            # Menus and palette only (no toolbar button): the tooltip says why it is off.
+            action.setToolTip("" if alignable else NOTHING_TO_ALIGN)
         listed = False
         if has_graph and tab is not None:
             graphs = (g for g in tab.document.graphs if g.id == tab.current_graph_id)

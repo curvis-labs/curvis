@@ -31,7 +31,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import PageFrame, anchored, is_shown, new_annotation
+from curvis.charts.annotations import (
+    PageFrame,
+    anchored,
+    is_shown,
+    new_annotation,
+    with_text_align,
+)
 from curvis.charts.axes import BAND_ALPHA
 from curvis.charts.spec import (
     MAX_ANNOTATION_WIDTH,
@@ -43,6 +49,7 @@ from curvis.charts.spec import (
     AnnotationKind,
     ChartSpec,
     LineStyle,
+    TextAlign,
     annotation_problem,
 )
 from curvis.ui.dialogs import (
@@ -110,9 +117,11 @@ class AnnotationsPage(QWidget):
         apply: Callable[[ChartSpec], None],
         frame: Callable[[], PageFrame | None],
         ask_color: Callable[[QColor], str | None],
+        text_width: Callable[[Annotation], float],
     ) -> None:
         super().__init__()
         self._spec, self._apply, self._frame, self._ask_color = get_spec, apply, frame, ask_color
+        self._text_width = text_width
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._build_list(), 1)
@@ -233,6 +242,14 @@ class AnnotationsPage(QWidget):
         self.text_size.setToolTip("Auto: the chart text size")
         self.size_row = QHBoxLayout()
         self.size_row.addWidget(self.text_size)
+        self.text_align = QComboBox()
+        for side in TextAlign:
+            self.text_align.addItem(side.label, side)
+        self.text_align.setToolTip(
+            "How the lines line up, and which side stays in place when the text changes"
+        )
+        self.size_row.addWidget(buddy_label("Al&ign", self.text_align))
+        self.size_row.addWidget(self.text_align)
         self.size_row.addStretch(1)
         for options in (self.line_row, self.fill_row, self.size_row):
             options.setSpacing(SPACING)
@@ -243,10 +260,11 @@ class AnnotationsPage(QWidget):
         outer.addWidget(self.error)
         self.note = secondary_label()
         outer.addWidget(self.note)
-        for combo in (self.anchor, self.color, self.line_style, self.fill):
+        for combo in (self.anchor, self.color, self.line_style, self.fill, self.text_align):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.text_edit.textEdited.connect(lambda _t: self._on_text())
         self.anchor.activated.connect(lambda _i: self._on_anchor())
+        self.text_align.activated.connect(lambda _i: self._on_align())
         self.color.activated.connect(lambda _i: self._on_color("color", self.color))
         self.fill.activated.connect(lambda _i: self._on_color("fill", self.fill))
         self.line_style.activated.connect(
@@ -277,6 +295,7 @@ class AnnotationsPage(QWidget):
             self.fill,
             self.fill_opacity,
             self.text_size,
+            self.text_align,
         ]
 
     # --- loading -------------------------------------------------------------------------
@@ -339,6 +358,8 @@ class AnnotationsPage(QWidget):
             self.text_edit.set_title(annotation.text, annotation.spans)
         with QSignalBlocker(self.anchor):
             self.anchor.setCurrentIndex(self.anchor.findData(annotation.anchor))
+        with QSignalBlocker(self.text_align):
+            self.text_align.setCurrentIndex(self.text_align.findData(annotation.align))
         self._load_place(annotation)
         self._fill_colors(self.color, style.color, AUTO)
         self._fill_colors(self.fill, style.fill, NO_FILL)
@@ -445,6 +466,16 @@ class AnnotationsPage(QWidget):
             self._load_options()
             return
         if self._set(anchored(annotation, frame, Anchor(self.anchor.currentData()))):
+            self._load_options()
+
+    def _on_align(self) -> None:
+        annotation, frame = self.selected, self._frame()
+        if annotation is None or frame is None:
+            self._load_options()
+            return
+        align = TextAlign(self.text_align.currentData())
+        width = self._text_width(annotation)
+        if self._set(with_text_align(annotation, frame, align, width)):
             self._load_options()
 
     def _on_color(self, key: str, combo: QComboBox) -> None:

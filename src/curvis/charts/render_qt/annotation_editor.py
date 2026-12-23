@@ -12,29 +12,41 @@ Until the chart is drawn again, it shows the annotations as the user left them.
   and Esc cancels.
 - **Mouse.** A click selects, a drag moves, a drag on a handle resizes; Shift keeps lines
   at a multiple of 45°, rectangles square, and moves level or upright. A double-click
-  edits.
+  edits. A click with Ctrl or Shift adds an annotation to those selected, or takes it out;
+  they are then moved, deleted and lined up (:meth:`~AnnotationEditor.align`) together.
 - **Keyboard.** Tab goes through the annotations and then on to the next widget; the arrow
   keys move the selected one (Shift: further), Enter edits it, Delete removes it and Esc
-  lets it go.
+  lets it go. Ctrl+A selects all of them once one is selected.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QFocusEvent, QKeyEvent, QMouseEvent, QPainter, QPalette, QPen
+from PySide6.QtGui import (
+    QFocusEvent,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QPainter,
+    QPalette,
+    QPen,
+)
 from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
 from curvis.charts.annotations import (
+    Align,
     Box,
     PageFrame,
     Point,
     handles,
     is_hit,
     is_shown,
+    lined_up,
     moved,
     new_annotation,
     snapped,
@@ -55,6 +67,8 @@ DRAG_PX = 3.0
 STEP_PT, BIG_STEP_PT = 1.0, 10.0
 """How far an arrow key moves an annotation, without and with Shift."""
 
+_NONE = Qt.KeyboardModifier.NoModifier
+_ADDING = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
 _ARROWS = {
     Qt.Key.Key_Left: (-1, 0),
     Qt.Key.Key_Right: (1, 0),
@@ -70,12 +84,20 @@ class _Drag:
     """As it was (None: a new one is being drawn)."""
     handle: int | None = None
     """The handle dragged (None: the whole annotation)."""
+    group: tuple[Annotation, ...] = ()
+    """All that move with it, as they were."""
+    toggle: str = ""
+    """Without a drag, this one is added to the selection or taken out of it."""
     going: bool = False
     result: Annotation | None = None
+    """The new annotation, or the one resized."""
+    results: tuple[Annotation, ...] = ()
+    """The group, moved."""
 
 
 class SelectionItem(QGraphicsItem):
-    """The handles of the selected annotation, or the box round a selected text."""
+    """The handles of the selected annotation, or the box round a selected text; a box
+    round each when several are selected."""
 
     def __init__(self, editor: AnnotationPicker) -> None:
         super().__init__(editor.chart.plot_widget.ci)
@@ -97,20 +119,24 @@ class SelectionItem(QGraphicsItem):
         self, painter: QPainter, _option: QStyleOptionGraphicsItem, _widget: Any = None
     ) -> None:
         editor = self._editor
-        annotation, frame, spec = editor.selected, editor.frame, editor.spec
-        if annotation is None or frame is None or spec is None:
-            return
-        if not is_shown(spec, annotation, frame):
+        frame, spec = editor.frame, editor.spec
+        if frame is None or spec is None:
             return
         px = editor.px
         palette = editor.chart.palette()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = palette.color(QPalette.ColorRole.Highlight)
-        if annotation.kind is AnnotationKind.TEXT:
-            box = editor.text_box(annotation).grown(2 / px if px else 0)
+        selection = [a for a in editor.selection if is_shown(spec, a, frame)]
+        boxed = [a for a in selection if a.kind is AnnotationKind.TEXT or len(editor.selection) > 1]
+        for annotation in boxed:
+            text = annotation.kind is AnnotationKind.TEXT
+            box = editor.text_box(annotation) if text else Box.around(frame.points(annotation))
+            box = box.grown((2 if text else 4) / px if px else 0)
             painter.setPen(QPen(color, 1.0, Qt.PenStyle.DashLine))
             painter.drawRect(QRectF(box.left * px, box.top * px, box.width * px, box.height * px))
+        if boxed or not selection:
             return
+        [annotation] = selection
         painter.setPen(QPen(color, 1.5))
         painter.setBrush(palette.color(QPalette.ColorRole.Base))
         half = HANDLE_PX / 2
@@ -151,6 +177,11 @@ class AnnotationPicker(QObject):
         spec = self.spec
         return spec.annotation(self._selected) if spec is not None and self._selected else None
 
+    @property
+    def selection(self) -> tuple[Annotation, ...]:
+        """All that are selected, the one with the options (:attr:`selected`) among them."""
+        return (self.selected,) if self.selected is not None else ()
+
     def select(self, annotation_id: str) -> None:
         """Mark the annotation with this id ("": none)."""
         self._selected = annotation_id
@@ -170,7 +201,7 @@ class AnnotationPicker(QObject):
         for annotation in reversed(spec.annotations):
             text = annotation.kind is AnnotationKind.TEXT
             width = self.chart.annotation_width(annotation) if text else 0.0
-            inside = annotation.id == self._selected
+            inside = annotation.id in {a.id for a in self.selection}
             if is_hit(spec, annotation, frame, point, reach, width=width, inside=inside):
                 return annotation
         return None
@@ -211,8 +242,9 @@ class AnnotationEditor(AnnotationPicker):
     text_placed = Signal(object)
     """(annotation): a new text has its place, and no text yet."""
     changed = Signal(object, str)
-    """(annotation, "Move" or "Resize"): the annotation with its id was changed."""
-    deleted = Signal(str)
+    """(annotations, "Move", "Resize" or "Align"): those with their ids were changed."""
+    deleted = Signal(object)
+    """(ids)"""
     edit_requested = Signal(str)
     """(id): double-clicked, or Enter."""
     tool_changed = Signal()
@@ -224,7 +256,9 @@ class AnnotationEditor(AnnotationPicker):
         self._shown: ChartSpec | None = None
         """The spec with the user's last change, until the chart is drawn with it."""
         self._drag: _Drag | None = None
-        self._nudge: tuple[Annotation, float, float] | None = None
+        self._nudge: tuple[tuple[Annotation, ...], float, float] | None = None
+        self._others: frozenset[str] = frozenset()
+        """The ids selected with :attr:`_selected`."""
         self._view.installEventFilter(self)
 
     # --- state ---------------------------------------------------------------------------
@@ -233,27 +267,60 @@ class AnnotationEditor(AnnotationPicker):
     def spec(self) -> ChartSpec | None:
         return self._shown if self._shown is not None else self.chart.spec
 
-    def select(self, annotation_id: str) -> None:
-        """Select the annotation with this id ("": none)."""
-        if annotation_id == self._selected:
+    @property
+    def selection(self) -> tuple[Annotation, ...]:
+        spec = self.spec
+        ids = self._others | {self._selected}
+        return tuple(a for a in spec.annotations if a.id in ids) if spec is not None else ()
+
+    def select(self, annotation_id: str, *others: str) -> None:
+        """Select the annotation with this id ("": none), and ``others`` with it."""
+        with_it = frozenset(others) - {annotation_id}
+        if (annotation_id, with_it) == (self._selected, self._others):
             return
         self._finish_nudge()
-        self._selected = annotation_id
+        self._selected, self._others = annotation_id, with_it
         found = self.selected
         # What a screen reader says about the chart.
-        self._view.setAccessibleDescription(
-            f"{found.kind.label} selected{': ' + found.text if found.text else ''}"
-            if found is not None
-            else ""
-        )
+        said = ""
+        if with_it:
+            said = f"{len(self.selection)} annotations selected"
+        elif found is not None:
+            said = f"{found.kind.label} selected{': ' + found.text if found.text else ''}"
+        self._view.setAccessibleDescription(said)
         self._refresh()
         self.selection_changed.emit()
 
     def select_at(self, position: QPointF) -> Annotation | None:
         """Select what is at ``position`` in the chart (for a context menu)."""
         found = self.at(position)
-        self.select(found.id if found is not None else "")
+        if found is not None and found in self.selection:
+            self.select(found.id, *self._others, self._selected)  # still all of them
+        else:
+            self.select(found.id if found is not None else "")
         return found
+
+    def _toggle(self, annotation_id: str) -> None:
+        """Add an annotation to the selection, or take it out."""
+        ids = [a.id for a in self.selection]
+        if annotation_id not in ids:
+            self.select(annotation_id, *ids)
+            return
+        ids.remove(annotation_id)
+        first = self._selected if self._selected in ids else ids[-1] if ids else ""
+        self.select(first, *ids)
+
+    def align(self, how: Align) -> None:
+        """Line up the selected annotations with each other, or a single one in the plot."""
+        spec, frame = self.spec, self.frame
+        if spec is None or frame is None or not self.selection:
+            return
+        self._finish_nudge()
+        old = self.selection
+        new = lined_up(spec, old, frame, how, self.chart.annotation_width)
+        if new != old:
+            self._show(new)
+            self.changed.emit(new, "Align")
 
     # --- adding --------------------------------------------------------------------------
 
@@ -285,7 +352,7 @@ class AnnotationEditor(AnnotationPicker):
             self._refresh()
             self.text_placed.emit(annotation)
             return
-        self._show(annotation)
+        self._show((annotation,))
         self.added.emit(annotation)
         self.select(annotation.id)
 
@@ -309,15 +376,18 @@ class AnnotationEditor(AnnotationPicker):
             self._drag = self._nudge = None  # another graph
         if self._drag is None and self._nudge is None:
             self._shown = None
-        if self._selected and self.selected is None:
-            self.select("")  # deleted, or another graph
+        ids = [a.id for a in self.selection]
+        if self._selected and self._selected not in ids:
+            self.select(ids[-1] if ids else "", *ids)  # deleted, or another graph
         self._refresh()
 
-    def _show(self, annotation: Annotation) -> None:
-        """Show the chart with ``annotation`` as it is now."""
+    def _show(self, annotations: Sequence[Annotation]) -> None:
+        """Show the chart with ``annotations`` as they are now."""
         spec = self.spec
         if spec is not None:
-            self._shown = spec.with_annotation(annotation)
+            for annotation in annotations:
+                spec = spec.with_annotation(annotation)
+            self._shown = spec
             self._refresh()
 
     def _refresh(self) -> None:
@@ -329,7 +399,7 @@ class AnnotationEditor(AnnotationPicker):
 
     def _handle_at(self, position: QPointF) -> int | None:
         annotation, frame = self.selected, self.frame
-        if annotation is None or frame is None:
+        if annotation is None or frame is None or self._others:
             return None
         point, reach = self.chart.page_point(position), (HANDLE_PX / 2 + 2) / self.px
         found = [
@@ -338,7 +408,7 @@ class AnnotationEditor(AnnotationPicker):
         near = min(found, default=None)
         return near[1] if near is not None and near[0] <= reach * math.sqrt(2) else None
 
-    def _press(self, position: QPointF) -> bool:
+    def _press(self, position: QPointF, modifiers: Qt.KeyboardModifier = _NONE) -> bool:
         frame = self.frame
         if frame is None:
             return False
@@ -349,11 +419,22 @@ class AnnotationEditor(AnnotationPicker):
         self._finish_nudge()
         handle = self._handle_at(position)
         annotation = self.selected if handle is not None else self.at(position)
-        self.select(annotation.id if annotation is not None else "")
+        adding = handle is None and bool(modifiers & _ADDING)
         if annotation is None:
+            if not adding:  # a miss while picking several keeps them
+                self.select("")
             return False
+        selected = annotation in self.selection
+        if not selected and not adding:
+            self.select(annotation.id)
         self._view.setFocus(Qt.FocusReason.MouseFocusReason)
-        self._drag = _Drag(point, annotation, handle)
+        # What was selected moves along with it; Shift may also keep a move level, so what a
+        # click with it means is only known when the button is let go.
+        group = self.selection if selected or adding else (annotation,)
+        if annotation not in group:
+            group = (*group, annotation)
+        toggle = annotation.id if adding else ""
+        self._drag = _Drag(point, annotation, handle, group, toggle)
         return True
 
     def _move(self, position: QPointF, shift: bool) -> None:
@@ -381,8 +462,12 @@ class AnnotationEditor(AnnotationPicker):
             dx, dy = point[0] - drag.start[0], point[1] - drag.start[1]
             if shift:
                 dx, dy = (dx, 0.0) if abs(dx) >= abs(dy) else (0.0, dy)
-            drag.result = moved(drag.annotation, frame, dx, dy)
-        self._show(drag.result)
+            if drag.toggle and drag.annotation not in self.selection:
+                self._toggle(drag.annotation.id)
+            drag.results = tuple(moved(a, frame, dx, dy) for a in drag.group)
+            self._show(drag.results)
+            return
+        self._show((drag.result,))
 
     def _release(self) -> None:
         drag, self._drag = self._drag, None
@@ -392,9 +477,14 @@ class AnnotationEditor(AnnotationPicker):
         if drag.annotation is None:
             if self.tool is not None:
                 self._add(drag.result or new_annotation(self.tool, frame, drag.start))
+        elif drag.toggle and not drag.going:
+            self._toggle(drag.toggle)
         elif drag.result is not None and drag.result != drag.annotation:
-            verb = "Move" if drag.handle is None else "Resize"
-            self.changed.emit(drag.result, verb)
+            self.changed.emit((drag.result,), "Resize")
+        elif drag.results and drag.results != drag.group:
+            self.changed.emit(drag.results, "Move")
+        elif not drag.going and self._others:
+            self.select(drag.annotation.id)  # a plain click on one of several
 
     def _hover(self, position: QPointF) -> None:
         if self.tool is not None:
@@ -413,6 +503,8 @@ class AnnotationEditor(AnnotationPicker):
         """True for a key that is the selected annotation's (or the tool's) now, so that no
         shortcut of the window takes it (Delete clears cells of the table)."""
         key = Qt.Key(event.key())
+        if event.matches(QKeySequence.StandardKey.SelectAll):
+            return self.tool is None and self.selected is not None
         shift_only = not (event.modifiers() & ~_PLAIN)
         if not shift_only:
             return False
@@ -428,6 +520,9 @@ class AnnotationEditor(AnnotationPicker):
             return self._step(-1 if key == Qt.Key.Key_Backtab else 1)
         if not self._wants(event):
             return False
+        if event.matches(QKeySequence.StandardKey.SelectAll):
+            self.select(self._selected, *self._shown_ids())
+            return True
         if key == Qt.Key.Key_Escape:
             if self.tool is not None or self._drag is not None:
                 self.cancel()
@@ -444,7 +539,7 @@ class AnnotationEditor(AnnotationPicker):
             self.edit_requested.emit(annotation.id)
         elif key in _DELETE:
             self._nudge = None
-            self.deleted.emit(annotation.id)
+            self.deleted.emit(tuple(a.id for a in self.selection))
         else:
             step = BIG_STEP_PT if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else STEP_PT
             dx, dy = _ARROWS[key]
@@ -469,21 +564,23 @@ class AnnotationEditor(AnnotationPicker):
         return [a.id for a in spec.annotations if is_shown(spec, a, frame)]
 
     def _push(self, dx: float, dy: float) -> None:
-        """Move the selected annotation; one undo step for as long as the key is down."""
-        annotation, frame = self.selected, self.frame
-        if annotation is None or frame is None:
+        """Move what is selected; one undo step for as long as the key is down."""
+        frame = self.frame
+        if self.selected is None or frame is None:
             return
-        start, x, y = self._nudge if self._nudge is not None else (annotation, 0.0, 0.0)
+        start, x, y = self._nudge if self._nudge is not None else (self.selection, 0.0, 0.0)
         self._nudge = (start, x + dx, y + dy)
-        self._show(moved(start, frame, x + dx, y + dy))
+        self._show([moved(a, frame, x + dx, y + dy) for a in start])
 
     def _finish_nudge(self) -> None:
         nudge, self._nudge = self._nudge, None
         if nudge is None:
             return
-        annotation = self.selected
-        if annotation is not None and annotation != nudge[0]:
-            self.changed.emit(annotation, "Move")
+        spec = self.spec
+        found = [spec.annotation(a.id) for a in nudge[0]] if spec is not None else []
+        now = tuple(a for a in found if a is not None)
+        if len(now) == len(nudge[0]) and now != nudge[0]:
+            self.changed.emit(now, "Move")
 
     # --- events --------------------------------------------------------------------------
 
@@ -516,7 +613,7 @@ class AnnotationEditor(AnnotationPicker):
         position = event.position() + QPointF(self._view.pos())
         left = event.button() == Qt.MouseButton.LeftButton
         if kind == QEvent.Type.MouseButtonPress and left:
-            return self._press(position)
+            return self._press(position, event.modifiers())
         if kind == QEvent.Type.MouseMove:
             if self._drag is not None:
                 self._move(position, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))

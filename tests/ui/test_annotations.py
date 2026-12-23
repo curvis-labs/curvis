@@ -20,11 +20,12 @@ from curvis.charts.spec import (
     AnnotationStyle,
     ChartFamily,
     ChartSpec,
+    TextAlign,
 )
 from curvis.core import AddTable, set_annotation
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.graph_panel import PLACE_HINTS, TEXT_HINT
-from curvis.ui.main_window import ANNOTATE_ACTIONS, MainWindow
+from curvis.ui.main_window import ALIGN_ACTIONS, ANNOTATE_ACTIONS, MainWindow
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
@@ -404,6 +405,7 @@ def test_the_menu_anchors_and_deletes(
         "Format annotation…",
         "Anchor to the data",
         "Anchor to the page",
+        "Align in the plot",
         "Delete arrow",
         "Copy graph",
     ]
@@ -502,3 +504,106 @@ def test_the_parts_of_a_bar_graph(window: MainWindow, qtbot: QtBot, variant: str
     assert view.part_at(left - QPointF(10, 0)) is ChartPart.Y_AXIS
     assert view.part_at(below) is ChartPart.X_AXIS  # on the line itself
     assert view.part_at(plot.center()) is ChartPart.GRAPH
+
+
+# --- several at once, and alignment ------------------------------------------------------
+
+CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
+
+
+def pick_with(tab: DocumentTab, position: QPointF, modifiers: Qt.KeyboardModifier) -> None:
+    mouse(tab, QEvent.Type.MouseButtonPress, position, modifiers)
+    mouse(tab, QEvent.Type.MouseButtonRelease, position, modifiers)
+
+
+def three(tab: DocumentTab, qtbot: QtBot) -> tuple[Annotation, Annotation, Annotation]:
+    first = arrow()
+    second = Annotation(AnnotationKind.LINE, 30.0, 20.0, 70.0, 20.0)
+    third = Annotation(AnnotationKind.TEXT, 50.0, 55.0, text="Peak")
+    add(tab, first, second, third)
+    settle(qtbot, tab)
+    return first, second, third
+
+
+@pytest.mark.parametrize("modifiers", [CTRL, SHIFT])
+def test_ctrl_or_shift_click_selects_several(
+    tab: DocumentTab, qtbot: QtBot, modifiers: Qt.KeyboardModifier
+) -> None:
+    first, second, third = three(tab, qtbot)
+    view = editor(tab)
+    click(tab, on(tab, 40, 35))
+    pick_with(tab, on(tab, 40, 20), modifiers)
+    assert view.selection == (first, second) and view.selected == second
+    pick_with(tab, at(tab, 0.02, 0.5), modifiers)  # a miss keeps them
+    assert view.selection == (first, second)
+    pick_with(tab, on(tab, 40, 20), modifiers)
+    assert view.selection == (first,)
+    key(tab, Qt.Key.Key_A, CTRL)
+    assert view.selection == (first, second, third) and view.selected == first
+    click(tab, on(tab, 40, 20))  # a plain click takes one
+    assert view.selection == (second,)
+    key(tab, Qt.Key.Key_A, CTRL)
+    key(tab, Qt.Key.Key_Escape)
+    assert view.selection == () and view.selected is None
+
+
+def test_several_move_and_go_in_one_step(tab: DocumentTab, qtbot: QtBot) -> None:
+    first, second, third = three(tab, qtbot)
+    click(tab, on(tab, 40, 35))
+    pick_with(tab, on(tab, 40, 20), CTRL)
+    drag(tab, on(tab, 40, 35), on(tab, 45, 35))
+    one, two, text = graph(tab).annotations
+    assert (one.x, two.x, text) == (pytest.approx(25, 0.1), pytest.approx(35, 0.1), third)
+    assert undo_text(tab) == "Move 2 annotations"
+    settle(qtbot, tab)
+    key(tab, Qt.Key.Key_Down)
+    assert undo_text(tab) == "Move 2 annotations" and graph(tab).annotations[0].y < one.y
+    settle(qtbot, tab)
+    assert len(editor(tab).selection) == 2
+    key(tab, Qt.Key.Key_Delete)
+    assert graph(tab).annotations == (third,) and undo_text(tab) == "Delete 2 annotations"
+    assert first.id != second.id
+
+
+def test_align_from_the_menu_and_the_palette(
+    window: MainWindow, tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actions = {name: window.registry.action(name) for name in ALIGN_ACTIONS}
+    assert not any(a.isEnabled() for a in actions.values())
+    assert "Select an annotation" in actions["graph.align.left"].toolTip()
+    first, _second, _third = three(tab, qtbot)
+    click(tab, on(tab, 40, 35))
+    pick_with(tab, on(tab, 40, 20), CTRL)
+    qtbot.waitUntil(actions["graph.align.left"].isEnabled)
+    actions["graph.align.left"].trigger()
+    one, two, _text = graph(tab).annotations
+    assert one == first and two.x == pytest.approx(20, abs=0.1)
+    assert undo_text(tab) == "Align line"
+    settle(qtbot, tab)
+
+    def bottom(menu: QMenu, _pos: object) -> None:
+        texts = [a.text().replace("&", "") for a in menu.actions() if a.text()]
+        assert texts == ["Align with each other", "Delete 2 annotations", "Copy graph"]
+        align = next(a for a in menu.actions() if a.text() == "&Align with each other").menu()
+        assert isinstance(align, QMenu)
+        next(a for a in align.actions() if a.text() == "&Bottom").trigger()
+
+    monkeypatch.setattr(tab.graph_panel, "_exec_menu", bottom)
+    tab.graph_panel._show_chart_menu(on(tab, 40, 35).toPoint())  # on one of the two
+    one, two, _text = graph(tab).annotations
+    assert min(one.y, one.y2) == pytest.approx(two.y, abs=0.2) and two.y == 20
+
+
+def test_text_alignment_keeps_the_text_in_place(tab: DocumentTab, qtbot: QtBot) -> None:
+    text = Annotation(AnnotationKind.TEXT, 30.0, 50.0, text="Peak at\n5 µM")
+    add(tab, text)
+    settle(qtbot, tab)
+    before = editor(tab).text_box(text)
+    tab.graph_panel.align_text(text.id, TextAlign.CENTER)
+    [new] = graph(tab).annotations
+    assert new.align is TextAlign.CENTER and new.x > text.x
+    assert undo_text(tab) == "Align text 'Peak at 5 µM'"
+    settle(qtbot, tab)
+    after = editor(tab).text_box(new)
+    assert after.left == pytest.approx(before.left, abs=0.1)
+    assert after.top == pytest.approx(before.top, abs=0.1)

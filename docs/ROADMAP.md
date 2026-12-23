@@ -354,7 +354,8 @@ This was already planned after 1.0. A series can have a legend label that differ
 
 **Decided (Dec 23, 2026)**
 - A new annotation is anchored to the data, and each can be switched to the page and back. One started outside the plot (such as a panel letter) is anchored to the page, as the data has no place there.
-- A text is formatted like the titles; Shift+Enter starts a new line. Projects are saved in format 29.
+- A text is formatted like the titles; Shift+Enter starts a new line, and its lines can be left, centered or right-aligned.
+- Several annotations can be selected on the graph, to move, delete or line them up with each other. Projects are saved in format 29.
 
 ### Step 10.4 — Second Y axis *(format change)*
 

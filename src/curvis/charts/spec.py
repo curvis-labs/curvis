@@ -669,6 +669,23 @@ class Anchor(StrEnum):
         return {"data": "Data", "page": "Page"}[self.value]
 
 
+class TextAlign(StrEnum):
+    """Which side of a text annotation is at its place: the lines of the text line up there."""
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+    @property
+    def label(self) -> str:
+        return {"left": "Left", "center": "Centered", "right": "Right"}[self.value]
+
+    @property
+    def share(self) -> float:
+        """How much of a line is left of the text's place, from 0 to 1."""
+        return {"left": 0.0, "center": 0.5, "right": 1.0}[self.value]
+
+
 DEFAULT_ANNOTATION_WIDTH = 1.0
 """Line width of a new annotation, in points."""
 MIN_ANNOTATION_WIDTH, MAX_ANNOTATION_WIDTH = 0.25, 10.0
@@ -696,12 +713,12 @@ class AnnotationStyle:
 class Annotation:
     """A text, arrow, line or rectangle drawn over a graph.
 
-    ``x``, ``y`` is the top left corner of a text, the start of an arrow or line, or one
-    corner of a rectangle; ``x2``, ``y2`` is the tip of an arrow, the end of a line or the
-    opposite corner of a rectangle (a text has none). They are in the units of the graph's
-    axes with :attr:`Anchor.DATA` (a category axis has its first category at 0, the next
-    at 1, …), or shares of the page from its top left corner with :attr:`Anchor.PAGE`.
-    Where that is on the page: :mod:`curvis.charts.annotations`."""
+    ``x``, ``y`` is the top of a text at the side it is aligned to (:attr:`align`), the
+    start of an arrow or line, or one corner of a rectangle; ``x2``, ``y2`` is the tip of an
+    arrow, the end of a line or the opposite corner of a rectangle (a text has none). They
+    are in the units of the graph's axes with :attr:`Anchor.DATA` (a category axis has its
+    first category at 0, the next at 1, …), or shares of the page from its top left corner
+    with :attr:`Anchor.PAGE`. Where that is on the page: :mod:`curvis.charts.annotations`."""
 
     kind: AnnotationKind
     x: float
@@ -712,6 +729,8 @@ class Annotation:
     text: str = ""
     spans: tuple[TextSpan, ...] = ()
     """The formatted parts of the text (curvis.charts.richtext)."""
+    align: TextAlign = TextAlign.LEFT
+    """Of a text. Not part of the style: matching it would move the text."""
     style: AnnotationStyle = AnnotationStyle()
     id: str = field(default_factory=new_id)
 
@@ -1188,6 +1207,7 @@ def _annotation_to_json(a: Annotation) -> dict[str, Any]:
         "points": [list(point) for point in a.points],
         "text": a.text,
         "spans": spans_to_json(a.spans),
+        "align": a.align.value,
         "style": annotation_style_to_json(a.style),
     }
 
@@ -1209,6 +1229,7 @@ def _annotation_from_json(data: Any) -> Annotation:
         anchor=_enum(Anchor, obj.get("anchor", Anchor.DATA), "annotation anchor"),
         text=_str(obj.get("text", ""), "annotation text"),
         spans=spans_from_json(obj.get("spans", []), "annotation spans"),
+        align=_enum(TextAlign, obj.get("align", TextAlign.LEFT), "annotation align"),
         style=annotation_style_from_json(obj.get("style", {})),
         id=_str(obj.get("id"), "annotation id"),
     )

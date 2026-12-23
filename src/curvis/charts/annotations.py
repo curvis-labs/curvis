@@ -19,8 +19,9 @@ engine knows: the caller gives the width of a text where one is needed (:func:`t
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from enum import StrEnum
 
 from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout
 from curvis.charts.fonts import chart_font_info
@@ -32,6 +33,7 @@ from curvis.charts.spec import (
     AnnotationStyle,
     ChartSpec,
     LineStyle,
+    TextAlign,
 )
 
 type Point = tuple[float, float]
@@ -103,7 +105,8 @@ class Outline:
 
 @dataclass(frozen=True)
 class TextLine:
-    """A line of text from ``x``, with its baseline at ``y``."""
+    """A line of text at ``x`` (its left end, middle or right end, as ``align`` says), with
+    its baseline at ``y``."""
 
     runs: tuple[Run, ...]
     x: float
@@ -111,6 +114,7 @@ class TextLine:
     size: float
     """In points."""
     color: str
+    align: TextAlign = TextAlign.LEFT
 
 
 type Drawn = Outline | TextLine
@@ -228,7 +232,7 @@ def _parts(axis: AxisLayout) -> list[tuple[float, float]]:
 
 
 def text_lines(annotation: Annotation) -> tuple[tuple[Run, ...], ...]:
-    """The lines of the text of an annotation as they are drawn, from the left."""
+    """The lines of the text of an annotation as they are drawn."""
     return typed_lines(annotation.runs)
 
 
@@ -274,7 +278,7 @@ def draw_one(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[
         baselines, _height = _baselines(spec, lines, size)
         (x, y), *_ = points
         return [
-            TextLine(line, x, y + baseline, size, color)
+            TextLine(line, x, y + baseline, size, color, annotation.align)
             for line, baseline in zip(lines, baselines, strict=True)
             if line
         ]
@@ -358,7 +362,8 @@ def text_box(spec: ChartSpec, annotation: Annotation, frame: PageFrame, width: f
     size = text_size(spec, annotation.style)
     _lines, height = _baselines(spec, text_lines(annotation), size)
     (x, y), *_ = frame.points(annotation)
-    return Box(x, y, x + width, y + height)
+    left = x - annotation.align.share * width
+    return Box(left, y, left + width, y + height)
 
 
 def is_shown(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> bool:
@@ -381,6 +386,89 @@ def is_shown(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> bool:
             elif _cut(shape.points[0], shape.points[1], box) is not None:
                 return True
     return False
+
+
+# --- lining up ---------------------------------------------------------------------------
+
+
+class Align(StrEnum):
+    """How annotations are lined up."""
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+    TOP = "top"
+    MIDDLE = "middle"
+    BOTTOM = "bottom"
+
+
+def _seen(
+    spec: ChartSpec, annotation: Annotation, frame: PageFrame, width: Callable[[Annotation], float]
+) -> Box:
+    """The room ``annotation`` takes, without what is cut off: a line drawn right across the
+    plot is as long as the plot, however far it goes on."""
+    if annotation.kind is AnnotationKind.TEXT:
+        return text_box(spec, annotation, frame, width(annotation))
+    box = Box.around(frame.points(annotation))
+    room = frame.plot if annotation.anchor is Anchor.DATA else Box(0, 0, *frame.page)
+    left, right = (min(max(v, room.left), room.right) for v in (box.left, box.right))
+    top, bottom = (min(max(v, room.top), room.bottom) for v in (box.top, box.bottom))
+    return Box(left, top, right, bottom)
+
+
+def lined_up(
+    spec: ChartSpec,
+    annotations: Sequence[Annotation],
+    frame: PageFrame,
+    how: Align,
+    width: Callable[[Annotation], float],
+) -> tuple[Annotation, ...]:
+    """``annotations`` moved to line up with each other, within the room they take together;
+    a single one within the plot, or the page if it is anchored to that. Those that show
+    nothing stay where they are. ``width`` gives the width of the text of an annotation."""
+    shown = [a for a in annotations if is_shown(spec, a, frame)]
+    boxes = {a.id: _seen(spec, a, frame, width) for a in shown}
+    if len(shown) == 1:
+        on_page = shown[0].anchor is Anchor.PAGE
+        room = Box(0, 0, *frame.page) if on_page else frame.plot
+    elif shown:
+        corners = [p for b in boxes.values() for p in ((b.left, b.top), (b.right, b.bottom))]
+        room = Box.around(corners)
+    result: list[Annotation] = []
+    for annotation in annotations:
+        box = boxes.get(annotation.id)
+        if box is None:
+            result.append(annotation)
+            continue
+        dx = {
+            Align.LEFT: room.left - box.left,
+            Align.CENTER: room.center[0] - box.center[0],
+            Align.RIGHT: room.right - box.right,
+        }.get(how, 0.0)
+        dy = {
+            Align.TOP: room.top - box.top,
+            Align.MIDDLE: room.center[1] - box.center[1],
+            Align.BOTTOM: room.bottom - box.bottom,
+        }.get(how, 0.0)
+        if abs(dx) < 1e-6 and abs(dy) < 1e-6:
+            result.append(annotation)
+            continue
+        new = moved(annotation, frame, dx, dy)
+        if not is_shown(spec, new, frame):
+            # The data has no place there (beside the plot, say): the page has.
+            points = [(x + dx, y + dy) for x, y in frame.points(annotation)]
+            new = at_points(replace(annotation, anchor=Anchor.PAGE), frame, points)
+        result.append(new)
+    return tuple(result)
+
+
+def with_text_align(
+    annotation: Annotation, frame: PageFrame, align: TextAlign, width: float
+) -> Annotation:
+    """A text with its lines aligned to another side, in the same room on the page (its
+    widest line stays where it is). ``width`` is that of its text."""
+    dx = (align.share - annotation.align.share) * width
+    return replace(moved(annotation, frame, dx, 0.0), align=align)
 
 
 # --- picking and changing ----------------------------------------------------------------
@@ -560,6 +648,7 @@ def new_annotation(
 
 __all__ = (
     "DASHES",
+    "Align",
     "Box",
     "Drawn",
     "Outline",
@@ -572,6 +661,7 @@ __all__ = (
     "handles",
     "is_hit",
     "is_shown",
+    "lined_up",
     "moved",
     "new_annotation",
     "snapped",
@@ -580,4 +670,5 @@ __all__ = (
     "text_lines",
     "text_size",
     "with_handle",
+    "with_text_align",
 )

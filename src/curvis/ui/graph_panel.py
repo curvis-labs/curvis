@@ -31,9 +31,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import anchored
+from curvis.charts.annotations import Align, anchored, with_text_align
 from curvis.charts.richtext import TextSpan
-from curvis.charts.spec import Anchor, Annotation, AnnotationKind, ChartSpec
+from curvis.charts.spec import Anchor, Annotation, AnnotationKind, ChartSpec, TextAlign
 from curvis.core import Document, default_graph_names
 from curvis.ui.dialogs import SPACING, secondary_label
 from curvis.ui.inline_edit import InlineEditor
@@ -53,6 +53,15 @@ PLACE_HINTS = {
     AnnotationKind.RECTANGLE: "Drag from one corner of the rectangle to the other. Esc cancels.",
 }
 """What the status bar says while a new annotation waits for its place."""
+
+ALIGN_LABELS = {
+    Align.LEFT: "&Left",
+    Align.CENTER: "&Center",
+    Align.RIGHT: "&Right",
+    Align.TOP: "&Top",
+    Align.MIDDLE: "&Middle",
+    Align.BOTTOM: "&Bottom",
+}
 
 TEXT_HINT = "Enter keeps the text. Shift+Enter starts a new line. Esc cancels."
 """What the status bar says while a text annotation is typed."""
@@ -85,7 +94,9 @@ class GraphPanel(QWidget):
     annotation_changed = Signal(object, str)
     """(annotation, how: "Move", "Resize", "Change"): an annotation of the graph shown was
     added or changed."""
-    annotation_deleted = Signal(str)
+    annotation_deleted = Signal(object)
+    """(ids)"""
+    annotation_selection_changed = Signal()
     part_format_requested = Signal(object, object)
     """(ChartPart, sources of the series pointed at): *Format …* in the graph's own menu,
     or a double-click on that part."""
@@ -287,6 +298,17 @@ class GraphPanel(QWidget):
         return menu
 
     def _fill_annotation_menu(self, menu: QMenu, annotation: Annotation) -> None:
+        assert self.annotations is not None
+        selection = self.annotations.selection
+        if len(selection) > 1:
+            self._add_align_menu(menu, "&Align with each other")
+            menu.addSeparator()
+            ids = tuple(a.id for a in selection)
+            menu.addAction(
+                f"De&lete {len(ids)} annotations", lambda: self.annotation_deleted.emit(ids)
+            )
+            menu.addSeparator()
+            return
         if annotation.kind is AnnotationKind.TEXT:
             menu.addAction("&Edit text", lambda: self.edit_annotation(annotation.id))
         menu.addAction(
@@ -303,13 +325,48 @@ class GraphPanel(QWidget):
             item.setCheckable(True)
             item.setChecked(annotation.anchor is anchor)
         menu.addSeparator()
+        if annotation.kind is AnnotationKind.TEXT:
+            lines = menu.addMenu("Align &text")
+            for side in TextAlign:
+                item = lines.addAction(
+                    f"&{side.label}", functools.partial(self.align_text, annotation.id, side)
+                )
+                item.setCheckable(True)
+                item.setChecked(annotation.align is side)
+        on_page = annotation.anchor is Anchor.PAGE
+        self._add_align_menu(menu, f"Align &in the {'page' if on_page else 'plot'}")
+        menu.addSeparator()
         menu.addAction(
             f"De&lete {annotation.kind.value}",
-            lambda: self.annotation_deleted.emit(annotation.id),
+            lambda: self.annotation_deleted.emit((annotation.id,)),
         )
         menu.addSeparator()
 
+    def _add_align_menu(self, menu: QMenu, title: str) -> None:
+        align = menu.addMenu(title)
+        for how, text in ALIGN_LABELS.items():
+            if how is Align.TOP:
+                align.addSeparator()
+            align.addAction(text, functools.partial(self.align_annotations, how))
+
     # --- annotations -------------------------------------------------------------------
+
+    def align_annotations(self, how: Align) -> None:
+        """Line up the selected annotations with each other, or a single one in the plot or
+        the page (what it is anchored to)."""
+        if self.annotations is not None:
+            self.annotations.align(how)
+
+    def align_text(self, annotation_id: str, align: TextAlign) -> None:
+        """Align the lines of a text annotation to another side, where it is now."""
+        spec = self.chart.spec if self.chart is not None else None
+        frame = self.chart.page_frame() if self.chart is not None else None
+        annotation = spec.annotation(annotation_id) if spec is not None else None
+        if self.chart is None or annotation is None or frame is None or annotation.align is align:
+            return
+        width = self.chart.annotation_width(annotation)
+        changed = with_text_align(annotation, frame, align, width)
+        self.annotation_changed.emit((changed,), "Align")
 
     def start_annotation(self, kind: AnnotationKind) -> None:
         """Let the user place a new annotation of ``kind`` on the graph shown."""
@@ -325,7 +382,7 @@ class GraphPanel(QWidget):
         annotation = spec.annotation(annotation_id) if spec is not None else None
         if annotation is None or frame is None or annotation.anchor is anchor:
             return
-        self.annotation_changed.emit(anchored(annotation, frame, anchor), "Change")
+        self.annotation_changed.emit((anchored(annotation, frame, anchor),), "Change")
 
     def edit_annotation(self, annotation_id: str) -> None:
         """Edit the text of a text annotation in place; the others open the Format dialog."""
@@ -351,10 +408,10 @@ class GraphPanel(QWidget):
                 return
             if text.strip():
                 changed = replace(annotation, text=text, spans=spans)
-                self.annotation_changed.emit(changed, "Edit")
+                self.annotation_changed.emit((changed,), "Edit")
                 editor.select(annotation.id)
             elif old[0]:
-                self.annotation_deleted.emit(annotation.id)
+                self.annotation_deleted.emit((annotation.id,))
 
         box = editor.text_box(annotation)
         at = QRectF(
@@ -446,12 +503,13 @@ class GraphPanel(QWidget):
             self.chart.customContextMenuRequested.connect(self._show_chart_menu)
             self.stack.addWidget(self.chart)
             editor = self.annotations = AnnotationEditor(self.chart)
-            editor.added.connect(lambda a: self.annotation_changed.emit(a, "Add"))
+            editor.added.connect(lambda a: self.annotation_changed.emit((a,), "Add"))
             editor.changed.connect(self.annotation_changed)
             editor.deleted.connect(self.annotation_deleted)
             editor.text_placed.connect(self._type_text)
             editor.edit_requested.connect(self.edit_annotation)
             editor.tool_changed.connect(self._on_tool_changed)
+            editor.selection_changed.connect(self.annotation_selection_changed)
         return self.chart
 
     def _on_tool_changed(self) -> None:
