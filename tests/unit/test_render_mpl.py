@@ -19,6 +19,7 @@ from curvis.charts.render_mpl.export import (
     export_graph,
     render_image,
 )
+from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import ChartFamily, ChartVariant
 from tests.unit.charts_tables import column_table, replicate_table
 
@@ -157,6 +158,19 @@ def test_dollar_signs_are_drawn_as_typed(tmp_path: Path) -> None:
     text = Path(export_graph(spec, data, str(tmp_path / "g.svg"), "svg")).read_text()
     assert f">{title}<" in text
     assert ">IC$_{50}$<" in text and ">Price ($)<" in text
+
+
+def test_a_formatted_text_keeps_its_spaces_in_an_svg(tmp_path: Path) -> None:
+    # An SVG viewer drops the spaces a <text> starts with, so " = 0.98" moved left.
+    spec, data = xy()
+    spec = replace(spec, title="R2 = 0.98", title_spans=(TextSpan(1, 2, script=Script.SUPER),))
+    text = Path(export_graph(spec, data, str(tmp_path / "g.svg"), "svg")).read_text()
+    assert ">= 0.98<" in text and "> " not in text
+    places = [float(x) for x in re.findall(r"translate\(([\d.]+) [\d.]+\)\">(?:2|= 0.98)<", text)]
+    assert len(places) == 2
+    space = 0.318 * 1.2 * spec.text_size  # of DejaVu Sans, in points
+    digit = 0.636 * 0.7 * 1.2 * spec.text_size
+    assert places[1] - places[0] == pytest.approx(digit + space, abs=0.3)
 
 
 def test_text_is_unhinted_whatever_the_matplotlibrc_says() -> None:

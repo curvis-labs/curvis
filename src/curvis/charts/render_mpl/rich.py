@@ -147,13 +147,19 @@ def _rich_class() -> type[Any]:
             for runs, (_line, _wad, (x, y)) in zip(self.rich_lines, info, strict=True):
                 placed, _width = place_line(runs, measure)
                 for part in placed:
-                    along, up = part.x * em, part.rise * em
+                    # An SVG viewer drops the spaces a text starts with: start after them.
+                    shown = part.text.lstrip(" ")
+                    if not shown:
+                        continue
+                    look = (part.bold, part.italic, part.scale)
+                    spaces = measure(part.text, *look) - measure(shown, *look)
+                    along, up = (part.x + spaces) * em, part.rise * em
                     px = posx + x + along * cos - up * sin
                     py = posy + y + along * sin + up * cos
                     if renderer.flipy():
                         py = canvas_h - py
                     prop = run_prop(self._fontproperties, part.bold, part.italic, part.scale)
-                    renderer.draw_text(gc, px, py, part.text, prop, angle, ismath=False)
+                    renderer.draw_text(gc, px, py, shown, prop, angle, ismath=False)
             gc.restore()
             renderer.close_group("text")
             self.stale = False
