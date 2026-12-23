@@ -23,13 +23,20 @@ version opens in every later version.
   set them exactly in the Format dialog. Each is anchored to the data, so an arrow keeps
   pointing at its value when the axes change, or to the page. *Match style* can copy their
   look. Select several to move them or line them up with each other; the lines of a text can
-  be left, centered or right-aligned. Projects are saved in format 29; older projects open unchanged.
+  be left, centered or right-aligned.
+- **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
+  *Y axis* in the Format dialog (Series), to show two measurements with different units
+  together. The right axis has its own title, range, scale, ticks, number format and break.
+  *Match style* copies its look between graphs that have one. Projects are saved in
+  format 30; older projects open unchanged.
 
 - **Format what you click**: double-click or right-click the title, an axis or the graph
   to open the Format dialog on those options, with the series you clicked selected.
 
 ### Fixed
 
+- On screen, the line of an XY graph is cut at an axis break, as it is in exports.
+- In exports, ticks that point into the plot are drawn over the symbols, as on screen.
 - The buttons of the Graph panel's toolbar are equally wide.
 - Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
 - An exported SVG keeps the space after a superscript or subscript in a title ("R² = 0.98").

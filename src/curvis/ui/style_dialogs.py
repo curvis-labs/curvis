@@ -40,11 +40,14 @@ from curvis.charts.spec import (
     ChartSpec,
     ErrorBars,
     SeriesSpec,
+    YAxis,
+    fill_fits,
 )
 from curvis.charts.style import (
     ALL_PARTS,
     MAX_STYLE_NAME,
     STYLE_FILE_SUFFIX,
+    Y2,
     GraphStyle,
     SavedStyle,
     SeriesStyle,
@@ -214,7 +217,17 @@ def style_spec(graph: ChartSpec, names: Mapping[str, str], style: GraphStyle) ->
     shown = apply_style(graph, style, ALL_PARTS, names).spec
     series = style.series or (slot_style(style, 0),)
     slots = tuple(_slot_spec(s, i) for i, s in enumerate(series))
-    return replace(shown, series=slots, overlays=())
+    y2_axis = shown.y2_axis
+    if Y2 in style.number_axes:
+        # A series on the right-hand Y axis, so that the dialog offers its options: the last
+        # one, and any whose fill the left one cannot draw.
+        y2_axis = style.y2_axis
+        right = [replace(s, axis=YAxis.RIGHT) for s in slots]
+        can = [i for i, s in enumerate(right) if fill_fits(s, shown.y_axis, y2_axis)]
+        must = {i for i, s in enumerate(slots) if not fill_fits(s, shown.y_axis, y2_axis)}
+        chosen = must | set(can[-1:])
+        slots = tuple(right[i] if i in chosen else s for i, s in enumerate(slots))
+    return replace(shown, series=slots, overlays=(), y2_axis=y2_axis)
 
 
 class EditStyleDialog(FormatDialog):
@@ -299,6 +312,9 @@ class EditStyleDialog(FormatDialog):
     def _shows_eyes(self) -> bool:
         return False
 
+    def _offers_right_axis(self) -> bool:
+        return False  # which series are on it is each graph's own
+
     def _preview_spec(self) -> ChartSpec:
         graph = self._preview_graph
         names = graph_series_names(self._source_doc.table(graph.table_id), graph)
@@ -313,6 +329,7 @@ class EditStyleDialog(FormatDialog):
         roles = number_axes(spec)
         x_axis = found.x_axis if "x" in roles else base.x_axis
         y_axis = found.y_axis if "y" in roles else base.y_axis
+        y2_axis = found.y2_axis if Y2 in roles else base.y2_axis
         shows = spec.comparisons is not None
         return replace(
             found,
@@ -320,6 +337,7 @@ class EditStyleDialog(FormatDialog):
             number_axes=base.number_axes | roles,
             x_axis=x_axis,
             y_axis=y_axis,
+            y2_axis=y2_axis,
             p_label=found.p_label if shows else base.p_label,
             show_ns=found.show_ns if shows else base.show_ns,
             has_comparisons=base.has_comparisons or shows,

@@ -23,12 +23,15 @@ from curvis.charts.data import XYSeriesData
 from curvis.charts.spec import ChartSpec, Scale, SeriesSpec
 
 
-def fill_baseline(spec: ChartSpec, style: SeriesSpec) -> float:
+def fill_baseline(spec: ChartSpec, style: SeriesSpec, layout: AxesLayout | None = None) -> float:
     """The baseline of ``style``'s fill in plot coordinates (log10 on a log Y axis; NaN
-    when a log axis cannot draw it)."""
+    when a log axis cannot draw it); with ``layout``, those both renderers draw in, also
+    for a series on the right-hand Y axis."""
     b = style.fill.baseline
-    if spec.y_axis.scale is Scale.LOG:
-        return math.log10(b) if b > 0 else math.nan
+    if spec.y_axis_of(style).scale is Scale.LOG:
+        b = math.log10(b) if b > 0 else math.nan
+    if layout is not None and style.source in layout.right:
+        b = float(layout.to_left(np.array([b]))[0])
     return b
 
 
@@ -66,7 +69,8 @@ def fill_polygons(
     """The fill between ``series``' line and ``baseline`` (plot coordinates) as polygons
     above and below the baseline. ``series`` is in the coordinates the renderers draw
     (see :func:`curvis.charts.bands.error_band`); on a broken Y axis the baseline is
-    moved the same way, to the nearer side of the gap when it falls in it."""
+    moved the same way, to the nearer side of the gap when it falls in it. ``layout`` is
+    the axes of the series (:meth:`AxesLayout.of`)."""
     if not math.isfinite(baseline):
         return [], []
     if layout is not None and layout.y.warp is not None:
@@ -77,7 +81,8 @@ def fill_polygons(
         down = y <= baseline
     above = band_polygons(x, np.where(up, baseline, np.nan), np.where(up, y, np.nan), layout)
     below = band_polygons(x, np.where(down, y, np.nan), np.where(down, baseline, np.nan), layout)
-    return above, below
+    # On a right-hand axis that runs the other way, larger values are drawn below.
+    return (below, above) if layout is not None and layout.flipped else (above, below)
 
 
 def polygon_area(polygon: Polygon) -> float:

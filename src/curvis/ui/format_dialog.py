@@ -95,6 +95,7 @@ from curvis.charts.builder import (
     with_grouping,
     with_palette,
     with_variant,
+    with_y_axis,
 )
 from curvis.charts.colors import SCHEMES, ColorScheme
 from curvis.charts.data import ChartData, compute, data_key, gather
@@ -124,6 +125,7 @@ from curvis.charts.spec import (
     MIN_BREAK_SHARE,
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
+    SECOND_AXIS_VARIANTS,
     AreaFill,
     AxisSpec,
     BinMode,
@@ -151,7 +153,9 @@ from curvis.charts.spec import (
     TextElement,
     TextStyle,
     TickDirection,
+    YAxis,
     axis_lines_problem,
+    fill_fits,
 )
 from curvis.core import MAX_GRAPH_NAME, Document, default_graph_names, graph_names
 from curvis.data import Table
@@ -305,9 +309,9 @@ def _set_check(box: QCheckBox, on: bool, mixed: bool) -> None:
         )
 
 
-def _fill_log_problem(y_axis: AxisSpec, series: Sequence[SeriesSpec]) -> str | None:
-    """Why a log Y axis cannot draw the fills of ``series``, or None."""
-    if y_axis.scale is Scale.LOG and any(s.fill.on and s.fill.baseline <= 0 for s in series):
+def _fill_log_problem(series: Sequence[SeriesSpec], left: AxisSpec, right: AxisSpec) -> str | None:
+    """Why the Y axes ``left`` and ``right`` cannot draw the fills of ``series``, or None."""
+    if not all(fill_fits(s, left, right) for s in series):
         return "On a log Y axis the baseline must be above 0. Enter a baseline above 0."
     return None
 
@@ -322,7 +326,8 @@ FORMAT_MINIMUM_HEIGHT = 650
 
 
 class AxisChooser(QWidget):
-    """The axes of a graph as a row of joined buttons, one checked (*X axis | Y axis*).
+    """The axes of a graph as a row of joined buttons, one checked (*X axis | Y axis*, and
+    *Right Y axis* when the graph has one, :meth:`set_right_axis`).
 
     A graph has only a few axes, so a list would waste the room the options need. The
     arrow keys move between the buttons, as in a group of radio buttons."""
@@ -357,8 +362,15 @@ class AxisChooser(QWidget):
         if checked:
             self.currentRowChanged.emit(row)
 
+    def set_right_axis(self, on: bool) -> None:
+        """Offer the right-hand Y axis or not; the left one is then named so."""
+        self.buttons[1].setText("Left &Y axis" if on else "&Y axis")
+        self.buttons[1].setAccessibleName("Left Y axis" if on else "Y axis")
+        self.buttons[2].setVisible(on)
+
     def _step(self, by: int) -> None:
-        row = min(max(self.currentRow() + by, 0), self.count() - 1)
+        last = self.count() - (1 if self.buttons[-1].isHidden() else 0) - 1
+        row = min(max(self.currentRow() + by, 0), last)
         self.setCurrentRow(row)
         self.buttons[row].setFocus()
 
@@ -884,7 +896,8 @@ class FormatDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         chooser_row = QHBoxLayout()
-        self.axes_list = AxisChooser(("&X axis", "&Y axis"))
+        self.axes_list = AxisChooser(("&X axis", "&Y axis", "Right Y axis"))
+        self.axes_list.set_right_axis(False)
         chooser_row.addWidget(QLabel("Axis"))
         chooser_row.addWidget(self.axes_list)
         chooser_row.addStretch(1)
@@ -963,7 +976,7 @@ class FormatDialog(QDialog):
         """Ticks, number format and break of the chosen number axis (SPEC.md, Graphs),
         and the frame and lines, which are the whole graph's."""
         ticks_box = QGroupBox("Ticks and numbers")
-        lines_box = QGroupBox("Lines (both axes)")
+        lines_box = QGroupBox("Lines (all axes)")
         form = form_layout()
         step_row = QHBoxLayout()
         self.major_step = QLineEdit()
@@ -1036,8 +1049,8 @@ class FormatDialog(QDialog):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             for choice in choices:
                 combo.addItem(choice.label, choice.value)
-        self.frame.setToolTip("Box adds lines on the top and the right (both axes)")
-        self.tick_direction.setToolTip("Which way the ticks of both axes point")
+        self.frame.setToolTip("Box adds lines on the top and the right")
+        self.tick_direction.setToolTip("Which way the ticks of all axes point")
         # One row for both, so the page fits the dialog's minimum height.
         graph_row = QHBoxLayout()
         graph_row.addWidget(self.frame)
@@ -1281,7 +1294,9 @@ class FormatDialog(QDialog):
         layout = self.preview.layout_
         if layout is None:
             return None
-        drawn = layout.x if key == "x_axis" else layout.y
+        drawn = {"x_axis": layout.x, "y_axis": layout.y, "y2_axis": layout.y2}[key]
+        if drawn is None:  # the preview has not drawn the right-hand Y axis yet
+            return None
         low, high = drawn.low, drawn.high
         log = self.log.isChecked()
         if minimum is not None:
@@ -1423,7 +1438,21 @@ class FormatDialog(QDialog):
         look_box = QGroupBox("Symbol and line")
         form = form_layout()
         self.in_legend = QCheckBox("Show in le&gend")
-        form.addRow("", self.in_legend)
+        # Only XY graphs have a second Y axis; it shares a row, so the page gets no higher.
+        self.y_axis_side = MixedCombo()
+        for side in YAxis:
+            self.y_axis_side.add_choice(side.label, side)
+        self.y_axis_side.setToolTip(
+            "Right draws the series on a second Y axis, with its own title, range and scale"
+        )
+        self.y_axis_label = buddy_label("Y a&xis", self.y_axis_side)
+        legend_row = QHBoxLayout()
+        legend_row.addWidget(self.in_legend)
+        legend_row.addSpacing(SPACING)
+        legend_row.addWidget(self.y_axis_label)
+        legend_row.addWidget(self.y_axis_side)
+        legend_row.addStretch(1)
+        form.addRow("", legend_row)
         self.label_field = TitleField("Legend label")
         self.label_edit = self.label_field.edit
         self.label_edit.setToolTip(LABEL_TIP)
@@ -1497,6 +1526,7 @@ class FormatDialog(QDialog):
         self.series_note = secondary_label()
         layout.addWidget(self.series_note)
         self.in_legend.clicked.connect(lambda on: self._edit_series(in_legend=bool(on)))
+        self.y_axis_side.activated.connect(lambda _i: self._on_y_axis_chosen())
         self.label_edit.textEdited.connect(lambda _t: self._on_label_edited())
         self.symbol.activated.connect(lambda _i: self._edit_series(symbol=self.symbol.value()))
         self.symbol_size.valueChanged.connect(self._on_size_value)
@@ -1634,7 +1664,7 @@ class FormatDialog(QDialog):
             replace(s, fill=replace(s.fill, **changes)) if s.source in chosen else s
             for s in self.spec.series
         )
-        problem = _fill_log_problem(self.spec.y_axis, styles)
+        problem = _fill_log_problem(styles, self.spec.y_axis, self.spec.y2_axis)
         self._show_fill_problem(problem)
         if problem is None:
             self._apply(replace(self.spec, series=styles))
@@ -1889,7 +1919,8 @@ class FormatDialog(QDialog):
                 self.series_list.setCurrentItem(first, QItemSelectionModel.SelectionFlag.NoUpdate)
             self.series_list.setFocus()
         else:
-            self.axes_list.setCurrentRow(0 if part is ChartPart.X_AXIS else 1)
+            rows = {ChartPart.X_AXIS: 0, ChartPart.Y2_AXIS: 2 if self.spec.has_right_axis else 1}
+            self.axes_list.setCurrentRow(rows.get(part, 1))
             self.set_section(AXES)
             self.axis_title.setFocus()
 
@@ -1972,6 +2003,7 @@ class FormatDialog(QDialog):
                 self.up_button,
                 self.down_button,
                 self.in_legend,
+                self.y_axis_side,
                 self.label_edit,
                 self.symbol,
                 self.symbol_size,
@@ -2069,11 +2101,19 @@ class FormatDialog(QDialog):
                     box.setChecked(on)
 
     def _current_axis(self) -> tuple[str, AxisSpec]:
-        if self.axes_list.currentRow() == 1:
+        row = self.axes_list.currentRow()
+        if row == 2 and self.spec.has_right_axis:
+            return "y2_axis", self.spec.y2_axis
+        if row > 0:
             return "y_axis", self.spec.y_axis
         return "x_axis", self.spec.x_axis
 
     def _load_axis(self) -> None:
+        right = self.spec.has_right_axis
+        self.axes_list.set_right_axis(right)
+        if not right and self.axes_list.currentRow() == 2:
+            with QSignalBlocker(self.axes_list):
+                self.axes_list.setCurrentRow(1)
         key, axis = self._current_axis()
         with QSignalBlocker(self.axis_title):
             self.axis_title.set_title(axis.title, axis.title_spans)
@@ -2150,7 +2190,7 @@ class FormatDialog(QDialog):
         else:
             first = ""
         notes = [first]
-        if key == "y_axis":
+        if key != "x_axis":
             notes.append(Y_ANGLE_NOTE)
         note = " ".join(n for n in notes if n)
         self.axis_note.setText(note)
@@ -2254,6 +2294,7 @@ class FormatDialog(QDialog):
                 self._load_comparison_options()
         widgets: list[QWidget] = [
             self.in_legend,
+            self.y_axis_side,
             self.symbol,
             self.symbol_size,
             self.line_style,
@@ -2264,6 +2305,8 @@ class FormatDialog(QDialog):
         ]
         for widget in widgets:
             widget.setEnabled(n > 0)
+        for widget in (self.y_axis_label, self.y_axis_side):
+            widget.setVisible(self._offers_right_axis())
         self._load_label()
         self._update_series_buttons()
         if not styles:
@@ -2286,6 +2329,8 @@ class FormatDialog(QDialog):
                 if legend
                 else Qt.CheckState.Unchecked
             )
+        value, mixed = common(lambda s: s.axis)
+        self.y_axis_side.set_value(value, mixed=mixed)
         value, mixed = common(lambda s: s.symbol)
         self.symbol.set_value(value, mixed=mixed)
         value, mixed = common(lambda s: s.line_style)
@@ -2656,7 +2701,11 @@ class FormatDialog(QDialog):
             problem = "Enter a From value below the To value."
         elif scale is Scale.LOG and minimum is not None and minimum <= 0:
             problem = "A log axis must start above 0. Enter a From value above 0."
-        elif key == "y_axis" and _fill_log_problem(replace(axis, scale=scale), self.spec.series):
+        elif _fill_log_problem(
+            self.spec.series,
+            replace(AxisSpec(), scale=scale) if key == "y_axis" else self.spec.y_axis,
+            replace(AxisSpec(), scale=scale) if key == "y2_axis" else self.spec.y2_axis,
+        ):
             problem = (
                 "A log Y axis needs each fill's baseline above 0. "
                 "Change the baseline in Series, Fill."
@@ -2678,10 +2727,36 @@ class FormatDialog(QDialog):
             label_angle=LabelAngle(str(self.label_angle.currentData())),
             **ticks,
         )
+        self._apply(self._with_axis(key, new))
+
+    def _with_axis(self, key: str, axis: AxisSpec) -> ChartSpec:
         if key == "x_axis":
-            self._apply(replace(self.spec, x_axis=new))
+            return replace(self.spec, x_axis=axis)
+        if key == "y2_axis":
+            return replace(self.spec, y2_axis=axis)
+        return replace(self.spec, y_axis=axis)
+
+    def _offers_right_axis(self) -> bool:
+        """Whether a series can go on a second, right-hand Y axis."""
+        return self.spec.variant in SECOND_AXIS_VARIANTS
+
+    def _on_y_axis_chosen(self) -> None:
+        """Put the selected series on the left or the right Y axis; a fill its log axis
+        cannot draw is refused with the reason under the Fill box."""
+        side = self.y_axis_side.value()
+        if not isinstance(side, YAxis):
+            return  # "Mixed" chosen again: nothing changes
+        problem: Problem = None
+        try:
+            spec = with_y_axis(self.spec, self.selected_sources(), side, self.table)
+        except ValueError as exc:
+            problem = str(exc)
+        self._show_fill_problem(problem)
+        if problem is None:
+            self._apply(spec)
         else:
-            self._apply(replace(self.spec, y_axis=new))
+            self._show_problem()
+        self._load_series_options()
 
     def _edit_series(self, **changes: Any) -> None:
         if any(v is None for v in changes.values()):

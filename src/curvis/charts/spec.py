@@ -103,6 +103,8 @@ _VARIANT_FAMILY = {
 }
 
 
+SECOND_AXIS_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE})
+"""Variants that can draw series on a second, right-hand Y axis."""
 COMPARISON_VARIANTS = frozenset(
     {ChartVariant.BAR, ChartVariant.BOX, ChartVariant.VIOLIN, ChartVariant.COLUMN_SCATTER}
 )
@@ -302,6 +304,20 @@ class LineStyle(StrEnum):
 class Scale(StrEnum):
     LINEAR = "linear"
     LOG = "log"
+
+
+class YAxis(StrEnum):
+    """The Y axis a series of an XY graph is drawn on (SPEC.md, Graphs: second Y axis;
+    since 1.7)."""
+
+    LEFT = "y"
+    """:attr:`ChartSpec.y_axis`."""
+    RIGHT = "y2"
+    """:attr:`ChartSpec.y2_axis`."""
+
+    @property
+    def label(self) -> str:
+        return {"y": "Left", "y2": "Right"}[self.value]
 
 
 class LabelAngle(StrEnum):
@@ -537,6 +553,9 @@ class SeriesSpec:
     """False when the series is toggled off (legend click)."""
     in_legend: bool = True
     """Listed in the legend (when the graph shows one)."""
+    axis: YAxis = YAxis.LEFT
+    """XY graphs: the Y axis it is drawn on. Other graphs keep it, and draw the series on
+    their one value axis."""
 
 
 @dataclass(frozen=True)
@@ -759,6 +778,8 @@ class ChartSpec:
     the title, it is not drawn on the graph."""
     x_axis: AxisSpec = AxisSpec()
     y_axis: AxisSpec = AxisSpec()
+    y2_axis: AxisSpec = AxisSpec()
+    """The second, right-hand Y axis: drawn when a series is on it (:attr:`has_right_axis`)."""
     title: str = ""
     aspect_ratio: str = DEFAULT_ASPECT
     custom_size: tuple[float, float] | None = None
@@ -867,6 +888,22 @@ class ChartSpec:
     def legend_pt(self) -> float:
         return self.text_pt(TextElement.LEGEND)
 
+    @property
+    def has_right_axis(self) -> bool:
+        """Whether the graph draws a second Y axis: an XY graph with a series on it, shown
+        or hidden."""
+        return self.variant in SECOND_AXIS_VARIANTS and any(
+            s.axis is YAxis.RIGHT for s in self.series
+        )
+
+    def on_right(self, style: SeriesSpec) -> bool:
+        """Whether the series ``style`` is drawn on the right-hand Y axis."""
+        return self.variant in SECOND_AXIS_VARIANTS and style.axis is YAxis.RIGHT
+
+    def y_axis_of(self, style: SeriesSpec | None) -> AxisSpec:
+        """The Y axis the series ``style`` is drawn on."""
+        return self.y2_axis if style is not None and self.on_right(style) else self.y_axis
+
     def series_for(self, source: str) -> SeriesSpec | None:
         return next((s for s in self.series if s.source == source), None)
 
@@ -951,6 +988,19 @@ def annotation_problem(annotation: Annotation) -> str | None:
     return problem or annotation_style_problem(annotation.kind, annotation.style)
 
 
+def assigned_y_axis(style: SeriesSpec, left: AxisSpec, right: AxisSpec) -> AxisSpec:
+    """Which of the Y axes ``left`` and ``right`` the series ``style`` is assigned to,
+    whether or not the graph's type draws the right one."""
+    return right if style.axis is YAxis.RIGHT else left
+
+
+def fill_fits(style: SeriesSpec, left: AxisSpec, right: AxisSpec) -> bool:
+    """Whether the series' fill can be drawn on its Y axis: a log one needs a baseline
+    above 0."""
+    axis = assigned_y_axis(style, left, right)
+    return axis.scale is not Scale.LOG or not style.fill.on or style.fill.baseline > 0
+
+
 def spec_problem(spec: ChartSpec) -> str | None:
     """Why ``spec`` is not a valid chart spec, or None."""
     if spec.variant.family is not spec.family:
@@ -980,7 +1030,9 @@ def spec_problem(spec: ChartSpec) -> str | None:
             return "error bar cap width must be 0 or more"
         if e.opacity is not None and not (math.isfinite(e.opacity) and 0 <= e.opacity <= 1):
             return "error band opacity must be from 0 to 1"
-        problem = _fill_problem(s.fill, spec.y_axis)
+        # Of the axis it is assigned to, also on a graph type with one Y axis (which draws
+        # no fills): the graph can become an XY graph again.
+        problem = _fill_problem(s.fill, assigned_y_axis(s, spec.y_axis, spec.y2_axis))
         if problem is not None:
             return problem
     problem = spans_problem(spec.title, spec.title_spans)
@@ -998,7 +1050,7 @@ def spec_problem(spec: ChartSpec) -> str | None:
         problem = annotation_problem(annotation)
         if problem is not None:
             return problem
-    for axis in (spec.x_axis, spec.y_axis):
+    for axis in (spec.x_axis, spec.y_axis, spec.y2_axis):
         problem = spans_problem(axis.title, axis.title_spans) or axis_ticks_problem(axis)
         if problem is not None:
             return problem
@@ -1130,6 +1182,7 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         "series": [_series_to_json(s) for s in spec.series],
         "x_axis": _axis_to_json(spec.x_axis),
         "y_axis": _axis_to_json(spec.y_axis),
+        "y2_axis": _axis_to_json(spec.y2_axis),
         "name": spec.name,
         "title": spec.title,
         "title_spans": spans_to_json(spec.title_spans),
@@ -1341,6 +1394,7 @@ def _series_to_json(s: SeriesSpec) -> dict[str, Any]:
         },
         "visible": s.visible,
         "in_legend": s.in_legend,
+        "axis": s.axis.value,
     }
 
 
@@ -1415,6 +1469,7 @@ def spec_from_json(data: Any) -> ChartSpec:
             name=_str(obj.get("name", ""), "name"),
             x_axis=_axis_from_json(obj.get("x_axis", {}), "x_axis"),
             y_axis=_axis_from_json(obj.get("y_axis", {}), "y_axis"),
+            y2_axis=_axis_from_json(obj.get("y2_axis", {}), "y2_axis"),
             title=_str(obj.get("title", ""), "title"),
             title_spans=spans_from_json(obj.get("title_spans", []), "title_spans"),
             aspect_ratio=_str(obj.get("aspect_ratio", DEFAULT_ASPECT), "aspect_ratio"),
@@ -1514,6 +1569,7 @@ def _series_from_json(data: Any) -> SeriesSpec:
         fill=_fill_from_json(obj.get("fill", {})),
         visible=_bool(obj.get("visible", True), "visible"),
         in_legend=_bool(obj.get("in_legend", True), "in_legend"),
+        axis=_enum(YAxis, obj.get("axis", YAxis.LEFT), "axis"),
     )
 
 

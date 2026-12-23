@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -19,7 +20,13 @@ from PySide6.QtWidgets import QApplication
 from curvis.analysis.result import FittedCurve, Result
 from curvis.charts.annotations import Box, PageFrame, Point, at_points
 from curvis.charts.axes import CM_PER_INCH, page_px
-from curvis.charts.builder import default_spec, with_grouping, with_palette, with_variant
+from curvis.charts.builder import (
+    default_spec,
+    with_grouping,
+    with_palette,
+    with_variant,
+    with_y_axis,
+)
 from curvis.charts.colors import ColorScheme
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.fonts import FONTS
@@ -56,6 +63,7 @@ from curvis.charts.spec import (
     TextStyle,
     TextStyles,
     TickDirection,
+    YAxis,
 )
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
@@ -285,8 +293,59 @@ def _survival() -> tuple[ChartSpec, ChartData]:
     return spec, compute(gather(table, spec, {}))
 
 
+def _two_y_axes(
+    right: dict[str, Any], *, both: bool = False, **changes: Any
+) -> tuple[ChartSpec, ChartData]:
+    """An XY graph with its second series (``both``: each one) on a right-hand Y axis with
+    the options ``right`` (step 10.4)."""
+    table = Table(
+        "Growth",
+        [
+            Column.new("Time", ColumnRole.X, [0, 2, 4, 6, 8, 10], unit="h"),
+            Column.new("OD600", ColumnRole.Y, [0.05, 0.1, 0.4, 1.1, 1.8, 2.0]),
+            Column.new("Glucose", ColumnRole.Y, [2000, 1950, 1700, 1000, 200, 20], unit="mg/L"),
+        ],
+    )
+    spec = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
+    spec = replace(spec, series=tuple(replace(s, line_style=LineStyle.SOLID) for s in spec.series))
+    sources = [s.source for s in spec.series]
+    spec = with_y_axis(spec, sources if both else sources[1:], YAxis.RIGHT, table)
+    if fill := changes.pop("fill", None):
+        spec = replace(spec, series=(spec.series[0], replace(spec.series[1], fill=fill)))
+    spec = replace(spec, y2_axis=replace(spec.y2_axis, **right), **changes)
+    return spec, compute(gather(table, spec, {}))
+
+
+SECOND_AXIS_CASES: dict[str, Callable[[], tuple[ChartSpec, ChartData]]] = {
+    "log": lambda: _two_y_axes({"scale": Scale.LOG, "minor_ticks": None}),
+    "formats": lambda: _two_y_axes(
+        {"number_format": NumberFormat.DECIMALS, "decimals": 1, "suffix": " mg"},
+        tick_direction=TickDirection.IN,
+    ),
+    "reversed-fill": lambda: _two_y_axes(
+        {"reversed": True}, fill=AreaFill(on=True, baseline=1000, below_color="#d55e00")
+    ),
+    "break": lambda: _two_y_axes({"break_from": 300, "break_to": 900}),
+    "box-gridlines": lambda: _two_y_axes({"gridlines": Gridlines.MAJOR}, frame=Frame.BOX),
+    "both-right": lambda: _two_y_axes({}, both=True),
+    "long-title": lambda: _two_y_axes(
+        {"title": "A rather long title of the right-hand axis (mg/L)"}, aspect_ratio="square"
+    ),
+    "legend-inside": lambda: _two_y_axes({}, legend_position=LegendPosition.INSIDE),
+}
+
+
+@pytest.mark.parametrize("case", SECOND_AXIS_CASES)
+def test_the_second_y_axis_matches(case: str, theme: str) -> None:
+    """A right-hand Y axis with its own scale, numbers, direction and break is drawn alike
+    by both renderers (step 10.4)."""
+    spec, data = SECOND_AXIS_CASES[case]()
+    _check(spec, data, f"second-axis-{case}-{theme}")
+
+
 GRAPHS = {
     "scatter": _scatter,
+    "second-y-axis": lambda: _two_y_axes({}),
     "line": _line_with_fit,
     "bar": lambda: _bars(ChartVariant.BAR),
     "box": lambda: _bars(ChartVariant.BOX),

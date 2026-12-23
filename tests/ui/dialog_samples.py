@@ -499,6 +499,31 @@ def _format_fill(ctx: Context) -> QDialog:
     return dialog
 
 
+def _format_right_axis(section: int) -> Callable[[Context], QDialog]:
+    """The Axes or Series section of an XY graph with a series on a right-hand Y axis."""
+
+    def make(ctx: Context) -> QDialog:
+        from curvis.charts.builder import with_y_axis
+        from curvis.charts.spec import YAxis
+        from curvis.core import edit_graph
+        from curvis.ui.format_dialog import AXES, FormatDialog
+
+        doc, graph_id = graph_document()
+        graph = doc.graph(graph_id)
+        last = graph.series[-1].source
+        table = doc.table(graph.table_id)
+        doc.execute(edit_graph(doc, with_y_axis(graph, [last], YAxis.RIGHT, table)))
+        dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+        if section == AXES:
+            dialog.axes_list.setCurrentRow(2)
+        else:
+            dialog.select_series([last])
+        dialog.set_section(section)
+        return dialog
+
+    return make
+
+
 def _format_interaction_series(ctx: Context) -> QDialog:
     from curvis.charts.builder import default_spec
     from curvis.charts.spec import ChartFamily
@@ -799,6 +824,8 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_bar_series": _format_bar_series,
     "format_error_band": _format_error_band,
     "format_fill": _format_fill,
+    "format_right_axis": _format_right_axis(1),
+    "format_right_axis_series": _format_right_axis(2),
     "format_annotations_text": _format_annotations("text"),
     "format_annotations_arrow": _format_annotations("arrow"),
     "format_annotations_rectangle": _format_annotations("rectangle"),

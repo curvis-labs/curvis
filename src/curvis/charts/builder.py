@@ -58,6 +58,8 @@ from curvis.charts.spec import (
     Scale,
     SeriesSpec,
     Symbol,
+    YAxis,
+    fill_fits,
 )
 from curvis.data import Column, ColumnRole, Series, SurvivalPair, Table, series, survival_pairs
 
@@ -610,6 +612,55 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
         styled.append(s)
     x_axis = AxisSpec(title=column_title(table.column(x_id)))
     return replace(spec, family=family, variant=variant, series=tuple(styled), x_axis=x_axis)
+
+
+def y_axis_title(spec: ChartSpec, axis: YAxis, table: Table) -> str:
+    """The title of the Y axis ``axis`` made from the series of ``spec`` on it: a single
+    series' name with its unit, else the unit they share; blank without either."""
+    on = {s.source for s in spec.series if s.axis is axis}
+    found = [s for s in series(table) if series_source(s) in on]
+    unit = _shared_unit(table, found)
+    if len(found) == 1:
+        return f"{found[0].name} ({unit})" if unit else found[0].name
+    return unit
+
+
+def with_y_axis(spec: ChartSpec, sources: Collection[str], axis: YAxis, table: Table) -> ChartSpec:
+    """``spec`` with the series ``sources`` on the Y axis ``axis``.
+
+    The titles of the Y axes follow the series on them (:func:`y_axis_title`) while they
+    are blank or still such a title; a typed one is kept. A left axis named after its
+    single series (as a new graph's is) counts as such a title too.
+
+    Raises ``ValueError`` when a series fills to a baseline its new, log axis cannot
+    show."""
+    moved = tuple(replace(s, axis=axis) if s.source in sources else s for s in spec.series)
+    if moved == spec.series:
+        return spec
+    for s in moved:
+        if not fill_fits(s, spec.y_axis, spec.y2_axis):
+            raise ValueError(
+                f"The {axis.label.lower()} Y axis is a log axis, which cannot show a fill to "
+                f"{s.fill.baseline:g}. Enter a baseline above 0 first."
+            )
+    changed = replace(spec, series=moved)
+    names = graph_series_names(table, spec)
+
+    def titled(old: AxisSpec, side: YAxis) -> AxisSpec:
+        automatic = {"", y_axis_title(spec, side, table)}
+        on = [s.source for s in spec.series if s.axis is side]
+        if len(on) == 1:
+            automatic.add(names.get(on[0], ""))
+        title = y_axis_title(changed, side, table)
+        if old.title not in automatic or title == old.title:
+            return old
+        return replace(old, title=title, title_spans=())
+
+    return replace(
+        changed,
+        y_axis=titled(spec.y_axis, YAxis.LEFT),
+        y2_axis=titled(spec.y2_axis, YAxis.RIGHT),
+    )
 
 
 def with_fit(spec: ChartSpec, analysis: Analysis) -> ChartSpec:

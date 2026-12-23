@@ -52,10 +52,12 @@ from curvis.charts.axes import (
     axes_layout,
     char_em,
     legend_entry_width,
+    right_axis_width,
     shows_band,
     shows_fill,
 )
 from curvis.charts.bands import band_edges
+from curvis.charts.breaks import on_left_scale
 from curvis.charts.data import ChartData
 from curvis.charts.fill import fill_baseline
 from curvis.charts.legend_labels import LegendItem, label_runs
@@ -236,7 +238,8 @@ def graph_layout(
         inside = inside_legend(spec, names, layout, occupancy(spec, data, layout))
         if inside is not None:
             return layout, inside
-    legend = outside_legend(spec, names)
+    room = axes_layout(spec, data, (0.0, 0.0)).right_room if spec.has_right_axis else 0.0
+    legend = outside_legend(spec, names, room)
     return axes_layout(spec, data, legend.room(spec)), legend
 
 
@@ -294,8 +297,12 @@ def _shorten(name: tuple[Run, ...], chars: int) -> tuple[Run, ...]:
     return merge([*before, dots, *slice_runs(name, end, len(text))])
 
 
-def outside_legend(spec: ChartSpec, names: Sequence[LegendName]) -> LegendLayout:
-    """The legend right of the plot or under it; see the module docstring."""
+def outside_legend(
+    spec: ChartSpec, names: Sequence[LegendName], right_room: float = 0.0
+) -> LegendLayout:
+    """The legend right of the plot or under it; see the module docstring. A right-hand Y
+    axis takes ``right_room`` (a share of the page width) of what a legend on the right
+    may have, so that the plot stays wide enough."""
     width, height = _page_pt(spec)
     char = char_em(spec, TextElement.LEGEND)
     text = spec.legend_pt
@@ -304,7 +311,7 @@ def outside_legend(spec: ChartSpec, names: Sequence[LegendName]) -> LegendLayout
     texts = [plain_text(e) for e in entries]
     entry = max(legend_entry_width(n, text, char) for n in texts)
     if (
-        entry + 2 * LEGEND_BORDER_EM * text <= LEGEND_RIGHT_SHARE * width
+        entry + 2 * LEGEND_BORDER_EM * text <= (LEGEND_RIGHT_SHARE - right_room) * width
         and count * LEGEND_ROW_EM * text <= height - 2 * PAGE_PAD_PT
     ):
         return LegendLayout(LegendPlace.RIGHT, text, entries)
@@ -442,6 +449,8 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
     bottom = pad + ticks + (x_label if spec.x_axis.show_labels else 0.0)
     bottom += 1.2 * axis_title + 4.0 if spec.x_axis.title else 0.0
     right = pad + text
+    if layout.y2 is not None:
+        right = pad + right_axis_width(spec, layout.y2)
     top = pad + text / 2
     if spec.title:
         title = spec.title_pt
@@ -593,6 +602,7 @@ def occupancy(
     styles = {s.source: s for s in spec.series}
     biggest = 0.0
     if spec.variant in XY_VARIANTS:
+        data = on_left_scale(data, layout)
         for curve in data.curves:
             style = styles.get(curve.series_source)
             if style is None or not style.visible or len(curve.px) == 0:
@@ -609,7 +619,7 @@ def occupancy(
             if spec.variant in LINE_VARIANTS or style.line_style is not LineStyle.NONE:
                 found.polyline(series.px, series.py)
             if shows_fill(spec, style):
-                base = fill_baseline(spec, style)
+                base = fill_baseline(spec, style, layout)
                 if np.isfinite(base):
                     found.band(
                         series.px,

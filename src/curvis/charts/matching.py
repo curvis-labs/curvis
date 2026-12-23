@@ -61,7 +61,9 @@ def drawn_ranges(spec: ChartSpec, data: ChartData | None) -> dict[str, tuple[flo
     found: dict[str, tuple[float, float]] = {}
     for role in number_axes(spec):
         key = axis_key(spec, role)
-        drawn = layout.x if key == "x_axis" else layout.y
+        drawn = {"x_axis": layout.x, "y_axis": layout.y, "y2_axis": layout.y2}[key]
+        if drawn is None:  # pragma: no cover - number_axes lists it only when it is drawn
+            continue
         low, high = drawn.low, drawn.high
         if getattr(spec, key).scale is Scale.LOG:
             low, high = 10.0**low, 10.0**high

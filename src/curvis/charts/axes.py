@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -66,7 +66,7 @@ from curvis.charts.spec import (
     SeriesSpec,
     TextElement,
 )
-from curvis.charts.warp import Warp
+from curvis.charts.warp import FloatArray, Warp
 
 SCREEN_DPI = 96.0
 """Pixels per inch of a page drawn at scale 1 (Qt's logical dpi, and the image diffs)."""
@@ -192,6 +192,14 @@ class Room:
 
 @dataclass(frozen=True)
 class AxesLayout:
+    """The axes of a graph.
+
+    A second, right-hand Y axis (``y2``) shares the plot with the left one, so both
+    renderers draw everything in the plot coordinates of ``x`` and ``y``: a value on the
+    right axis goes to the left axis' value at the same height (:meth:`to_left`), and
+    :attr:`right_axis` is the right axis with its ticks there. :meth:`of` gives the axes as
+    one series sees them."""
+
     x: AxisLayout
     y: AxisLayout
     positions: dict[str, float] = field(default_factory=dict)
@@ -207,6 +215,62 @@ class AxesLayout:
     legend_room: tuple[float, float] = (0.0, 0.0)
     """Shares of the page width and height the legend takes from the plot, roughly (the
     ticks are thinned to the rest)."""
+    y2: AxisLayout | None = None
+    """The right-hand Y axis in its own coordinates (None: the graph has none)."""
+    right: frozenset[str] = frozenset()
+    """The sources of the series on it."""
+    right_room: float = 0.0
+    """The share of the page width the right-hand axis takes from the plot, roughly."""
+    flipped: bool = False
+    """:meth:`of` a series whose values run the other way than those of the left axis:
+    larger values have smaller plot coordinates."""
+
+    @property
+    def _flips(self) -> bool:
+        return self.y2 is not None and self.y2.reversed != self.y.reversed
+
+    def to_left(self, v: FloatArray) -> FloatArray:
+        """Plot coordinates of the right axis as those of the left at the same height."""
+        if self.y2 is None:
+            return v
+        share = (np.asarray(v, dtype=np.float64) - self.y2.low) / (self.y2.high - self.y2.low)
+        if self._flips:
+            share = 1.0 - share
+        return np.asarray(self.y.low + share * (self.y.high - self.y.low), dtype=np.float64)
+
+    @property
+    def right_axis(self) -> AxisLayout | None:
+        """The right-hand axis with its range, ticks and break in the plot coordinates of
+        the left one."""
+        y2 = self.y2
+        if y2 is None:
+            return None
+
+        def at(v: float) -> float:
+            return float(self.to_left(np.array([v]))[0])
+
+        warp = y2.warp
+        if warp is not None:
+            low, high, share = warp.start, warp.end, warp.share
+            if self._flips:
+                low, high, share = high, low, 1.0 - share
+            warp = Warp(self.y.low, self.y.high, at(low), at(high), share)
+        return replace(
+            y2,
+            low=self.y.low,
+            high=self.y.high,
+            major=tuple(replace(t, value=at(t.value)) for t in y2.major),
+            minor=tuple(at(v) for v in y2.minor),
+            reversed=self.y.reversed,
+            warp=warp,
+        )
+
+    def of(self, source: str) -> AxesLayout:
+        """The axes the series ``source`` is drawn on, with its Y axis as ``y``."""
+        right = self.right_axis if source in self.right else None
+        if right is None:
+            return self
+        return replace(self, y=right, y2=None, right=frozenset(), flipped=self._flips)
 
 
 def xy_error_bar_look(
@@ -223,7 +287,7 @@ def xy_error_bar_look(
     if e.cap_width is None:
         return color, width, CAP_SHARE * span
     page_pt = spec.page_size_cm[0] / CM_PER_INCH * 72.0
-    across = page_pt * max(AXIS_SHARE - layout.legend_room[0], 0.1)
+    across = page_pt * max(AXIS_SHARE - layout.legend_room[0] - layout.right_room, 0.1)
     return color, width, e.cap_width * span / max(across, 1.0)
 
 
@@ -360,6 +424,8 @@ def _axes_layout(
         if spec.variant in HORIZONTAL_VARIANTS:
             return _horizontal_layout(spec, data, legend)
         x, positions, slot = _category_axis(spec, data)
+    elif spec.has_right_axis:
+        return _two_axes_layout(spec, data, legend)
     elif spec.family is ChartFamily.INTERACTION:
         bounds = _xy_bounds(spec, data)
         x = _level_axis(data)
@@ -380,6 +446,44 @@ def _axes_layout(
         return AxesLayout(x, y, positions, slot, brackets=tuple(brackets))
     y = _axis(spec.y_axis, _pad(bounds[2], bounds[3]), room=y_room)
     return AxesLayout(x, y, {})
+
+
+def _two_axes_layout(
+    spec: ChartSpec, data: ChartData | None, legend: tuple[float, float]
+) -> AxesLayout:
+    """An XY graph with a Y axis on each side: each covers the series on it. A left axis
+    with no series is a plain line."""
+    right = frozenset(s.source for s in spec.series if spec.on_right(s))
+    left = frozenset(s.source for s in spec.series) - right
+    x_low, x_high, _low, _high = _xy_bounds(spec, data)
+    ranges = [_pad(*_xy_bounds(spec, data, side)[2:]) for side in (left, right)]
+    y_room = _room(spec, legend, horizontal=False)
+    rough = _axis(spec.y2_axis, ranges[1], room=y_room)
+    page_width = spec.page_size_cm[0] / CM_PER_INCH * 72.0
+    right_room = right_axis_width(spec, rough) / page_width
+    x_room = _room(spec, (legend[0] + right_room, legend[1]), horizontal=True)
+    x = _axis(spec.x_axis, _pad(x_low, x_high), room=x_room)
+    angle = label_angle(spec.x_axis, x, x_room)
+    x = _shorten(replace(x, label_angle=angle), x_room, spec.page_size_cm[1] / CM_PER_INCH * 72)
+    y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
+    y_room = replace(y_room, length=y_room.length * _y_title_share(spec, x, x_room))
+    y = _axis(spec.y_axis, ranges[0], room=y_room)
+    if not left:
+        y = replace(y, major=(), minor=())
+    y2 = _axis(spec.y2_axis, ranges[1], room=y_room)
+    return AxesLayout(x, y, {}, y2=y2, right=right, right_room=right_room)
+
+
+def right_axis_width(spec: ChartSpec, y2: AxisLayout) -> float:
+    """The width of the right-hand Y axis with its ticks, labels and title, estimated in
+    points."""
+    width = TICK_LENGTH_PT * 0.8 + spec.tick_length_pt
+    if spec.y2_axis.show_labels:
+        longest = max((len(t.label) for t in y2.major), default=0)
+        width += longest * char_em(spec, TextElement.TICK_LABELS) * spec.tick_pt
+    if spec.y2_axis.title:
+        width += 1.2 * spec.axis_title_pt + 4.0
+    return width
 
 
 def _horizontal_layout(
@@ -482,8 +586,10 @@ def _shorten_side(axis: AxisLayout, spec: ChartSpec, width: float) -> AxisLayout
 def _y_title_share(spec: ChartSpec, x: AxisLayout, x_room: Room) -> float:
     """The share of its height the plot keeps when it shrinks for a long Y axis title
     (:func:`fit_centred_title`), estimated from the page, the title, the X tick labels
-    and the X axis title, so that the Y tick labels are thinned to the plot as drawn."""
-    title = spec.y_axis.title
+    and the X axis title, so that the Y tick labels are thinned to the plot as drawn.
+    With a Y axis on each side, the longer title counts."""
+    titles = [spec.y_axis.title, spec.y2_axis.title if spec.has_right_axis else ""]
+    title = max(titles, key=len)
     if not title:
         return 1.0
     height = spec.page_size_cm[1] / CM_PER_INCH * 72.0
@@ -791,11 +897,17 @@ def _with_brackets(
     return auto
 
 
-def _xy_bounds(spec: ChartSpec, data: ChartData | None) -> tuple[float, float, float, float]:
+def _xy_bounds(
+    spec: ChartSpec, data: ChartData | None, only: Collection[str] | None = None
+) -> tuple[float, float, float, float]:
+    """The smallest and largest X and Y drawn of the shown series (of those in ``only``,
+    when given)."""
     xs: list[np.ndarray] = []
     ys: list[np.ndarray] = []
     if data is not None:
         visible = {s.source for s in spec.series if s.visible}
+        if only is not None:
+            visible &= set(only)
         for series in data.xy:
             if series.source not in visible or len(series.px) == 0:
                 continue

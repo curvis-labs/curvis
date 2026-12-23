@@ -30,6 +30,7 @@ from curvis.charts.spec import (
     Symbol,
     TextAlign,
     TickDirection,
+    YAxis,
 )
 from curvis.compute import Scheduler
 from curvis.core import AddTable
@@ -1290,7 +1291,8 @@ def test_the_axis_is_chosen_with_buttons(qtbot: QtBot, context: Context) -> None
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(AXES)
     chooser = dialog.axes_list
-    assert [b.text() for b in chooser.buttons] == ["&X axis", "&Y axis"]
+    assert [b.text() for b in chooser.buttons] == ["&X axis", "&Y axis", "Right Y axis"]
+    assert chooser.buttons[2].isHidden()  # no series is on a right-hand Y axis
     assert chooser.currentRow() == 0 and chooser.buttons[0].isChecked()
     chooser.buttons[1].click()
     assert chooser.currentRow() == 1 and not chooser.buttons[0].isChecked()
@@ -1302,6 +1304,8 @@ def test_the_axis_is_chosen_with_buttons(qtbot: QtBot, context: Context) -> None
     assert chooser.currentRow() == 0 and dialog.axis_title.text() != "Response"
     qtbot.keyClick(chooser.buttons[0], Qt.Key.Key_Right)
     assert chooser.currentRow() == 1 and dialog.axis_title.text() == "Response"
+    qtbot.keyClick(chooser.buttons[1], Qt.Key.Key_Right)
+    assert chooser.currentRow() == 1
 
 
 @pytest.mark.parametrize("section", [GRAPH, AXES, SERIES, COLORS])
@@ -1621,3 +1625,144 @@ def test_annotation_options_keep_their_height_when_the_note_wraps(
         qtbot.waitUntil(lambda lines=lines: page.note.height() > 2 * lines, timeout=1000)
         assert page.options.height() >= page.options.heightForWidth(page.options.width())
         assert page.place[0].height() >= page.place[0].minimumSizeHint().height()
+
+
+# --- the second Y axis (step 10.4) ---------------------------------------------------------
+
+
+def _pick(combo: MixedCombo, value: object) -> None:
+    combo.setCurrentIndex(combo.index_of(value))
+    combo.activated.emit(combo.currentIndex())
+
+
+def _enter(edit: QLineEdit, text: str) -> None:
+    edit.setText(text)
+    edit.textEdited.emit(text)
+
+
+def test_a_series_moves_to_the_right_axis_and_both_format_apart(
+    qtbot: QtBot, context: Context
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    last = dialog.spec.series[-1].source
+    dialog.select_series([last])
+    assert dialog.y_axis_side.isVisible() and dialog.y_axis_side.value() is YAxis.LEFT
+    _pick(dialog.y_axis_side, YAxis.RIGHT)
+    assert dialog.spec.has_right_axis and dialog.y_axis_side.value() is YAxis.RIGHT
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    dialog.set_section(AXES)
+    chooser = dialog.axes_list
+    assert chooser.buttons[1].text() == "Left &Y axis" and chooser.buttons[2].isVisible()
+    left = dialog.spec.y_axis
+    chooser.buttons[1].setFocus()
+    chooser.setCurrentRow(1)
+    qtbot.keyClick(chooser.buttons[1], Qt.Key.Key_Right)
+    assert chooser.currentRow() == 2
+    assert dialog.axis_title.text() == dialog.spec.y2_axis.title != ""
+    _enter(dialog.axis_title, "Glucose")
+    _enter(dialog.axis_from, "1")
+    _enter(dialog.axis_to, "1000")
+    dialog.log.click()
+    _enter(dialog.suffix, " mg")
+    right = dialog.spec.y2_axis
+    assert (right.title, right.minimum, right.maximum) == ("Glucose", 1.0, 1000.0)
+    assert right.scale is Scale.LOG and right.suffix == " mg"
+    assert dialog.spec.y_axis == left
+    chooser.setCurrentRow(1)
+    _enter(dialog.axis_title, "OD")
+    assert dialog.spec.y_axis.title == "OD" and dialog.spec.y2_axis == right
+
+
+def test_the_right_axis_goes_with_its_last_series(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    last = dialog.spec.series[-1].source
+    dialog.select_series([last])
+    _pick(dialog.y_axis_side, YAxis.RIGHT)
+    dialog.select_series([s.source for s in dialog.spec.series])
+    assert dialog.y_axis_side.currentText() == MIXED
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(2)
+    dialog.set_section(SERIES)
+    dialog.select_series([last])
+    dialog.remove_selected()
+    dialog.set_section(AXES)
+    assert dialog.axes_list.currentRow() == 1 and dialog.axes_list.buttons[2].isHidden()
+    assert dialog.axes_list.buttons[1].text() == "&Y axis"
+    assert dialog.axis_title.text() == dialog.spec.y_axis.title
+
+
+def test_a_fill_a_log_right_axis_cannot_show_is_refused(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    first, last = dialog.spec.series[0].source, dialog.spec.series[-1].source
+    dialog.set_section(SERIES)
+    dialog.select_series([last])
+    _pick(dialog.y_axis_side, YAxis.RIGHT)
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(2)
+    dialog.log.click()
+    dialog.set_section(SERIES)
+    dialog.select_series([first])
+    dialog._edit_fill(on=True)
+    before = dialog.spec
+    _pick(dialog.y_axis_side, YAxis.RIGHT)
+    assert dialog.spec == before and dialog.y_axis_side.value() is YAxis.LEFT
+    assert "right Y axis is a log axis" in dialog.fill_error.text()
+
+
+@pytest.mark.parametrize("family", ["bar", "interaction"])
+def test_other_graphs_offer_no_second_axis(qtbot: QtBot, context: Context, family: str) -> None:
+    if family == "interaction":
+        from tests.ui.dialog_samples import SAMPLES
+
+        dialog = SAMPLES["format_interaction_series"](context)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        assert isinstance(dialog, FormatDialog)
+    else:
+        dialog, _doc = open_dialog(qtbot, context, family)
+        dialog.set_section(SERIES)
+    assert dialog.y_axis_side.isHidden()
+
+
+def test_format_opens_on_the_right_axis_pointed_at(qtbot: QtBot, context: Context) -> None:
+    from curvis.charts.parts import ChartPart
+
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(SERIES)
+    dialog.select_series([dialog.spec.series[-1].source])
+    _pick(dialog.y_axis_side, YAxis.RIGHT)
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    chart = dialog.preview
+    axis = chart.plot_item.getAxis("right")
+    at = chart.plot_widget.mapFromScene(axis.sceneBoundingRect().center())
+    assert chart.part_at(QPointF(at + chart.plot_widget.pos())) is ChartPart.Y2_AXIS
+    dialog.show_part(ChartPart.Y2_AXIS)
+    assert dialog.axes_list.currentRow() == 2
+
+
+def test_the_edit_style_dialog_edits_a_right_axis(qtbot: QtBot, context: Context) -> None:
+    from curvis.charts.spec import AxisSpec
+    from curvis.charts.style import SavedStyle, extract_style
+    from curvis.ui.style_dialogs import EditStyleDialog
+
+    doc, graph_id = graph_document()
+    graph = doc.graph(graph_id)
+    two = replace(
+        graph,
+        series=(*graph.series[:-1], replace(graph.series[-1], axis=YAxis.RIGHT)),
+        y2_axis=AxisSpec(suffix=" mg"),
+    )
+    saved = SavedStyle("Two axes", extract_style(two, {}))
+    dialog = EditStyleDialog(doc, saved, [(graph_id, "Graph")], scheduler=context.scheduler)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert not dialog.changed
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(2)
+    assert dialog.suffix.text() == " mg"
+    _enter(dialog.suffix, " g")
+    assert dialog.edited_style().y2_axis.suffix == " g"
+    dialog.set_section(SERIES)
+    assert dialog.y_axis_side.isHidden()

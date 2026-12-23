@@ -362,10 +362,11 @@ This was already planned after 1.0. A series can have a legend label that differ
 - Series on an XY graph can be assigned to a right-hand Y axis, with its own title, range, scale and number format.
 
 **Done when**
-- [ ] Both axes format independently and export correctly; Match style handles graphs with and without a second axis.
+- [x] Both axes format independently and export correctly; Match style handles graphs with and without a second axis.
 
-**Decisions to confirm**
-- XY graphs only, or bar graphs too?
+**Decided (Dec 23, 2026)**
+- XY graphs only (scatter and line). A graph changed to another type keeps its right-hand axis for when it is an XY graph again.
+- Match style never moves a series to the other axis: it copies the look of the right-hand axis to graphs that have one. Projects are saved in format 30.
 
 ### Step 10.5 — Layouts *(format change)*
 
