@@ -59,10 +59,57 @@ def test_custom_threshold() -> None:
     assert compare.failed(rows) == []
 
 
-def test_load_takes_the_min_over_runs(tmp_path: Path) -> None:
+def write_runs(folder: Path, name: str, times: list[float]) -> list[str]:
+    """One file per run of a single benchmark, as command-line arguments."""
+    return [
+        str(write_run(folder / f"{name}-{i}.json", {"t::a": t})) for i, t in enumerate(times, 1)
+    ]
+
+
+def test_load_takes_the_median_over_runs(tmp_path: Path) -> None:
     one = write_run(tmp_path / "1.json", {"a": 3.0, "b": 1.0})
     two = write_run(tmp_path / "2.json", {"a": 2.0, "b": 4.0})
-    assert compare.load(one, two) == {"a": 2.0, "b": 1.0}
+    three = write_run(tmp_path / "3.json", {"a": 9.0, "b": 2.0})
+    assert compare.load(one, two, three) == {"a": 3.0, "b": 2.0}
+    assert compare.load(one, two) == {"a": 2.5, "b": 2.5}
+
+
+# Minimum times in ms from CI runs in which the code measured had not changed: one
+# unusually fast run of the base commit made this commit look 22% and 36% slower.
+FALSE_FAILURES = {
+    "test_read_100k_row_csv": (
+        [169.99, 166.31, 134.12, 168.77, 165.14, 165.96],
+        [165.76, 164.14, 166.48, 166.23, 166.68, 170.79],
+    ),
+    "test_100_light_job_round_trips": (
+        [2.783, 2.799, 2.087, 2.949, 3.450, 2.901],
+        [2.839, 2.828, 2.888, 3.237, 5.073, 2.849],
+    ),
+}
+
+
+@pytest.mark.parametrize("runs", [3, 6])
+@pytest.mark.parametrize("name", FALSE_FAILURES)
+def test_one_unusually_fast_base_run_does_not_fail(tmp_path: Path, name: str, runs: int) -> None:
+    base, head = FALSE_FAILURES[name]
+    args = write_runs(tmp_path, "head", head[:runs])
+    args += ["--baseline-runs", *write_runs(tmp_path, "base", base[:runs])]
+    assert compare.main(args) == 0
+
+
+@pytest.mark.parametrize("runs", [3, 6])
+@pytest.mark.parametrize("name", FALSE_FAILURES)
+def test_a_real_slowdown_still_fails_on_noisy_runs(tmp_path: Path, name: str, runs: int) -> None:
+    base, head = FALSE_FAILURES[name]
+    args = write_runs(tmp_path, "head", [t * 1.2 for t in head[:runs]])
+    args += ["--baseline-runs", *write_runs(tmp_path, "base", base[:runs])]
+    assert compare.main(args) == 1
+
+
+def test_one_unusually_fast_run_does_not_hide_a_slowdown(tmp_path: Path) -> None:
+    args = write_runs(tmp_path, "head", [1.3, 1.0, 1.3])
+    args += ["--baseline-runs", *write_runs(tmp_path, "base", [1.0, 1.0, 1.0])]
+    assert compare.main(args) == 1
 
 
 def test_main_check_update_and_exit_codes(
@@ -74,13 +121,13 @@ def test_main_check_update_and_exit_codes(
     assert compare.main([str(first), str(second), "--update", "--baseline", str(baseline)]) == 0
     stored = json.loads(baseline.read_text())
     assert stored["runs"] == 2
-    assert compare.load(baseline) == {CAL: 0.01, "t::a": 0.001}
+    assert compare.load(baseline) == {CAL: 0.01, "t::a": 0.0015}
 
-    same = write_run(tmp_path / "3.json", {CAL: 0.01, "t::a": 0.00105})
+    same = write_run(tmp_path / "3.json", {CAL: 0.01, "t::a": 0.0016})
     assert compare.main([str(same), "--baseline", str(baseline)]) == 0
     assert "No benchmark is slower" in capsys.readouterr().out
 
-    slower = write_run(tmp_path / "4.json", {CAL: 0.01, "t::a": 0.0013})
+    slower = write_run(tmp_path / "4.json", {CAL: 0.01, "t::a": 0.00195})
     assert compare.main([str(slower), "--baseline", str(baseline)]) == 1
     out = capsys.readouterr().out
     assert "+30.0%" in out and "slower" in out
@@ -98,18 +145,20 @@ def test_stored_baseline_covers_every_benchmark() -> None:
 
 
 def test_main_with_base_commit_runs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The CI gate: this commit's runs against the base commit's runs, min over each."""
+    """The CI gate: this commit's runs against the base commit's runs, median of each."""
     base = [
         write_run(tmp_path / "base-1.json", {"t::a": 0.0012, "t::b": 0.002}),
         write_run(tmp_path / "base-2.json", {"t::a": 0.0010, "t::b": 0.003}),
+        write_run(tmp_path / "base-3.json", {"t::a": 0.0010, "t::b": 0.002}),
     ]
     head = [
         write_run(tmp_path / "head-1.json", {"t::a": 0.0011, "t::b": 0.0021}),
         write_run(tmp_path / "head-2.json", {"t::a": 0.0019, "t::b": 0.0030}),
+        write_run(tmp_path / "head-3.json", {"t::a": 0.0010, "t::b": 0.0021}),
     ]
     args = [*map(str, head), "--baseline-runs", *map(str, base)]
     assert compare.main(args) == 0  # a: +10%, b: +5%
     assert "not scaled" in capsys.readouterr().out
 
-    slow = write_run(tmp_path / "head-3.json", {"t::a": 0.0012, "t::b": 0.0024})
+    slow = write_run(tmp_path / "head-4.json", {"t::a": 0.0011, "t::b": 0.0024})
     assert compare.main([str(slow), "--baseline-runs", *map(str, base)]) == 1  # b: +20%
