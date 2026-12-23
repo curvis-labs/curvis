@@ -815,6 +815,33 @@ def test_symbol_menu_inserts_at_the_cursor(qtbot: QtBot, context: Context) -> No
     assert dialog.spec.x_axis.title == "Dose (µ\u03b1M)"
 
 
+def test_lines_and_bands_are_placed_by_their_values(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    page.add(AnnotationKind.Y_LINE)
+    x, _y, x2, _y2 = page.place
+    assert page.place_label.text() == "&Place (Y)" and x.accessibleName() == "Y"
+    assert [e.isHidden() for e in page.place] == [False, True, True, True]
+    assert page.anchor.isHidden()
+    x.setText("0")
+    x.textEdited.emit("0")
+    assert dialog.spec.annotations[0].values == (0,)
+    assert page.list.item(0).text() == "Line: Y = 0"
+    page.add(AnnotationKind.X_BAND)
+    assert [e.isHidden() for e in page.place] == [False, True, False, True]
+    for edit, value in ((x, "1"), (x2, "2")):
+        edit.setText(value)
+        edit.textEdited.emit(value)
+    band = dialog.spec.annotations[1]
+    assert band.values == (1, 2) and page.list.item(1).text() == "Band: X = 1 to 2"
+    assert page.fill.currentText() == "Auto" and page.fill_opacity.isEnabled()
+    x2.setText("1")
+    x2.textEdited.emit("1")
+    assert page.error.text() == "A band needs two different values."
+    assert dialog.spec.annotations[1] == band
+
+
 def test_an_annotation_text_can_have_several_lines(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(ANNOTATIONS)

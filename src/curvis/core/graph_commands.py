@@ -216,9 +216,10 @@ SHOWN_TEXT = 40
 
 
 def annotation_name(annotation: Annotation) -> str:
-    """What a summary or a list calls ``annotation``: "arrow", "text 'Peak'"."""
+    """What a summary or a list calls ``annotation``: "arrow", "line at Y",
+    "text 'Peak'"."""
     if annotation.kind is not AnnotationKind.TEXT:
-        return annotation.kind.value
+        return annotation.kind.noun
     text = " ".join(annotation.text.split())
     return f"text '{text if len(text) <= SHOWN_TEXT else text[: SHOWN_TEXT - 1] + '…'}'"
 

@@ -1,4 +1,5 @@
-"""The annotations of a graph in the export: one Matplotlib artist over the whole figure.
+"""The annotations of a graph in the export: one Matplotlib artist over the whole figure,
+and one behind the data for the bands.
 
 It draws what :mod:`curvis.charts.annotations` says, as the Graph panel does
 (``render_qt.annotations``). Where the plot is on the page is only known once the layout
@@ -34,10 +35,12 @@ def _artist_class() -> type[Any]:
     from matplotlib.artist import Artist
 
     class Annotations(Artist):
-        def __init__(self, ax: Axes, spec: ChartSpec, layout: AxesLayout) -> None:
+        def __init__(
+            self, ax: Axes, spec: ChartSpec, layout: AxesLayout, *, behind: bool = False
+        ) -> None:
             super().__init__()
-            self.ax, self.spec, self.layout = ax, spec, layout
-            self.set_zorder(1000)
+            self.ax, self.spec, self.layout, self.behind = ax, spec, layout, behind
+            self.set_zorder(0.1 if behind else 1000)  # 0.1: under the gridlines
             self.set_in_layout(False)  # over the graph: no room of its own
 
         def page_frame(self) -> PageFrame:
@@ -52,7 +55,7 @@ def _artist_class() -> type[Any]:
             if not self.get_visible():
                 return
             frame = self.page_frame()
-            for shape in drawing(self.spec, frame):
+            for shape in drawing(self.spec, frame, behind=self.behind):
                 if isinstance(shape, TextLine):
                     self._text(renderer, shape, frame)
                 else:
@@ -120,8 +123,11 @@ def _artist_class() -> type[Any]:
 
 
 def add_annotations(ax: Axes, spec: ChartSpec, layout: AxesLayout) -> None:
-    """Draw the annotations of ``spec`` over the figure of ``ax``."""
-    if spec.annotations:
+    """Draw the annotations of ``spec`` over the figure of ``ax``, and its bands behind the
+    data."""
+    if any(a.kind.is_band for a in spec.annotations):
+        ax.add_artist(_artist_class()(ax, spec, layout, behind=True))
+    if any(not a.kind.is_band for a in spec.annotations):
         figure: Any = ax.figure
         figure.add_artist(_artist_class()(ax, spec, layout))
 

@@ -9,7 +9,7 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 7 Release what's done | 1.4.0 | 7.1–7.2 | 1.4.0 released with an up-to-date validation report |
 | 8 Statistics catch-up | 1.5.0 | 8.1–8.8 | New tests match R; excluded values work everywhere |
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
-| 10 Finished figures | 1.7.0 | 10.1–10.7 | A multi-panel figure can be built and exported for a journal in Curvis alone |
+| 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
 | Later | — | backlog | Not scheduled yet |
 
 ## Rules for every phase
@@ -356,6 +356,24 @@ This was already planned after 1.0. A series can have a legend label that differ
 - A new annotation is anchored to the data, and each can be switched to the page and back. One started outside the plot (such as a panel letter) is anchored to the page, as the data has no place there.
 - A text is formatted like the titles; Shift+Enter starts a new line, and its lines can be left, centered or right-aligned.
 - Several annotations can be selected on the graph, to move, delete or line them up with each other. Projects are saved in format 29.
+
+### Step 10.3b — Lines and bands at axis values *(format change)*
+
+Added Dec 23, 2026.
+
+- Lines across the whole plot at a value of an axis (such as X = 0 or Y = 0), and bands across it from one value to another (such as X = 1 to 2).
+- They are annotations: the same menu, Format dialog section, undo and Match style.
+
+**Done when**
+- [x] Lines and bands draw identically on screen and in every export format, also on log, reversed and broken axes (image-diff test).
+- [x] They can be placed by typing their values and moved on the graph, and every change is undoable.
+
+**Decided (Dec 23, 2026)**
+- Always on the data, never on the page. Bands are drawn behind the data, lines over it.
+- Adding one opens a field on the graph for its values, as for a text. New lines are black, new bands light grey.
+- Dragged on the graph they snap to the ticks, and on a category axis also halfway between two names.
+- They do not change the range of an axis on Auto: a line outside it is not visible, and the Format dialog says so.
+- Projects are saved in format 30. Until step 10.4, Y values are those of the left axis.
 
 ### Step 10.4 — Second Y axis *(format change)*
 

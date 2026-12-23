@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import Align, anchored, with_text_align
+from curvis.charts.annotations import Align, anchored, new_across, with_text_align
 from curvis.charts.richtext import TextSpan
 from curvis.charts.spec import Anchor, Annotation, AnnotationKind, ChartSpec, TextAlign
 from curvis.core import Document, default_graph_names
@@ -39,6 +39,7 @@ from curvis.ui.dialogs import SPACING, secondary_label
 from curvis.ui.inline_edit import InlineEditor
 from curvis.ui.title_field import InlineTitleEditor
 from curvis.ui.toolbar_icons import ICON_SIZE
+from curvis.ui.value_editor import AxisValueEditor
 
 if TYPE_CHECKING:
     from curvis.charts.parts import ChartPart
@@ -65,6 +66,8 @@ ALIGN_LABELS = {
 
 TEXT_HINT = "Enter keeps the text. Shift+Enter starts a new line. Esc cancels."
 """What the status bar says while a text annotation is typed."""
+VALUE_HINT = "Type the value on the axis. Enter keeps it. Esc cancels."
+"""What the status bar says while the values of a line or band are typed."""
 
 EMPTY_TEXT = "No graphs yet.\nClick Plot to draw this table."
 RECALCULATING = "Recalculating…"
@@ -122,6 +125,8 @@ class GraphPanel(QWidget):
         """The annotations of the chart (made with it)."""
         self.text_editor: InlineTitleEditor | None = None
         """The field of the text annotation being typed."""
+        self.value_editor: AxisValueEditor | None = None
+        """The field of the line or band across the plot whose values are typed."""
         self._copy_action: QAction | None = None
 
         layout = QVBoxLayout(self)
@@ -311,10 +316,24 @@ class GraphPanel(QWidget):
             return
         if annotation.kind is AnnotationKind.TEXT:
             menu.addAction("&Edit text", lambda: self.edit_annotation(annotation.id))
+        elif annotation.kind.across is not None:
+            what = "&Edit values" if annotation.kind.is_band else "&Edit value"
+            menu.addAction(what, lambda: self.edit_annotation(annotation.id))
         menu.addAction(
             "&Format annotation…", lambda: self.annotation_format_requested.emit(annotation.id)
         )
         menu.addSeparator()
+        if annotation.kind.across is None:
+            self._add_place_menu(menu, annotation)
+        menu.addAction(
+            f"De&lete {annotation.kind.noun}",
+            lambda: self.annotation_deleted.emit((annotation.id,)),
+        )
+        menu.addSeparator()
+
+    def _add_place_menu(self, menu: QMenu, annotation: Annotation) -> None:
+        """What an annotation is anchored to and lined up with (a line or band across the
+        plot has no choice)."""
         for anchor, text in (
             (Anchor.DATA, "Anchor to the &data"),
             (Anchor.PAGE, "Anchor to the &page"),
@@ -335,11 +354,6 @@ class GraphPanel(QWidget):
                 item.setChecked(annotation.align is side)
         on_page = annotation.anchor is Anchor.PAGE
         self._add_align_menu(menu, f"Align &in the {'page' if on_page else 'plot'}")
-        menu.addSeparator()
-        menu.addAction(
-            f"De&lete {annotation.kind.value}",
-            lambda: self.annotation_deleted.emit((annotation.id,)),
-        )
         menu.addSeparator()
 
     def _add_align_menu(self, menu: QMenu, title: str) -> None:
@@ -369,8 +383,16 @@ class GraphPanel(QWidget):
         self.annotation_changed.emit((changed,), "Align")
 
     def start_annotation(self, kind: AnnotationKind) -> None:
-        """Let the user place a new annotation of ``kind`` on the graph shown."""
+        """Let the user place a new annotation of ``kind`` on the graph shown, or type the
+        values of a line or band across it."""
         if self.current_id is None or self.annotations is None:
+            return
+        if kind.across is not None:
+            spec, frame = self.annotations.spec, self.annotations.frame
+            if spec is not None and frame is not None:
+                self.annotations.cancel()
+                self.annotations.select("")
+                self._type_values(new_across(spec, kind, frame))
             return
         self.annotations.start(kind)
         self.hint.emit(PLACE_HINTS[kind])
@@ -385,13 +407,16 @@ class GraphPanel(QWidget):
         self.annotation_changed.emit((anchored(annotation, frame, anchor),), "Change")
 
     def edit_annotation(self, annotation_id: str) -> None:
-        """Edit the text of a text annotation in place; the others open the Format dialog."""
+        """Edit the text of a text annotation, or the values of a line or band across the
+        plot, in place; the others open the Format dialog."""
         editor = self.annotations
         annotation = editor.spec.annotation(annotation_id) if editor and editor.spec else None
         if annotation is None:
             return
         if annotation.kind is AnnotationKind.TEXT:
             self._type_text(annotation)
+        elif annotation.kind.across is not None:
+            self._type_values(annotation)
         else:
             self.annotation_format_requested.emit(annotation_id)
 
@@ -423,6 +448,35 @@ class GraphPanel(QWidget):
         self.text_editor.closed.connect(lambda: self.hint.emit(""))
         self.text_editor.open(*old, "Type a text")
         self.hint.emit(TEXT_HINT)
+
+    def _type_values(self, annotation: Annotation) -> None:
+        """Type the values of a line or band across the plot, over its middle. The graph
+        shows it as it is typed; a new one is added only when the values are kept."""
+        chart, editor = self.chart, self.annotations
+        if chart is None or editor is None or editor.spec is None or editor.frame is None:
+            return
+        spec, frame = editor.spec, editor.frame
+        old = spec.annotation(annotation.id)
+
+        def commit(changed: Annotation) -> None:
+            if changed != old:
+                self.annotation_changed.emit((changed,), "Edit")
+            editor.select(changed.id)
+
+        def closed(kept: bool) -> None:
+            if not kept:
+                editor.cancel()
+            self.hint.emit("")
+
+        points = frame.points(annotation)
+        x = sum(min(max(p[0], frame.plot.left), frame.plot.right) for p in points) / 2
+        y = sum(min(max(p[1], frame.plot.top), frame.plot.bottom) for p in points) / 2
+        field = AxisValueEditor(chart, spec, annotation, frame, commit, chart.plot_widget)
+        self.value_editor = field
+        field.changed.connect(editor.preview)
+        field.closed.connect(closed)
+        field.open(chart.from_page((x, y)).toPoint())
+        self.hint.emit(VALUE_HINT)
 
     def _show_chart_menu(self, pos: QPoint) -> None:
         if self.annotations is not None:

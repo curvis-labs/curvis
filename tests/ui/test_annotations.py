@@ -20,12 +20,14 @@ from curvis.charts.spec import (
     AnnotationStyle,
     ChartFamily,
     ChartSpec,
+    LineStyle,
     TextAlign,
 )
 from curvis.core import AddTable, set_annotation
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.graph_panel import PLACE_HINTS, TEXT_HINT
 from curvis.ui.main_window import ALIGN_ACTIONS, ANNOTATE_ACTIONS, MainWindow
+from curvis.ui.value_editor import AxisValueEditor
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
@@ -129,6 +131,8 @@ def test_every_kind_can_be_added_from_the_menu_and_the_palette(
     entries = {e.id for e in window.registry.entries()}
     assert set(ANNOTATE_ACTIONS) <= entries
     for action_id, (kind, _text) in ANNOTATE_ACTIONS.items():
+        if kind.across is not None:
+            continue  # their values are typed in a field, below
         window.registry.action(action_id).trigger()
         assert editor(tab).tool is kind
         editor(tab).cancel()
@@ -607,3 +611,152 @@ def test_text_alignment_keeps_the_text_in_place(tab: DocumentTab, qtbot: QtBot) 
     after = editor(tab).text_box(new)
     assert after.left == pytest.approx(before.left, abs=0.1)
     assert after.top == pytest.approx(before.top, abs=0.1)
+
+
+# --- lines and bands across the plot (step 10.3b) -----------------------------------------
+
+
+def value_editor(tab: DocumentTab) -> AxisValueEditor:
+    assert tab.graph_panel.value_editor is not None
+    return tab.graph_panel.value_editor
+
+
+@pytest.mark.parametrize(
+    ("action", "typed", "values", "name"),
+    [
+        ("x_line", ["20"], (20,), "line at X"),
+        ("y_line", ["37,5"], (37.5,), "line at Y"),
+        ("x_band", ["20", "40"], (20, 40), "band over X"),
+        ("y_band", ["-1", "1e3"], (-1, 1000), "band over Y"),
+    ],
+)
+def test_a_field_on_the_graph_asks_for_the_values(
+    window: MainWindow,
+    tab: DocumentTab,
+    qtbot: QtBot,
+    action: str,
+    typed: list[str],
+    values: tuple[float, ...],
+    name: str,
+) -> None:
+    window.registry.action(f"graph.annotate.{action}").trigger()
+    field = value_editor(tab)
+    assert field.isVisible() and field.parent() is chart(tab)
+    assert field.fields[0].selectedText() == field.fields[0].text()  # typing replaces it
+    for i, text in enumerate(typed):
+        if i:
+            qtbot.keyClick(field.fields[i - 1], Qt.Key.Key_Tab)
+        field.fields[i].selectAll()
+        qtbot.keyClicks(field.fields[i], text)
+    assert graph(tab).annotations == ()  # nothing yet, but the graph shows it
+    shown = editor(tab).spec
+    assert shown is not None and [a.values for a in shown.annotations] == [values]
+    qtbot.keyClick(field.fields[-1], Qt.Key.Key_Return)
+    [added] = graph(tab).annotations
+    assert field.is_closed and added.values == values and undo_text(tab) == f"Add {name}"
+    settle(qtbot, tab)
+    assert editor(tab).selected == added
+
+
+def test_esc_adds_nothing(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.X_LINE)
+    qtbot.keyClick(value_editor(tab).fields[0], Qt.Key.Key_Escape)
+    assert value_editor(tab).is_closed and graph(tab).annotations == ()
+    shown = editor(tab).spec
+    assert shown is not None and shown.annotations == ()
+
+
+def test_values_that_cannot_be_used_are_not_kept(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.Y_BAND)
+    field = value_editor(tab)
+    first, second = field.fields
+    first.setText("a")
+    assert field.error.isHidden()  # not while typing
+    field.commit()
+    assert not field.is_closed and field.error.text() == "Enter a number."
+    first.setText("5")
+    second.setText("5")
+    field.commit()
+    assert not field.is_closed and field.error.text() == "A band needs two different values."
+    first.setText("1e8")
+    second.setText("1e9")
+    assert field.error.isHidden() and "Not visible now" in field.note.text()
+    field.commit()
+    assert graph(tab).annotations[0].values == (1e8, 1e9)
+
+
+def test_a_double_click_edits_the_value(tab: DocumentTab, qtbot: QtBot) -> None:
+    line = Annotation(AnnotationKind.Y_LINE, 0, 40)
+    add(tab, line)
+    settle(qtbot, tab)
+    mouse(tab, QEvent.Type.MouseButtonDblClick, on(tab, 30, 40))
+    field = value_editor(tab)
+    assert field.fields[0].text() == "40"
+    field.fields[0].setText("25")
+    field.commit()
+    assert graph(tab).annotations == (replace(line, y=25.0),)
+    assert undo_text(tab) == "Edit line at Y"
+
+
+def test_dragging_a_line_snaps_to_the_ticks(tab: DocumentTab, qtbot: QtBot) -> None:
+    line = Annotation(AnnotationKind.Y_LINE, 0, 40)
+    add(tab, line)
+    settle(qtbot, tab)
+    drag(tab, on(tab, 30, 40), on(tab, 60, 20) + QPointF(0, -3))
+    assert graph(tab).annotations[0].values == (20,)
+    assert undo_text(tab) == "Move line at Y"
+    settle(qtbot, tab)
+    key(tab, Qt.Key.Key_Up)  # off the tick again, for a value between two
+    assert 20 < graph(tab).annotations[0].y < 22
+    tab.document.undo_stack.undo()
+    tab.document.undo_stack.undo()
+    assert graph(tab).annotations == (line,)
+
+
+def test_resizing_a_band(tab: DocumentTab, qtbot: QtBot) -> None:
+    layout = chart(tab).layout_
+    assert layout is not None
+    first, second, third = (t.value for t in layout.x.major[:3])
+    near = QPointF(3, 0)
+    style = AnnotationStyle(line_style=LineStyle.NONE)
+    band = Annotation(AnnotationKind.X_BAND, first, 0, second, 0, style=style)
+    add(tab, band)
+    settle(qtbot, tab)
+    editor(tab).select(band.id)
+    assert chart(tab).bands.isVisible() and not chart(tab).annotations.isVisible()
+    settle(qtbot, tab)
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    middle = chart(tab).from_page((frame.points(band)[1][0], frame.plot.center[1]))
+    drag(tab, middle, on(tab, third, 30) + near)
+    assert graph(tab).annotations[0].values == (first, third)
+    assert undo_text(tab) == "Resize band over X"
+
+
+def test_a_series_in_a_band_is_picked_before_the_band(
+    tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add(tab, Annotation(AnnotationKind.Y_BAND, 0, -1e6, 0, 1e6))
+    settle(qtbot, tab)
+    empty = next(
+        p
+        for x in (0.05, 0.3, 0.5, 0.7, 0.95)
+        for y in (0.05, 0.5, 0.95)
+        if not chart(tab).series_at(p := at(tab, x, y))
+    )
+    series = chart(tab)._drawn.xy[0][0]
+    point = on(tab, float(series.px[0]), float(series.py[0]))
+    assert chart(tab).series_at(point)
+    assert editor(tab).at(point) is None
+    assert editor(tab).at(empty) == graph(tab).annotations[0]
+
+
+def test_the_menu_of_a_line_has_no_anchor(tab: DocumentTab, qtbot: QtBot) -> None:
+    add(tab, Annotation(AnnotationKind.X_LINE, 40, 0))
+    settle(qtbot, tab)
+    editor(tab).select(graph(tab).annotations[0].id)
+    menu = tab.graph_panel.chart_menu()
+    assert menu is not None
+    texts = [a.text().replace("&", "") for a in menu.actions() if a.text()]
+    assert texts[:3] == ["Edit value", "Format annotation…", "Delete line at X"]
+    assert not any("Anchor" in text or "Align" in text for text in texts)

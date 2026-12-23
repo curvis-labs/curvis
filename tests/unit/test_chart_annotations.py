@@ -23,14 +23,17 @@ from curvis.charts.annotations import (
     is_shown,
     lined_up,
     moved,
+    new_across,
     new_annotation,
+    snap_point,
+    snap_shift,
     snapped,
     squared,
     text_box,
     with_handle,
     with_text_align,
 )
-from curvis.charts.axes import AxesLayout, AxisLayout
+from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout, Tick
 from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import (
@@ -60,7 +63,7 @@ from curvis.core import (
 from curvis.core.commands import CommandError
 from tests.unit.charts_tables import column_table
 
-TEXT, ARROW, LINE, RECTANGLE = AnnotationKind
+TEXT, ARROW, LINE, RECTANGLE, X_LINE, Y_LINE, X_BAND, Y_BAND = AnnotationKind
 PLOT = Box(50, 20, 250, 120)
 LINEAR = AxisLayout(0.0, 10.0, ())
 PERCENT = AxisLayout(0.0, 100.0, ())
@@ -104,6 +107,10 @@ def test_json_round_trip_keeps_everything() -> None:
         Annotation(ARROW, 0.1, 0.2, 0.3, 0.4, anchor=Anchor.PAGE, style=styled),
         Annotation(RECTANGLE, 1, 2, 3, 4, style=replace(styled, line_style=LineStyle.NONE)),
         Annotation(LINE, -1e-9, 2e12, 3, 4),
+        Annotation(X_LINE, 0, 0, style=styled),
+        Annotation(Y_LINE, 0, -2.5),
+        Annotation(X_BAND, 1, 0, 2, 0, style=replace(styled, line_style=LineStyle.NONE)),
+        Annotation(Y_BAND, 0, 1e3, 0, 1e6),
     )
     assert spec_from_json(json.loads(json.dumps(spec_to_json(graph)))) == graph
 
@@ -122,6 +129,11 @@ def test_json_round_trip_keeps_everything() -> None:
         ({"style": {"text_size": 1}}, "text size"),
         ({"style": {"line_style": "none"}}, "line"),
         ({"kind": "text", "points": [[1, 2]], "text": " "}, "needs a text"),
+        ({"kind": "x-line", "points": [[1, 2]]}, "one point"),
+        ({"kind": "x-line", "points": [[1]], "anchor": "page"}, "anchored to the data"),
+        ({"kind": "y-line", "points": [[1]], "style": {"line_style": "none"}}, "can have no line"),
+        ({"kind": "y-band", "points": [[1]]}, "a band two"),
+        ({"kind": "y-band", "points": [[1], [1.0]]}, "two different values"),
     ],
 )
 def test_json_refuses_a_bad_annotation(change: dict[str, object], message: str) -> None:
@@ -481,3 +493,159 @@ def test_several_annotations_change_in_one_step() -> None:
     assert doc.undo_stack.undo_text == "Delete 2 annotations"
     doc.undo_stack.undo()
     assert doc.graph(graph.id).annotations == (changed, items[1])
+
+
+# --- lines and bands across the plot (step 10.3b) -----------------------------------------
+
+TICKED = replace(LINEAR, low=-5.0, high=5.0, major=tuple(Tick(v, str(v)) for v in (-5, 0, 5)))
+
+
+def ends(annotation: Annotation, on: PageFrame) -> list[tuple[tuple[float, float], ...]]:
+    """The points of what is drawn for ``annotation``."""
+    return [
+        tuple(tuple(round(v, 6) for v in p) for p in shape.points)  # type: ignore[misc]
+        for shape in draw_one(spec(annotation), annotation, on)
+        if isinstance(shape, Outline)
+    ]
+
+
+def test_a_line_goes_across_the_whole_plot() -> None:
+    assert ends(Annotation(X_LINE, 5, 0), frame()) == [((150, 20), (150, 120))]
+    assert ends(Annotation(Y_LINE, 0, 25), frame()) == [((50, 95), (250, 95))]
+    # On the edge of the plot it is drawn in full, not cut in half.
+    [edge] = draw_one(spec(), Annotation(Y_LINE, 0, 0), frame())
+    assert isinstance(edge, Outline) and edge.clip is None and edge.points[0][1] == 120
+
+
+@pytest.mark.parametrize(
+    ("axis", "value"), [("linear", -1.0), ("linear", 10.1), ("log", 0.0), ("broken", 50.0)]
+)
+def test_a_line_shows_only_where_the_axis_does(axis: str, value: float) -> None:
+    line = Annotation(X_LINE, value, 0)
+    assert ends(line, frame(AXES[axis])) == []
+    assert not is_shown(spec(line), line, frame(AXES[axis]))
+
+
+def test_a_band_is_cut_at_the_plot_and_at_a_break() -> None:
+    plain = AnnotationStyle(line_style=LineStyle.NONE)
+    band = Annotation(X_BAND, 8, 0, 1e9, 0, style=plain)
+    assert ends(band, frame()) == [((210, 20), (250, 20), (250, 120), (210, 120))]
+    assert ends(replace(band, x=11), frame()) == []
+    broken = AXES["broken"]
+    across = Annotation(Y_BAND, 0, 10, 0, 90, style=plain)
+    lower, upper = ends(across, frame(y=broken))
+    gap_start, gap_end = WARP.gap  # in percent of a plot 100 pt high
+    pieces = sorted((lower, upper), key=lambda points: points[0][1])
+    assert max(p[1] for p in pieces[0]) == pytest.approx(120 - gap_end)
+    assert min(p[1] for p in pieces[1]) == pytest.approx(120 - gap_start)
+    assert ends(Annotation(Y_BAND, 0, 30, 0, 70, style=plain), frame(y=broken)) == []  # all skipped
+    # A line in the other direction has a piece in each part.
+    assert len(ends(Annotation(X_LINE, 5, 0), frame(y=broken))) == 2
+
+
+def test_bands_are_drawn_behind_and_the_rest_over_the_data() -> None:
+    plain = AnnotationStyle(line_style=LineStyle.NONE)
+    graph = spec(Annotation(X_BAND, 1, 0, 2, 0, style=plain), Annotation(Y_LINE, 0, 50))
+    [band] = drawing(graph, frame(), behind=True)
+    [line] = drawing(graph, frame())
+    assert isinstance(band, Outline) and band.closed and band.fill == "#000000"  # light grey
+    assert band.fill_alpha == BAND_ALPHA
+    assert isinstance(line, Outline) and not line.closed and line.color == "#000000"
+    dark = replace(graph, palette=replace(graph.palette, page="#101010", ink="#eeeeee"))
+    [line] = drawing(dark, frame())
+    assert isinstance(line, Outline) and line.color == "#eeeeee"  # black would not show
+
+
+def test_the_edges_of_a_band_can_have_lines() -> None:
+    edged = Annotation(Y_BAND, 0, 50, 0, 200, style=AnnotationStyle(line_style=LineStyle.DOT))
+    drawn = draw_one(spec(), edged, frame())
+    assert len(drawn) == 2  # the fill and the edge the axis shows
+    assert isinstance(drawn[1], Outline) and drawn[1].points == ((50, 70), (250, 70))
+
+
+def test_moving_changes_the_one_value_and_stays_in_the_plot() -> None:
+    line = Annotation(X_LINE, 5, 0)
+    assert moved(line, frame(), 20, 30).points == ((6, 0),)
+    assert moved(line, frame(), 0, 30) == line
+    assert moved(line, frame(), 1e4, 0).x == 10
+    band = Annotation(Y_BAND, 0, 10, 0, 30)
+    assert moved(band, frame(), 5, -20).values == (30, 50)
+    assert is_shown(spec(), moved(band, frame(), 0, 1e4), frame())
+    assert anchored(band, frame(), Anchor.PAGE) is band
+
+
+def test_the_handles_move_a_line_and_the_edges_of_a_band() -> None:
+    line, band = Annotation(Y_LINE, 0, 50), Annotation(X_BAND, 2, 0, 4, 0)
+    assert handles(line, frame()) == ((50, 70), (250, 70))
+    assert with_handle(line, frame(), 1, (0, 45)).values == (75,)
+    assert handles(band, frame()) == ((90, 70), (130, 70))
+    assert with_handle(band, frame(), 1, (170, 0)).values == (2, 6)
+    assert with_handle(band, frame(), 0, (170, 0)).values == (6, 4)  # past the other one
+    assert with_handle(band, frame(), 0, (130, 0)) == band  # on it: nothing would be left
+
+
+def test_snapping_to_the_ticks() -> None:
+    on = frame(TICKED)
+    assert snap_point(spec(), X_LINE, on, (153, 60), 5) == (150, 60)
+    assert snap_point(spec(), X_LINE, on, (157, 60), 5) == (157, 60)
+    assert snap_point(spec(), LINE, on, (153, 60), 5) == (153, 60)
+    band = Annotation(X_BAND, 1, 0, 3, 0)  # at 170 and 210
+    assert snap_shift(spec(), band, on, -17, 4, 5) == (-20, 4)  # its left edge on 0
+    assert snap_shift(spec(), band, on, 37, 4, 5) == (40, 4)  # its right edge on 5
+    assert snap_shift(spec(), band, frame(), 37, 4, 5) == (37, 4)  # no ticks
+
+
+def test_bands_snap_halfway_between_the_names_of_a_category_axis() -> None:
+    table = column_table()
+    graph = default_spec(table, ChartFamily.BAR)
+    names = AxisLayout(-0.5, 3.5, tuple(Tick(float(i), "abcd"[i]) for i in range(4)))
+    on = frame(names)
+    assert snap_point(graph, X_BAND, on, (102, 60), 5)[0] == pytest.approx(100)  # 0.5
+    assert snap_point(graph, Y_BAND, on, (102, 60), 5) == (102, 60)
+
+
+def test_a_new_line_without_a_place_is_at_0_if_it_can_be() -> None:
+    line = new_across(spec(), X_LINE, frame(TICKED))
+    assert line.values == (0,) and line.style.line_style is LineStyle.DASH
+    # At the end of an axis it would be hidden under the axis line.
+    assert new_across(spec(), Y_LINE, frame()).values == (50,)
+    assert new_across(spec(), X_LINE, frame(LOG)).x > 0
+
+
+@pytest.mark.parametrize("name", AXES)
+@pytest.mark.parametrize("kind", [X_BAND, Y_BAND])
+def test_a_new_band_goes_up_and_shows(kind: AnnotationKind, name: str) -> None:
+    on = frame(AXES[name], AXES[name])
+    band = new_across(spec(), kind, on)
+    assert band.values[0] < band.values[1]
+    assert band.style.line_style is LineStyle.NONE
+    assert is_shown(spec(), band, on)
+
+
+def test_a_new_line_outside_the_plot_is_brought_in() -> None:
+    line = new_annotation(X_LINE, frame(), (10, 10))
+    assert line.anchor is Anchor.DATA and line.values == (0,)
+    drawn = new_annotation(X_BAND, frame(), (90, 30), (90, 90))  # no width: a default one
+    assert drawn.values == (2, 5)
+
+
+def test_lines_and_bands_turn_with_the_bars() -> None:
+    table = column_table()
+    upright = replace(
+        default_spec(table, ChartFamily.BAR),
+        annotations=(Annotation(Y_LINE, 0, 5), Annotation(X_BAND, 0.5, 0, 1.5, 0)),
+    )
+    lying = with_variant(upright, ChartVariant.HORIZONTAL_BAR, table)
+    assert [(a.kind, a.values) for a in lying.annotations] == [
+        (X_LINE, (5,)),
+        (Y_BAND, (0.5, 1.5)),
+    ]
+    back = with_variant(lying, ChartVariant.BAR, table)
+    assert back.annotations == upright.annotations
+
+
+def test_lining_up_never_puts_a_line_on_the_page() -> None:
+    line, other = Annotation(X_LINE, 5, 0), Annotation(ARROW, 1, 10, 3, 90)
+    for how in Align:
+        after, _other = lined_up(spec(line, other), (line, other), frame(), how, width)
+        assert after.anchor is Anchor.DATA and is_shown(spec(), after, frame())
