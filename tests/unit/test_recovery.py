@@ -3,15 +3,22 @@
 import json
 import threading
 from copy import deepcopy
+from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from curvis.analysis.fit.user import ParameterSetting, UserEquation
+from curvis.charts.style import GraphStyle, SavedStyle
 from curvis.core import Document
+from curvis.core.calculations import Calculation
 from curvis.core.commands import RenameTable, SetCellBlock, SetCellValue, SetColumnRole
-from curvis.data import Table
+from curvis.core.constants import ProjectConstant
+from curvis.core.equation_commands import SetEquation
+from curvis.core.style_commands import SetStyle
+from curvis.data import CategoryGroup, Column, ColumnRole, Pairing, ReplicateGroup, Table
 from curvis.io import project
 from curvis.io.recovery import CopyInfo, RecoveryStore, snapshot
 
@@ -281,6 +288,81 @@ def test_snapshot_writes_the_same_project_as_the_document(tmp_path: Path) -> Non
         project.save(doc, tmp_path / "a.cvp")
         project.save(snapshot(doc), tmp_path / "b.cvp")
         assert (tmp_path / "a.cvp").read_bytes() == (tmp_path / "b.cvp").read_bytes()
+
+
+def full_document() -> Document:
+    """A project that uses every field of the document and of the objects a snapshot
+    copies, so a field the snapshot leaves out shows as a difference."""
+    from curvis.samples import sample
+
+    doc = sample("dose_response").build()
+    group = ReplicateGroup("Drug", category_id="cat")
+    excluded = Column("A1", ColumnRole.Y, np.array([1.0, 2.0]), "nM", group.id)
+    excluded.excluded = frozenset({1})
+    lone = Column("B", ColumnRole.Y, np.array([3.0, 4.0]), category_id="cat")
+    doc.tables.append(
+        Table("Full", [excluded, lone], [group], [CategoryGroup("Male", "cat")], "full", "Sex")
+    )
+    doc.constants.append(ProjectConstant("k_on", 1.2e5, "1/(M*s)"))
+    doc.calculations.append(
+        Calculation("full", "=A*2", Pairing((excluded.id,)), params={"reference": "first"})
+    )
+    doc.settings["key"] = {"nested": [1, 2]}
+    doc.execute(SetStyle(SavedStyle("Journal", GraphStyle(text_size=7.0)), "Save style"))
+    doc.execute(
+        SetEquation(
+            UserEquation("Decay", "Y = a*exp(-k*X)", (ParameterSetting("k", value=0.5),)),
+            "Save equation",
+        )
+    )
+    return doc
+
+
+def test_snapshot_copies_every_field_of_the_document() -> None:
+    doc = full_document()
+    copy = snapshot(doc)
+    empty = Document()
+    for f in fields(Document):
+        if f.name == "undo_stack":
+            continue  # new and empty, on purpose
+        value = getattr(doc, f.name)
+        assert value != getattr(empty, f.name), f"full_document() must set {f.name}"
+        assert getattr(copy, f.name) == value, f.name
+    table, copied = doc.tables[-1], copy.tables[-1]
+    pairs = [
+        (table, copied),
+        *zip(table.columns, copied.columns, strict=True),
+        *zip(table.replicate_groups, copied.replicate_groups, strict=True),
+        *zip(table.category_groups, copied.category_groups, strict=True),
+        *zip(doc.constants, copy.constants, strict=True),
+    ]
+    for original, copy_of_it in pairs:
+        for f in fields(original):
+            a, b = getattr(original, f.name), getattr(copy_of_it, f.name)
+            same = np.array_equal(a, b) if isinstance(a, np.ndarray) else a == b
+            assert same, f"{type(original).__name__}.{f.name}"
+
+
+def test_a_copy_keeps_the_saved_styles_and_equations(tmp_path: Path) -> None:
+    store = store_in(tmp_path)
+    doc = full_document()
+    copy_id = store.new_copy_id()
+    assert write(store, copy_id, doc)
+    loaded = project.load(store.copy_path(copy_id))
+    assert [s.name for s in loaded.styles] == ["Journal"]
+    assert loaded.styles == doc.styles
+    assert [e.name for e in loaded.equations] == ["Decay"]
+    assert loaded.equations == doc.equations
+    store.close()
+
+
+def test_snapshot_keeps_its_styles_and_equations_when_the_document_loses_them() -> None:
+    doc = full_document()
+    copy = snapshot(doc)
+    doc.execute(SetStyle(doc.styles[0], "Delete style", remove=True))
+    doc.execute(SetEquation(doc.equations[0], "Delete equation", remove=True))
+    assert [s.name for s in copy.styles] == ["Journal"]
+    assert [e.name for e in copy.equations] == ["Decay"]
 
 
 def test_writes_and_deletes_from_two_threads_leave_a_consistent_folder(tmp_path: Path) -> None:

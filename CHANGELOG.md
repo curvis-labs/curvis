@@ -39,6 +39,9 @@ version opens in every later version.
 - An exported SVG keeps the space after a superscript or subscript in a title ("R² = 0.98").
 - With the crash log on, closing Curvis on Windows no longer ends in an error when the
   crash log's file is in use, for example by a second Curvis window.
+- A project recovered after a crash keeps the styles and curve-fit equations saved in it.
+  They were missing from the recovery copy, and saving the recovered project removed them
+  from its file.
 
 ## 1.6.0 — 2026-12-22
 
