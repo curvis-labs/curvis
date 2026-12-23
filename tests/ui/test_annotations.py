@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QApplication, QLabel, QMenu
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_qt.annotation_editor import AnnotationEditor
@@ -792,6 +792,8 @@ def test_the_field_asks_for_the_y_axis_of_a_new_line(tab: DocumentTab, qtbot: Qt
     tab.add_annotation(AnnotationKind.Y_LINE)
     field = value_editor(tab)
     assert field.y_axis is not None and field.y_axis.currentData() == YAxis.LEFT
+    assert [field.y_axis.itemText(i) for i in range(2)] == ["Left Y", "Right Y"]
+    assert "=" in [label.text() for label in field.findChildren(QLabel)]
     choose_right(field, qtbot)
     qtbot.keyClicks(field.fields[0], "300")  # the value is ready to be typed over
     shown = editor(tab).spec

@@ -74,7 +74,7 @@ class AxisValueEditor(QFrame):
         if annotation.kind.across == 1 and spec.has_right_axis:
             self.y_axis = QComboBox()
             for side in YAxis:
-                self.y_axis.addItem(side.label, side)
+                self.y_axis.addItem(f"{side.label} Y", side)
             self.y_axis.setCurrentIndex(self.y_axis.findData(annotation.axis))
             self.y_axis.setAccessibleName("Y axis")
             self.y_axis.setToolTip("The Y axis whose values it follows")
@@ -82,7 +82,8 @@ class AxisValueEditor(QFrame):
             self.y_axis.installEventFilter(self)
             row.addWidget(self.y_axis)
         band = annotation.kind.is_band
-        labels = (f"{axis} from", "to") if band else (f"{axis} =",)
+        what = "" if self.y_axis else f"{axis} "  # the list says it already
+        labels = (f"{what}from", "to") if band else (f"{what}=",)
         names = (f"{axis} from", f"{axis} to") if band else (f"{axis} value",)
         self.fields: list[QLineEdit] = []
         for label, name, value in zip(labels, names, annotation.values, strict=True):
