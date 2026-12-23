@@ -1,13 +1,15 @@
-"""The document: tables, calculations, analyses, graphs, constants and settings of a
+"""The document: tables, calculations, analyses, graphs, layouts, constants and settings of a
 project, its change log and undo stack."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from curvis.analysis.anchored import Names
 from curvis.analysis.base import Analysis
+from curvis.charts.layout import LayoutSpec
 from curvis.charts.spec import ChartSpec
 from curvis.charts.style import SavedStyle
 from curvis.core.calculations import Calculation
@@ -32,6 +34,8 @@ class Document:
     calculations: list[Calculation] = field(default_factory=list)
     analyses: list[Analysis] = field(default_factory=list)
     graphs: list[ChartSpec] = field(default_factory=list)
+    layouts: list[LayoutSpec] = field(default_factory=list)
+    """The pages with several graphs, in the order of their tabs."""
     settings: dict[str, JsonValue] = field(default_factory=dict)
     styles: list[SavedStyle] = field(default_factory=list)
     """The styles saved in this project (Match style), in the order they were saved."""
@@ -121,6 +125,17 @@ class Document:
             if graph.id == graph_id:
                 return graph
         raise KeyError(graph_id)
+
+    def layout(self, layout_id: str) -> LayoutSpec:
+        """The layout with ``layout_id``; raises ``KeyError`` if there is none."""
+        for layout in self.layouts:
+            if layout.id == layout_id:
+                return layout
+        raise KeyError(layout_id)
+
+    def layouts_with(self, graph_ids: Collection[str]) -> list[LayoutSpec]:
+        """The layouts that show any of the graphs ``graph_ids``."""
+        return [x for x in self.layouts if any(g in graph_ids for g in x.graph_ids)]
 
     def style(self, style_id: str) -> SavedStyle:
         """The project's saved style ``style_id``; raises ``KeyError`` if there is none."""

@@ -462,6 +462,7 @@ def snapshot(document: Document) -> Document:
         calculations=[_copy_calculation(c) for c in document.calculations],
         analyses=list(document.analyses),
         graphs=list(document.graphs),
+        layouts=list(document.layouts),
         settings=json.loads(json.dumps(document.settings)),
         styles=list(document.styles),
         equations=list(document.equations),

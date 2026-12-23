@@ -40,6 +40,7 @@ from curvis.data.names import name_key, unique_name
 
 if TYPE_CHECKING:
     from curvis.analysis.base import Analysis
+    from curvis.charts.layout import LayoutSpec
     from curvis.charts.spec import ChartSpec
     from curvis.core.calculations import Calculation
     from curvis.core.document import Document
@@ -380,8 +381,8 @@ def _count(n: int, one: str, many: str) -> str:
 
 class RemoveTable(Command):
     """Remove a table with everything that belongs to it: its calculated columns, its
-    analyses and its graphs. Undo brings all of them back. The last table of a document
-    cannot be removed."""
+    analyses and its graphs, which also go from the layouts. Undo brings all of them back.
+    The last table of a document cannot be removed."""
 
     def __init__(self, table_id: str) -> None:
         self.table_id = table_id
@@ -390,6 +391,7 @@ class RemoveTable(Command):
         self._calculations: list[Calculation] = []
         self._analyses: list[Analysis] = []
         self._graphs: list[ChartSpec] = []
+        self._layouts: list[LayoutSpec] = []
         self._n_analyses = 0
         self._n_graphs = 0
 
@@ -402,12 +404,15 @@ class RemoveTable(Command):
         self._calculations = doc.calculations
         self._analyses = doc.analyses
         self._graphs = doc.graphs
+        self._layouts = doc.layouts
         self._n_analyses = sum(a.table_id == self.table_id for a in doc.analyses)
         self._n_graphs = sum(g.table_id == self.table_id for g in doc.graphs)
         del doc.tables[self._at]
         _drop_calculated(doc, set(), self.table_id)
         doc.analyses = [a for a in doc.analyses if a.table_id != self.table_id]
-        doc.graphs = [g for g in doc.graphs if g.table_id != self.table_id]
+        gone = {g.id for g in doc.graphs if g.table_id == self.table_id}
+        doc.graphs = [g for g in doc.graphs if g.id not in gone]
+        doc.layouts = [x.without_graphs(gone) for x in doc.layouts]
 
     def undo(self, doc: Document) -> None:
         assert self._table is not None
@@ -415,6 +420,7 @@ class RemoveTable(Command):
         doc.calculations = self._calculations
         doc.analyses = self._analyses
         doc.graphs = self._graphs
+        doc.layouts = self._layouts
 
     @property
     def summary(self) -> str:

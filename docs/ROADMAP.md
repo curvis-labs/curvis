@@ -434,9 +434,21 @@ A new document type that puts several graphs on one page for a figure.
 - [ ] A layout with four graphs from different tables can be built, saved and reopened.
 - [ ] Changing data updates the layout within the redraw benchmark target.
 
-**Decisions to confirm**
-- Where layouts live in the window (alongside table tabs or separately)?
-- Does a graph's size in the layout override its own size, or scale it?
+**Decided (Dec 23, 2026)**
+- Layouts are tabs in the bottom row, after the tables. A side panel lists every graph of the project, to drag onto the page.
+- A graph is redrawn at the size of its panel, so its text keeps its size in points. Its own size does not change.
+- Panels get the same text size with *Match style*, opened from the layout.
+- Letters follow the place of the panels.
+- Images (PNG, JPEG, TIFF, SVG) can be placed on a layout. They can be cropped and resized only.
+- Graphs from other projects are copied in with their data, and updated only when asked.
+- There is no button that arranges all panels: snapping, *Align* and *Distribute* do that.
+
+**Built in five parts**
+- [x] The layout in the project and its commands (projects are saved in format 34).
+- [ ] The page and the side panel.
+- [ ] Letters and annotations.
+- [ ] Images.
+- [ ] Graphs from other projects.
 
 ### Step 10.6 — Layout export
 

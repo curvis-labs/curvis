@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 33
+    assert data["schema_version"] == SCHEMA_VERSION == 34
     assert set(data["document"]) == {
         "id",
         "name",
@@ -234,6 +234,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "calculations",
         "analyses",
         "graphs",
+        "layouts",
         "styles",
         "equations",
         "settings",
@@ -397,7 +398,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 33
+    assert SCHEMA_VERSION == 34
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1370,3 +1371,65 @@ def test_intervals_round_trip_and_version_26_fits_stay_symmetric(tmp_path: Path)
         FivePLParams(intervals="symmetric"),
         Hill4Params(intervals="symmetric"),
     ]
+
+
+def test_layouts_round_trip_and_version_33_has_none(tmp_path: Path) -> None:
+    """Format 34 stores layouts; older projects have none and open unchanged."""
+    from curvis.charts.layout import LayoutSpec, LetterStyle, Panel
+    from curvis.charts.spec import Anchor, Annotation, AnnotationKind, TextStyle
+
+    path = tmp_path / "v33.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    document.layouts = [
+        LayoutSpec(
+            "Figure 1",
+            width=85.0,
+            height=97.5,
+            panels=(
+                Panel(graph.id, 0.0, 1.25, 80.0, 40.0),
+                Panel(graph.id, 0.0, 45.0, 80.0, 40.0, lettered=False),
+            ),
+            letter_style=LetterStyle.PARENTHESES,
+            letter_text=TextStyle(9.0, italic=True),
+            font="liberation_sans",
+            text_size=7.0,
+            annotations=(
+                Annotation(AnnotationKind.TEXT, 0.1, 0.2, anchor=Anchor.PAGE, text="n = 3"),
+                Annotation(AnnotationKind.ARROW, 0.1, 0.2, 0.5, 0.5, anchor=Anchor.PAGE),
+            ),
+        ),
+        LayoutSpec("Empty"),
+    ]
+    save(document, path)
+    assert load(path).layouts == document.layouts
+
+    def to_v33(data: dict[str, Any]) -> None:
+        data["schema_version"] = 33
+        del data["document"]["layouts"]
+
+    _rewrite(path, to_v33)
+    old = load(path)
+    assert old.layouts == []
+    assert old.graphs == document.graphs
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda x: x["panels"][0].update(graph_id="gone"), "graph that does not exist"),
+        (lambda x: x["panels"][0].update(width="wide"), "panel width"),
+        (lambda x: x.update(height=0), "a page is"),
+        (lambda x: x.pop("panels"), "panels must be a list"),
+    ],
+)
+def test_a_damaged_layout_is_refused(tmp_path: Path, change: Any, message: str) -> None:
+    from curvis.charts.layout import LayoutSpec, Panel
+
+    path = tmp_path / "bad.cvp"
+    document = _graph_document()
+    document.layouts = [LayoutSpec("F", panels=(Panel(document.graphs[0].id, 0, 0, 80, 60),))]
+    save(document, path)
+    _rewrite(path, lambda data: change(data["document"]["layouts"][0]))
+    with pytest.raises(CorruptProjectError, match=f"layout 1.*{message}"):
+        load(path)
