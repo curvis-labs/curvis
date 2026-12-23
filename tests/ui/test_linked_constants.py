@@ -26,7 +26,14 @@ from curvis.ui.constants_dialog import (
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
 from curvis.ui.value_picker import ValuePicker
-from tests.ui.test_anchored_values import answer, any_value, done, number, tab  # noqa: F401
+from tests.ui.test_anchored_values import answer, any_value, number, tab  # noqa: F401
+
+
+def done(qtbot: QtBot, tab: DocumentTab) -> None:
+    """Wait for everything: analyses, calculated columns and graphs."""
+    engine = tab.engine
+    assert engine is not None
+    qtbot.waitUntil(lambda: not engine.busy, timeout=10_000)
 
 
 @pytest.fixture
