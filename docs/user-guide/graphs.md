@@ -189,7 +189,7 @@ file to share, and imported again (**Graph › Styles**).
 
 ## Copying and exporting
 
-**Copy graph** (Ctrl+Shift+C) puts the graph shown on the clipboard. Paste it into a document
+**Copy graph** (Ctrl+Shift+C, or right-click the graph) puts the graph shown on the clipboard. Paste it into a document
 or slides: it has the graph's page size, and arrives as a drawing or as a 300 dpi image,
 whichever the program prefers. *Paste special*, where a program has it, lets you choose.
 

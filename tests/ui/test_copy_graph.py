@@ -5,7 +5,9 @@ import subprocess
 import sys
 
 import pytest
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import QPoint
+from PySide6.QtGui import QContextMenuEvent, QGuiApplication, QImage
+from PySide6.QtWidgets import QApplication, QMenu
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import CopiedGraph, copy_graph
@@ -112,3 +114,32 @@ def test_macos_programs_see_the_pdf_and_the_png(tab: DocumentTab) -> None:
     types, pdf, png = json.loads(run.stdout)
     assert types.index("com.adobe.pdf") < types.index("public.png")
     assert (pdf, png) == (len(graph.vector), len(graph.png))
+
+
+@pytest.mark.parametrize("place", [(0.4, 0.4), (0.9, 0.1), (0.02, 0.98)])
+def test_right_clicking_the_graph_offers_copy_graph(
+    window: MainWindow,
+    tab: DocumentTab,
+    monkeypatch: pytest.MonkeyPatch,
+    place: tuple[float, float],
+) -> None:
+    window.show()
+    tab.show_graph()
+    panel = tab.graph_panel
+    chart = panel.chart
+    assert chart is not None
+    shown: list[list[str]] = []
+
+    def record(menu: QMenu, _pos: QPoint) -> None:
+        shown.append([a.objectName() for a in menu.actions()])
+
+    monkeypatch.setattr(panel, "_exec_menu", record)
+    pos = QPoint(int(chart.width() * place[0]), int(chart.height() * place[1]))
+    target = chart.childAt(pos) or chart  # what the mouse is over: the plot or the margin
+    local = target.mapFrom(chart, pos)
+    event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, local, target.mapToGlobal(local))
+    QApplication.sendEvent(target, event)
+    assert shown == [["graph.copy"]]
+    menu = panel.chart_menu()
+    assert menu is not None
+    assert menu.actions() == [window.registry.action("graph.copy")]

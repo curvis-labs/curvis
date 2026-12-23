@@ -219,9 +219,17 @@ class CrashLog:
         if self._fault_file is None:
             return
         faulthandler.disable()
-        self._fault_file.close()
-        self._fault_file = None
-        self.fault_path.unlink(missing_ok=True)
+        file, self._fault_file = self._fault_file, None
+        try:
+            # Emptied first: if the file cannot be removed, what is left is not taken for
+            # a crash at the next start.
+            with file:
+                file.truncate(0)
+            self.fault_path.unlink(missing_ok=True)
+        except OSError:
+            # Windows does not remove a file that is open elsewhere, e.g. in a second
+            # Curvis. An empty fault log is harmless, and the last one to close removes it.
+            pass
 
     def take_leftover_fault(self) -> tuple[str, Path] | None:
         """The report of a hard crash in the last session (once), saved as a report."""

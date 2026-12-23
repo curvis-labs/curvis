@@ -269,6 +269,7 @@ Mockup: `docs/mockups/toolbars.html`.
   Double-clicking a name in the legend edits it in place, in a title field with its format
   buttons over the name (Enter keeps it, Esc cancels, Tab goes to the next name); *Edit
   legend labels* in the Graph menu and the command palette opens the first.
+  Right-clicking it offers *Copy graph*.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 

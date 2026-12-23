@@ -10,7 +10,8 @@ version opens in every later version.
 - **TIFF export** for journals, at the resolution you choose: 8-bit RGB with LZW
   compression and no transparency, with the same pixels as the PNG. Or in
   CMYK for print, converted for coated paper (FOGRA39).
-- **Copy graph** (Ctrl+Shift+C, in the Graph panel's toolbar and the Graph menu) puts the
+- **Copy graph** (Ctrl+Shift+C, in the Graph panel's toolbar and the Graph menu, or
+  right-click the graph) puts the
   graph on the clipboard at its size, as a 300 dpi image and as a drawing (SVG on Windows
   and Linux, PDF on macOS), to paste into a document or slides.
 - **Editable legend labels**: double-click a name in a graph's legend to change it, or use
@@ -22,6 +23,11 @@ version opens in every later version.
 ### Fixed
 
 - Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
+
+### Fixed
+
+- With the crash log on, closing Curvis on Windows no longer ends in an error when the
+  crash log's file is in use, for example by a second Curvis window.
 
 ## 1.6.0 — 2026-12-22
 

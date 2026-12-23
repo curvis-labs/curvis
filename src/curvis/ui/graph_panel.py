@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
@@ -80,6 +80,7 @@ class GraphPanel(QWidget):
         self.engine = engine
         self.table_id: str | None = None
         self.chart: ChartView | None = None
+        self._copy_action: QAction | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
@@ -139,6 +140,7 @@ class GraphPanel(QWidget):
         """Show ``actions`` (registered actions with icons) as the panel's toolbar
         (docs/DESIGN.md §7, docs/mockups/graph-panel.html)."""
         self.toolbar.clear()
+        self._copy_action = next((a for a in actions if a.objectName() == "graph.copy"), None)
         for action in actions:
             self.toolbar.addAction(action)
             if action.menu() is not None:
@@ -231,6 +233,25 @@ class GraphPanel(QWidget):
             menu.exec(self.combo.mapToGlobal(self.combo.rect().bottomLeft()))
             menu.deleteLater()
 
+    def chart_menu(self) -> QMenu | None:
+        """The graph's own menu: *Copy graph*, the registered action (None before the
+        window gives the panel its actions)."""
+        if self._copy_action is None:
+            return None
+        menu = QMenu(self)
+        menu.addAction(self._copy_action)
+        return menu
+
+    def _show_chart_menu(self, pos: QPoint) -> None:
+        menu = self.chart_menu()
+        if menu is not None and self.chart is not None:
+            self._exec_menu(menu, self.chart.mapToGlobal(pos))
+            menu.deleteLater()
+
+    def _exec_menu(self, menu: QMenu, pos: QPoint) -> None:
+        """Show ``menu`` until the user picks or leaves it (tests replace this)."""
+        menu.exec(pos)
+
     def set_current(self, graph_id: str) -> None:
         index = self.combo.findData(graph_id)
         if index >= 0:
@@ -277,6 +298,10 @@ class GraphPanel(QWidget):
             self.chart.double_clicked.connect(self.format_requested)
             self.chart.labels_editable = True
             self.chart.label_activated.connect(self.label_requested)
+            # The plot leaves right-clicks to the chart around it.
+            self.chart.plot_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+            self.chart.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.chart.customContextMenuRequested.connect(self._show_chart_menu)
             self.stack.addWidget(self.chart)
         return self.chart
 
