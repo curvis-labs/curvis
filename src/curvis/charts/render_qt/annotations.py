@@ -1,4 +1,5 @@
-"""The annotations of a graph on screen: one graphics item over the whole page.
+"""The annotations of a graph on screen: one graphics item over the whole page, and one
+behind the data for the bands.
 
 It draws what :mod:`curvis.charts.annotations` says, as the export does
 (``render_mpl.annotations``), from where the plot is on the page when it is painted, so
@@ -37,12 +38,15 @@ class AnnotationsItem(QGraphicsItem):
         frame: Callable[[], PageFrame | None],
         scale: Callable[[], float],
         draw_text: DrawText,
+        *,
+        behind: bool = False,
     ) -> None:
         super().__init__(parent)
         self._frame, self._scale, self._draw_text = frame, scale, draw_text
         self.spec: ChartSpec | None = None
         self._rect = QRectF()
-        self.setZValue(2000)
+        self._behind = behind
+        self.setZValue(-1 if behind else 2000)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
 
     def set_spec(self, spec: ChartSpec | None, page: QRectF) -> None:
@@ -50,7 +54,8 @@ class AnnotationsItem(QGraphicsItem):
             self.prepareGeometryChange()
             self._rect = QRectF(page)
         self.spec = spec
-        self.setVisible(spec is not None and bool(spec.annotations))
+        shown = spec.annotations if spec is not None else ()
+        self.setVisible(any(a.kind.is_band is self._behind for a in shown))
         self.update()
 
     def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
@@ -64,7 +69,7 @@ class AnnotationsItem(QGraphicsItem):
             return
         scale = self._scale()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for shape in drawing(self.spec, frame):
+        for shape in drawing(self.spec, frame, behind=self._behind):
             if isinstance(shape, TextLine):
                 painter.setPen(QColor(shape.color))
                 self._draw_text(painter, shape, scale)

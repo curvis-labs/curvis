@@ -12,12 +12,17 @@ of text. An annotation anchored to the data is part of the plot: its shape is cu
 the plot's edges and at the gap of a broken axis, and its text shows while its corner is
 in the plot. One anchored to the page can be anywhere on it.
 
+A line or band **across** the plot (:attr:`~curvis.charts.spec.AnnotationKind.across`) has a
+place in one direction only and takes the whole plot in the other. Bands are drawn behind
+the data, everything else over it: the renderers ask for the two apart.
+
 No Qt and no Matplotlib, and nothing depends on the size of the text, which only a font
 engine knows: the caller gives the width of a text where one is needed (:func:`text_box`).
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -34,6 +39,8 @@ from curvis.charts.spec import (
     ChartSpec,
     LineStyle,
     TextAlign,
+    annotation_problem,
+    default_annotation_style,
 )
 
 type Point = tuple[float, float]
@@ -47,7 +54,10 @@ HEAD_HALF_WIDTH = 0.4
 FAR = 1e4
 """How many times the length of an axis a place can be from its start: far off the page."""
 DEFAULT_SIZE_PT = (60.0, 40.0)
-"""How far a new line, arrow or rectangle reaches when it is placed with a click."""
+"""How far a new line, arrow, rectangle or band reaches when it is placed with a click."""
+MIN_BAND_PT = 2.0
+"""A band drawn narrower than this gets the default size, and one that is moved keeps this
+much in the plot."""
 
 
 @dataclass(frozen=True)
@@ -155,8 +165,16 @@ class PageFrame:
         return _value(self.axes.x, across), _value(self.axes.y, up)
 
     def points(self, annotation: Annotation) -> tuple[Point, ...]:
-        """The points that place ``annotation``, on the page."""
-        return tuple(self.to_page(p, annotation.anchor) for p in annotation.points)
+        """The points that place ``annotation``, on the page: for a line across the plot its
+        two ends, for a band two opposite corners."""
+        placed = tuple(self.to_page(p, annotation.anchor) for p in annotation.points)
+        across = annotation.kind.across
+        if across is None:
+            return placed
+        first, last = placed[0], placed[-1]
+        if across == 0:
+            return (first[0], self.plot.top), (last[0], self.plot.bottom)
+        return (self.plot.left, first[1]), (self.plot.right, last[1])
 
     def shows(self, point: Point) -> bool:
         """True if ``point``, in data coordinates, has a place in the plot."""
@@ -257,16 +275,62 @@ def text_size(spec: ChartSpec, style: AnnotationStyle) -> float:
     return spec.text_size if style.text_size is None else style.text_size
 
 
-def drawing(spec: ChartSpec, frame: PageFrame) -> list[Drawn]:
-    """What to draw for the annotations of ``spec``, in order (the last on top)."""
+def drawing(spec: ChartSpec, frame: PageFrame, *, behind: bool = False) -> list[Drawn]:
+    """What to draw for the annotations of ``spec``, in order (the last on top): those over
+    the data, or the bands ``behind`` it."""
     drawn: list[Drawn] = []
     for annotation in spec.annotations:
-        drawn.extend(draw_one(spec, annotation, frame))
+        if annotation.kind.is_band is behind:
+            drawn.extend(draw_one(spec, annotation, frame))
+    return drawn
+
+
+def _draw_across(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[Drawn]:
+    """What to draw for a line or band across the plot: one piece in each part of a broken
+    axis, so nothing has to be cut off, and a line on the edge of the plot keeps its
+    width."""
+    across = annotation.kind.across
+    assert across is not None
+    style = annotation.style
+    color = style.color or spec.palette.ink
+    axis = (frame.axes.x, frame.axes.y)[across]
+    places = [p[across] for p in frame.points(annotation)][: len(annotation.values)]
+    drawn: list[Drawn] = []
+    if annotation.kind.is_band:
+        low, high = min(places), max(places)
+        for part in frame.parts:
+            if across == 0:
+                box = replace(part, left=max(part.left, low), right=min(part.right, high))
+            else:
+                box = replace(part, top=max(part.top, low), bottom=min(part.bottom, high))
+            if box.width <= 0 or box.height <= 0:
+                continue
+            corners = (
+                (box.left, box.top),
+                (box.right, box.top),
+                (box.right, box.bottom),
+                (box.left, box.bottom),
+            )
+            alpha = BAND_ALPHA if style.fill_opacity is None else style.fill_opacity
+            fill = style.fill or spec.palette.ink
+            drawn.append(Outline(corners, closed=True, fill=fill, fill_alpha=alpha))
+    if style.line_style is LineStyle.NONE:
+        return drawn
+    start, end = _ends(frame, across)
+    pieces = sorted({(b.top, b.bottom) if across == 0 else (b.left, b.right) for b in frame.parts})
+    for value, place in zip(annotation.values, places, strict=True):
+        if not (_has_place(axis, value) and start - 0.01 <= place <= end + 0.01):
+            continue
+        for a, b in pieces:
+            ends = ((place, a), (place, b)) if across == 0 else ((a, place), (b, place))
+            drawn.append(Outline(ends, color=color, width=style.line_width, style=style.line_style))
     return drawn
 
 
 def draw_one(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> list[Drawn]:
     """What to draw for one annotation (nothing while it is outside what the axes show)."""
+    if annotation.kind.across is not None:
+        return _draw_across(spec, annotation, frame)
     style = annotation.style
     color = style.color or spec.palette.ink
     on_data = annotation.anchor is Anchor.DATA
@@ -370,6 +434,8 @@ def is_shown(spec: ChartSpec, annotation: Annotation, frame: PageFrame) -> bool:
     """False if nothing of ``annotation`` is on the page: anchored to data the axes do not
     show, or off the page."""
     drawn = draw_one(spec, annotation, frame)
+    if annotation.kind.across is not None:
+        return bool(drawn)
     for shape in drawn:
         if isinstance(shape, TextLine):
             return Box(0, 0, *frame.page).contains((shape.x, shape.y))
@@ -454,7 +520,7 @@ def lined_up(
             result.append(annotation)
             continue
         new = moved(annotation, frame, dx, dy)
-        if not is_shown(spec, new, frame):
+        if annotation.kind.across is None and not is_shown(spec, new, frame):
             # The data has no place there (beside the plot, say): the page has.
             points = [(x + dx, y + dy) for x, y in frame.points(annotation)]
             new = at_points(replace(annotation, anchor=Anchor.PAGE), frame, points)
@@ -476,8 +542,14 @@ def with_text_align(
 
 def handles(annotation: Annotation, frame: PageFrame) -> tuple[Point, ...]:
     """The points the user can drag to change its size: both ends of a line or arrow, the
-    four corners of a rectangle; none for a text."""
+    four corners of a rectangle; none for a text. A line across the plot has one at each end,
+    which move it, and a band one in the middle of each edge."""
     points = frame.points(annotation)
+    if annotation.kind.is_band:
+        (x, y), (x2, y2) = points
+        if annotation.kind.across == 0:
+            return (x, (y + y2) / 2), (x2, (y + y2) / 2)
+        return ((x + x2) / 2, y), ((x + x2) / 2, y2)
     if annotation.kind is AnnotationKind.TEXT:
         return ()
     if annotation.kind is AnnotationKind.RECTANGLE:
@@ -507,11 +579,11 @@ def is_hit(
         return False  # cut off there
     points = frame.points(annotation)
     reach += annotation.style.line_width / 2
-    if annotation.kind is AnnotationKind.RECTANGLE:
+    if annotation.kind is AnnotationKind.RECTANGLE or annotation.kind.is_band:
         box = Box.around(points)
         if not box.contains(at, slack=reach):
             return False
-        if inside or annotation.style.fill is not None:
+        if inside or annotation.kind.is_band or annotation.style.fill is not None:
             return True
         return min(box.width, box.height) <= 2 * reach or not box.grown(-reach).contains(at)
     return _distance(at, points[0], points[1]) <= reach
@@ -529,20 +601,39 @@ def _distance(p: Point, a: Point, b: Point) -> float:
 def _placed(annotation: Annotation, frame: PageFrame, points: Sequence[Point]) -> Annotation:
     """``annotation`` at ``points`` of the page. A coordinate that stays where it was keeps
     its value to the last digit."""
-    values: list[float] = []
-    old = zip(annotation.points, frame.points(annotation), points, strict=True)
-    for was, page, new in old:
-        moved = frame.from_page(new, annotation.anchor)
-        values.extend(
-            w if abs(p - n) < 1e-9 else m for w, p, n, m in zip(was, page, new, moved, strict=True)
+    values = [
+        was if abs(page - new) < 1e-9 else moved
+        for was, page, new, moved in zip(
+            annotation.values,
+            _placing(annotation, frame.points(annotation)),
+            _placing(annotation, points),
+            _placing(annotation, [frame.from_page(p, annotation.anchor) for p in points]),
+            strict=True,
         )
-    if len(values) == 2:
-        return replace(annotation, x=values[0], y=values[1])
-    return replace(annotation, x=values[0], y=values[1], x2=values[2], y2=values[3])
+    ]
+    return annotation.with_values(values)
+
+
+def _placing(annotation: Annotation, points: Sequence[Point]) -> list[float]:
+    """The coordinates of ``points`` that count for ``annotation``, as its ``values``."""
+    across = annotation.kind.across
+    counted = points[: len(annotation.points)]
+    if across is None:
+        return [v for p in counted for v in p]
+    return [p[across] for p in counted]
 
 
 def moved(annotation: Annotation, frame: PageFrame, dx: float, dy: float) -> Annotation:
-    """``annotation`` moved over the page by ``dx``, ``dy`` points."""
+    """``annotation`` moved over the page by ``dx``, ``dy`` points. A line or band across the
+    plot stays in it."""
+    across = annotation.kind.across
+    if across is not None:
+        places = _placing(annotation, frame.points(annotation))
+        start, end = _ends(frame, across)
+        keep = MIN_BAND_PT if annotation.kind.is_band else 0.0
+        by = (dx, dy)[across]
+        by = min(max(by, start + keep - max(places)), end - keep - min(places))
+        dx, dy = (by, 0.0) if across == 0 else (0.0, by)
     return _placed(annotation, frame, [(x + dx, y + dy) for x, y in frame.points(annotation)])
 
 
@@ -551,6 +642,12 @@ def with_handle(
 ) -> Annotation:
     """``annotation`` with one of its :func:`handles` dragged to ``at``. ``straight``: a
     line or arrow at a multiple of 45°, a rectangle with equal sides."""
+    if annotation.kind.across is not None:
+        points = list(frame.points(annotation))
+        points[handle if annotation.kind.is_band else 0] = _inside(frame, at)
+        placed = _placed(annotation, frame, points)
+        # An edge on top of the other would leave nothing of a band.
+        return annotation if annotation_problem(placed) is not None else placed
     (x, y), (x2, y2) = frame.points(annotation)
     if annotation.kind is not AnnotationKind.RECTANGLE:
         fixed = (x2, y2) if handle == 0 else (x, y)
@@ -587,7 +684,7 @@ def anchored(annotation: Annotation, frame: PageFrame, anchor: Anchor) -> Annota
     """``annotation`` with ``anchor``, where it is on the page now. If the other anchor
     could not show it there (outside the plot, or off the page) it is moved to where it
     can be seen."""
-    if anchor is annotation.anchor:
+    if anchor is annotation.anchor or annotation.kind.across is not None:
         return annotation
     points = list(frame.points(annotation))
     room = frame.plot if anchor is Anchor.DATA else Box(0, 0, *frame.page)
@@ -607,10 +704,110 @@ def anchored(annotation: Annotation, frame: PageFrame, anchor: Anchor) -> Annota
 
 def at_points(annotation: Annotation, frame: PageFrame, points: Sequence[Point]) -> Annotation:
     """``annotation`` at ``points`` of the page, whatever its coordinates were."""
-    values = [v for p in points for v in frame.from_page(p, annotation.anchor)]
-    if len(values) == 2:
-        return replace(annotation, x=values[0], y=values[1])
-    return replace(annotation, x=values[0], y=values[1], x2=values[2], y2=values[3])
+    values = [frame.from_page(p, annotation.anchor) for p in points]
+    return annotation.with_values(_placing(annotation, values))
+
+
+# --- lines and bands across the plot -----------------------------------------------------
+
+
+def _ends(frame: PageFrame, across: int) -> tuple[float, float]:
+    """Where the plot starts and ends on the page in one direction."""
+    plot = frame.plot
+    return (plot.left, plot.right) if across == 0 else (plot.top, plot.bottom)
+
+
+def _inside(frame: PageFrame, at: Point) -> Point:
+    """The place in the plot nearest to ``at``."""
+    plot = frame.plot
+    return min(max(at[0], plot.left), plot.right), min(max(at[1], plot.top), plot.bottom)
+
+
+def _stops(spec: ChartSpec, frame: PageFrame, across: int) -> list[float]:
+    """The places on the page a line or the edge of a band snaps to: the ticks of the axis,
+    and halfway between the names of a category axis (so a band can go round one)."""
+    axis = (frame.axes.x, frame.axes.y)[across]
+    ticks = [t.value for t in axis.major]
+    if across == (1 if frame.axes.horizontal else 0) and _has_names(spec):
+        shown = sorted(ticks)
+        ticks += [(a + b) / 2 for a, b in itertools.pairwise(shown)]
+    start, end = _ends(frame, across)
+    places: list[float] = []
+    for value in (*ticks, *axis.minor):
+        share = (value - axis.low) / (axis.high - axis.low)
+        if axis.reversed:
+            share = 1 - share
+        place = start + share * (end - start) if across == 0 else end - share * (end - start)
+        if start - 0.01 <= place <= end + 0.01:
+            places.append(place)
+    return places
+
+
+def _has_names(spec: ChartSpec) -> bool:
+    """True if one of the axes is a category axis."""
+    from curvis.charts.style import X, number_axes
+
+    return X not in number_axes(spec)
+
+
+def snap_shift(
+    spec: ChartSpec, annotation: Annotation, frame: PageFrame, dx: float, dy: float, reach: float
+) -> Point:
+    """``dx``, ``dy`` changed so that a line or an edge of a band moved by it ends up on a
+    tick within ``reach`` points, if there is one."""
+    across = annotation.kind.across
+    if across is None:
+        return dx, dy
+    by = (dx, dy)[across]
+    stops = _stops(spec, frame, across)
+    places = _placing(annotation, frame.points(annotation))
+    away = min((s - (p + by) for p in places for s in stops), key=abs, default=math.inf)
+    if abs(away) <= reach:
+        by += away
+    return (by, dy) if across == 0 else (dx, by)
+
+
+def snap_point(
+    spec: ChartSpec, kind: AnnotationKind, frame: PageFrame, at: Point, reach: float
+) -> Point:
+    """``at`` on the nearest tick within ``reach`` points, for a line or an edge of a band
+    across the plot; other kinds do not snap."""
+    across = kind.across
+    if across is None:
+        return at
+    place = at[across]
+    near = min(_stops(spec, frame, across), key=lambda s: abs(s - place), default=math.inf)
+    if abs(near - place) > reach:
+        return at
+    return (near, at[1]) if across == 0 else (at[0], near)
+
+
+def new_across(spec: ChartSpec, kind: AnnotationKind, frame: PageFrame) -> Annotation:
+    """A new line or band across the plot without a place given: a line at 0 where that is
+    inside the plot, else at the tick nearest to its middle; a band round the middle, from
+    tick to tick where they are far enough apart."""
+    across = kind.across
+    assert across is not None
+    start, end = _ends(frame, across)
+    center = frame.plot.center
+    if not kind.is_band:
+        axis = (frame.axes.x, frame.axes.y)[across]
+        zero = frame.to_page((0.0, 0.0), Anchor.DATA)
+        if _has_place(axis, 0.0) and start + 1 < zero[across] < end - 1:
+            return new_annotation(kind, frame, center).with_values([0.0])
+        stop = snap_point(spec, kind, frame, center, (end - start) / 4)
+        return new_annotation(kind, frame, stop)
+    half = DEFAULT_SIZE_PT[across] / 2
+    edges = [
+        (center[0] + by, center[1]) if across == 0 else (center[0], center[1] + by)
+        for by in (-half, half)
+    ]
+    if (frame.axes.x.reversed, not frame.axes.y.reversed)[across]:
+        edges.reverse()  # the lower value first, as people write it
+    first, last = (snap_point(spec, kind, frame, edge, half) for edge in edges)
+    if abs(first[across] - last[across]) < MIN_BAND_PT:
+        first, last = edges
+    return new_annotation(kind, frame, first, last)
 
 
 def new_annotation(
@@ -624,7 +821,18 @@ def new_annotation(
 ) -> Annotation:
     """A new annotation from ``start`` to ``end`` on the page (None: of a default size). It
     is anchored to the data; one that starts outside the plot is anchored to the page, as
-    the data has no place there."""
+    the data has no place there. A line or band across the plot is always on the data."""
+    if kind.across is not None:
+        start = _inside(frame, start)
+        end = None if end is None else _inside(frame, end)
+        if end is None or abs(end[kind.across] - start[kind.across]) < MIN_BAND_PT:
+            size = DEFAULT_SIZE_PT[kind.across]
+            _low, high = _ends(frame, kind.across)
+            by = size if start[kind.across] + size <= high else -size
+            end = (start[0] + by, start[1]) if kind.across == 0 else (start[0], start[1] + by)
+            end = _inside(frame, end)
+        blank = Annotation(kind, 0.0, 0.0, style=style or default_annotation_style(kind))
+        return at_points(blank, frame, [start, end])
     anchor = Anchor.DATA if frame.plot.contains(start) else Anchor.PAGE
     blank = Annotation(kind, 0.0, 0.0, anchor=anchor, text=text, style=style or AnnotationStyle())
     if kind is AnnotationKind.TEXT:
@@ -663,7 +871,10 @@ __all__ = (
     "is_shown",
     "lined_up",
     "moved",
+    "new_across",
     "new_annotation",
+    "snap_point",
+    "snap_shift",
     "snapped",
     "squared",
     "text_box",

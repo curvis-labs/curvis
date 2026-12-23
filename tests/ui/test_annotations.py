@@ -607,3 +607,79 @@ def test_text_alignment_keeps_the_text_in_place(tab: DocumentTab, qtbot: QtBot) 
     after = editor(tab).text_box(new)
     assert after.left == pytest.approx(before.left, abs=0.1)
     assert after.top == pytest.approx(before.top, abs=0.1)
+
+
+# --- lines and bands across the plot (step 10.3b) -----------------------------------------
+
+
+def test_a_line_snaps_to_the_tick_near_the_click(tab: DocumentTab, qtbot: QtBot) -> None:
+    tab.add_annotation(AnnotationKind.Y_LINE)
+    click(tab, on(tab, 30, 40) + QPointF(0, 3))
+    [line] = graph(tab).annotations
+    assert line.kind is AnnotationKind.Y_LINE and line.values == (40,)
+    assert undo_text(tab) == "Add line at Y"
+    settle(qtbot, tab)
+    drag(tab, on(tab, 30, 40), on(tab, 60, 20) + QPointF(0, -3))
+    assert graph(tab).annotations[0].values == (20,)
+    assert undo_text(tab) == "Move line at Y"
+    settle(qtbot, tab)
+    key(tab, Qt.Key.Key_Up)  # off the tick again, for a value between two
+    assert 20 < graph(tab).annotations[0].y < 22
+    tab.document.undo_stack.undo()
+    tab.document.undo_stack.undo()
+    assert graph(tab).annotations == (line,)
+
+
+def test_drawing_and_resizing_a_band(tab: DocumentTab, qtbot: QtBot) -> None:
+    layout = chart(tab).layout_
+    assert layout is not None
+    first, second, third = (t.value for t in layout.x.major[:3])
+    near = QPointF(3, 0)
+    tab.add_annotation(AnnotationKind.X_BAND)
+    drag(tab, on(tab, first, 10) + near, on(tab, second, 30) - near)
+    [band] = graph(tab).annotations
+    assert band.values == (first, second) and band.points == ((first, 0), (second, 0))
+    assert chart(tab).bands.isVisible() and not chart(tab).annotations.isVisible()
+    settle(qtbot, tab)
+    frame = chart(tab).page_frame()
+    assert frame is not None
+    middle = chart(tab).from_page((frame.points(band)[1][0], frame.plot.center[1]))
+    drag(tab, middle, on(tab, third, 30) + near)
+    assert graph(tab).annotations[0].values == (first, third)
+    assert undo_text(tab) == "Resize band over X"
+
+
+def test_enter_puts_a_line_in_the_plot(tab: DocumentTab) -> None:
+    for kind in (AnnotationKind.X_LINE, AnnotationKind.Y_BAND):
+        tab.add_annotation(kind)
+        key(tab, Qt.Key.Key_Return)
+        assert graph(tab).annotations[-1].kind is kind
+
+
+def test_a_series_in_a_band_is_picked_before_the_band(
+    tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add(tab, Annotation(AnnotationKind.Y_BAND, 0, -1e6, 0, 1e6))
+    settle(qtbot, tab)
+    empty = next(
+        p
+        for x in (0.05, 0.3, 0.5, 0.7, 0.95)
+        for y in (0.05, 0.5, 0.95)
+        if not chart(tab).series_at(p := at(tab, x, y))
+    )
+    series = chart(tab)._drawn.xy[0][0]
+    point = on(tab, float(series.px[0]), float(series.py[0]))
+    assert chart(tab).series_at(point)
+    assert editor(tab).at(point) is None
+    assert editor(tab).at(empty) == graph(tab).annotations[0]
+
+
+def test_the_menu_of_a_line_has_no_anchor(tab: DocumentTab, qtbot: QtBot) -> None:
+    add(tab, Annotation(AnnotationKind.X_LINE, 40, 0))
+    settle(qtbot, tab)
+    editor(tab).select(graph(tab).annotations[0].id)
+    menu = tab.graph_panel.chart_menu()
+    assert menu is not None
+    texts = [a.text().replace("&", "") for a in menu.actions() if a.text()]
+    assert texts[:2] == ["Format annotation…", "Delete line at X"]
+    assert not any("Anchor" in text or "Align" in text for text in texts)

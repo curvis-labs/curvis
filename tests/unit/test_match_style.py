@@ -173,14 +173,17 @@ def series_specs(draw: st.DrawFn, n: int, family: ChartFamily) -> tuple[SeriesSp
 def annotations(draw: st.DrawFn) -> Annotation:
     kind = draw(st.sampled_from(list(AnnotationKind)))
     lines = [LineStyle.SOLID, LineStyle.DASH, LineStyle.DOT]
-    if kind is AnnotationKind.RECTANGLE:
+    if kind is AnnotationKind.RECTANGLE or kind.is_band:
         lines.append(LineStyle.NONE)
     x, y = draw(st.floats(-10, 10)), draw(st.floats(-10, 10))
+    x, y = (0.0 if kind.across == 1 else x), (0.0 if kind.across == 0 else y)
     return Annotation(
         kind,
         x,
         y,
-        anchor=draw(st.sampled_from(list(Anchor))),
+        x + 1.0 if kind is AnnotationKind.X_BAND else 0.0,
+        y + 1.0 if kind is AnnotationKind.Y_BAND else 0.0,
+        anchor=Anchor.DATA if kind.across is not None else draw(st.sampled_from(list(Anchor))),
         text="Peak" if kind is AnnotationKind.TEXT else "",
         style=AnnotationStyle(
             color=draw(st.none() | COLORS),

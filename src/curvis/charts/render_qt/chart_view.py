@@ -1146,7 +1146,15 @@ class ChartView(QWidget):
             lambda: self._px(1.0),
             self._draw_annotation_text,
         )
-        self.plot_item.vb.sigResized.connect(lambda *_args: self.annotations.update())
+        self.bands = AnnotationsItem(
+            self.plot_widget.ci,
+            self.page_frame,
+            lambda: self._px(1.0),
+            self._draw_annotation_text,
+            behind=True,
+        )
+        for item in (self.annotations, self.bands):
+            self.plot_item.vb.sigResized.connect(lambda *_args, item=item: item.update())
         self._xy_parts: _XYParts | None = None
         self.spec: ChartSpec | None = None
         self.data: ChartData | None = None
@@ -1269,8 +1277,14 @@ class ChartView(QWidget):
         self._show_annotations()
 
     def _show_annotations(self) -> None:
-        self.annotations.set_spec(self.spec, self.plot_widget.ci.geometry())
+        self.draw_annotations(self.spec)
         self.rendered.emit()
+
+    def draw_annotations(self, spec: ChartSpec | None) -> None:
+        """Draw the annotations of ``spec`` over (and its bands behind) the graph shown."""
+        page = self.plot_widget.ci.geometry()
+        self.annotations.set_spec(spec, page)
+        self.bands.set_spec(spec, page)
 
     def page_frame(self) -> PageFrame | None:
         """Where the plot is on the page now, for the annotations (None: nothing drawn)."""

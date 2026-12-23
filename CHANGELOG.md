@@ -23,7 +23,11 @@ version opens in every later version.
   set them exactly in the Format dialog. Each is anchored to the data, so an arrow keeps
   pointing at its value when the axes change, or to the page. *Match style* can copy their
   look. Select several to move them or line them up with each other; the lines of a text can
-  be left, centered or right-aligned. Projects are saved in format 29; older projects open unchanged.
+  be left, centered or right-aligned. Projects are saved in format 30; older projects open unchanged.
+- **Lines and bands at axis values**: mark a value with a line across the plot (such as
+  Y = 0) or shade a range (such as X = 1 to 2) with *Annotate graph*. They snap to the
+  ticks, take exact values in the Format dialog and follow the axes; bands are drawn behind
+  the data.
 
 - **Format what you click**: double-click or right-click the title, an axis or the graph
   to open the Format dialog on those options, with the series you clicked selected.

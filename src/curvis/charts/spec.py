@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -650,10 +651,44 @@ class AnnotationKind(StrEnum):
     ARROW = "arrow"
     LINE = "line"
     RECTANGLE = "rectangle"
+    X_LINE = "x-line"
+    """A line across the whole plot at a value of the X axis (upright)."""
+    Y_LINE = "y-line"
+    """A line across the whole plot at a value of the Y axis (level)."""
+    X_BAND = "x-band"
+    """A band across the whole plot, from one value of the X axis to another."""
+    Y_BAND = "y-band"
+
+    @property
+    def noun(self) -> str:
+        """What a sentence calls it: "arrow", "line at Y"."""
+        return {
+            "x-line": "line at X",
+            "y-line": "line at Y",
+            "x-band": "band over X",
+            "y-band": "band over Y",
+        }.get(self.value, self.value)
 
     @property
     def label(self) -> str:
-        return self.value.capitalize()
+        return self.noun[0].upper() + self.noun[1:]
+
+    @property
+    def across(self) -> int | None:
+        """Of a line or band across the whole plot, which coordinate places it: 0 (X) or
+        1 (Y). None for the others, which have a place in both directions."""
+        return {"x-line": 0, "x-band": 0, "y-line": 1, "y-band": 1}.get(self.value)
+
+    @property
+    def is_band(self) -> bool:
+        return self in (AnnotationKind.X_BAND, AnnotationKind.Y_BAND)
+
+    @property
+    def turned(self) -> AnnotationKind:
+        """The kind on a graph with its axes swapped."""
+        k = AnnotationKind
+        swapped = {k.X_LINE: k.Y_LINE, k.X_BAND: k.Y_BAND}
+        return {**swapped, **{b: a for a, b in swapped.items()}}.get(self, self)
 
 
 class Anchor(StrEnum):
@@ -700,25 +735,41 @@ class AnnotationStyle:
     line_width: float = DEFAULT_ANNOTATION_WIDTH
     """In points."""
     line_style: LineStyle = LineStyle.SOLID
-    """A rectangle can have no outline (:attr:`LineStyle.NONE`)."""
+    """A rectangle can have no outline and a band no edges (:attr:`LineStyle.NONE`)."""
     fill: str | None = None
-    """Rectangles: the colour inside, ``#rrggbb`` (None: not filled)."""
+    """Rectangles and bands: the colour inside, ``#rrggbb`` (None: a rectangle is not
+    filled, a band has the ink of the graph)."""
     fill_opacity: float | None = None
     """From 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
     text_size: float | None = None
     """In points (None: Auto, the chart text size)."""
 
 
+def default_annotation_style(kind: AnnotationKind) -> AnnotationStyle:
+    """The look of a new annotation: a line across the plot is dashed, so it is not taken
+    for an axis or data, and a band has no edges."""
+    if kind.is_band:
+        return AnnotationStyle(line_style=LineStyle.NONE)
+    if kind.across is not None:
+        return AnnotationStyle(line_style=LineStyle.DASH)
+    return AnnotationStyle()
+
+
 @dataclass(frozen=True)
 class Annotation:
-    """A text, arrow, line or rectangle drawn over a graph.
+    """A text, arrow, line or rectangle drawn over a graph, or a line or band across it.
 
     ``x``, ``y`` is the top of a text at the side it is aligned to (:attr:`align`), the
     start of an arrow or line, or one corner of a rectangle; ``x2``, ``y2`` is the tip of an
     arrow, the end of a line or the opposite corner of a rectangle (a text has none). They
     are in the units of the graph's axes with :attr:`Anchor.DATA` (a category axis has its
     first category at 0, the next at 1, …), or shares of the page from its top left corner
-    with :attr:`Anchor.PAGE`. Where that is on the page: :mod:`curvis.charts.annotations`."""
+    with :attr:`Anchor.PAGE`. Where that is on the page: :mod:`curvis.charts.annotations`.
+
+    A line or band across the plot uses one direction only (:attr:`AnnotationKind.across`):
+    ``x`` (or ``y``) is the value of the line or of one edge of the band, ``x2`` (or
+    ``y2``) that of the other edge. The rest stay 0, and it is always anchored to the
+    data."""
 
     kind: AnnotationKind
     x: float
@@ -740,10 +791,28 @@ class Annotation:
 
     @property
     def points(self) -> tuple[tuple[float, float], ...]:
-        """The points that place it: one for a text, two for the others."""
-        if self.kind is AnnotationKind.TEXT:
+        """The points that place it: one for a text or a line across the plot, two for the
+        others."""
+        if self.kind in (AnnotationKind.TEXT, AnnotationKind.X_LINE, AnnotationKind.Y_LINE):
             return ((self.x, self.y),)
         return ((self.x, self.y), (self.x2, self.y2))
+
+    @property
+    def values(self) -> tuple[float, ...]:
+        """The numbers that place it: x and y of each point, or for a line or band across
+        the plot the one that counts."""
+        across = self.kind.across
+        if across is not None:
+            return tuple(point[across] for point in self.points)
+        return tuple(v for point in self.points for v in point)
+
+    def with_values(self, values: Sequence[float]) -> Annotation:
+        """A copy placed by ``values``, as :attr:`values` lists them."""
+        names = {None: ("x", "y", "x2", "y2"), 0: ("x", "x2"), 1: ("y", "y2")}
+        count = len(self.values)
+        if len(values) != count:
+            raise ValueError(f"{count} values place this annotation, not {len(values)}")
+        return replace(self, **dict(zip(names[self.kind.across], values, strict=False)))  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -934,9 +1003,11 @@ def annotation_style_problem(kind: AnnotationKind, style: AnnotationStyle) -> st
     size = style.text_size
     if size is not None and not (math.isfinite(size) and MIN_TEXT_SIZE <= size <= MAX_TEXT_SIZE):
         return f"an annotation's text size is {MIN_TEXT_SIZE:g} to {MAX_TEXT_SIZE:g} pt"
-    if style.line_style is LineStyle.NONE and kind is not AnnotationKind.RECTANGLE:
-        return "only a rectangle can have no line"
-    if style.line_style is LineStyle.NONE and style.fill is None:
+    if style.line_style is not LineStyle.NONE or kind.is_band:
+        return None
+    if kind is not AnnotationKind.RECTANGLE:
+        return "only a rectangle or a band can have no line"
+    if style.fill is None:
         return "a rectangle needs a line or a fill"
     return None
 
@@ -947,6 +1018,10 @@ def annotation_problem(annotation: Annotation) -> str | None:
         return "an annotation's place must be numbers"
     if annotation.kind is AnnotationKind.TEXT and not annotation.text.strip():
         return "a text annotation needs a text"
+    if annotation.kind.across is not None and annotation.anchor is not Anchor.DATA:
+        return "a line or band across the plot is anchored to the data"
+    if annotation.kind.is_band and len(set(annotation.values)) < 2:
+        return "a band needs two different values"
     problem = spans_problem(annotation.text, annotation.spans)
     return problem or annotation_style_problem(annotation.kind, annotation.style)
 
@@ -1204,7 +1279,9 @@ def _annotation_to_json(a: Annotation) -> dict[str, Any]:
         "id": a.id,
         "kind": a.kind.value,
         "anchor": a.anchor.value,
-        "points": [list(point) for point in a.points],
+        "points": [list(p) for p in a.points]
+        if a.kind.across is None
+        else [[value] for value in a.values],
         "text": a.text,
         "spans": spans_to_json(a.spans),
         "align": a.align.value,
@@ -1216,16 +1293,16 @@ def _annotation_from_json(data: Any) -> Annotation:
     obj = _obj(data, "annotation")
     kind = _enum(AnnotationKind, obj.get("kind"), "annotation kind")
     points = [_list(p, "annotation point") for p in _list(obj.get("points"), "annotation points")]
-    if len(points) != (1 if kind is AnnotationKind.TEXT else 2) or any(len(p) != 2 for p in points):
-        raise ValueError("a text annotation has one point [x, y], the others two")
-    places = [(_num(x, "annotation point"), _num(y, "annotation point")) for x, y in points]
-    (x, y), (x2, y2) = places[0], places[1] if len(places) > 1 else (0.0, 0.0)
-    return Annotation(
-        kind,
-        x,
-        y,
-        x2,
-        y2,
+    blank = Annotation(kind, 0.0, 0.0)
+    size = 2 if kind.across is None else 1
+    if len(points) != len(blank.points) or any(len(p) != size for p in points):
+        raise ValueError(
+            "a text annotation has one point [x, y] and the others two; a line across the "
+            "plot has one point [value] and a band two"
+        )
+    placed = blank.with_values([_num(v, "annotation point") for p in points for v in p])
+    return replace(
+        placed,
         anchor=_enum(Anchor, obj.get("anchor", Anchor.DATA), "annotation anchor"),
         text=_str(obj.get("text", ""), "annotation text"),
         spans=spans_from_json(obj.get("spans", []), "annotation spans"),

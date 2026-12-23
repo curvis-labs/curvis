@@ -51,6 +51,12 @@ PLACE_HINTS = {
     AnnotationKind.ARROW: "Drag from the start of the arrow to its tip. Esc cancels.",
     AnnotationKind.LINE: "Drag from one end of the line to the other. Esc cancels.",
     AnnotationKind.RECTANGLE: "Drag from one corner of the rectangle to the other. Esc cancels.",
+    AnnotationKind.X_LINE: "Click where the line crosses the X axis. Enter puts it at 0. "
+    "Esc cancels.",
+    AnnotationKind.Y_LINE: "Click where the line crosses the Y axis. Enter puts it at 0. "
+    "Esc cancels.",
+    AnnotationKind.X_BAND: "Drag from the left edge of the band to the right. Esc cancels.",
+    AnnotationKind.Y_BAND: "Drag from the lower edge of the band to the upper. Esc cancels.",
 }
 """What the status bar says while a new annotation waits for its place."""
 
@@ -315,6 +321,17 @@ class GraphPanel(QWidget):
             "&Format annotation…", lambda: self.annotation_format_requested.emit(annotation.id)
         )
         menu.addSeparator()
+        if annotation.kind.across is None:
+            self._add_place_menu(menu, annotation)
+        menu.addAction(
+            f"De&lete {annotation.kind.noun}",
+            lambda: self.annotation_deleted.emit((annotation.id,)),
+        )
+        menu.addSeparator()
+
+    def _add_place_menu(self, menu: QMenu, annotation: Annotation) -> None:
+        """What an annotation is anchored to and lined up with (a line or band across the
+        plot has no choice)."""
         for anchor, text in (
             (Anchor.DATA, "Anchor to the &data"),
             (Anchor.PAGE, "Anchor to the &page"),
@@ -335,11 +352,6 @@ class GraphPanel(QWidget):
                 item.setChecked(annotation.align is side)
         on_page = annotation.anchor is Anchor.PAGE
         self._add_align_menu(menu, f"Align &in the {'page' if on_page else 'plot'}")
-        menu.addSeparator()
-        menu.addAction(
-            f"De&lete {annotation.kind.value}",
-            lambda: self.annotation_deleted.emit((annotation.id,)),
-        )
         menu.addSeparator()
 
     def _add_align_menu(self, menu: QMenu, title: str) -> None:

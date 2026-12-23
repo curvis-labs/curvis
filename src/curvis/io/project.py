@@ -60,7 +60,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -520,6 +520,14 @@ def _annotations(data: dict[str, Any]) -> dict[str, Any]:
     for graph in graphs if isinstance(graphs, list) else []:
         if isinstance(graph, dict):
             graph.setdefault("annotations", [])
+    return data
+
+
+@register_migration(29)
+def _lines_and_bands(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 30 adds four kinds of annotation: lines and bands across the plot, whose
+    points are single values. A format-29 graph has none, so nothing changes; the new
+    number keeps builds that do not know them from opening the file."""
     return data
 
 

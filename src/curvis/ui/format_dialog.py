@@ -186,7 +186,7 @@ DESCRIPTIONS = (
     "Symbols, lines, colors, error bars, fitted curves and comparisons. Select several "
     "series to change them together.",
     "The colors, the font, and the size and style of the graph's text.",
-    "Texts, arrows, lines and rectangles drawn over the graph.",
+    "Texts, arrows, lines, rectangles and bands on the graph.",
 )
 MIXED = "Mixed"
 AUTO = "Auto"

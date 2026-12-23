@@ -90,7 +90,7 @@ a text, arrow, line or rectangle. Then drag over the graph, or click for one of 
 size. For a text, click where it goes, type it and press Enter. Shift+Enter starts a new
 line, and the buttons format the text as in the titles.
 
-![A graph with a threshold line, an arrow and a text](images/graph-annotations.png)
+![A graph with a line at Y = 50, a band, an arrow and a text](images/graph-annotations.png)
 
 Click an annotation to select it. Drag it to move it, or drag a handle to resize it; hold
 Shift to keep a line level or a rectangle square. Double-click a text to edit it, and
@@ -111,6 +111,19 @@ An annotation is anchored to one of two things. Right-click it to switch:
   not show its place, and cut off at the edges of the plot.
 - **The page**: it stays at its place on the page, whatever the axes do. Use it for a panel
   letter or a note such as "n = 6". What you draw outside the plot is anchored to the page.
+
+### Lines and bands at axis values
+
+To mark a value or a range of an axis, pick **Add line at X**, **Add line at Y**, **Add band
+over X** or **Add band over Y** from the same menu. Click where the line goes, or drag from
+one edge of the band to the other. Both snap to the ticks, so a click near 0 gives a line at
+exactly 0. For any other exact value, double-click the line or band and type it under
+**Place**: 0 for a line at Y = 0, or 1 to 2 for a band from X = 1 to 2.
+
+They cross the whole plot and stay at their values when the axes change. Bands are behind
+the data and lines in front. They do not stretch an axis: if a line is outside the range,
+set the range of the axis so it includes the value. On an axis with names, the first name is
+at 0 and the next at 1, so a band from 0.5 to 1.5 shades the second group.
 
 ## The Format dialog
 
