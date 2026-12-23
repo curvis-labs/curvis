@@ -163,7 +163,8 @@ cell density and glucose over time, select a series in the Series section and se
 **Right Y axis** button for its title, range, scale, ticks and numbers. The titles are filled
 in from the names and units of the series; type your own to change them. Set every series back
 to **Left** to remove the axis. Annotations anchored to the data follow the left axis; for a line or band at a Y
-value, *Y axis* in the Annotations section picks the axis.
+value, choose **Left** or **Right** in the field where you type the value, or later with
+*Y axis* in the Annotations section.
 
 **Series**: for each series, whether it is shown on the graph (the eye in the list, on XY
 and survival graphs), its symbol, symbol size, line style, line width, color,

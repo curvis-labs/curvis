@@ -10,12 +10,14 @@ follows what is typed (:attr:`AxisValueEditor.changed`).
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFocusEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -24,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import PageFrame, is_shown
+from curvis.charts.annotations import PageFrame, is_shown, new_across, on_axis
 from curvis.charts.spec import Annotation, ChartSpec, YAxis, annotation_problem
 from curvis.ui.dialogs import FIELD_WIDTH, SPACING, error_label, secondary_label
 
@@ -64,8 +66,21 @@ class AxisValueEditor(QFrame):
         row.setSpacing(SPACING // 2)
         outer.addLayout(row)
         axis = "XY"[annotation.kind.across or 0]
-        if axis == "Y" and annotation.axis is YAxis.RIGHT and spec.has_right_axis:
-            axis = "Right Y"
+        self._first = annotation
+        self._inputs: list[QWidget] = []
+        """What the Tab key goes through; the field closes when none of them has the focus."""
+        self.y_axis: QComboBox | None = None
+        """Which Y axis the values are on, for a graph with two: "Left" or "Right" Y."""
+        if annotation.kind.across == 1 and spec.has_right_axis:
+            self.y_axis = QComboBox()
+            for side in YAxis:
+                self.y_axis.addItem(side.label, side)
+            self.y_axis.setCurrentIndex(self.y_axis.findData(annotation.axis))
+            self.y_axis.setAccessibleName("Y axis")
+            self.y_axis.setToolTip("The Y axis whose values it follows")
+            self.y_axis.activated.connect(lambda _i: self._on_y_axis())
+            self.y_axis.installEventFilter(self)
+            row.addWidget(self.y_axis)
         band = annotation.kind.is_band
         labels = (f"{axis} from", "to") if band else (f"{axis} =",)
         names = (f"{axis} from", f"{axis} to") if band else (f"{axis} value",)
@@ -79,6 +94,7 @@ class AxisValueEditor(QFrame):
             row.addWidget(QLabel(label))
             row.addWidget(edit)
             self.fields.append(edit)
+        self._inputs += [*self.fields, *([self.y_axis] if self.y_axis else [])]
         row.addStretch(1)
         self.error, self.note = error_label(), secondary_label()
         for text in (self.error, self.note):
@@ -98,6 +114,38 @@ class AxisValueEditor(QFrame):
     @property
     def is_closed(self) -> bool:
         return self._closed
+
+    def _on_y_axis(self) -> None:
+        """Follow the other Y axis. Numbers the user typed stay as they are; else a new line
+        or band starts where one on that axis does, and an old one stays in place."""
+        assert self.y_axis is not None
+        axis, first = YAxis(self.y_axis.currentData()), self._first
+        if axis is self.annotation.axis:
+            return
+        if any(edit.isModified() for edit in self.fields):
+            self.annotation = replace(self.annotation, axis=axis)
+        else:
+            if axis is first.axis:
+                self.annotation = first
+            elif self._spec.annotation(first.id) is None:
+                new = new_across(self._spec, first.kind, self._frame, axis)
+                self.annotation = replace(new, id=first.id)
+            else:
+                self.annotation = on_axis(first, self._frame, axis)
+            for edit, value in zip(self.fields, self.annotation.values, strict=True):
+                with QSignalBlocker(edit):  # checked below, when all are set
+                    edit.setText(f"{value:.10g}")
+        self._check()
+        self.fields[0].setFocus(Qt.FocusReason.OtherFocusReason)
+        self.fields[0].selectAll()
+
+    def _in_list(self) -> bool:
+        """Whether the user is in the open list of Y axes. It is a window of its own, which
+        on some systems is still the active one just after it closes."""
+        if self.y_axis is None:
+            return False
+        popup = self.y_axis.view().window()
+        return popup in (QApplication.activePopupWidget(), QApplication.activeWindow())
 
     def _check(self) -> None:
         note = ""
@@ -148,14 +196,14 @@ class AxisValueEditor(QFrame):
     def _close(self, *, kept: bool) -> None:
         self._closed = True
         target = self._restore_focus
-        if target is not None and shiboken6.isValid(target) and _focused() in self.fields:
+        if target is not None and shiboken6.isValid(target) and _focused() in self._inputs:
             target.setFocus(Qt.FocusReason.OtherFocusReason)
         self.hide()
         self.closed.emit(kept)
         self.deleteLater()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
-        if watched not in self.fields or self._closed:
+        if watched not in self._inputs or self._closed:
             return False
         if event.type() == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             key = event.key()
@@ -166,17 +214,20 @@ class AxisValueEditor(QFrame):
                 self.cancel()
                 return True
             if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-                # From one value to the other, not out of the field.
-                at = self.fields.index(watched)
-                other = self.fields[(at + 1) % len(self.fields)]
+                # From one value to the other and the Y axis, not out of the field.
+                step = 1 if key == Qt.Key.Key_Tab else -1
+                at = next(i for i, w in enumerate(self._inputs) if w is watched)
+                other = self._inputs[(at + step) % len(self._inputs)]
                 other.setFocus(Qt.FocusReason.TabFocusReason)
-                other.selectAll()
+                if isinstance(other, QLineEdit):
+                    other.selectAll()
                 return True
         elif (
             event.type() == QEvent.Type.FocusOut
             and isinstance(event, QFocusEvent)
             and event.reason() != Qt.FocusReason.PopupFocusReason  # its own menus
-            and _focused() not in self.fields
+            and not self._in_list()
+            and _focused() not in self._inputs
         ):
             if self.problem:
                 self.cancel()
