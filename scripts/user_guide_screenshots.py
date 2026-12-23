@@ -44,7 +44,7 @@ DIALOGS = {
     "calculate": "calculate",
     "calculate-paired": "calculate_paired",
     "calculate-custom": "calculate_custom",
-    "constants": "constants",
+    "constants": "constants_linked",
     "analyze-compare": "analyze_anova_dunnett",
     "analyze-fit": "analyze_fit",
     "analyze-two-way": "analyze_two_way",

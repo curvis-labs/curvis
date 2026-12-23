@@ -30,8 +30,9 @@ from curvis.analysis.memory import Memory, Remembered, run_with_memory
 from curvis.analysis.result import Result
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.jobs import Job, JobError, Weight
+from curvis.compute.linked_constants import NoValueError
 from curvis.compute.recalc import UPSTREAM_ERROR, NodeJob
-from curvis.core import CycleError, Document, UndoEvent
+from curvis.core import Document, UndoEvent
 from curvis.data import Table
 
 FIRST_RESULT_S = 0.25
@@ -111,6 +112,7 @@ class AnalysisEngine(QObject):
         recalculator.node_failed.connect(self._on_failed)
         recalculator.node_cancelled.connect(self._on_cancelled)
         calc_engine.attach(self)
+        calc_engine.use_results(self.results)
         self._unsubscribe = document.undo_stack.subscribe(self._after_event)
 
     # --- public ----------------------------------------------------------------------
@@ -141,7 +143,6 @@ class AnalysisEngine(QObject):
 
     def sync(self) -> list[str]:
         """Declare every analysis in the graph; return those whose definition changed."""
-        graph = self.calc_engine.graph
         old = self._signatures
         new: dict[str, _Signature] = {}
         for analysis in self.document.analyses:
@@ -154,16 +155,13 @@ class AnalysisEngine(QObject):
             new[analysis.id] = (analysis, reads, names)
         for node in old:
             if node not in new:
-                graph.remove_node(node)
+                self.calc_engine.forget(node)
                 self.results.pop(node, None)
                 self.errors.pop(node, None)
                 self._memories.pop(node, None)
         changed = [n for n, signature in new.items() if old.get(n) != signature]
         for node in changed:
-            try:
-                graph.set_reads(node, new[node][1])
-            except CycleError:  # pragma: no cover - nothing reads an analysis yet
-                graph.set_reads(node, [])
+            self.calc_engine.declare(node, new[node][1])
         if changed or list(old) != list(new):
             self._definitions_changed = True
         self._signatures = new
@@ -185,13 +183,15 @@ class AnalysisEngine(QObject):
             kind = analysis.analysis_type
         except KeyError:
             raise AnalysisError(f"Curvis has no analysis of type '{analysis.type}'.") from None
+        circle = self.calc_engine.circle(node)
+        if circle is not None:
+            raise AnalysisError(f"This analysis depends on its own result: {circle}.")
         constants: dict[str, float] = {}
         if kind.uses_constants:
-            from curvis.formula import resolve_constants
-
-            constants = resolve_constants(
-                self.calc_engine.global_constants(), self.document.constants
-            )
+            try:
+                constants = self.calc_engine.constant_values(node)
+            except NoValueError as exc:
+                raise AnalysisError(str(exc)) from None
         job = analysis_job(table, analysis, constants)
         if getattr(analysis.params, "intervals", "") == Interval.PROFILE.value:
             return self._in_two_steps(node, job, kind.weight)
@@ -227,14 +227,24 @@ class AnalysisEngine(QObject):
     def _on_finished(self, node: str, result: object) -> None:
         if node not in self._signatures:
             return
+        completed = isinstance(result, Remembered) and not result.pending
         if isinstance(result, Remembered):
-            if not result.pending:
+            if completed:
                 memory = self._memories.get(node, Memory())
                 self._memories[node] = memory.followed_by(result.used)
             result = result.result
         if not isinstance(result, Result):
             return
+        linked = self.calc_engine.linked
+        before = linked.of_analysis(node) if completed else {}
         self.results[node] = result
+        if completed:
+            # What reads this ran with its first result, but a constant can follow one of
+            # the confidence limits, which that did not have.
+            now = linked.of_analysis(node)
+            changed = [n for n, value in now.items() if value != before[n] and not self.is_stale(n)]
+            if changed:
+                self.calc_engine.recalculator.recompute(changed)
         self.errors.pop(node, None)
         self.state_changed.emit(node)
 
@@ -242,7 +252,8 @@ class AnalysisEngine(QObject):
         if node not in self._signatures:
             return
         known = error.error_type in (AnalysisError.__name__, UPSTREAM_ERROR)
-        message = error.message if known else f"The analysis failed: {error.message}"
+        reason = self.calc_engine.why_failed(node, error)
+        message = reason if known else f"The analysis failed: {error.message}"
         self.errors[node] = message
         self.results.pop(node, None)
         self.state_changed.emit(node)

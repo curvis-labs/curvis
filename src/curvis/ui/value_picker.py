@@ -72,20 +72,21 @@ RESULTS_SIZE = (460, 260)
 
 class ValuePicker(QDialog):
     """Pick a number in the results of an analysis. ``for_text``: it goes in a text, so the
-    dialog asks how to write it; else it places something on an axis. ``start`` is the value
-    shown first."""
+    dialog asks how to write it; else it stands for a number, which has to be finite
+    (``infinite`` says why). ``start`` is the value shown first."""
 
     def __init__(
         self,
         source: ValueSource,
         *,
         for_text: bool = True,
+        infinite: str = NOT_ON_AXIS,
         start: AnchoredValue | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Insert calculated value")
-        self._source, self._for_text = source, for_text
+        self._source, self._for_text, self._infinite = source, for_text, infinite
         self._ref: ValueRef | None = None
         self.grids: list[ResultGrid] = []
         """The result tables of the analysis chosen, in order."""
@@ -277,7 +278,7 @@ class ValuePicker(QDialog):
             problem = NO_RESULTS if no_result else NOTHING_PICKED
             self.preview.setText("")
         elif not self._for_text and not math.isfinite(found.value):
-            problem = NOT_ON_AXIS
+            problem = self._infinite
             self.preview.setText("")
         else:
             label = self._source.label(value.ref)
@@ -325,13 +326,32 @@ class ValueSource:
     def available(self) -> bool:
         return bool(self.document.analyses)
 
-    def pick(self, start: AnchoredValue | None = None, *, for_text: bool) -> AnchoredValue | None:
+    def pick(
+        self,
+        start: AnchoredValue | None = None,
+        *,
+        for_text: bool,
+        infinite: str = NOT_ON_AXIS,
+        parent: QWidget | None = None,
+    ) -> AnchoredValue | None:
         """Ask for a value (None: cancelled)."""
-        dialog = ValuePicker(self, for_text=for_text, start=start, parent=self.parent)
+        dialog = ValuePicker(
+            self, for_text=for_text, infinite=infinite, start=start, parent=parent or self.parent
+        )
         try:
             return dialog.value if self.run(dialog) else None
         finally:
             dialog.deleteLater()
+
+    def ref_in_grid(self, analysis_id: str, section: int, row: int, column: int) -> ValueRef | None:
+        """The link to a cell of the results as they are shown (None: it holds no number)."""
+        result, names = self.results.get(analysis_id), self.document.names_in(analysis_id)
+        if result is None or names is None:
+            return None
+        columns = _grid_columns(result)[section]
+        if column not in columns:  # the stars of a P value
+            return None
+        return ref_at(analysis_id, result, names, section, row, columns.index(column))
 
     def look_up(self, *refs: ValueRef) -> LookedUp:
         return look_up(refs, self.results, self.document.names_in, self.p_display)
@@ -340,6 +360,12 @@ class ValueSource:
         """What a value is called: "Km (Control)"."""
         names = self.document.names_in(ref.analysis_id)
         return label_of(ref, names) if names is not None else "a deleted analysis"
+
+    def place(self, ref: ValueRef) -> str:
+        """Where a value comes from: "Km (Control) · Michaelis-Menten · Data 1"."""
+        analysis = dict(self.analyses()).get(ref.analysis_id)
+        label = self.label(ref)
+        return f"{label} · {analysis}" if analysis else f"{label[0].upper()}{label[1:]}"
 
     def follows(self, annotation: Annotation) -> str:
         """What a line or band follows: "Follows Km (Control)." ("": only typed numbers)."""

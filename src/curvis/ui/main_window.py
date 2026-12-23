@@ -41,7 +41,12 @@ from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
 from curvis.settings import Settings
 from curvis.ui.actions import ActionRegistry
-from curvis.ui.document_tab import NOT_INTERPOLATED, DocumentTab, interpolation_problem
+from curvis.ui.document_tab import (
+    NOT_INTERPOLATED,
+    SELECT_A_NUMBER,
+    DocumentTab,
+    interpolation_problem,
+)
 from curvis.ui.launcher import SAMPLE_NAMES, LauncherWidget
 from curvis.ui.table import TableView
 from curvis.ui.table.view import EXCLUDE_SHORTCUT
@@ -148,6 +153,7 @@ NO_ANALYSIS = {
     "analyze.delete": "There is no analysis to delete",
     "analyze.residuals": "There is no curve fit to plot",
     "analyze.write_interpolated": NOT_INTERPOLATED,
+    "analyze.make_constant": SELECT_A_NUMBER,
 }
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
@@ -741,6 +747,12 @@ class MainWindow(QMainWindow):
             category="Analyze",
         )
         r.register(
+            "analyze.make_constant",
+            "Make &constant from result…",
+            self._tab_call(DocumentTab.make_constant),
+            category="Analyze",
+        )
+        r.register(
             "table.new",
             "New &table",
             self._tab_call(DocumentTab.new_table),
@@ -836,6 +848,7 @@ class MainWindow(QMainWindow):
                 a("analyze.edit"),
                 a("analyze.residuals"),
                 a("analyze.write_interpolated"),
+                a("analyze.make_constant"),
                 a("analyze.delete"),
             ]
         )
@@ -1050,6 +1063,7 @@ class MainWindow(QMainWindow):
         tab.state_changed.connect(functools.partial(self._on_tab_state_changed, tab))
         tab.graph_panel.set_toolbar_actions(graph_panel_actions(self.registry))
         tab.results_panel.set_toolbar_actions(results_panel_actions(self.registry))
+        tab.results_panel.menu_actions = [self.registry.action("analyze.make_constant")]
         index = self.tabs.addTab(tab, tab.title)
         self.tabs.setTabToolTip(index, str(path) if path else tab.title)
         document.undo_stack.subscribe(functools.partial(self._on_undo_event, tab))
@@ -1457,10 +1471,18 @@ class MainWindow(QMainWindow):
         from curvis.ui.constants_dialog import ConstantsDialog
 
         tab = self.current_tab
-        dialog = ConstantsDialog(tab.document if tab else None, self.settings, self)
+        document = tab.document if tab else None
+        dialog = ConstantsDialog(
+            document, self.settings, self, tab.result_values() if tab else None
+        )
+        engine = tab.analysis_engine if tab else None
+        if engine is not None:  # a change can make the analyses run again
+            engine.state_changed.connect(dialog.refresh)
         try:
             self._exec_constants_dialog(dialog)
         finally:
+            if engine is not None:
+                engine.state_changed.disconnect(dialog.refresh)
             dialog.deleteLater()
 
     def _exec_constants_dialog(self, dialog: QDialog) -> None:
@@ -1634,6 +1656,10 @@ class MainWindow(QMainWindow):
         for action_id in ANALYSIS_ACTIONS:
             a(action_id).setEnabled(bool(has_analysis))
             reasons[action_id] = NO_ANALYSIS[action_id]
+        a("analyze.make_constant").setEnabled(
+            bool(has_analysis and tab is not None and tab.selected_value() is not None)
+        )
+        reasons["analyze.make_constant"] = SELECT_A_NUMBER
         self._update_fit_actions(tab if has_analysis else None, reasons)
         has_graph = view is not None and tab is not None and tab.current_graph_id is not None
         for action_id, reason in (

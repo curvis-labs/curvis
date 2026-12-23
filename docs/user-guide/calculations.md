@@ -89,4 +89,32 @@ e. Add your own under **Table › Constants…** (or **Manage constants…** in 
 computer and available in every project. The **Built-in** tab lists the physical
 constants with their names and units.
 
+### Constants from the results
+
+A project constant can take its value from an analysis, for example the Km of a fit, so you
+can calculate with it:
+
+1. Click **Add…** on the **Project** tab and type a name, such as `Km_ctrl`.
+2. Click the button beside **Value**, **Take the value from the results** (Ctrl+Shift+V),
+   click a number in the results and then **Insert**.
+3. Type a unit if you want one, and click **Add**. The **From** column says where the value
+   comes from.
+
+Or start from the results: right-click a number in the Results panel, pick **Make constant
+from result…**, and change the name and unit if you like.
+
+Use the name in formulas and in your own fit equations like any other constant. When the
+results change, everything that uses it is calculated again, with the number at full
+precision, not as it is shown.
+
+- **Its uncertainty is not carried along.** A column calculated with a Km treats it as an
+  exact number: error bars and P values of what you calculate with it do not include the
+  uncertainty of the fit.
+- A value that depends on the constant itself, such as a Km from a fit to a column that is
+  calculated with that Km, cannot be chosen. Curvis tells you what the circle is.
+- If the value is gone, because the analysis was deleted or cannot run, columns and fits
+  that use the constant show an error that names it. They never keep an old number.
+- To type the value yourself again, edit the constant and type over it.
+- Global constants are always typed numbers, because all your projects share them.
+
 ![Constants](images/constants.png)

@@ -34,14 +34,13 @@ import os
 import secrets
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from curvis.core.calculations import Calculation
 from curvis.core.change_log import ChangeLog
-from curvis.core.constants import ProjectConstant
 from curvis.core.document import Document
 from curvis.data import CategoryGroup, Column, ReplicateGroup, Table
 
@@ -459,7 +458,7 @@ def snapshot(document: Document) -> Document:
     return Document(
         name=document.name,
         tables=tables,
-        constants=[ProjectConstant(c.name, c.value, c.unit, c.id) for c in document.constants],
+        constants=[replace(c) for c in document.constants],
         calculations=[_copy_calculation(c) for c in document.calculations],
         analyses=list(document.analyses),
         graphs=list(document.graphs),

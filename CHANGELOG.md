@@ -31,8 +31,12 @@ version opens in every later version.
 - **Calculated values in annotations**: put a number from the results, such as a Km, in a text
   annotation, or let a line or an edge of a band follow it (for example a band over its 95%
   confidence interval). Click *Insert a calculated value* (Ctrl+Shift+V) and pick the number.
-  It changes when the data or the analysis change. Projects are saved in format 32; older
-  projects open unchanged.
+  It changes when the data or the analysis change.
+- **Constants from the results**: a project constant can take its value from an analysis, such
+  as a Km from a fit, for calculated columns and your own fit equations. What uses it is
+  calculated again when the results change. Right-click a number in the results and pick *Make
+  constant from result…*, or click the button beside *Value* in the Constants dialog. The uncertainty of the value is not carried into what is calculated with it.
+  Projects are saved in format 33; older projects open unchanged.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
   together. The right axis has its own title, range, scale, ticks, number format and break,

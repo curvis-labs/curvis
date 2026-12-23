@@ -32,6 +32,7 @@ from curvis.data.layout import layout_tree
 from curvis.data.names import unique_name
 
 if TYPE_CHECKING:
+    from curvis.analysis.anchored import ValueRef
     from curvis.core.document import Document
 
 
@@ -283,7 +284,9 @@ def _placed_order(
 # --- project constants -------------------------------------------------------------
 
 
-def _check_constant(doc: Document, name: str, value: float, ignore_id: str | None) -> None:
+def _check_constant(
+    doc: Document, name: str, value: float, link: ValueRef | None, ignore_id: str | None
+) -> None:
     from curvis.formula.constants import constant_name_problem
 
     problem = constant_name_problem(name)
@@ -291,7 +294,10 @@ def _check_constant(doc: Document, name: str, value: float, ignore_id: str | Non
         raise CommandError(problem)
     if any(c.name == name and c.id != ignore_id for c in doc.constants):
         raise CommandError(f"There is already a project constant called '{name}'.")
-    if not math.isfinite(value):
+    if link is not None:
+        if all(a.id != link.analysis_id for a in doc.analyses):
+            raise CommandError("The analysis with this value is gone.")
+    elif not math.isfinite(value):
         raise CommandError("The value must be a finite number.")
 
 
@@ -302,7 +308,7 @@ class AddConstant(Command):
         self.constant = constant
 
     def do(self, doc: Document) -> None:
-        _check_constant(doc, self.constant.name, self.constant.value, None)
+        _check_constant(doc, self.constant.name, self.constant.value, self.constant.link, None)
         if any(c.id == self.constant.id for c in doc.constants):
             raise CommandError("This constant is already in the project.")
         doc.constants.append(self.constant)
@@ -320,13 +326,21 @@ class AddConstant(Command):
 
 
 class EditConstant(Command):
-    """Change the name, value and unit of a project constant."""
+    """Change the name, value and unit of a project constant, or what its value follows."""
 
-    def __init__(self, constant_id: str, name: str, value: float, unit: str = "") -> None:
+    def __init__(
+        self,
+        constant_id: str,
+        name: str,
+        value: float,
+        unit: str = "",
+        link: ValueRef | None = None,
+    ) -> None:
         self.constant_id = constant_id
         self.name = name
         self.value = float(value)
         self.unit = unit
+        self.link = link
         self._old: ProjectConstant | None = None
         self._at = 0
 
@@ -335,10 +349,15 @@ class EditConstant(Command):
             old = doc.constant(self.constant_id)
         except KeyError:
             raise CommandError("There is no such constant.") from None
-        _check_constant(doc, self.name, self.value, self.constant_id)
+        if self.link is None or self.link != old.link:  # one whose value is gone can be renamed
+            _check_constant(doc, self.name, self.value, self.link, self.constant_id)
+        else:
+            _check_constant(doc, self.name, 0.0, None, self.constant_id)
         self._old = old
         self._at = doc.constants.index(old)
-        doc.constants[self._at] = ProjectConstant(self.name, self.value, self.unit, old.id)
+        doc.constants[self._at] = ProjectConstant(
+            self.name, self.value, self.unit, old.id, self.link
+        )
 
     def undo(self, doc: Document) -> None:
         assert self._old is not None

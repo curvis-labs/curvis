@@ -66,10 +66,16 @@ def is_valid_constant_name(name: str) -> bool:
 def resolve_constants(
     global_constants: Iterable[ProjectConstant] = (),
     project_constants: Iterable[ProjectConstant] = (),
+    linked: Mapping[str, float] | None = None,
 ) -> dict[str, float]:
-    """Every constant a formula can use, by name: built-in, then global, then project."""
+    """Every constant a formula can use, by name: built-in, then global, then project.
+
+    ``linked`` gives the values of project constants that follow a result, by their id.
+    One that is not in it is NaN: its name is known (a global constant of that name does
+    not take its place), but it has no value.
+    """
     values: dict[str, float] = {}
     for constant in (*global_constants, *project_constants):
         if constant.name not in BUILTIN_VALUES:
-            values[constant.name] = constant.value
+            values[constant.name] = (linked or {}).get(constant.id, constant.value)
     return {**values, **BUILTIN_VALUES}

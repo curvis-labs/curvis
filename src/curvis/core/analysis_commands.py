@@ -23,6 +23,7 @@ from curvis.data.roles import ColumnRole
 if TYPE_CHECKING:
     from curvis.analysis.result import InterpolatedSeries
     from curvis.charts.spec import ChartSpec
+    from curvis.core.constants import ProjectConstant
     from curvis.core.document import Document
 
 
@@ -200,6 +201,11 @@ def compared_on(doc: Document, analysis_id: str) -> list[ChartSpec]:
 def anchored_on(doc: Document, analysis_ids: Collection[str]) -> list[ChartSpec]:
     """The graphs whose annotations take values from the analyses ``analysis_ids``."""
     return [g for g in doc.graphs if any(r.analysis_id in analysis_ids for r in g.value_refs)]
+
+
+def constants_on(doc: Document, analysis_ids: Collection[str]) -> list[ProjectConstant]:
+    """The project constants that take their value from the analyses ``analysis_ids``."""
+    return [c for c in doc.constants if c.link and c.link.analysis_id in analysis_ids]
 
 
 def drawn_by(doc: Document, analysis_id: str) -> list[ChartSpec]:

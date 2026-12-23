@@ -58,6 +58,7 @@ from curvis.ui.table import TableModel, TableView, ViewPosition
 from curvis.ui.table_tabs import TableTabs
 
 if TYPE_CHECKING:
+    from curvis.analysis.anchored import ValueRef
     from curvis.analysis.base import Analysis
     from curvis.analysis.fit.user import UserEquation
     from curvis.charts.annotations import Align
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
     from curvis.compute.graph_engine import GraphEngine
     from curvis.ui.analyze_dialog import AnalyzeDialog
     from curvis.ui.calculate_dialog import CalculateDialog
+    from curvis.ui.constants_dialog import ResultValues
 
 RESULTS_PANEL_WIDTH = 520
 """Starting width of the Results and Graph panels."""
@@ -87,6 +89,7 @@ class TableState:
     analysis_id: str | None
 
 
+SELECT_A_NUMBER = "Select one number in the results first"
 NOT_INTERPOLATED = "Turn on Interpolate unknowns in a curve fit first"
 
 
@@ -201,6 +204,7 @@ class DocumentTab(QWidget, StyleActions):
             self.graph_engine.p_display = p_display
         self.results_panel.normality_requested.connect(self.test_normality)
         self.results_panel.current_changed.connect(self.state_changed)
+        self.results_panel.selection_changed.connect(self.state_changed)
         self.graph_panel = GraphPanel(document, self.graph_engine, self.side_tabs)
         self.graph_panel.current_changed.connect(self.state_changed)
         self.graph_panel.toggle_requested.connect(self._toggle_series)
@@ -287,6 +291,52 @@ class DocumentTab(QWidget, StyleActions):
 
     # --- calculations ----------------------------------------------------------------------
 
+    def result_values(self) -> ResultValues | None:
+        """What the project's constants can take their value from."""
+        from curvis.ui.constants_dialog import ResultValues
+        from curvis.ui.value_picker import ValueSource
+
+        if self.engine is None or self.analysis_engine is None:
+            return None
+        results = self.analysis_engine.results
+        source = ValueSource(self.document, self._table_id, results, self._p_display, self)
+        return ResultValues(source, self.engine.link_problem)
+
+    def selected_value(self) -> ValueRef | None:
+        """The link to the number selected in the Results panel (None: not one number that
+        a constant can have)."""
+        cell, analysis_id = self.results_panel.selected_cell, self.current_analysis_id
+        values = self.result_values() if cell and analysis_id else None
+        if values is None or cell is None or analysis_id is None:
+            return None
+        ref = values.source.ref_in_grid(analysis_id, *cell)
+        return ref if ref is not None and values.number(ref) is not None else None
+
+    def make_constant(self) -> bool:
+        """Ask for the name and unit of a new project constant that follows the number
+        selected in the Results panel, and add it; True if it was added."""
+        from curvis.core import AddConstant
+        from curvis.ui.constants_dialog import ConstantEditor
+
+        ref, values = self.selected_value(), self.result_values()
+        if ref is None or values is None:
+            self.message.emit(f"{SELECT_A_NUMBER}.")
+            return False
+        editor = ConstantEditor("Add constant", values.suggested(ref), self, values, new=True)
+        try:
+            if self._exec_dialog(editor) != QDialog.DialogCode.Accepted:
+                return False
+            constant = editor.constant()
+        finally:
+            editor.deleteLater()
+        if not self._execute(AddConstant(constant)):
+            return False
+        self.message.emit(f"Added the constant {constant.name}: use its name in formulas.")
+        return True
+
+    def _linked_values(self) -> dict[str, float]:
+        return self.engine.linked.known() if self.engine is not None else {}
+
     def calculate(self) -> bool:
         """Open the Calculate dialog for the shown table; True if columns were added."""
         if self.table_view is None:
@@ -300,6 +350,7 @@ class DocumentTab(QWidget, StyleActions):
             model.table_id,
             selected=selected_sources(model.table, selected),
             global_constants=self._global_constants(),
+            linked_values=self._linked_values,
             manage_constants=self.manage_constants_requested.emit,
             parent=self,
         )
@@ -321,6 +372,7 @@ class DocumentTab(QWidget, StyleActions):
             calculation.table_id,
             calculation=calculation,
             global_constants=self._global_constants(),
+            linked_values=self._linked_values,
             manage_constants=self.manage_constants_requested.emit,
             parent=self,
         )
@@ -376,6 +428,8 @@ class DocumentTab(QWidget, StyleActions):
         )
 
         def constants() -> dict[str, float]:
+            if self.engine is not None:
+                return self.engine.constant_values()
             return resolve_constants(self._global_constants(), self.document.constants)
 
         def manage_constants() -> dict[str, float]:
@@ -442,7 +496,13 @@ class DocumentTab(QWidget, StyleActions):
     def delete_analysis(self, analysis_id: str | None = None) -> bool:
         """Delete ``analysis_id`` (default: the one shown) after a warning, as an
         undoable step. Its fitted curves leave the graphs that show them."""
-        from curvis.core import anchored_on, drawn_by, overlaid_on, remove_analysis
+        from curvis.core import (
+            anchored_on,
+            constants_on,
+            drawn_by,
+            overlaid_on,
+            remove_analysis,
+        )
         from curvis.core.analysis_commands import drawn_kind
         from curvis.ui.close_table_dialog import DeleteDialog, values_lost
 
@@ -468,7 +528,8 @@ class DocumentTab(QWidget, StyleActions):
             items.append(f"{count} {kind}{'s' if count > 1 else ''} drawn from it")
         gone = {g.id for g in drawn_by(self.document, analysis_id)}
         annotated = [g for g in anchored_on(self.document, {analysis_id}) if g.id not in gone]
-        items += values_lost(len(annotated))
+        constants = constants_on(self.document, {analysis_id})
+        items += values_lost(len(annotated), [c.name for c in constants])
         dialog = DeleteDialog(
             "Delete analysis",
             f"Deleting “{name}” removes the analysis and its results from the project.",
@@ -1095,12 +1156,15 @@ class DocumentTab(QWidget, StyleActions):
         analyses = self.document.analyses_of(table_id)
         graphs = self.document.graphs_of(table_id)
         if not (is_empty_table(table) and not analyses and not graphs):
-            from curvis.core import anchored_on
+            from curvis.core import anchored_on, constants_on
             from curvis.ui.close_table_dialog import CloseTableDialog
 
-            annotated = anchored_on(self.document, {a.id for a in analyses})
-            others = sum(1 for g in annotated if g.table_id != table_id)
-            dialog = CloseTableDialog(table.name, analyses, graphs, self, annotated=others)
+            ids = {a.id for a in analyses}
+            others = sum(1 for g in anchored_on(self.document, ids) if g.table_id != table_id)
+            constants = [c.name for c in constants_on(self.document, ids)]
+            dialog = CloseTableDialog(
+                table.name, analyses, graphs, self, annotated=others, constants=constants
+            )
             try:
                 if self._exec_dialog(dialog) != QDialog.DialogCode.Accepted:
                     return False

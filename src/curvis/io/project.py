@@ -16,6 +16,7 @@ renames it over the target, so an interrupted save never damages an existing pro
 """
 
 import json
+import math
 import os
 import secrets
 import stat
@@ -31,6 +32,7 @@ import pyarrow as pa
 
 from curvis import __version__
 from curvis.analysis import base as analysis_base
+from curvis.analysis.anchored import ref_from_json, ref_to_json
 from curvis.analysis.base import Analysis, params_from_json, params_to_json
 from curvis.analysis.fit.user import UserEquation, equation_from_json, equation_to_json
 from curvis.charts.colors import scheme
@@ -60,7 +62,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 32
+SCHEMA_VERSION = 33
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -565,6 +567,18 @@ def _anchored_values(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(32)
+def _linked_constants(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 33 stores which result a constant takes its value from (``link``). A
+    format-32 constant is a typed number."""
+    document = data.get("document")
+    constants = document.get("constants") if isinstance(document, dict) else None
+    for constant in constants if isinstance(constants, list) else []:
+        if isinstance(constant, dict):
+            constant.setdefault("link", None)
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -665,7 +679,13 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             "name": document.name,
             "tables": [_table_dict(t, f) for t, f in zip(document.tables, files, strict=True)],
             "constants": [
-                {"id": c.id, "name": c.name, "value": c.value, "unit": c.unit}
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "value": None if c.link else c.value,
+                    "unit": c.unit,
+                    "link": ref_to_json(c.link) if c.link else None,
+                }
                 for c in document.constants
             ],
             "calculations": [_calculation_dict(c) for c in document.calculations],
@@ -977,14 +997,21 @@ def _read_masks(arrow: pa.Table, table: Table, n_columns: int) -> dict[str, froz
 
 def _read_constant(value: Any, where: str) -> ProjectConstant:
     obj = _obj(value, where)
-    number = obj.get("value")
-    if isinstance(number, bool) or not isinstance(number, int | float):
+    number, link = obj.get("value"), None
+    if obj.get("link") is not None:
+        number = math.nan  # it follows a result
+        try:
+            link = ref_from_json(obj["link"])
+        except ValueError:
+            raise _ContentError(f"{where} link is not valid") from None
+    elif isinstance(number, bool) or not isinstance(number, int | float):
         raise _ContentError(f"{where} value is not a number")
     return ProjectConstant(
         name=_str(obj.get("name"), f"{where} name"),
         value=float(number),
         unit=_str(obj.get("unit"), f"{where} unit"),
         id=_str(obj.get("id"), f"{where} id"),
+        link=link,
     )
 
 

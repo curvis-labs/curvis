@@ -16,9 +16,9 @@ jobs:
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # Tests take about 10 minutes on the slowest runner; a stuck job fails instead of
-    # holding the run for GitHub's six-hour limit.
-    timeout-minutes: 30
+    # Tests take 20 to 30 minutes on Windows, the slowest, depending on the runner; a stuck
+    # job fails instead of holding the run for GitHub's six-hour limit.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

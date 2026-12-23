@@ -177,6 +177,18 @@
       ]
     },
     {
+      "name": "test_recalculate_with_a_constant_from_the_results_100k_rows",
+      "fullname": "tests/bench/test_formula.py::test_recalculate_with_a_constant_from_the_results_100k_rows",
+      "stats": {
+        "min": 0.00053
+      },
+      "runs": [
+        {
+          "min": 0.00053
+        }
+      ]
+    },
+    {
       "name": "test_recalculate_math_formula_100k_rows",
       "fullname": "tests/bench/test_formula.py::test_recalculate_math_formula_100k_rows",
       "stats": {

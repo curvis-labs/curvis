@@ -9,7 +9,8 @@ cannot run shows the error and what to change instead. While an analysis reruns,
 "Recalculating…" badge appears and the old numbers stay visible.
 
 Ctrl+C copies the selected cells of a result table as tab-separated text, as they are
-shown (the tooltip of a rounded number gives its full value).
+shown (the tooltip of a rounded number gives its full value). A right-click on a cell offers
+that, and to make a constant that follows the number.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from PySide6.QtCore import (
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QPoint,
     QSize,
     Qt,
     Signal,
@@ -37,6 +39,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QScrollBar,
@@ -217,6 +220,8 @@ class ResultsPanel(QWidget):
     normality_requested = Signal(str)
     """The user asked for normality tests of the groups of the analysis with this id."""
     current_changed = Signal()
+    selection_changed = Signal()
+    """Other cells of the result tables are selected."""
 
     def __init__(
         self,
@@ -232,6 +237,9 @@ class ResultsPanel(QWidget):
         self.p_display = DEFAULT_P_DISPLAY
         """How P values are shown (Settings, Results)."""
         self.grids: list[ResultGrid] = []
+        self.menu_actions: list[QAction] = []
+        """What a right-click on a result table offers besides copying."""
+        self._chosen_in: ResultGrid | None = None  # the table selected in last
         self.warning_rows: list[QWidget] = []
         self.error_row: QWidget | None = None
         self.normality_button: QPushButton | None = None
@@ -328,6 +336,43 @@ class ResultsPanel(QWidget):
         focus = QGuiApplication.focusObject()
         ordered = sorted(self.grids, key=lambda g: g is not focus)
         return any(g.copy_selection() for g in ordered)
+
+    @property
+    def selected_cell(self) -> tuple[int, int, int] | None:
+        """The table, row and column of the one cell selected (in the table selected in
+        last). None: no cell, or several."""
+        grid = self._chosen_in
+        if grid is None or grid not in self.grids:
+            return None
+        chosen = grid.selectionModel().selectedIndexes()
+        if len(chosen) != 1:
+            return None
+        return self.grids.index(grid), chosen[0].row(), chosen[0].column()
+
+    def _on_selected(self, grid: ResultGrid) -> None:
+        self._chosen_in = grid
+        self.selection_changed.emit()
+
+    def grid_menu(self, grid: ResultGrid) -> QMenu:
+        """The menu of a right-click on ``grid``."""
+        menu = QMenu(self)
+        copy = menu.addAction("&Copy")
+        copy.setEnabled(grid.selectionModel().hasSelection())
+        copy.triggered.connect(lambda: grid.copy_selection())
+        if self.menu_actions:
+            menu.addSeparator()
+            menu.addActions(self.menu_actions)
+        return menu
+
+    def _show_grid_menu(self, grid: ResultGrid, pos: QPoint) -> None:
+        self._on_selected(grid)  # its selection counts, also if it did not change
+        menu = self.grid_menu(grid)
+        self._exec_menu(menu, grid.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+
+    def _exec_menu(self, menu: QMenu, pos: QPoint) -> None:
+        """Show ``menu`` until the user picks or leaves it (tests replace this)."""
+        menu.exec(pos)
 
     def refresh_list(self) -> None:
         """Fill the combo box with the analyses of the shown table, keeping the current one
@@ -452,6 +497,13 @@ class ResultsPanel(QWidget):
                 heading.setFont(bold)
                 layout.addWidget(heading)
                 grid = ResultGrid(section, content)
+                grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                grid.customContextMenuRequested.connect(
+                    lambda pos, grid=grid: self._show_grid_menu(grid, pos)
+                )
+                grid.selectionModel().selectionChanged.connect(
+                    lambda _new, _old, grid=grid: self._on_selected(grid)
+                )
                 self.grids.append(grid)
                 layout.addWidget(grid)
             # The star thresholds are always printed (CLAUDE.md, mockup note 4).
@@ -465,3 +517,5 @@ class ResultsPanel(QWidget):
         self.content = content
         if old is not None and shiboken6.isValid(old):
             old.deleteLater()
+        self._chosen_in = None
+        self.selection_changed.emit()
