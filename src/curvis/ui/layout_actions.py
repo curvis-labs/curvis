@@ -1,0 +1,281 @@
+"""What the document tab does with layouts: showing, making, renaming and deleting them, and
+the actions on the panels selected (SPEC.md, Layouts)."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping
+from typing import TYPE_CHECKING, Any
+
+from curvis.charts.annotations import Align
+from curvis.charts.arrange import Direction
+from curvis.charts.layout import LayoutSpec, PageSize
+from curvis.core import (
+    Command,
+    CommandError,
+    Document,
+    SetLayout,
+    UndoEvent,
+    add_layout,
+    change_layout,
+    new_layout_name,
+    remove_layout,
+    rename_layout,
+)
+from curvis.core.commands import CommandGroup
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QDialog, QVBoxLayout
+
+    from curvis.charts.parts import ChartPart
+    from curvis.ui.graph_panel import GraphPanel
+    from curvis.ui.layout_page import LayoutPage
+    from curvis.ui.table_tabs import TableTabs
+
+
+def on_layouts(document: Document, graph_ids: Collection[str]) -> list[str]:
+    """The line of a warning that names the layouts that show any of ``graph_ids``, if any
+    does."""
+    names = [f"“{x.name}”" for x in document.layouts_with(graph_ids)]
+    if not names:
+        return []
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    what = "its panels" if len(graph_ids) == 1 else "their panels"
+    return [f"{what.capitalize()} on the layout{'s' if len(names) > 1 else ''} {listed}"]
+
+
+class LayoutActions:
+    """The document tab's layouts (a mixin: it reads the tab's document and widgets)."""
+
+    document: Document
+    layout_page: LayoutPage | None
+    _layout_id: str | None
+    _layout_buttons: Mapping[str, QAction]
+
+    # provided by DocumentTab
+    if TYPE_CHECKING:
+        message: Any
+        state_changed: Any
+        graph_engine: Any
+        graph_panel: GraphPanel
+        table_tabs: TableTabs
+        _layout: QVBoxLayout
+
+        def _execute(self, command: Command) -> bool: ...
+        def _exec_dialog(self, dialog: QDialog) -> int: ...
+        def _confirm(self, dialog: QDialog) -> bool: ...
+        def _sync_tabs(self) -> None: ...
+        def _show_panes(self) -> None: ...
+        def select_table(self, table_id: str) -> None: ...
+        def show_graph(self) -> None: ...
+        def format_graph(
+            self,
+            graph_id: str | None = None,
+            annotation: str = "",
+            part: ChartPart | None = None,
+            series: tuple[str, ...] = (),
+        ) -> bool: ...
+
+    # --- the layout shown ----------------------------------------------------------------
+
+    @property
+    def current_layout_id(self) -> str | None:
+        """The layout shown, or None while a table is shown."""
+        return self._layout_id
+
+    @property
+    def current_layout(self) -> LayoutSpec | None:
+        return next((x for x in self.document.layouts if x.id == self._layout_id), None)
+
+    def select_layout(self, layout_id: str) -> None:
+        """Show the layout ``layout_id`` in place of the table."""
+        if layout_id == self._layout_id:
+            return
+        self._layout_id = layout_id
+        page = self._ensure_layout_page()
+        self._show_panes()
+        page.show_layout(layout_id)
+        self._sync_tabs()
+        self.state_changed.emit()
+
+    def leave_layout(self) -> None:
+        """Show the table again that was selected before."""
+        if self._layout_id is None:
+            return
+        self._layout_id = None
+        if self.layout_page is not None:
+            self.layout_page.show_layout(None)
+        self._show_panes()
+        self._sync_tabs()
+        self.state_changed.emit()
+
+    def set_layout_actions(self, actions: Mapping[str, QAction]) -> None:
+        """The registered actions the side panel of a layout shows as buttons."""
+        self._layout_buttons = actions
+        if self.layout_page is not None:
+            self.layout_page.set_actions(actions)
+
+    def _ensure_layout_page(self) -> LayoutPage:
+        if self.layout_page is None:
+            from PySide6.QtWidgets import QWidget
+
+            from curvis.ui.layout_page import LayoutPage
+
+            assert isinstance(self, QWidget)
+            page = LayoutPage(self.document, self.graph_engine, self._execute, self)
+            page.message.connect(self.message)
+            page.state_changed.connect(self.state_changed)
+            page.format_requested.connect(
+                lambda graph_id, part, series: self.format_graph(graph_id, part=part, series=series)
+            )
+            if self._layout_buttons:
+                page.set_actions(self._layout_buttons)
+            self._layout.insertWidget(0, page, 1)
+            self.layout_page = page
+        return self.layout_page
+
+    def _follow_layouts(self, event: UndoEvent) -> None:
+        """After a command: show a layout that was added or brought back, leave one that is
+        gone, and show the changes of the one shown."""
+        wanted = _layout_to_show(event)
+        ids = {x.id for x in self.document.layouts}
+        if wanted is not None and wanted in ids and wanted != self._layout_id:
+            self.select_layout(wanted)
+        elif self._layout_id is not None and self._layout_id not in ids:
+            self.leave_layout()
+        elif self._layout_id is not None and self.layout_page is not None:
+            self.layout_page.refresh()
+
+    # --- making and changing layouts -----------------------------------------------------
+
+    def new_layout(self) -> bool:
+        """Add an empty layout and show it (one undo step)."""
+        return self._execute(add_layout(self.document, LayoutSpec(new_layout_name(self.document))))
+
+    def rename_layout(self, layout_id: str | None = None) -> bool:
+        """Edit the name of a layout (default: the one shown) in its tab."""
+        layout_id = layout_id or self._layout_id
+        if layout_id is None:
+            return False
+
+        def commit(text: str) -> bool:
+            if " ".join(text.split()) == self.document.layout(layout_id).name:
+                return True
+            try:
+                command = rename_layout(self.document, layout_id, text)
+            except CommandError as exc:
+                self.message.emit(f"{exc} The old name was kept.")
+                return True
+            self._execute(command)
+            return True
+
+        page = self.layout_page
+        editor = self.table_tabs.edit_name(
+            layout_id, commit, page.view if page is not None else None
+        )
+        return editor is not None
+
+    def delete_layout(self, layout_id: str | None = None) -> bool:
+        """Delete a layout (default: the one shown) after a warning; an empty one goes
+        without asking. Its graphs stay."""
+        from curvis.ui.close_table_dialog import DeleteDialog
+
+        layout_id = layout_id or self._layout_id
+        if layout_id is None:
+            return False
+        layout = self.document.layout(layout_id)
+        if layout.panels or layout.annotations:
+            dialog = DeleteDialog(
+                "Delete layout",
+                f"Deleting “{layout.name}” removes the page from the project. "
+                "The graphs on it are kept.",
+                "Delete layout",
+                parent=self,  # type: ignore[arg-type]
+            )
+            if not self._confirm(dialog):
+                return False
+        return self._execute(remove_layout(self.document, layout_id))
+
+    def set_page_size(self, size: PageSize) -> bool:
+        """Give the layout shown one of the page sizes offered."""
+        from curvis.ui.page_setup_dialog import page_for
+
+        layout = self.current_layout
+        return layout is not None and self._set_page(layout, page_for(layout, size))
+
+    def page_setup(self) -> bool:
+        """Ask for the size of the page of the layout shown."""
+        from curvis.ui.page_setup_dialog import PageSetupDialog
+
+        layout = self.current_layout
+        if layout is None:
+            return False
+        dialog = PageSetupDialog(layout, self)  # type: ignore[arg-type]
+        try:
+            return bool(self._exec_dialog(dialog)) and self._set_page(layout, dialog.page)
+        finally:
+            dialog.deleteLater()
+
+    def _set_page(self, layout: LayoutSpec, page: tuple[float, float]) -> bool:
+        from curvis.ui.layout_page import off_page_note
+
+        if page == (layout.width, layout.height):
+            return False
+        new = layout.with_page(*page)
+        summary = f"Change the page size of '{layout.name}'"
+        if not self._execute(change_layout(self.document, new, summary)):
+            return False
+        if note := off_page_note(new):
+            self.message.emit(note)
+        return True
+
+    # --- the panels selected -------------------------------------------------------------
+
+    @property
+    def layout_graph_id(self) -> str | None:
+        """The graph of the one panel selected on the layout shown."""
+        if self._layout_id is None or self.layout_page is None:
+            return None
+        return self.layout_page.selected_graph_id
+
+    @property
+    def selected_panel_count(self) -> int:
+        if self._layout_id is None or self.layout_page is None:
+            return 0
+        return len(self.layout_page.selection)
+
+    def align_panels(self, how: Align) -> None:
+        if self.layout_page is not None:
+            self.layout_page.align(how)
+
+    def distribute_panels(self, way: Direction) -> None:
+        if self._layout_id is not None and self.layout_page is not None:
+            self.layout_page.distribute(way)
+
+    def remove_selected_panels(self) -> None:
+        if self._layout_id is not None and self.layout_page is not None:
+            self.layout_page.remove()
+
+    def go_to_graph(self) -> bool:
+        """Show the graph of the panel selected beside its table."""
+        graph_id = self.layout_graph_id
+        if graph_id is None:
+            return False
+        self.select_table(self.document.graph(graph_id).table_id)
+        self.show_graph()
+        self.graph_panel.set_current(graph_id)
+        return True
+
+
+def _layout_to_show(event: UndoEvent) -> str | None:
+    """The layout a command adds, or that undo brings back."""
+    command = event.command
+    if command is None:
+        return None
+    commands = command.commands if isinstance(command, CommandGroup) else [command]
+    for c in commands:
+        if isinstance(c, SetLayout) and event.kind in (
+            ("undo",) if c.remove else ("do", "redo") if c.adds else ()
+        ):
+            return c.layout.id
+    return None

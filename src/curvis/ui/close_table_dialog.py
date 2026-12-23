@@ -133,7 +133,8 @@ class DeleteDialog(QDialog):
 class CloseTableDialog(DeleteDialog):
     """Asks whether to delete the table ``name`` with its ``analyses`` and ``graphs``.
     ``annotated`` graphs of other tables use values of the analyses in annotations, and
-    ``constants`` take their value from them."""
+    ``constants`` take their value from them; ``layouts`` are lines about the panels of its
+    graphs."""
 
     def __init__(
         self,
@@ -144,11 +145,12 @@ class CloseTableDialog(DeleteDialog):
         *,
         annotated: int = 0,
         constants: Sequence[str] = (),
+        layouts: Sequence[str] = (),
     ) -> None:
         super().__init__(
             "Close table",
             f"Closing “{name}” deletes the table from the project.",
             "Delete table",
-            [*belongings(analyses, graphs), *values_lost(annotated, constants)],
+            [*belongings(analyses, graphs), *layouts, *values_lost(annotated, constants)],
             parent,
         )

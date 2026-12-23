@@ -358,6 +358,17 @@ def _close_table_plain(_ctx: Context) -> QDialog:
     return CloseTableDialog("Viability")
 
 
+def _page_setup(_ctx: Context) -> QDialog:
+    """A page made smaller than its panels: the dialog warns."""
+    from curvis.charts.layout import LayoutSpec, PageSize, Panel
+    from curvis.ui.page_setup_dialog import PageSetupDialog
+
+    panels = (Panel("a", 0, 0, 88, 58), Panel("b", 92, 0, 88, 58))
+    dialog = PageSetupDialog(LayoutSpec("Figure 1", panels=panels))
+    dialog.size_box.setCurrentIndex(list(PageSize).index(PageSize.SINGLE))
+    return dialog
+
+
 def _delete_analysis(_ctx: Context) -> QDialog:
     from curvis.ui.close_table_dialog import DeleteDialog
 
@@ -841,6 +852,7 @@ def _equation(equation: str | None, place_settings: bool = False) -> Callable[[C
 
 
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
+    "page_setup": _page_setup,
     "analyze_user_fit": _analyze_user_fit,
     "analyze_no_equations": _analyze_no_equations,
     "pick_equation": _pick_equation,

@@ -149,7 +149,7 @@ def test_switch_with_the_tabs_and_the_keys(project: DocumentTab, window: MainWin
     window.registry.action("table.next").trigger()
     assert shown(project) == "Survival"
     assert not window.registry.action("table.next").isEnabled()
-    assert window.registry.action("table.next").toolTip() == "This is the last table"
+    assert window.registry.action("table.next").toolTip() == "This is the last tab"
     window.registry.action("table.previous").trigger()
     assert shown(project) == "Viability"
     project.table_tabs.bar.setCurrentIndex(1)  # a click on the tab
@@ -346,7 +346,7 @@ def test_a_taken_tab_name_keeps_the_old_name(
 def test_tab_context_menu(project: DocumentTab) -> None:
     menu = project.table_tabs.context_menu(1)
     texts = [a.text() for a in menu.actions() if not a.isSeparator()]
-    assert texts == ["&Rename", "&Close table…", "&New table"]
+    assert texts == ["&Rename", "&Close table…", "&New table", "New &layout"]
     rename = menu.actions()[0]
     rename.trigger()
     assert project.table_tabs.editor is not None

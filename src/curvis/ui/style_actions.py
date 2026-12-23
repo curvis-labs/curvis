@@ -68,6 +68,8 @@ class StyleActions:
 
         @property
         def current_graph_id(self) -> str | None: ...
+        @property
+        def current_layout(self) -> Any: ...
 
         def _exec_dialog(self, dialog: QDialog) -> int: ...
 
@@ -301,7 +303,10 @@ class StyleActions:
 
         if not self.document.graphs:
             return False
+        layout = self.current_layout
         dialog = self.match_style_dialog(graph_id)
+        if layout is not None and graph_id is None:
+            dialog.set_ticked(layout.graph_ids)  # the graphs of the layout shown
         try:
             if not self._exec_dialog(dialog) or dialog.plan is None:
                 return False

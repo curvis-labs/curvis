@@ -52,6 +52,7 @@ from curvis.core.constants import ProjectConstant
 from curvis.data import Table
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
 from curvis.ui.graph_panel import GraphPanel
+from curvis.ui.layout_actions import LayoutActions, on_layouts
 from curvis.ui.results_panel import ResultsPanel
 from curvis.ui.style_actions import StyleActions
 from curvis.ui.table import TableModel, TableView, ViewPosition
@@ -99,14 +100,15 @@ def interpolation_problem(analysis: Analysis | None) -> str | None:
     return None if on else NOT_INTERPOLATED
 
 
-class DocumentTab(QWidget, StyleActions):
+class DocumentTab(QWidget, StyleActions, LayoutActions):
     """The tab of one document: the view of its selected table, or a placeholder.
 
     The table tabs along the bottom select the table. The table view, the Results and
     the Graph panel and every table action follow the selected table. Commands keep the
     selection; when the selected table is removed its neighbour is selected, and a table
     that is added (or brought back by undo) is selected. Undoing an added table goes back
-    to the table that was selected before it.
+    to the table that was selected before it. After the tables come the layouts: one that is
+    selected fills the tab in place of the table (:mod:`curvis.ui.layout_actions`).
 
     ``message`` sends short notes for the status bar, such as why an edit was refused.
     With a ``scheduler``, the tab keeps the document's calculated columns and analyses up
@@ -230,10 +232,15 @@ class DocumentTab(QWidget, StyleActions):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
         self.table_tabs = TableTabs(self)
-        self.table_tabs.current_changed.connect(self.select_table)
+        self.layout_page = None
+        """The page of the layout shown (made when the first one is)."""
+        self._layout_id = None
+        self._layout_buttons = {}
+        self.table_tabs.current_changed.connect(self.select_tab)
+        self.table_tabs.new_layout_requested.connect(self.new_layout)
         self.table_tabs.new_requested.connect(self.new_table)
-        self.table_tabs.rename_requested.connect(self.rename_table)
-        self.table_tabs.close_requested.connect(self.close_table)
+        self.table_tabs.rename_requested.connect(self.rename_tab)
+        self.table_tabs.close_requested.connect(self.close_tab)
         self.table_tabs.move_requested.connect(self.move_table)
         self._layout.addWidget(self.placeholder, 1)
         self._layout.addWidget(self.splitter, 1)
@@ -275,6 +282,8 @@ class DocumentTab(QWidget, StyleActions):
 
     def close_engine(self) -> None:
         """Stop recomputing (the tab is closing)."""
+        if self.layout_page is not None:
+            self.layout_page.close_page()
         if self.scheduler is not None:
             self.scheduler.finished.disconnect(self._on_job_finished)
             self.scheduler.failed.disconnect(self._on_job_failed)
@@ -714,6 +723,7 @@ class DocumentTab(QWidget, StyleActions):
             "Delete graph",
             f"Deleting “{name}” removes the graph from the project.",
             "Delete graph",
+            on_layouts(self.document, [graph_id]),
             parent=self,
         )
         if not self._confirm(dialog):
@@ -862,7 +872,11 @@ class DocumentTab(QWidget, StyleActions):
         return True
 
     def align_annotations(self, how: Align) -> None:
-        """Line up the annotations selected on the graph shown."""
+        """Line up the annotations selected on the graph shown, or the panels selected on
+        the layout shown."""
+        if self.current_layout_id is not None:
+            self.align_panels(how)
+            return
         self.show_graph()
         self.graph_panel.align_annotations(how)
 
@@ -903,7 +917,10 @@ class DocumentTab(QWidget, StyleActions):
         from curvis.core import edit_graph
         from curvis.ui.format_dialog import FormatDialog
 
-        graph_id = graph_id or self.current_graph_id
+        if self.current_layout_id is not None:
+            graph_id = graph_id or self.layout_graph_id
+        else:
+            graph_id = graph_id or self.current_graph_id
         if graph_id is None:
             return False
         engine = self.graph_engine
@@ -1120,17 +1137,49 @@ class DocumentTab(QWidget, StyleActions):
 
     def select_table(self, table_id: str) -> None:
         """Show the table ``table_id``."""
+        self.leave_layout()
         if table_id != self._table_id:
             self._show_table(table_id)
 
+    @property
+    def shown_table_view(self) -> TableView | None:
+        """The table view, or None while a layout is shown in its place."""
+        return self.table_view if self.current_layout_id is None else None
+
+    def tab_ids(self) -> list[str]:
+        """The ids of the tabs along the bottom: the tables, then the layouts."""
+        return [*(t.id for t in self.document.tables), *(x.id for x in self.document.layouts)]
+
+    @property
+    def current_tab_id(self) -> str | None:
+        """The layout or the table shown."""
+        return self.current_layout_id or self._table_id
+
+    def _is_layout(self, tab_id: str) -> bool:
+        return any(x.id == tab_id for x in self.document.layouts)
+
+    def select_tab(self, tab_id: str) -> None:
+        """Show the table or the layout ``tab_id``."""
+        if self._is_layout(tab_id):
+            self.select_layout(tab_id)
+        else:
+            self.select_table(tab_id)
+
+    def rename_tab(self, tab_id: str) -> bool:
+        return self.rename_layout(tab_id) if self._is_layout(tab_id) else self.rename_table(tab_id)
+
+    def close_tab(self, tab_id: str) -> bool:
+        return self.delete_layout(tab_id) if self._is_layout(tab_id) else self.close_table(tab_id)
+
     def select_next_table(self, step: int = 1) -> None:
-        """Select the next (``step`` 1) or previous (-1) table; stops at the ends."""
-        tables = self.document.tables
-        if self._table_id is None or not tables:
+        """Select the next (``step`` 1) or previous (-1) table or layout; stops at the
+        ends."""
+        ids, shown = self.tab_ids(), self.current_tab_id
+        if shown not in ids:
             return
-        index = self.document.table_index(self._table_id) + step
-        if 0 <= index < len(tables):
-            self.select_table(tables[index].id)
+        index = ids.index(shown) + step
+        if 0 <= index < len(ids):
+            self.select_tab(ids[index])
 
     def new_table(self) -> bool:
         """Add a blank table after the selected one and select it (one undo step)."""
@@ -1163,7 +1212,13 @@ class DocumentTab(QWidget, StyleActions):
             others = sum(1 for g in anchored_on(self.document, ids) if g.table_id != table_id)
             constants = [c.name for c in constants_on(self.document, ids)]
             dialog = CloseTableDialog(
-                table.name, analyses, graphs, self, annotated=others, constants=constants
+                table.name,
+                analyses,
+                graphs,
+                self,
+                annotated=others,
+                constants=constants,
+                layouts=on_layouts(self.document, [g.id for g in graphs]),
             )
             try:
                 if self._exec_dialog(dialog) != QDialog.DialogCode.Accepted:
@@ -1208,7 +1263,12 @@ class DocumentTab(QWidget, StyleActions):
         return self.move_table(self._table_id, index)
 
     def move_table(self, table_id: str, index: int) -> bool:
-        """Move ``table_id`` to position ``index`` (a dragged tab)."""
+        """Move ``table_id`` to position ``index`` (a dragged tab). Tables stay before the
+        layouts, and layouts keep their order."""
+        index = min(index, len(self.document.tables) - 1)
+        if self._is_layout(table_id) or index == self.document.table_index(table_id):
+            self._sync_tabs()
+            return False
         ok = self._execute(MoveTable(table_id, index))
         if not ok:
             self._sync_tabs()
@@ -1236,20 +1296,25 @@ class DocumentTab(QWidget, StyleActions):
         if wanted not in ids:
             # the selected table is gone: select its neighbour
             wanted = ids[min(self._table_index, len(ids) - 1)] if ids else None
+        if _table_to_select(event) is not None:
+            self.leave_layout()  # a table was added or brought back: show it
         if wanted != self._shown_table_id():
             self._show_table(wanted)
         else:
             self._sync_tabs()
+        self._follow_layouts(event)
 
     def focus_next_pane(self, step: int = 1) -> None:
         """Move the keyboard focus to the next pane (F6), or the previous one (Shift+F6):
         the table, the side panel shown (Results or Graph) and the table tabs. Tab cannot
         leave the table, where it moves between cells, so these keys are the way out."""
-        panes: list[QWidget] = [
-            w
-            for w in (self.table_view, self.side_tabs.currentWidget(), self.table_tabs)
-            if w is not None
-        ]
+        page = self.layout_page
+        shown = (
+            (page.view, page.panel)
+            if page is not None and self.current_layout_id is not None
+            else (self.table_view, self.side_tabs.currentWidget())
+        )
+        panes: list[QWidget] = [w for w in (*shown, self.table_tabs) if w is not None]
         panes = [p for p in panes if p.isVisible()]
         if not panes:
             return
@@ -1274,7 +1339,20 @@ class DocumentTab(QWidget, StyleActions):
             if self.table_view is not None:
                 name = self.document.table(self._table_id).name
                 self.table_view.setAccessibleName(f"Table {name}")
-        self.table_tabs.set_tables([(t.id, t.name) for t in tables], self._table_id)
+        self.table_tabs.set_tables(
+            [(t.id, t.name) for t in tables],
+            self.current_tab_id,
+            [(x.id, x.name) for x in self.document.layouts],
+        )
+
+    def _show_panes(self) -> None:
+        """Show the layout, the table with its side panel, or that there is no table."""
+        on_layout = self.current_layout_id is not None
+        if self.layout_page is not None:
+            self.layout_page.setVisible(on_layout)
+        self.placeholder.setVisible(self.table_view is None and not on_layout)
+        self.splitter.setVisible(self.table_view is not None and not on_layout)
+        self.table_tabs.setVisible(self.table_view is not None or on_layout)
 
     def _show_table(self, table_id: str | None) -> None:
         if self.table_view is not None:
@@ -1310,9 +1388,7 @@ class DocumentTab(QWidget, StyleActions):
         state = self._views.get(table_id) if table_id is not None else None
         if state is not None and self.table_view is not None:
             self.table_view.restore_position(state.position)
-        self.placeholder.setVisible(self.table_view is None)
-        self.splitter.setVisible(self.table_view is not None)
-        self.table_tabs.setVisible(self.table_view is not None)
+        self._show_panes()
         self._sync_tabs()
         self.results_panel.set_table(table_id, state.analysis_id if state else None)
         self.graph_panel.set_table(table_id, state.graph_id if state else None)

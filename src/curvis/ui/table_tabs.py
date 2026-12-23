@@ -1,6 +1,7 @@
 """The tables of a project as tabs along the bottom of its tab (docs/DESIGN.md section 8).
 
-One tab per table, then a *+* button (New table). The bar only shows and asks: the
+One tab per table, then one per layout (with an icon), then a *+* button (New table). The
+bar only shows and asks: the
 owner (:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
 
 - Clicking a tab selects the table (``current_changed``).
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from curvis.ui.inline_edit import FocusTarget, InlineEditor
+from curvis.ui.toolbar_icons import toolbar_icon
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
 
@@ -162,8 +164,9 @@ class TableTabs(QWidget):
     """The tab bar with the *+* button after the last tab."""
 
     current_changed = Signal(str)
-    """The user selected the table with this id."""
+    """The user selected the table or layout with this id."""
     new_requested = Signal()
+    new_layout_requested = Signal()
     rename_requested = Signal(str)
     close_requested = Signal(str)
     move_requested = Signal(str, int)
@@ -182,6 +185,9 @@ class TableTabs(QWidget):
         layout.addStretch(1)
         self.editor: InlineEditor | None = None
         self._syncing = False
+        self._layouts: frozenset[str] = frozenset()
+        """The ids that are layouts."""
+        self._closable_tables = False
         self.bar.currentChanged.connect(self._on_current_changed)
         self.bar.tabBarDoubleClicked.connect(self._on_double_click)
         self.bar.tabCloseRequested.connect(
@@ -195,21 +201,37 @@ class TableTabs(QWidget):
         index = self.bar.currentIndex()
         return self.bar.table_id(index) if index >= 0 else None
 
-    def set_tables(self, tables: Sequence[tuple[str, str]], current: str | None) -> None:
-        """Show ``tables`` as (id, name) pairs and select ``current``."""
+    def set_tables(
+        self,
+        tables: Sequence[tuple[str, str]],
+        current: str | None,
+        layouts: Sequence[tuple[str, str]] = (),
+    ) -> None:
+        """Show ``tables``, then ``layouts``, as (id, name) pairs and select ``current``."""
         self._syncing = True
         try:
             bar = self.bar
             closable = len(tables) > 1
             shown = [(bar.table_id(i), bar.tabText(i)) for i in range(bar.count())]
-            if shown != list(tables) or bar.tabsClosable() != closable:
+            wanted = [*tables, *layouts]
+            layout_ids = frozenset(layout_id for layout_id, _name in layouts)
+            if (shown, self._layouts, self._closable_tables) != (wanted, layout_ids, closable):
+                self._layouts, self._closable_tables = layout_ids, closable
                 while bar.count():
                     bar.removeTab(bar.count() - 1)
-                for table_id, name in tables:
+                bar.setTabsClosable(closable or bool(layouts))
+                for table_id, name in wanted:
                     index = bar.addTab(name)
                     bar.setTabData(index, table_id)
                     bar.setTabToolTip(index, name)
-                bar.setTabsClosable(closable)
+                    if table_id in layout_ids:
+                        bar.setTabIcon(index, toolbar_icon("layout"))
+                    elif not closable:  # the last table stays
+                        for side in (
+                            QTabBar.ButtonPosition.LeftSide,
+                            QTabBar.ButtonPosition.RightSide,
+                        ):
+                            bar.setTabButton(index, side, None)
                 self.plus.updateGeometry()
                 # Give the bar its new width now, so selecting a tab below does not
                 # scroll a bar that is still as narrow as before.
@@ -245,14 +267,20 @@ class TableTabs(QWidget):
         return self.editor
 
     def context_menu(self, index: int) -> QMenu:
-        """The menu of the tab at ``index``: Rename, Close table…, New table."""
+        """The menu of the tab at ``index``: Rename, Close table… (or Delete layout…), New
+        table, New layout."""
         table_id = self.bar.table_id(index)
         menu = QMenu(self)
         menu.addAction("&Rename", lambda: self.rename_requested.emit(table_id))
-        close = menu.addAction("&Close table…", lambda: self.close_requested.emit(table_id))
-        close.setEnabled(self.bar.count() > 1)
+        is_layout = table_id in self._layouts
+        close = menu.addAction(
+            "&Delete layout…" if is_layout else "&Close table…",
+            lambda: self.close_requested.emit(table_id),
+        )
+        close.setEnabled(is_layout or self._closable_tables)
         menu.addSeparator()
         menu.addAction("&New table", self.new_requested.emit)
+        menu.addAction("New &layout", self.new_layout_requested.emit)
         return menu
 
     def _show_menu(self, pos: QPoint) -> None:
