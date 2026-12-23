@@ -761,9 +761,13 @@ def _annotated(case: str) -> tuple[ChartSpec, ChartData]:
     k = AnnotationKind
     text = _on(k.TEXT, (0.3, 0.55), (0, 0), frame, color=red, text_size=11.0)
     rich = replace(
-        _on(k.TEXT, (0.02, 0.92), (0, 0), frame, color=red, anchor=on_page, bold=True),
+        _on(k.TEXT, (0.02, 0.92), (0, 0), frame, color=red, anchor=on_page),
         text="R2 = 0.98",
-        spans=(TextSpan(0, 1, italic=True), TextSpan(1, 2, script=Script.SUPER)),
+        spans=(
+            TextSpan(0, 1, bold=True, italic=True),
+            TextSpan(1, 2, bold=True, script=Script.SUPER),
+            TextSpan(2, 9, bold=True),
+        ),
     )
     shapes = (
         _on(

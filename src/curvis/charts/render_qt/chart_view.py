@@ -107,6 +107,7 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.annotations import AnnotationsItem
 from curvis.charts.richtext import (
     Run,
@@ -264,6 +265,12 @@ class LegendSample(pg.ItemSample):  # type: ignore[misc]
 
             path = Symbols[symbol]
             painter.drawPath(path)
+
+
+AXIS_REACH_PX = 4.0
+"""The line of an axis is hit this far inside the plot, in pixels."""
+LABEL_REACH_PX = 20.0
+"""How far the last tick label of an axis can reach past the plot, in pixels."""
 
 
 class ChartLegend(pg.LegendItem):  # type: ignore[misc]
@@ -1289,6 +1296,28 @@ class ChartView(QWidget):
         scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
         px = self._px(1.0)
         return scene.x() / px, scene.y() / px
+
+    def part_at(self, position: QPointF) -> ChartPart:
+        """What is at ``position`` in this widget: an axis with its line, labels and title,
+        the graph title, or the graph."""
+        if self.spec is None:
+            return ChartPart.GRAPH
+        scene = self.plot_widget.mapToScene((position - self.plot_widget.pos()).toPoint())
+        if self._legend_shown and self.legend.sceneBoundingRect().contains(scene):
+            return ChartPart.GRAPH
+        if self.title.isVisible() and self.title.sceneBoundingRect().contains(scene):
+            return ChartPart.TITLE
+        plot = self.plot_item.vb.sceneBoundingRect()
+        left = plot.left() + AXIS_REACH_PX - scene.x()
+        below = scene.y() - plot.bottom() + AXIS_REACH_PX
+        reach = LABEL_REACH_PX
+        on_x = below > 0 and scene.x() < plot.right() + reach
+        on_x &= scene.y() <= self.plot_item.getAxis("bottom").sceneBoundingRect().bottom()
+        on_y = left > 0 and plot.top() - reach < scene.y()
+        on_y &= scene.x() >= self.plot_item.getAxis("left").sceneBoundingRect().left()
+        if on_x and (not on_y or below >= left):
+            return ChartPart.X_AXIS
+        return ChartPart.Y_AXIS if on_y and scene.y() < plot.bottom() + reach else ChartPart.GRAPH
 
     def from_page(self, point: tuple[float, float]) -> QPointF:
         """A place on the page (in points) in this widget's coordinates."""

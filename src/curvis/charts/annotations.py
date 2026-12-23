@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 
 from curvis.charts.axes import BAND_ALPHA, AxesLayout, AxisLayout
 from curvis.charts.fonts import ChartFont, chart_font_info
-from curvis.charts.richtext import Run, line_extent, one_line, with_style
+from curvis.charts.richtext import Run, line_extent, one_line
 from curvis.charts.spec import (
     Anchor,
     Annotation,
@@ -228,9 +228,8 @@ def _parts(axis: AxisLayout) -> list[tuple[float, float]]:
 
 
 def text_runs(annotation: Annotation) -> tuple[Run, ...]:
-    """The text of an annotation as it is drawn: on one line, in its style."""
-    style = annotation.style
-    return with_style(one_line(annotation.runs), style.bold, style.italic)
+    """The text of an annotation as it is drawn: on one line."""
+    return one_line(annotation.runs)
 
 
 def text_size(spec: ChartSpec, style: AnnotationStyle) -> float:

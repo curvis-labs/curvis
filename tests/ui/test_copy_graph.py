@@ -139,7 +139,7 @@ def test_right_clicking_the_graph_offers_copy_graph(
     local = target.mapFrom(chart, pos)
     event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, local, target.mapToGlobal(local))
     QApplication.sendEvent(target, event)
-    assert shown == [["graph.copy"]]
+    assert [names[-1] for names in shown] == ["graph.copy"]  # below Format … (step 10.3)
     menu = panel.chart_menu()
     assert menu is not None
-    assert menu.actions() == [window.registry.action("graph.copy")]
+    assert menu.actions()[-1] == window.registry.action("graph.copy")

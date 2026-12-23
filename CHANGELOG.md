@@ -24,8 +24,12 @@ version opens in every later version.
   pointing at its value when the axes change, or to the page. *Match style* can copy their
   look. Projects are saved in format 29; older projects open unchanged.
 
+- **Right-click to format**: right-click the title, an axis or the graph to open the Format
+  dialog on those options.
+
 ### Fixed
 
+- The buttons of the Graph panel's toolbar are equally wide.
 - Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
 - An exported SVG keeps the space after a superscript or subscript in a title ("R² = 0.98").
 - With the crash log on, closing Curvis on Windows no longer ends in an error when the

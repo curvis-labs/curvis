@@ -690,8 +690,6 @@ class AnnotationStyle:
     """From 0 to 1 (None: Auto, ``curvis.charts.axes.BAND_ALPHA``)."""
     text_size: float | None = None
     """In points (None: Auto, the chart text size)."""
-    bold: bool = False
-    italic: bool = False
 
 
 @dataclass(frozen=True)
@@ -1164,8 +1162,6 @@ def annotation_style_to_json(style: AnnotationStyle) -> dict[str, Any]:
         "fill": style.fill,
         "fill_opacity": style.fill_opacity,
         "text_size": style.text_size,
-        "bold": style.bold,
-        "italic": style.italic,
     }
 
 
@@ -1181,8 +1177,6 @@ def annotation_style_from_json(data: Any) -> AnnotationStyle:
         fill=_optional_str(obj.get("fill"), "annotation fill"),
         fill_opacity=_optional_num(obj.get("fill_opacity"), "annotation fill_opacity"),
         text_size=_optional_num(obj.get("text_size"), "annotation text_size"),
-        bold=_bool(obj.get("bold", False), "annotation bold"),
-        italic=_bool(obj.get("italic", False), "annotation italic"),
     )
 
 

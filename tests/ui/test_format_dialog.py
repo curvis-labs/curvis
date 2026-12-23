@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
@@ -480,6 +480,8 @@ def test_graph_toolbar_buttons_are_registered_actions(window: MainWindow, tab: D
         # an XY graph cannot show comparisons, and a lone graph has nothing to match
         disabled = ("graph.comparisons", "graph.match_style")
         assert action.isEnabled() is (action.objectName() not in disabled)
+    toolbar = tab.graph_panel.toolbar
+    assert len({toolbar.widgetForAction(a).size().toTuple() for a in actions}) == 1
     assert "bar, box, violin" in window.registry.action("graph.comparisons").toolTip()
     assert "Needs another graph" in window.registry.action("graph.match_style").toolTip()
     for action_id, name, keys in (
@@ -1494,6 +1496,35 @@ def test_annotations_tab_adds_changes_and_removes(
     page.remove()
     assert AnnotationKind.TEXT not in [a.kind for a in dialog.spec.annotations]
     assert dialog.changed
+
+
+def test_the_preview_marks_the_selected_annotation(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page, marker = dialog.annotations_page, dialog.marker
+    page.add(AnnotationKind.ARROW)
+    assert page.list.item(0).text() == "Arrow"
+    page.add(AnnotationKind.ARROW)
+    assert [page.list.item(i).text() for i in range(2)] == ["Arrow 1", "Arrow 2"]
+    first, second = dialog.spec.annotations
+    assert marker.selected == second
+    page.place[0].setText("20")
+    page.place[0].textEdited.emit("20")
+    assert page.list.item(1).text() == "Arrow 2"
+    page.list.setCurrentRow(0)
+    assert marker.selected == first
+
+    # A click in the preview picks the other one.
+    frame = dialog.preview.page_frame()
+    assert frame is not None
+    start = frame.points(dialog.spec.annotations[1])[0]
+    view = dialog.preview.plot_widget
+    position = dialog.preview.from_page(start) - QPointF(view.pos())
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=position.toPoint())
+    assert page.list.currentRow() == 1 and marker.selected == dialog.spec.annotations[1]
+
+    dialog.set_section(GRAPH)
+    assert marker.selected is None  # only while the annotations are listed
 
 
 def test_annotations_tab_switches_the_anchor_in_place(qtbot: QtBot, context: Context) -> None:

@@ -188,7 +188,6 @@ def annotations(draw: st.DrawFn) -> Annotation:
             line_style=draw(st.sampled_from(lines)),
             fill="#ffcc00" if kind is AnnotationKind.RECTANGLE else None,
             text_size=draw(st.none() | st.floats(6, 20)),
-            bold=draw(st.booleans()),
         ),
     )
 

@@ -269,7 +269,10 @@ Mockup: `docs/mockups/toolbars.html`.
   Double-clicking a name in the legend edits it in place, in a title field with its format
   buttons over the name (Enter keeps it, Esc cancels, Tab goes to the next name); *Edit
   legend labels* in the Graph menu and the command palette opens the first.
-  Right-clicking it offers *Copy graph*.
+  Right-clicking it offers *Format title…*, *Format X axis…*, *Format Y axis…* or *Format
+  graph…* for what is under the pointer, which open the dialog on Graph, on that axis or on
+  Series, and *Copy graph*. All buttons are equally wide; one that opens a menu has a small
+  corner mark (4.5 px, `PlaceholderText`) at its lower right.
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
   (drag, click, Enter or Esc); the tool is used once. A text is typed in a title field with
@@ -451,7 +454,10 @@ the tabs *Graph*, *Axes*, *Series*, *Colors and text* and *Annotations*, with tw
 - **Annotations** (since 1.7). The list, with *Add…*, *Remove*, *Move up* and *Move down*, over
   *Selected annotation*. Its rows depend on the kind (a text has no line, an arrow no fill),
   so rows that do not apply are left out here. A line under them says what the anchor means
-  for the numbers in *Place*: units of the axes, or percent of the page.
+  for the numbers in *Place*: units of the axes, or percent of the page. Several of a kind
+  are numbered (*Arrow 1*, *Arrow 2*). The preview marks the selected one with the handles
+  it has on the graph, and a click on another one selects it. Bold and italic are the format
+  buttons of the text field only.
 
 ## 13. Match style dialog
 

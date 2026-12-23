@@ -77,7 +77,7 @@ class _Drag:
 class SelectionItem(QGraphicsItem):
     """The handles of the selected annotation, or the box round a selected text."""
 
-    def __init__(self, editor: AnnotationEditor) -> None:
+    def __init__(self, editor: AnnotationPicker) -> None:
         super().__init__(editor.chart.plot_widget.ci)
         self._editor = editor
         self._rect = QRectF()
@@ -118,37 +118,20 @@ class SelectionItem(QGraphicsItem):
             painter.drawRect(QRectF(x * px - half, y * px - half, HANDLE_PX, HANDLE_PX))
 
 
-class AnnotationEditor(QObject):
-    added = Signal(object)
-    """(annotation): a new arrow, line or rectangle was drawn."""
-    text_placed = Signal(object)
-    """(annotation): a new text has its place, and no text yet."""
-    changed = Signal(object, str)
-    """(annotation, "Move" or "Resize"): the annotation with its id was changed."""
-    deleted = Signal(str)
-    edit_requested = Signal(str)
-    """(id): double-clicked, or Enter."""
+class AnnotationPicker(QObject):
+    """Marks one annotation of a chart as selected, and finds the one at a place."""
+
     selection_changed = Signal()
-    tool_changed = Signal()
 
     def __init__(self, chart: ChartView) -> None:
         super().__init__(chart)
         self.chart = chart
-        self.tool: AnnotationKind | None = None
-        """The kind being added, while the chart waits for its place."""
         self._selected = ""
-        self._shown: ChartSpec | None = None
-        """The spec with the user's last change, until the chart is drawn with it."""
-        self._drag: _Drag | None = None
-        self._nudge: tuple[Annotation, float, float] | None = None
-        self.item = SelectionItem(self)
         self._view = chart.plot_widget
         self._viewport = self._view.viewport()  # kept: events still come as it is deleted
+        self.item = SelectionItem(self)
         self._viewport.installEventFilter(self)
-        self._view.installEventFilter(self)
         chart.rendered.connect(self._on_rendered)
-
-    # --- state ---------------------------------------------------------------------------
 
     @property
     def px(self) -> float:
@@ -161,7 +144,7 @@ class AnnotationEditor(QObject):
 
     @property
     def spec(self) -> ChartSpec | None:
-        return self._shown if self._shown is not None else self.chart.spec
+        return self.chart.spec
 
     @property
     def selected(self) -> Annotation | None:
@@ -169,20 +152,9 @@ class AnnotationEditor(QObject):
         return spec.annotation(self._selected) if spec is not None and self._selected else None
 
     def select(self, annotation_id: str) -> None:
-        """Select the annotation with this id ("": none)."""
-        if annotation_id == self._selected:
-            return
-        self._finish_nudge()
+        """Mark the annotation with this id ("": none)."""
         self._selected = annotation_id
-        found = self.selected
-        # What a screen reader says about the chart.
-        self._view.setAccessibleDescription(
-            f"{found.kind.label} selected{': ' + found.text if found.text else ''}"
-            if found is not None
-            else ""
-        )
         self._refresh()
-        self.selection_changed.emit()
 
     def text_box(self, annotation: Annotation) -> Box:
         spec, frame = self.spec, self.frame
@@ -202,6 +174,80 @@ class AnnotationEditor(QObject):
             if is_hit(spec, annotation, frame, point, reach, width=width, inside=inside):
                 return annotation
         return None
+
+    def _on_rendered(self) -> None:
+        self._refresh()
+
+    def _refresh(self) -> None:
+        self.item.follow(self._view.ci.geometry())
+
+
+class AnnotationMarker(AnnotationPicker):
+    """For the preview of the Format dialog: shows which annotation is selected in the
+    dialog's list. A click on another one picks it; nothing is moved here."""
+
+    picked = Signal(str)
+    active = False
+    """True while the dialog lists the annotations."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt API)
+        if (
+            self.active
+            and watched is self._viewport
+            and isinstance(event, QMouseEvent)
+            and event.type() == QEvent.Type.MouseButtonPress
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            found = self.at(event.position() + QPointF(self._view.pos()))
+            if found is not None:
+                self.picked.emit(found.id)
+                return True
+        return False
+
+
+class AnnotationEditor(AnnotationPicker):
+    added = Signal(object)
+    """(annotation): a new arrow, line or rectangle was drawn."""
+    text_placed = Signal(object)
+    """(annotation): a new text has its place, and no text yet."""
+    changed = Signal(object, str)
+    """(annotation, "Move" or "Resize"): the annotation with its id was changed."""
+    deleted = Signal(str)
+    edit_requested = Signal(str)
+    """(id): double-clicked, or Enter."""
+    tool_changed = Signal()
+
+    def __init__(self, chart: ChartView) -> None:
+        super().__init__(chart)
+        self.tool: AnnotationKind | None = None
+        """The kind being added, while the chart waits for its place."""
+        self._shown: ChartSpec | None = None
+        """The spec with the user's last change, until the chart is drawn with it."""
+        self._drag: _Drag | None = None
+        self._nudge: tuple[Annotation, float, float] | None = None
+        self._view.installEventFilter(self)
+
+    # --- state ---------------------------------------------------------------------------
+
+    @property
+    def spec(self) -> ChartSpec | None:
+        return self._shown if self._shown is not None else self.chart.spec
+
+    def select(self, annotation_id: str) -> None:
+        """Select the annotation with this id ("": none)."""
+        if annotation_id == self._selected:
+            return
+        self._finish_nudge()
+        self._selected = annotation_id
+        found = self.selected
+        # What a screen reader says about the chart.
+        self._view.setAccessibleDescription(
+            f"{found.kind.label} selected{': ' + found.text if found.text else ''}"
+            if found is not None
+            else ""
+        )
+        self._refresh()
+        self.selection_changed.emit()
 
     def select_at(self, position: QPointF) -> Annotation | None:
         """Select what is at ``position`` in the chart (for a context menu)."""
@@ -496,4 +542,4 @@ _BY_TAB = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason)
 _DELETE = (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
 _PLAIN = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
 
-__all__ = ("AnnotationEditor", "SelectionItem")
+__all__ = ("AnnotationEditor", "AnnotationMarker", "AnnotationPicker", "SelectionItem")

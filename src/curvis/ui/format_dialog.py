@@ -99,6 +99,7 @@ from curvis.charts.colors import SCHEMES, ColorScheme
 from curvis.charts.data import ChartData, compute, data_key, gather
 from curvis.charts.fonts import FONTS
 from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
+from curvis.charts.parts import ChartPart
 from curvis.charts.richtext import TextSpan, spans_of
 from curvis.charts.spec import (
     ASPECT_LABELS,
@@ -660,8 +661,13 @@ class FormatDialog(QDialog):
         self.annotations_page = AnnotationsPage(
             lambda: self.spec, self._apply, self._annotation_frame, self._ask_annotation_color
         )
-        self.preview.rendered.connect(self.annotations_page.update_add)
-        self.annotations_page.update_add()
+        self.preview.rendered.connect(self.annotations_page.on_rendered)
+        self.annotations_page.on_rendered()
+        from curvis.charts.render_qt.annotation_editor import AnnotationMarker
+
+        self.marker = AnnotationMarker(self.preview)
+        self.marker.picked.connect(self.annotations_page.load)
+        self.annotations_page.selection_changed.connect(self._mark_annotation)
         self.annotations_page.problem_changed.connect(self._on_annotation_problem)
         self.left_stack.addWidget(self.annotations_page)
         left.addWidget(self.left_stack, 1)
@@ -1854,7 +1860,28 @@ class FormatDialog(QDialog):
             self._load_series_options()
         elif section == ANNOTATIONS:
             self.annotations_page.load()  # the palette or the axes may have changed
+        self._mark_annotation()
         self._set_focus_order(section)
+
+    def _mark_annotation(self, _id: str = "") -> None:
+        """Show in the preview which annotation the options are for."""
+        self.marker.active = self.tabs.currentIndex() == ANNOTATIONS
+        found = self.annotations_page.selected if self.marker.active else None
+        self.marker.select(found.id if found is not None else "")
+
+    def show_part(self, part: ChartPart) -> None:
+        """Open on the options of what the user pointed at in the graph: the title, an axis,
+        or the series."""
+        if part is ChartPart.TITLE:
+            self.set_section(GRAPH)
+            self.title_edit.setFocus()
+        elif part is ChartPart.GRAPH:
+            self.set_section(SERIES)
+            self.series_list.setFocus()
+        else:
+            self.axes_list.setCurrentRow(0 if part is ChartPart.X_AXIS else 1)
+            self.set_section(AXES)
+            self.axis_title.setFocus()
 
     def show_annotation(self, annotation_id: str) -> None:
         """Open on the annotation with this id."""

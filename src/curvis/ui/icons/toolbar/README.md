@@ -13,7 +13,7 @@ Each file uses two colours, which the app replaces with palette colours for the 
 | `#1d3557` navy, 1.5 px | the object's outline | `ButtonText` |
 | `#00a6a6` teal, 1.5 px | the action (plus, lid, arrow, data) | `Link` |
 
-`annotate` (Annotate graph) is a letter T (object) and an arrow (action).
+`annotate` (Annotate graph) is the axes of a graph (object) and a pencil (action).
 
 Disabled icons use the disabled text colour for both; on a highlighted menu row both use
 `HighlightedText`. Thin detail such as grid lines is left out: it blurs at 20 px. The two

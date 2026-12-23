@@ -92,7 +92,7 @@ def test_a_new_annotation_is_anchored_to_the_data_by_default() -> None:
 
 
 def test_json_round_trip_keeps_everything() -> None:
-    styled = AnnotationStyle("#112233", 2.5, LineStyle.DASH, "#445566", 0.4, 14.0, True, True)
+    styled = AnnotationStyle("#112233", 2.5, LineStyle.DASH, "#445566", 0.4, 14.0)
     graph = spec(
         Annotation(TEXT, 1, 2, text="IC50", spans=(TextSpan(2, 4, script=Script.SUB),)),
         Annotation(ARROW, 0.1, 0.2, 0.3, 0.4, anchor=Anchor.PAGE, style=styled),

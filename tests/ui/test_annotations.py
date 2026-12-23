@@ -408,3 +408,65 @@ def test_a_data_annotation_follows_the_axis_and_a_page_one_stays(
     assert frame is not None
     assert frame.points(on_data)[1][0] < before[0][1][0] - 5
     assert frame.points(on_page) == before[1]
+
+
+# --- the graph's own menu ----------------------------------------------------------------
+
+
+def test_right_click_formats_what_is_under_the_pointer(
+    window: MainWindow, tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from curvis.ui.format_dialog import AXES, GRAPH, SERIES, FormatDialog
+
+    panel, view = tab.graph_panel, chart(tab)
+    opened: list[tuple[int, int]] = []
+
+    def look(dialog: FormatDialog) -> bool:
+        opened.append((dialog.tabs.currentIndex(), dialog.axes_list.currentRow()))
+        return False
+
+    def run(menu: QMenu, _pos: object) -> None:
+        texts.append([a.text().replace("&", "") for a in menu.actions() if a.text()])
+        menu.actions()[0].trigger()
+
+    texts: list[list[str]] = []
+    monkeypatch.setattr(tab, "_exec_dialog", look)
+    monkeypatch.setattr(panel, "_exec_menu", run)
+    plot = view.plot_rect()
+    title = view._from_scene(view.title.sceneBoundingRect().center())
+    middle = plot.center()
+    places = {
+        "graph": middle,
+        "title": title,
+        "X axis": QPointF(middle.x(), plot.bottom() + 12),
+        "Y axis": QPointF(plot.left() - 12, middle.y()),
+    }
+    for position in places.values():
+        panel._show_chart_menu(position.toPoint())
+    assert texts == [[f"Format {name}…", "Copy graph"] for name in places]
+    assert opened == [(SERIES, 0), (GRAPH, 0), (AXES, 0), (AXES, 1)]
+
+
+@pytest.mark.parametrize("variant", ["bar", "horizontal_bar"])
+def test_the_parts_of_a_bar_graph(window: MainWindow, qtbot: QtBot, variant: str) -> None:
+    from curvis.charts.builder import with_variant
+    from curvis.charts.data import compute, gather
+    from curvis.charts.parts import ChartPart
+    from curvis.charts.render_qt.chart_view import ChartView
+    from curvis.charts.spec import ChartVariant
+    from tests.ui.dialog_samples import graph_document
+
+    doc, graph_id = graph_document("bar")
+    spec = with_variant(doc.graph(graph_id), ChartVariant(variant), doc.table("t"))
+    view = ChartView()
+    qtbot.addWidget(view)
+    view.resize(500, 400)
+    assert view.part_at(QPointF(10, 10)) is ChartPart.GRAPH  # nothing drawn yet
+    view.show()
+    view.render_chart(spec, compute(gather(doc.table("t"), spec, {})))
+    plot = view.plot_rect()
+    below, left = QPointF(plot.center().x(), plot.bottom()), QPointF(plot.left(), plot.center().y())
+    assert view.part_at(below + QPointF(0, 10)) is ChartPart.X_AXIS
+    assert view.part_at(left - QPointF(10, 0)) is ChartPart.Y_AXIS
+    assert view.part_at(below) is ChartPart.X_AXIS  # on the line itself
+    assert view.part_at(plot.center()) is ChartPart.GRAPH

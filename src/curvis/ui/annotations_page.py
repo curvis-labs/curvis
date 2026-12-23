@@ -9,14 +9,13 @@ its anchor changes, comes from the preview (``frame``).
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QGroupBox,
@@ -89,16 +88,21 @@ def _swatch(color: str) -> QIcon:
     return QIcon(pixmap)
 
 
-def annotation_label(annotation: Annotation) -> str:
-    """How the list shows an annotation: a text by what it says."""
+def annotation_label(annotation: Annotation, annotations: Sequence[Annotation] = ()) -> str:
+    """How the list shows an annotation: a text by what it says, the others with a number
+    when there are more of the kind among ``annotations``."""
     if annotation.kind is AnnotationKind.TEXT:
         return f"Text: {' '.join(annotation.text.split())}"
-    return annotation.kind.label
+    same = [a.id for a in annotations if a.kind is annotation.kind]
+    number = f" {same.index(annotation.id) + 1}" if len(same) > 1 else ""
+    return f"{annotation.kind.label}{number}"
 
 
 class AnnotationsPage(QWidget):
     problem_changed = Signal(str)
     """Why what is typed cannot be used ("": it can)."""
+    selection_changed = Signal(str)
+    """The id of the annotation selected in the list ("": none)."""
 
     def __init__(
         self,
@@ -227,11 +231,8 @@ class AnnotationsPage(QWidget):
         self.text_size.setSpecialValueText(AUTO)
         self.text_size.setMaximumWidth(FIELD_WIDTH)
         self.text_size.setToolTip("Auto: the chart text size")
-        self.bold = QCheckBox("&Bold")
-        self.italic = QCheckBox("&Italic")
         self.size_row = QHBoxLayout()
-        for widget in (self.text_size, self.bold, self.italic):
-            self.size_row.addWidget(widget)
+        self.size_row.addWidget(self.text_size)
         self.size_row.addStretch(1)
         for options in (self.line_row, self.fill_row, self.size_row):
             options.setSpacing(SPACING)
@@ -258,8 +259,6 @@ class AnnotationsPage(QWidget):
         self.text_size.valueChanged.connect(
             lambda v: self._edit_style(text_size=None if v < MIN_TEXT_SIZE else float(v))
         )
-        self.bold.toggled.connect(lambda on: self._edit_style(bold=on))
-        self.italic.toggled.connect(lambda on: self._edit_style(italic=on))
         return box
 
     def focus_order(self) -> list[QWidget]:
@@ -278,8 +277,6 @@ class AnnotationsPage(QWidget):
             self.fill,
             self.fill_opacity,
             self.text_size,
-            self.bold,
-            self.italic,
         ]
 
     # --- loading -------------------------------------------------------------------------
@@ -299,7 +296,7 @@ class AnnotationsPage(QWidget):
         with QSignalBlocker(self.list):
             self.list.clear()
             for annotation in annotations:
-                row = QListWidgetItem(annotation_label(annotation))
+                row = QListWidgetItem(annotation_label(annotation, annotations))
                 row.setData(Qt.ItemDataRole.UserRole, annotation.id)
                 self.list.addItem(row)
             ids = [a.id for a in annotations]
@@ -308,13 +305,16 @@ class AnnotationsPage(QWidget):
             )
         self._load_options()
 
-    def update_add(self) -> None:
-        """Offer *Add* once the graph is drawn, so a new one has a place on its axes."""
+    def on_rendered(self) -> None:
+        """Offer *Add* once the graph is drawn, so a new one has a place on its axes, and
+        say whether the selected one shows."""
         self.add_button.setEnabled(self._frame() is not None)
+        self._show_note()
 
     def _load_options(self) -> None:
         self._show_problem("")
         annotation = self.selected
+        self.selection_changed.emit(annotation.id if annotation is not None else "")
         row, count = self.list.currentRow(), self.list.count()
         self.remove_button.setEnabled(annotation is not None)
         self.up_button.setEnabled(row > 0)
@@ -358,9 +358,6 @@ class AnnotationsPage(QWidget):
             with QSignalBlocker(spin):
                 spin.setValue(value)
         self.fill_opacity.setEnabled(style.fill is not None)
-        for check, on in ((self.bold, style.bold), (self.italic, style.italic)):
-            with QSignalBlocker(check):
-                check.setChecked(on)
         self._show_note()
 
     def _load_place(self, annotation: Annotation) -> None:
@@ -408,7 +405,7 @@ class AnnotationsPage(QWidget):
         self._apply(self._spec().with_annotation(annotation))
         item = self.list.currentItem()
         if item is not None:
-            item.setText(annotation_label(annotation))
+            item.setText(annotation_label(annotation, self._spec().annotations))
         self._show_note()
         return True
 

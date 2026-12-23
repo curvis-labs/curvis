@@ -109,7 +109,9 @@ An annotation is anchored to one of two things. Right-click it to switch:
 ## The Format dialog
 
 **Format graph…** (Ctrl+Shift+F, or double-click the graph) has five sections. The
-preview shows each change; **Apply** keeps them.
+preview shows each change; **Apply** keeps them. Or right-click the part of the graph to
+change: **Format title…**, **Format X axis…**, **Format Y axis…** or **Format graph…** (the
+series) opens the dialog on those options.
 
 **Graph**: the name (shown in the graph list), the title, the graph type (XY and bar graphs can change between the types of
 their family; survival and interaction graphs keep theirs), the page size (Tall 4 × 6 cm,
@@ -168,7 +170,8 @@ looks the same on screen, in an export and on every computer.
 ![Format graph: Colors and text](images/format-colors.png)
 
 **Annotations**: the texts, arrows, lines and rectangles on the graph (see
-[Annotations](#annotations)). Add, remove or reorder them (the last is drawn on top), and
+[Annotations](#annotations)). The preview marks the one selected in the list; click another
+one in the preview to select that. Add, remove or reorder them (the last is drawn on top), and
 set what the selected one is anchored to, its exact place, color, line and text size. A
 rectangle can have a fill, for example to shade a range, and no outline.
 
