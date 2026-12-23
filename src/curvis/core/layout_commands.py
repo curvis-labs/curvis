@@ -69,6 +69,11 @@ class SetLayout(Command):
         doc.layouts = layouts
 
     @property
+    def adds(self) -> bool:
+        """Whether the layout was not in the document before (known once it is done)."""
+        return not self.remove and self._old is None
+
+    @property
     def summary(self) -> str:
         return self._summary
 

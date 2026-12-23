@@ -35,6 +35,8 @@ from PySide6.QtWidgets import (
 )
 
 from curvis.charts.annotations import Align
+from curvis.charts.arrange import Direction
+from curvis.charts.layout import PageSize
 from curvis.charts.spec import AnnotationKind, ChartFamily, ChartVariant
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
@@ -48,12 +50,15 @@ from curvis.ui.document_tab import (
     interpolation_problem,
 )
 from curvis.ui.launcher import SAMPLE_NAMES, LauncherWidget
+from curvis.ui.page_setup_dialog import page_label
 from curvis.ui.table import TableView
 from curvis.ui.table.view import EXCLUDE_SHORTCUT
 from curvis.ui.toolbars import (
+    build_layout_toolbar,
     build_main_toolbar,
     build_table_toolbar,
     graph_panel_actions,
+    layout_actions,
     results_panel_actions,
     set_tooltips,
 )
@@ -155,6 +160,8 @@ NO_ANALYSIS = {
     "analyze.write_interpolated": NOT_INTERPOLATED,
     "analyze.make_constant": SELECT_A_NUMBER,
 }
+LAST_TAB_SELECTED = "This is the last tab"
+FIRST_TAB_SELECTED = "This is the first tab"
 LAST_TABLE_SELECTED = "This is the last table"
 FIRST_TABLE_SELECTED = "This is the first table"
 
@@ -179,6 +186,22 @@ ALIGN_ACTIONS = {
 }
 """What lines up the selected annotations: with each other, or a single one in the plot."""
 NOTHING_TO_ALIGN = "Select an annotation on the graph first"
+TWO_PANELS = "Select two or more panels to align"
+THREE_PANELS = "Select three or more panels to distribute"
+NO_LAYOUT = "Show a layout first"
+NO_PANEL = "Select a panel first"
+ONE_PANEL = "Select one panel first"
+NOTHING_ON_LAYOUT = "Put a graph on the layout first"
+LAYOUT_ACTIONS = ("layout.rename", "layout.delete", "layout.page", "layout.page_setup")
+"""Actions that need a layout shown in the current tab."""
+PAGE_ACTIONS = {
+    f"layout.page.{size.value}": size for size in PageSize if size is not PageSize.CUSTOM
+}
+"""The page sizes of the *Page size* menu."""
+DISTRIBUTE_ACTIONS = {
+    "layout.distribute.horizontal": (Direction.HORIZONTAL, "Distribute &horizontally"),
+    "layout.distribute.vertical": (Direction.VERTICAL, "Distribute &vertically"),
+}
 
 ANALYSIS_ACTIONS = ("analyze.edit", "analyze.delete")
 """Actions that need an analysis shown in the Results panel."""
@@ -276,6 +299,7 @@ class MainWindow(QMainWindow):
         self._create_menus()
         self.main_toolbar: QToolBar | None = None
         self.table_toolbar: QToolBar | None = None
+        self.layout_toolbar: QToolBar | None = None
 
         self.launcher.new_requested.connect(self.new_document)
         self.launcher.tile_chosen.connect(self.new_from_sample)
@@ -683,7 +707,7 @@ class MainWindow(QMainWindow):
             self.annotate_menu.addAction(r.action(action_id))
         self.annotate_menu.addSeparator()
         for action_id, (how, text) in ALIGN_ACTIONS.items():
-            r.register(action_id, text, self._align_call(how), category="Align annotations")
+            r.register(action_id, text, self._align_call(how), category="Align")
         self.align_menu = self.annotate_menu.addMenu("Align a&nnotations")
         self.align_menu.setToolTipsVisible(True)
         self.align_menu.addActions([r.action(action_id) for action_id in ALIGN_ACTIONS])
@@ -797,6 +821,7 @@ class MainWindow(QMainWindow):
             category="View",
             shortcut="Ctrl+PgUp",
         )
+        self._register_layout_actions()
         a = self.registry.action
         self._edit_menu.insertActions(
             self._settings_separator,
@@ -869,6 +894,7 @@ class MainWindow(QMainWindow):
                 a("graph.export"),
             ]
         )
+        self._add_layout_menu(graph_menu)
         styles_menu = graph_menu.addMenu("&Styles")
         styles_menu.addActions([a("graph.edit_style"), a("graph.import_style")])
         graph_menu.addSeparator()
@@ -889,10 +915,52 @@ class MainWindow(QMainWindow):
         )
         self._view_menu.insertSeparator(a("view.command_palette"))
         before = self._sample_menu.menuAction() if self._sample_menu else a("file.open")
-        self._file_menu.insertActions(before, [a("table.new"), a("table.rename")])
+        self._file_menu.insertActions(before, [a("table.new"), a("table.rename"), a("layout.new")])
         self._file_menu.insertAction(a("file.close"), a("table.close"))
         self._ensure_main_toolbar()  # first in the row
         self.table_toolbar = build_table_toolbar(self, self.registry)
+        self.layout_toolbar = build_layout_toolbar(self, self.registry)
+
+    def _register_layout_actions(self) -> None:
+        r = self.registry
+        for action_id, text, method in (
+            ("layout.new", "New la&yout", DocumentTab.new_layout),
+            ("layout.rename", "&Rename layout", DocumentTab.rename_layout),
+            ("layout.delete", "&Delete layout…", DocumentTab.delete_layout),
+            ("layout.page_setup", "Page &setup…", DocumentTab.page_setup),
+            ("layout.go_to_graph", "&Go to graph", DocumentTab.go_to_graph),
+            ("layout.remove_panels", "Re&move from layout", DocumentTab.remove_selected_panels),
+        ):
+            r.register(action_id, text, self._tab_call(method), category="Layout")
+        for action_id, (way, text) in DISTRIBUTE_ACTIONS.items():
+            call = functools.partial(DocumentTab.distribute_panels, way=way)
+            r.register(action_id, text, self._tab_call(call), category="Layout")
+        page = r.register("layout.page", "&Page size", self.show_page_menu, category="Layout")
+        self.page_menu = QMenu("&Page size", self)
+        for action_id, size in PAGE_ACTIONS.items():
+            set_size = functools.partial(DocumentTab.set_page_size, size=size)
+            action = r.register(
+                action_id, page_label(size), self._tab_call(set_size), category="Page size"
+            )
+            action.setCheckable(True)
+            self.page_menu.addAction(action)
+        self.page_menu.addSeparator()
+        self.page_menu.addAction(r.action("layout.page_setup"))
+        page.setMenu(self.page_menu)
+
+    def _add_layout_menu(self, graph_menu: QMenu) -> None:
+        """The *Layout* submenu of the Graph menu."""
+        a = self.registry.action
+        menu = graph_menu.addMenu("&Layout")
+        menu.setToolTipsVisible(True)
+        menu.addActions([a("layout.new"), a("layout.rename")])
+        menu.addSeparator()
+        menu.addActions([a("layout.page"), a("layout.page_setup")])
+        menu.addSeparator()
+        menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
+        menu.addActions([a("layout.go_to_graph"), a("layout.remove_panels")])
+        menu.addSeparator()
+        menu.addAction(a("layout.delete"))
 
     # --- documents --------------------------------------------------------------------
 
@@ -1061,6 +1129,7 @@ class MainWindow(QMainWindow):
         tab.manage_constants_requested.connect(self.show_constants)
         tab.analysis_used.connect(self.settings.add_recent_analysis)
         tab.state_changed.connect(functools.partial(self._on_tab_state_changed, tab))
+        tab.set_layout_actions(layout_actions(self.registry))
         tab.graph_panel.set_toolbar_actions(graph_panel_actions(self.registry))
         tab.results_panel.set_toolbar_actions(results_panel_actions(self.registry))
         tab.results_panel.menu_actions = [self.registry.action("analyze.make_constant")]
@@ -1358,8 +1427,8 @@ class MainWindow(QMainWindow):
 
         def call() -> None:
             tab = self.current_tab
-            if tab is not None and tab.table_view is not None:
-                method(tab.table_view, *args)
+            if tab is not None and tab.shown_table_view is not None:
+                method(tab.shown_table_view, *args)
 
         return call
 
@@ -1414,6 +1483,15 @@ class MainWindow(QMainWindow):
 
     def _align_call(self, how: Align) -> Callable[[], None]:
         return self._tab_call(functools.partial(DocumentTab.align_annotations, how=how))
+
+    def show_page_menu(self) -> None:
+        """Open the page size menu under its button (or at the pointer)."""
+        toolbar = self.layout_toolbar
+        button = toolbar.widgetForAction(self.registry.action("layout.page")) if toolbar else None
+        if isinstance(button, QToolButton) and button.isVisible():
+            button.showMenu()
+        else:
+            self.page_menu.popup(QCursor.pos())
 
     def show_annotate_menu(self) -> None:
         """Open the annotations menu under the panel's button (or at the pointer)."""
@@ -1595,10 +1673,11 @@ class MainWindow(QMainWindow):
         for action_id in ("file.save", "file.save_as", "file.close"):
             a(action_id).setEnabled(tab is not None)
             reasons[action_id] = NO_PROJECT
-        has_table = tab is not None and tab.table_view is not None
+        has_table = tab is not None and tab.shown_table_view is not None
         if self._table_actions_created:
             self._update_table_tab_actions(tab, reasons)
             self._update_table_actions(tab, reasons)
+            self._update_layout_actions(tab, reasons)
         stack = tab.document.undo_stack if tab is not None else None
         reasons["edit.undo"] = NOTHING_TO_UNDO if stack is not None else NO_PROJECT
         reasons["edit.redo"] = NOTHING_TO_REDO if stack is not None else NO_PROJECT
@@ -1617,26 +1696,36 @@ class MainWindow(QMainWindow):
             self.setWindowFilePath(str(tab.path) if tab.path else "")
         if self.table_toolbar is not None:
             self.table_toolbar.setVisible(has_table)
+        if self.layout_toolbar is not None:
+            self.layout_toolbar.setVisible(tab is not None and tab.current_layout_id is not None)
         set_tooltips(self.registry, reasons)
 
     def _update_table_tab_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """Enable New table, Rename table, Close table, Next / Previous table and Move
         table left / right, and say why when they are not."""
         a = self.registry.action
-        for action_id in ("table.new", "table.rename"):
-            a(action_id).setEnabled(tab is not None)
-            reasons[action_id] = NO_PROJECT
+        on_layout = tab is not None and tab.current_layout_id is not None
+        a("table.new").setEnabled(tab is not None)
+        a("table.rename").setEnabled(tab is not None and not on_layout)
+        reasons["table.new"] = NO_PROJECT
+        reasons["table.rename"] = NO_TABLE if on_layout else NO_PROJECT
         tables = tab.document.tables if tab is not None else []
         selected = tab.current_table_id if tab is not None else None
         # -1 while the selected table is being removed (before the tab selects another)
         index = next((i for i, t in enumerate(tables) if t.id == selected), -1)
+        ids = tab.tab_ids() if tab is not None else []
+        shown = tab.current_tab_id if tab is not None else None
+        at = ids.index(shown) if shown in ids else -1
         states = {
             "table.close": (len(tables) > 1, LAST_TABLE),
-            "table.next": (0 <= index < len(tables) - 1, LAST_TABLE_SELECTED),
-            "table.previous": (index > 0, FIRST_TABLE_SELECTED),
+            "table.next": (0 <= at < len(ids) - 1, LAST_TAB_SELECTED),
+            "table.previous": (at > 0, FIRST_TAB_SELECTED),
             "table.move_table_left": (index > 0, FIRST_TABLE_SELECTED),
             "table.move_table_right": (0 <= index < len(tables) - 1, LAST_TABLE_SELECTED),
         }
+        if on_layout:
+            for action_id in ("table.close", "table.move_table_left", "table.move_table_right"):
+                states[action_id] = (False, NO_TABLE)
         for action_id, (enabled, reason) in states.items():
             action = a(action_id)
             action.setEnabled(enabled)
@@ -1648,7 +1737,7 @@ class MainWindow(QMainWindow):
         from curvis.charts.builder import family_problem
 
         a = self.registry.action
-        view = tab.table_view if tab is not None else None
+        view = tab.shown_table_view if tab is not None else None
         for action_id in TABLE_ACTIONS:
             a(action_id).setEnabled(view is not None)
             reasons[action_id] = NO_TABLE
@@ -1681,6 +1770,7 @@ class MainWindow(QMainWindow):
             action.setEnabled(alignable)
             # Menus and palette only (no toolbar button): the tooltip says why it is off.
             action.setToolTip("" if alignable else NOTHING_TO_ALIGN)
+            reasons[action_id] = NOTHING_TO_ALIGN
         listed = False
         if has_graph and tab is not None:
             graphs = (g for g in tab.document.graphs if g.id == tab.current_graph_id)
@@ -1720,6 +1810,37 @@ class MainWindow(QMainWindow):
             label = f"&{family.label}"
             action.setText(label if problem is None else f"{label}\t{problem}")
             reasons[action_id] = problem or ""
+
+    def _update_layout_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
+        """Enable the layout actions, and while a layout is shown those of its graphs, and
+        say why when they are not."""
+        a = self.registry.action
+        a("layout.new").setEnabled(tab is not None)
+        layout = tab.current_layout if tab is not None else None
+        chosen = tab.selected_panel_count if tab is not None and layout is not None else 0
+        states = dict.fromkeys(LAYOUT_ACTIONS, (layout is not None, NO_LAYOUT))
+        states |= dict.fromkeys(DISTRIBUTE_ACTIONS, (chosen > 2, THREE_PANELS))
+        states["layout.go_to_graph"] = (chosen == 1, ONE_PANEL)
+        states["layout.remove_panels"] = (chosen > 0, NO_PANEL)
+        page = a("layout.page")
+        page.setIconText(page_label(layout.page_size) if layout is not None else "Page size")
+        for action_id, size in PAGE_ACTIONS.items():
+            states[action_id] = (layout is not None, NO_LAYOUT)
+            a(action_id).setChecked(layout is not None and layout.page_size is size)
+        if tab is not None and layout is not None:
+            states |= dict.fromkeys(ALIGN_ACTIONS, (chosen > 1, TWO_PANELS))
+            states["graph.format"] = (chosen == 1, ONE_PANEL)
+            others = len(tab.document.graphs) > 1 or tab.document.styles or self.settings.styles
+            states["graph.match_style"] = (
+                bool(layout.panels and others),
+                NOTHING_TO_MATCH if layout.panels else NOTHING_ON_LAYOUT,
+            )
+            for action_id in ("view.next_pane", "view.previous_pane"):
+                a(action_id).setEnabled(True)
+        for action_id, (enabled, reason) in states.items():
+            a(action_id).setEnabled(enabled)
+            a(action_id).setToolTip("" if enabled else reason)
+            reasons[action_id] = reason
 
     def _update_fit_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """*Plot residuals* needs a curve fit shown in the Results panel, and *Write

@@ -218,7 +218,7 @@ Mockup: `docs/mockups/toolbars.html`.
 - **Two toolbars in one row** under the menu bar: the **main toolbar** (New project, Open
   project, Save project, Undo, Redo), then the **table toolbar** (Import data, Add column,
   Group as replicates, Set category, Calculate, Plot, Analyze). The table toolbar shows while a
-  table is shown; the main toolbar always shows. They are fixed in place (not movable or
+  table is shown, and the layout toolbar (section 14) in its place while a layout is; the main toolbar always shows. They are fixed in place (not movable or
   floating).
 - **Every button is a registered action** (`ActionRegistry`): the same `QAction` as the menu
   item and the command palette entry. No action exists only in a toolbar.
@@ -341,7 +341,11 @@ Mockup: `docs/mockups/table-tabs.html`.
 - **Renaming and order.** Double-click a tab to rename it in place: Enter keeps the name, Esc
   cancels, and a name already used keeps the old name and says so in the status bar. The
   context menu has *Rename*, *Close table…* and *New table*. Tabs can be dragged to reorder.
-- **Keyboard.** Ctrl+Page Down and Ctrl+Page Up select the next and previous table.
+- **Layouts** (since 1.7, section 14) are tabs after the tables, with the layout icon before
+  the name. They are renamed as tables are, stay in the order they were made, and
+  always come after the tables. The context menu has *Delete layout…* for *Close table…*, and
+  every tab's menu also has *New layout*.
+- **Keyboard.** Ctrl+Page Down and Ctrl+Page Up select the next and previous tab.
 
 ## 9. Renaming in the column header
 
@@ -514,3 +518,29 @@ Mockup: `docs/mockups/match-style.html`. A workbench dialog (section 1) without 
   and *All projects (Settings)*. A name used in that place asks to replace it.
 - **Icon** (`match_style.svg`): a stamp tilted clockwise (object) above the imprint of three
   bars on a baseline, tallest at the left (action).
+
+## 14. Layouts
+
+A layout fills the project tab: the page at the left (stretch 1), its side panel at the right,
+with a splitter between them. The table, Results and Graph panels are hidden, and table actions
+are disabled with a reason.
+
+- **Layout toolbar**: the page size with a menu (*Single column* … *Custom*, the present one
+  checked, then *Page setup…*) and *Match style*.
+- **Page.** White in both themes, as large as fits with 24 px around it, on a `Window` darkened
+  by 8 %. An empty page says how to start. A selected panel has a 1.5 px `Highlight` outline, and
+  handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
+  thin lines show what it snapped to (6 px reach).
+- **Side panel.** *Graphs* with a filter beside it, then a list of cards by table: a picture,
+  the name, and “On this page” in `PlaceholderText`. A card is dragged onto the page; Enter or a
+  double-click puts it in the first free place. Under it is what is selected: one panel has *X*,
+  *Y*, *Width* and *Height* in mm, *Format graph*, *Go to graph* and *Remove from layout*;
+  several have *Align* and *Distribute* (icon buttons, tooltip with the name) and *Remove from
+  layout*.
+- **Feedback.** A note at the bottom of the side panel says when panels reach past the page.
+  Every change is one undo step named after it (“Move 2 panels”).
+- **Keyboard.** Arrows move the selection 1 mm (Shift: 10 mm), Tab selects the next panel, Enter
+  opens the Format dialog, Delete removes, Ctrl+A selects all, Esc none, F6 goes between the
+  page and the side panel.
+- **Drawing.** Each panel is drawn by itself, so an edit redraws only the panels it changes, one
+  after another. Until the new one is there a panel keeps its last image.

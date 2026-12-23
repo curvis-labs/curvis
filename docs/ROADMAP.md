@@ -431,7 +431,7 @@ A new document type that puts several graphs on one page for a figure.
 - Text and the annotations from step 10.3 can be placed on the layout.
 
 **Done when**
-- [ ] A layout with four graphs from different tables can be built, saved and reopened.
+- [x] A layout with four graphs from different tables can be built, saved and reopened.
 - [ ] Changing data updates the layout within the redraw benchmark target.
 
 **Decided (Dec 23, 2026)**
@@ -445,7 +445,7 @@ A new document type that puts several graphs on one page for a figure.
 
 **Built in five parts**
 - [x] The layout in the project and its commands (projects are saved in format 34).
-- [ ] The page and the side panel.
+- [x] The page and the side panel.
 - [ ] Letters and annotations.
 - [ ] Images.
 - [ ] Graphs from other projects.

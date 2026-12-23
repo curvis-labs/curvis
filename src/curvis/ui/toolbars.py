@@ -2,7 +2,8 @@
 ``docs/mockups/toolbars.html``).
 
 - Both sit in one row under the menu bar, fixed in place. The main toolbar always
-  shows; the table toolbar shows while a table is shown.
+  shows; the table toolbar shows while a table is shown, and the layout toolbar while a
+  layout is.
 - Every button is a registered action (the same ``QAction`` as the menu item and the
   command palette entry); this module only places them.
 - Main toolbar: icons only, the tooltip gives the name and shortcut. Table toolbar:
@@ -27,9 +28,11 @@ from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
 
 __all__ = [
     "BUTTON_HEIGHT",
+    "build_layout_toolbar",
     "build_main_toolbar",
     "build_table_toolbar",
     "graph_panel_actions",
+    "layout_actions",
     "results_panel_actions",
     "set_tooltips",
 ]
@@ -64,6 +67,25 @@ TABLE_BUTTONS: tuple[Button | None, ...] = (
     Button("graph.plot", "plot"),
     Button("analyze.analyze", "analyze"),
 )
+LAYOUT_BUTTONS: tuple[Button | None, ...] = (
+    Button("layout.page", "page_setup"),
+    SEPARATOR,
+    Button("graph.match_style", "match_style", "Match style"),
+)
+"""The layout toolbar, in place of the table toolbar while a layout is shown."""
+LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
+    Button("graph.align.left", "align_left"),
+    Button("graph.align.center", "align_center"),
+    Button("graph.align.right", "align_right"),
+    Button("graph.align.top", "align_top"),
+    Button("graph.align.middle", "align_middle"),
+    Button("graph.align.bottom", "align_bottom"),
+    Button("layout.distribute.horizontal", "distribute_horizontally"),
+    Button("layout.distribute.vertical", "distribute_vertically"),
+    Button("layout.go_to_graph", "go_to_graph"),
+    Button("layout.remove_panels", "remove_panel"),
+)
+"""The buttons in the side panel of a layout (with *Format graph*)."""
 GRAPH_BUTTONS: tuple[Button, ...] = (
     Button("graph.type", "graph_type", "Change graph type"),
     Button("graph.comparisons", "comparisons", "Show comparisons"),
@@ -151,6 +173,23 @@ def build_table_toolbar(window: QMainWindow, registry: ActionRegistry) -> QToolB
     return table
 
 
+def build_layout_toolbar(window: QMainWindow, registry: ActionRegistry) -> QToolBar:
+    """Add the layout toolbar to ``window``, in the main toolbar's row."""
+    toolbar = _make_toolbar(window, "Layout toolbar", "layoutToolbar")
+    _fill(toolbar, registry, LAYOUT_BUTTONS, Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+    window.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
+    return toolbar
+
+
+def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
+    """The actions a layout shows in its side panel and menus, by id, with their icons."""
+    for button in LAYOUT_PANEL_BUTTONS:
+        registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
+    ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
+    ids += ["graph.format", "graph.match_style", "layout.page_setup"]
+    return {action_id: registry.action(action_id) for action_id in ids}
+
+
 def graph_panel_actions(registry: ActionRegistry) -> list[QAction]:
     """The Graph panel toolbar's actions, with their icons."""
     return _panel_actions(registry, GRAPH_BUTTONS)
@@ -173,7 +212,14 @@ def _panel_actions(registry: ActionRegistry, buttons: tuple[Button, ...]) -> lis
 
 def toolbar_buttons() -> dict[str, Button]:
     """Every toolbar button by action id."""
-    buttons = (*MAIN_BUTTONS, *TABLE_BUTTONS, *GRAPH_BUTTONS, *RESULTS_BUTTONS)
+    buttons = (
+        *MAIN_BUTTONS,
+        *TABLE_BUTTONS,
+        *LAYOUT_BUTTONS,
+        *LAYOUT_PANEL_BUTTONS,
+        *GRAPH_BUTTONS,
+        *RESULTS_BUTTONS,
+    )
     return {b.action_id: b for b in buttons if b is not None}
 
 

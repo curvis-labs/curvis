@@ -1,0 +1,276 @@
+"""A layout as it fills the project tab: the page and, beside it, the side panel
+(docs/DESIGN.md, section 14).
+
+It follows the document: the page shows the layout as it is after every command, and draws
+a graph again when the graph engine has new plot data for it. What the user does on the
+page or in the panel becomes a command here. Made when the first layout is shown, so that a
+project without layouts opens as fast as before.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
+
+from curvis.charts.annotations import Align
+from curvis.charts.arrange import Direction, aligned, distributed, free_place
+from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, Panel
+from curvis.charts.render_qt.layout_view import LayoutView, Source
+from curvis.core import (
+    Command,
+    CommandError,
+    Document,
+    add_panels,
+    graph_name,
+    remove_panels,
+    set_panels,
+)
+from curvis.ui.layout_panel import ALIGN_IDS, DISTRIBUTE_IDS, LayoutPanel
+
+if TYPE_CHECKING:
+    from curvis.compute.graph_engine import GraphEngine
+
+PANEL_WIDTH = 290
+"""Starting width of the side panel."""
+NEW_PANEL_MM = 88.0
+"""A new panel is at most this wide: two fit beside each other on a double column."""
+
+
+def off_page_note(layout: LayoutSpec) -> str:
+    """What to say when panels reach past the page, or ""."""
+    n = len(layout.off_page)
+    if not n:
+        return ""
+    what = "1 panel reaches" if n == 1 else f"{n} panels reach"
+    return f"{what} past the page. Move or resize {'it' if n == 1 else 'them'}."
+
+
+def new_panel_size(layout: LayoutSpec, aspect: float) -> tuple[float, float]:
+    """The size in mm of a new panel for a graph with this ``aspect`` (width by height)."""
+    width = min(NEW_PANEL_MM, layout.width)
+    height = width / aspect
+    if height > layout.height:
+        width, height = layout.height * aspect, layout.height
+    return max(width, MIN_PANEL_MM), max(height, MIN_PANEL_MM)
+
+
+class LayoutPage(QWidget):
+    """The page and the side panel of the layout shown."""
+
+    message = Signal(str)
+    state_changed = Signal()
+    """Other panels are selected."""
+    format_requested = Signal(str, object, object)
+    """(graph id, ChartPart or None, sources of the series pointed at)"""
+
+    def __init__(
+        self,
+        document: Document,
+        engine: GraphEngine | None,
+        execute: Callable[[Command], bool],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.document = document
+        self.engine = engine
+        self._execute = execute
+        self._layout_id: str | None = None
+        self._actions: Mapping[str, QAction] = {}
+        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter.setChildrenCollapsible(False)
+        self.view = LayoutView(self._source, self._new_size, self.splitter)
+        self.panel = LayoutPanel(document, self._source, self.splitter)
+        self.panel.setMinimumWidth(250)
+        self.splitter.addWidget(self.view)
+        self.splitter.addWidget(self.panel)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
+        self.splitter.setSizes([max(400, self.width()), PANEL_WIDTH])
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.splitter)
+        self.view.selection_changed.connect(self._on_selection)
+        self.view.changed.connect(self.change_panels)
+        self.view.remove_requested.connect(self.remove)
+        self.view.dropped.connect(self.add_graph_at)
+        self.view.format_requested.connect(self.format_requested)
+        self.view.menu_requested.connect(self._show_menu)
+        self.panel.add_requested.connect(self.add_graph)
+        self.panel.changed.connect(self.change_panels)
+        if engine is not None:
+            engine.state_changed.connect(self._on_graph_state)
+
+    def set_actions(self, actions: Mapping[str, QAction]) -> None:
+        self._actions = actions
+        self.panel.set_actions(actions)
+
+    # --- what is shown -------------------------------------------------------------------
+
+    @property
+    def layout_spec(self) -> LayoutSpec | None:
+        """The layout shown, as it is in the document."""
+        return next((x for x in self.document.layouts if x.id == self._layout_id), None)
+
+    def show_layout(self, layout_id: str | None) -> None:
+        self._layout_id = layout_id
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Show the layout and the graphs as they are in the document now."""
+        layout = self.layout_spec
+        self.view.show_layout(layout)
+        if layout is None:
+            return
+        self.view.setAccessibleName(f"Layout {layout.name}")
+        self.panel.set_used(layout.graph_ids)
+        self.panel.show_note(off_page_note(layout))
+        self._on_selection()
+
+    def close_page(self) -> None:
+        """Let go of the graphs drawn (the tab is closing)."""
+        if self.engine is not None:
+            self.engine.state_changed.disconnect(self._on_graph_state)
+            self.engine = None
+        self.view.close_drawings()
+        self.panel.pictures.close()
+
+    def _source(self, graph_id: str) -> Source | None:
+        try:
+            spec = self.document.graph(graph_id)
+        except KeyError:
+            return None
+        if self.engine is None:
+            return Source(spec, None)
+        waiting = self.engine.is_stale(graph_id)
+        problem = self.engine.errors.get(graph_id, "")
+        return Source(spec, self.engine.data.get(graph_id), problem, waiting)
+
+    def _new_size(self, graph_id: str) -> tuple[float, float] | None:
+        layout = self.layout_spec
+        try:
+            graph = self.document.graph(graph_id)
+        except KeyError:
+            return None
+        return new_panel_size(layout, graph.aspect) if layout is not None else None
+
+    def _on_graph_state(self, graph_id: str) -> None:
+        if self._layout_id is not None and self.isVisible():
+            self.view.refresh(graph_id)
+            self.panel.refresh_pictures()
+
+    # --- the selection -------------------------------------------------------------------
+
+    @property
+    def selection(self) -> tuple[Panel, ...]:
+        return self.view.selection
+
+    @property
+    def selected_graph_id(self) -> str | None:
+        """The graph of the one panel selected."""
+        chosen = self.selection
+        return chosen[0].graph_id if len(chosen) == 1 else None
+
+    def _on_selection(self) -> None:
+        chosen = self.selection
+        name = ""
+        if len(chosen) == 1:
+            try:
+                name = graph_name(self.document, chosen[0].graph_id)
+            except KeyError:
+                return  # it is being removed
+        self.panel.show_selection(chosen, name)
+        text = name or (f"{len(chosen)} panels selected" if chosen else "")
+        self.view.setAccessibleDescription(text)
+        self.state_changed.emit()
+
+    # --- commands ------------------------------------------------------------------------
+
+    def _run(self, make: Callable[[str], Command]) -> bool:
+        """Run the command ``make`` gives for the layout shown. A refused one says why, and
+        the page shows the layout as it still is."""
+        if self._layout_id is None:
+            return False
+        try:
+            command = make(self._layout_id)
+        except CommandError as exc:
+            self.message.emit(str(exc))
+            self.refresh()
+            return False
+        done = self._execute(command)
+        if not done:
+            self.refresh()
+        return done
+
+    def add_graph(self, graph_id: str) -> bool:
+        """Put the graph in the first free place of the page."""
+        layout, size = self.layout_spec, self._new_size(graph_id)
+        if layout is None or size is None:
+            return False
+        return self.add_graph_at(graph_id, *free_place(layout, *size))
+
+    def add_graph_at(self, graph_id: str, x: float, y: float) -> bool:
+        """Put the graph on the page with its corner at ``x``, ``y`` mm, and select it."""
+        size = self._new_size(graph_id)
+        if size is None:
+            return False
+        panel = Panel(graph_id, x, y, *size)
+        done = self._run(lambda layout_id: add_panels(self.document, layout_id, [panel]))
+        if done:
+            self.view.select([panel.id])
+        return done
+
+    def change_panels(self, panels: Sequence[Panel], verb: str) -> bool:
+        return self._run(lambda layout_id: set_panels(self.document, layout_id, panels, verb))
+
+    def remove(self, panel_ids: Sequence[str] | None = None) -> bool:
+        """Take panels (default: those selected) off the page; their graphs stay."""
+        ids = tuple(p.id for p in self.selection) if panel_ids is None else tuple(panel_ids)
+        if not ids:
+            return False
+        return self._run(lambda layout_id: remove_panels(self.document, layout_id, ids))
+
+    def align(self, how: Align) -> bool:
+        """Line up the selected panels with each other."""
+        chosen = self.selection
+        new = aligned(chosen, how)
+        return len(chosen) > 1 and new != chosen and self.change_panels(new, "Align")
+
+    def distribute(self, way: Direction) -> bool:
+        """Make the gaps between the selected panels equal."""
+        chosen = self.selection
+        new = distributed(chosen, way)
+        return len(chosen) > 2 and new != chosen and self.change_panels(new, "Distribute")
+
+    # --- the menu ------------------------------------------------------------------------
+
+    def context_menu(self) -> QMenu:
+        """What can be done with the selected panels, or with the page."""
+        menu, a = QMenu(self), self._actions
+        menu.setToolTipsVisible(True)
+        chosen = self.selection
+        if len(chosen) == 1:
+            menu.addActions([a["graph.format"], a["layout.go_to_graph"]])
+        elif chosen:
+            align = menu.addMenu("&Align")
+            align.addActions([a[i] for i in ALIGN_IDS])
+            distribute = menu.addMenu("&Distribute")
+            distribute.addActions([a[i] for i in DISTRIBUTE_IDS])
+        else:
+            menu.addAction(a["layout.page_setup"])
+        menu.addAction(a["graph.match_style"])
+        if chosen:
+            menu.addSeparator()
+            menu.addAction(a["layout.remove_panels"])
+        return menu
+
+    def _show_menu(self, at: QPoint) -> None:
+        if self._actions:
+            self._exec_menu(self.context_menu(), at)
+
+    def _exec_menu(self, menu: QMenu, at: QPoint) -> None:
+        """Show ``menu`` (tests replace this)."""
+        menu.exec(at)

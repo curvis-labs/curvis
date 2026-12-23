@@ -1,0 +1,776 @@
+"""The page of a layout on screen: its graphs, and selecting, moving and resizing them
+(SPEC.md, Layouts).
+
+:class:`LayoutView` shows a :class:`~curvis.charts.layout.LayoutSpec`, zoomed to fit. Each
+panel is a graph drawn off screen at the size of the panel
+(:class:`~curvis.charts.render_qt.graph_image.GraphImage`), so its text keeps its size in
+points, and is drawn again only when its graph, its data or its size change. Graphs that
+change together are drawn one after another, each in its own turn of the event loop.
+
+The view changes nothing in the document: it says what the user did
+(:attr:`~LayoutView.changed`, :attr:`~LayoutView.remove_requested`, …) and the owner turns
+that into undoable commands. Until it shows the layout again
+(:meth:`~LayoutView.show_layout`), the view keeps the panels as the user left them.
+
+- **Mouse.** A click selects, with Shift or Ctrl it adds or takes out; a drag moves what is
+  selected, a drag on a handle resizes one panel, and a drag that starts beside the panels
+  selects those the rectangle touches (Shift: also). Panels snap (:mod:`curvis.charts.
+  arrange`). A double-click formats the graph.
+- **Keyboard.** Tab goes through the panels and then on to the next widget; the arrow keys
+  move by 1 mm (Shift: 10 mm), one undo step for as long as the key is down; Enter formats
+  the graph, Delete takes panels off the page, Ctrl+A selects all and Esc none.
+- **Drop.** A graph dragged from the list (:data:`GRAPH_MIME`) shows where it will go.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass, replace
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QFocusEvent,
+    QImage,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QPen,
+    QResizeEvent,
+)
+from PySide6.QtWidgets import QWidget
+
+from curvis.charts.annotations import Box
+from curvis.charts.arrange import (
+    Handle,
+    Place,
+    Snap,
+    around,
+    box_of,
+    moved,
+    reading_order,
+    resized,
+    snap_move,
+    snap_resize,
+    touched,
+)
+from curvis.charts.colors import CURVIS
+from curvis.charts.data import ChartData
+from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.render_qt.graph_image import GraphImage
+from curvis.charts.spec import ChartSpec
+
+GRAPH_MIME = "application/x-curvis-graph"
+"""What a graph dragged from the list carries: its id."""
+
+MARGIN_PX = 24
+"""Around the page."""
+MAX_ZOOM = 6.0
+"""Pixels per mm at most, so a small page does not fill a large window."""
+HANDLE_PX = 8.0
+SNAP_PX = 6.0
+"""An edge goes to a line this close, in pixels."""
+DRAG_PX = 3.0
+"""The pointer moves at least this far before a press becomes a drag."""
+STEP_MM, BIG_STEP_MM = 1.0, 10.0
+"""How far an arrow key moves panels, without and with Shift."""
+REZOOM_MS = 120
+"""Graphs are drawn again for a new size of the window when it has not changed this long."""
+EMPTY_PAGE = "Drag graphs here from the list, or pick one there and press Enter."
+
+_HANDLES: tuple[Handle, ...] = (
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+)
+_CURSORS = {
+    (-1, -1): Qt.CursorShape.SizeFDiagCursor,
+    (1, 1): Qt.CursorShape.SizeFDiagCursor,
+    (1, -1): Qt.CursorShape.SizeBDiagCursor,
+    (-1, 1): Qt.CursorShape.SizeBDiagCursor,
+    (0, -1): Qt.CursorShape.SizeVerCursor,
+    (0, 1): Qt.CursorShape.SizeVerCursor,
+    (-1, 0): Qt.CursorShape.SizeHorCursor,
+    (1, 0): Qt.CursorShape.SizeHorCursor,
+}
+_ARROWS = {
+    Qt.Key.Key_Left: (-1, 0),
+    Qt.Key.Key_Right: (1, 0),
+    Qt.Key.Key_Up: (0, -1),
+    Qt.Key.Key_Down: (0, 1),
+}
+_ENTER = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+_DELETE = (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
+_ADD = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
+_PLAIN = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
+
+
+@dataclass(frozen=True)
+class Source:
+    """What a panel draws: its graph and the latest plot data of it."""
+
+    spec: ChartSpec
+    data: ChartData | None
+    problem: str = ""
+    """Why there is no plot data."""
+    waiting: bool = False
+    """The plot data is out of date: what was drawn stays until the new data is there."""
+
+
+@dataclass
+class _Drag:
+    """What the pointer does between a press and its release."""
+
+    start: QPointF
+    panels: tuple[Panel, ...] = ()
+    """Those that are moved or resized, as they were (none: a rectangle is drawn)."""
+    handle: Handle | None = None
+    kept: frozenset[str] = frozenset()
+    """What stays selected while the rectangle is drawn."""
+    clicked: str = ""
+    """The panel to select alone if the pointer does not move."""
+    moving: bool = False
+
+
+class _Drawing:
+    """The image of one panel, and what it was drawn from."""
+
+    def __init__(self, view: LayoutView, panel_id: str) -> None:
+        self.graph = GraphImage(view)
+        self.graph.drawn.connect(lambda: view.panel_drawn(panel_id))
+        self.key: tuple[ChartSpec, ChartData | None, QSize] | None = None
+
+    def needs(self, spec: ChartSpec, data: ChartData | None, size: QSize) -> bool:
+        key = self.key
+        return key is None or key[1] is not data or key[2] != size or key[0] != spec
+
+
+class LayoutView(QWidget):
+    """A layout, with its panels to select, move and resize."""
+
+    selection_changed = Signal()
+    changed = Signal(object, str)
+    """(panels, "Move" or "Resize"): the panels with their ids were changed."""
+    remove_requested = Signal(object)
+    """(ids of panels)"""
+    dropped = Signal(str, float, float)
+    """(graph id, x, y): a graph was dropped with its corner here, in mm."""
+    format_requested = Signal(str, object, object)
+    """(graph id, ChartPart or None, sources of the series pointed at)"""
+    menu_requested = Signal(QPoint)
+    """(where, on the screen)"""
+
+    def __init__(
+        self,
+        source: Callable[[str], Source | None],
+        new_size: Callable[[str], tuple[float, float] | None],
+        parent: QWidget | None = None,
+    ) -> None:
+        """``source`` gives what a graph id draws, and ``new_size`` the size in mm its new
+        panel would have."""
+        super().__init__(parent)
+        self.setObjectName("layoutView")
+        self.setAccessibleName("Layout page")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)
+        self.setAcceptDrops(True)
+        self.setMinimumSize(200, 160)
+        self.layout_: LayoutSpec | None = None
+        self.zoom = 1.0
+        """Pixels per mm."""
+        self.redrawn = 0
+        """How many graphs were drawn (for the tests and benchmarks)."""
+        self._source = source
+        self._new_size = new_size
+        self._preview: dict[str, Panel] = {}
+        """Panels as the user has just left them."""
+        self._selected: frozenset[str] = frozenset()
+        self._drawings: dict[str, _Drawing] = {}
+        self._queue: list[str] = []
+        self._unsettled: list[str] = []
+        """Panels drawn once, to be checked when all of them show the new data."""
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._draw_next)
+        self._drag: _Drag | None = None
+        self._band: Box | None = None
+        self._nudge: tuple[tuple[Panel, ...], float, float] | None = None
+        self._ghost: tuple[str, Box] | None = None
+        self._snap = Snap()
+
+    # --- what is shown -------------------------------------------------------------------
+
+    def show_layout(self, layout: LayoutSpec | None) -> None:
+        """Show ``layout`` (None: nothing) as it is in the document."""
+        other = layout is None or self.layout_ is None or layout.id != self.layout_.id
+        self.layout_ = layout
+        self._preview = {}
+        self._drag = self._nudge = self._band = None
+        self._snap = Snap()
+        ids = {p.id for p in layout.panels} if layout is not None else set()
+        for panel_id in [i for i in self._drawings if i not in ids]:
+            self._drawings.pop(panel_id).graph.close()
+        self._queue = [i for i in self._queue if i in ids]
+        self._fit()
+        self.refresh()
+        kept = frozenset() if other else self._selected & ids
+        if kept != self._selected:
+            self._selected = kept
+            self.selection_changed.emit()
+        elif kept:
+            self.selection_changed.emit()  # their places can be others
+        self.update()
+
+    def refresh(self, graph_id: str | None = None) -> None:
+        """Draw the panels again whose graph, data or size changed (only those of
+        ``graph_id``, if given)."""
+        for panel in self.panels:
+            if graph_id is not None and panel.graph_id != graph_id:
+                continue
+            found = self._source(panel.graph_id)
+            if found is None:
+                continue
+            drawing = self._drawings.get(panel.id)
+            if found.waiting and (drawing is not None or found.data is None):
+                continue  # drawn when the new data is there
+            if panel.id not in self._queue and (
+                drawing is None or drawing.needs(found.spec, found.data, self._pixels(panel))
+            ):
+                self._queue.append(panel.id)
+        if (self._queue or self._unsettled) and not self._timer.isActive():
+            self._timer.start(0)
+
+    def close_drawings(self) -> None:
+        """Let go of the graphs drawn (the layout is not shown any more)."""
+        self._timer.stop()
+        self._queue = []
+        self._unsettled = []
+        for drawing in self._drawings.values():
+            drawing.graph.close()
+        self._drawings = {}
+
+    @property
+    def panels(self) -> tuple[Panel, ...]:
+        """The panels as they are shown, the last on top."""
+        if self.layout_ is None:
+            return ()
+        return tuple(self._preview.get(p.id, p) for p in self.layout_.panels)
+
+    @property
+    def is_drawn(self) -> bool:
+        """Whether every panel shows its graph as it is."""
+        return not self._queue and not self._unsettled and not self._timer.isActive()
+
+    def image_of(self, panel_id: str) -> QImage | None:
+        drawing = self._drawings.get(panel_id)
+        return drawing.graph.image if drawing is not None else None
+
+    # --- the selection -------------------------------------------------------------------
+
+    @property
+    def selection(self) -> tuple[Panel, ...]:
+        return tuple(p for p in self.panels if p.id in self._selected)
+
+    def select(self, panel_ids: Collection[str]) -> None:
+        ids = frozenset(panel_ids) & {p.id for p in self.panels}
+        if ids == self._selected:
+            return
+        self._finish_nudge()
+        self._selected = ids
+        self.selection_changed.emit()
+        self.update()
+
+    def select_all(self) -> None:
+        self.select([p.id for p in self.panels])
+
+    # --- where things are ----------------------------------------------------------------
+
+    def page_rect(self) -> QRectF:
+        """The page in this widget."""
+        if self.layout_ is None:
+            return QRectF()
+        width, height = self.layout_.width * self.zoom, self.layout_.height * self.zoom
+        return QRectF((self.width() - width) / 2, (self.height() - height) / 2, width, height)
+
+    def rect_of(self, box: Box) -> QRectF:
+        """``box`` (mm on the page) in this widget."""
+        page, zoom = self.page_rect(), self.zoom
+        return QRectF(
+            page.left() + box.left * zoom, page.top() + box.top * zoom, box.width * zoom,
+            box.height * zoom,
+        )  # fmt: skip
+
+    def to_page(self, position: QPointF) -> tuple[float, float]:
+        """A place in this widget in mm on the page."""
+        page = self.page_rect()
+        return (position.x() - page.left()) / self.zoom, (position.y() - page.top()) / self.zoom
+
+    def panel_at(self, position: QPointF) -> Panel | None:
+        point = self.to_page(position)
+        return next((p for p in reversed(self.panels) if box_of(p).contains(point)), None)
+
+    def handle_at(self, position: QPointF) -> Handle | None:
+        chosen = self.selection
+        if len(chosen) != 1:
+            return None
+        rects = self._handle_rects(chosen[0])
+        return next((h for h, r in rects if r.adjusted(-2, -2, 2, 2).contains(position)), None)
+
+    def _handle_rects(self, panel: Panel) -> list[tuple[Handle, QRectF]]:
+        rect, size = self.rect_of(box_of(panel)), HANDLE_PX
+        center = rect.center()
+        return [
+            (
+                (h, v),
+                QRectF(
+                    center.x() + h * rect.width() / 2 - size / 2,
+                    center.y() + v * rect.height() / 2 - size / 2,
+                    size,
+                    size,
+                ),
+            )
+            for h, v in _HANDLES
+        ]
+
+    def _fit(self) -> None:
+        if self.layout_ is None:
+            return
+        across = (self.width() - 2 * MARGIN_PX) / self.layout_.width
+        down = (self.height() - 2 * MARGIN_PX) / self.layout_.height
+        self.zoom = max(0.1, min(across, down, MAX_ZOOM))
+
+    def _place(self, panel: Panel) -> Place:
+        drawing = self._drawings.get(panel.id)
+        share = drawing.graph.plot if drawing is not None else None
+        if share is None:
+            return Place(box_of(panel))
+        w, h = panel.width, panel.height
+        plot = Box(
+            panel.x + share.left * w,
+            panel.y + share.top * h,
+            panel.x + share.right * w,
+            panel.y + share.bottom * h,
+        )
+        return Place(box_of(panel), plot)
+
+    # --- drawing the graphs --------------------------------------------------------------
+
+    def _pixels(self, panel: Panel) -> QSize:
+        scale = self.zoom * self.devicePixelRatioF()
+        return QSize(max(1, round(panel.width * scale)), max(1, round(panel.height * scale)))
+
+    def _draw_next(self) -> None:
+        """Draw the graph of the first panel waiting."""
+        panels = {p.id: p for p in self.panels}
+        while self._queue:
+            panel = panels.get(self._queue.pop(0))
+            found = self._source(panel.graph_id) if panel is not None else None
+            if panel is None or found is None:
+                continue
+            size = self._pixels(panel)
+            drawing = self._drawings.get(panel.id)
+            if drawing is None:
+                drawing = self._drawings[panel.id] = _Drawing(self, panel.id)
+            if not drawing.needs(found.spec, found.data, size):
+                continue
+            drawing.key = (found.spec, found.data, size)
+            cm = (panel.width / 10, panel.height / 10)
+            spec = replace(found.spec, aspect_ratio="custom", custom_size=cm)
+            self.redrawn += 1
+            drawing.graph.draw(spec, found.data, size, hold=True)
+            if panel.id not in self._unsettled:
+                self._unsettled.append(panel.id)
+            break
+        if self._queue:
+            self._timer.start(0)
+        elif not any(s.waiting for p in panels.values() if (s := self._source(p.graph_id))):
+            waiting, self._unsettled = self._unsettled, []
+            for panel_id in waiting:
+                if panel_id in self._drawings:
+                    self._drawings[panel_id].graph.settle()
+
+    def panel_drawn(self, panel_id: str) -> None:
+        panel = next((p for p in self.panels if p.id == panel_id), None)
+        if panel is not None:
+            self.update(self.rect_of(box_of(panel)).toAlignedRect().adjusted(-6, -6, 6, 6))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        zoom = self.zoom
+        self._fit()
+        if zoom == self.zoom or self.layout_ is None:
+            return
+        drawn = bool(self._drawings)
+        self.refresh()
+        if drawn:  # their images are stretched until the window keeps its size
+            self._timer.start(REZOOM_MS)
+
+    # --- painting ------------------------------------------------------------------------
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt API)
+        painter = QPainter(self)
+        palette = self.palette()
+        painter.fillRect(event.rect(), palette.color(QPalette.ColorRole.Window).darker(108))
+        layout = self.layout_
+        if layout is None:
+            return
+        page = self.page_rect()
+        painter.fillRect(page, QColor(CURVIS.page))
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 0))
+        painter.drawRect(page)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        panels = self.panels
+        if not panels and self._ghost is None:
+            painter.setPen(QColor(CURVIS.ink))
+            painter.drawText(
+                page.adjusted(12, 12, -12, -12),
+                int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap),
+                EMPTY_PAGE,
+            )
+        for panel in panels:
+            self._paint_panel(painter, panel, event.rect().toRectF())
+        self._paint_marks(painter)
+
+    def _paint_panel(self, painter: QPainter, panel: Panel, area: QRectF) -> None:
+        rect = self.rect_of(box_of(panel))
+        if not rect.intersects(area):
+            return
+        image = self.image_of(panel.id)
+        found = self._source(panel.graph_id)
+        if image is not None:
+            painter.drawImage(self._sharp(rect, image), image)
+        else:
+            painter.fillRect(rect, QColor(CURVIS.page))
+        if found is not None and found.problem:
+            painter.setPen(QColor(CURVIS.ink))
+            flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+            painter.drawText(rect.adjusted(8, 8, -8, -8), int(flags), found.problem)
+
+    def _sharp(self, rect: QRectF, image: QImage) -> QRectF:
+        """Where to draw ``image`` for ``rect``: on whole pixels when it has the size of the
+        panel, so that nothing is blurred."""
+        ratio = self.devicePixelRatioF()
+        width, height = image.width() / ratio, image.height() / ratio
+        if abs(width - rect.width()) > 1 or abs(height - rect.height()) > 1:
+            return rect  # stretched until it is drawn again
+        left, top = round(rect.left() * ratio) / ratio, round(rect.top() * ratio) / ratio
+        return QRectF(left, top, width, height)
+
+    def _paint_marks(self, painter: QPainter) -> None:
+        """The selection, the lines panels snap to, the rectangle and what is dragged in."""
+        highlight = self.palette().color(QPalette.ColorRole.Highlight)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        outline = QPen(highlight, 1.5)
+        chosen = self.selection
+        painter.setPen(outline)
+        for panel in chosen:
+            painter.drawRect(self.rect_of(box_of(panel)))
+        if len(chosen) == 1:
+            painter.setBrush(self.palette().color(QPalette.ColorRole.Base))
+            for _handle, rect in self._handle_rects(chosen[0]):
+                painter.drawRect(rect)
+        faint = QColor(highlight)
+        faint.setAlphaF(0.12)
+        painter.setBrush(faint)
+        if self._ghost is not None:
+            painter.setPen(outline)
+            painter.drawRect(self.rect_of(self._ghost[1]))
+        if self._band is not None:
+            painter.setPen(QPen(highlight, 1))
+            painter.drawRect(self.rect_of(self._band))
+        page = self.page_rect()
+        painter.setPen(QPen(self.palette().color(QPalette.ColorRole.BrightText), 1))
+        for x in self._snap.x_guides:
+            at = page.left() + x * self.zoom
+            painter.drawLine(QPointF(at, page.top()), QPointF(at, page.bottom()))
+        for y in self._snap.y_guides:
+            at = page.top() + y * self.zoom
+            painter.drawLine(QPointF(page.left(), at), QPointF(page.right(), at))
+
+    # --- the mouse -----------------------------------------------------------------------
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
+        if event.button() != Qt.MouseButton.LeftButton or self.layout_ is None:
+            return
+        self._finish_nudge()
+        at, add = event.position(), bool(event.modifiers() & _ADD)
+        handle = None if add else self.handle_at(at)
+        if handle is not None:
+            self._drag = _Drag(at, self.selection, handle)
+            return
+        panel = self.panel_at(at)
+        if panel is None:
+            kept = self._selected if add else frozenset()
+            self.select(kept)
+            self._drag = _Drag(at, kept=kept)
+            return
+        clicked = ""
+        if add:
+            self.select(self._selected ^ {panel.id})
+            if panel.id not in self._selected:
+                return
+        elif panel.id not in self._selected:
+            self.select([panel.id])
+        else:
+            clicked = panel.id
+        self._drag = _Drag(at, self.selection, clicked=clicked)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
+        drag = self._drag
+        if drag is None:
+            self._hover(event.position())
+            return
+        by = event.position() - drag.start
+        if not drag.moving and max(abs(by.x()), abs(by.y())) < DRAG_PX:
+            return
+        drag.moving = True
+        if not drag.panels:
+            self._band = Box.around([self.to_page(drag.start), self.to_page(event.position())])
+            self.select(drag.kept | {p.id for p in touched(self.panels, self._band)})
+        elif drag.handle is None:
+            self._move_to(drag.panels, by.x() / self.zoom, by.y() / self.zoom)
+        else:
+            self._resize_to(drag.panels[0], drag.handle, by.x() / self.zoom, by.y() / self.zoom)
+        self.update()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
+        drag = self._drag
+        if drag is None or event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._drag = self._band = None
+        self._snap = Snap()
+        self.update()
+        if not drag.moving:
+            if drag.clicked:
+                self.select([drag.clicked])
+        elif drag.panels:
+            self._send(drag.panels, "Move" if drag.handle is None else "Resize")
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
+        panel = self.panel_at(event.position())
+        if event.button() != Qt.MouseButton.LeftButton or panel is None:
+            return
+        self._drag = None
+        self.select([panel.id])
+        drawing = self._drawings.get(panel.id)
+        if drawing is None:
+            self.format_requested.emit(panel.graph_id, None, ())
+            return
+        x, y = self.to_page(event.position())
+        part, series = drawing.graph.part_at(
+            (x - panel.x) / panel.width, (y - panel.y) / panel.height
+        )
+        self.format_requested.emit(panel.graph_id, part, series)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
+        if event.reason() == QContextMenuEvent.Reason.Mouse:
+            panel = self.panel_at(QPointF(event.pos()))
+            if panel is None:
+                self.select([])
+            elif panel.id not in self._selected:
+                self.select([panel.id])
+            self.menu_requested.emit(event.globalPos())
+            return
+        chosen = self.selection
+        rect = self.rect_of(around(chosen)) if chosen else self.page_rect()
+        self.menu_requested.emit(self.mapToGlobal(rect.center().toPoint()))
+
+    def _hover(self, position: QPointF) -> None:
+        handle = self.handle_at(position)
+        if handle is not None:
+            self.setCursor(_CURSORS[handle])
+        elif self.panel_at(position) is not None:
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+        else:
+            self.unsetCursor()
+
+    def _others(self, ids: Collection[str]) -> list[Place]:
+        return [self._place(p) for p in self.panels if p.id not in ids]
+
+    def _page_size(self) -> tuple[float, float]:
+        assert self.layout_ is not None
+        return self.layout_.width, self.layout_.height
+
+    def _move_to(self, panels: Sequence[Panel], dx: float, dy: float) -> None:
+        place = self._place(panels[0]) if len(panels) == 1 else Place(around(panels))
+        if len(panels) == 1:  # its plot moves with it from where it started
+            now = next(p for p in self.panels if p.id == panels[0].id)
+            place = place.moved(panels[0].x - now.x, panels[0].y - now.y)
+            place = Place(box_of(panels[0]), place.plot)
+        others = self._others({p.id for p in panels})
+        self._snap = snap_move(place.moved(dx, dy), others, self._page_size(), SNAP_PX / self.zoom)
+        self._show(moved(panels, dx + self._snap.dx, dy + self._snap.dy))
+
+    def _resize_to(self, panel: Panel, handle: Handle, dx: float, dy: float) -> None:
+        new = resized(panel, handle, dx, dy)
+        self._snap = snap_resize(
+            self._place(new), handle, self._others({panel.id}), self._page_size(),
+            SNAP_PX / self.zoom,
+        )  # fmt: skip
+        self._show([resized(new, handle, self._snap.dx, self._snap.dy)])
+        self.refresh()
+
+    def _show(self, panels: Sequence[Panel]) -> None:
+        self._preview.update({p.id: p for p in panels})
+        self.selection_changed.emit()
+        self.update()
+
+    def _send(self, before: Sequence[Panel], verb: str) -> None:
+        now = tuple(p for p in self.panels if p.id in {b.id for b in before})
+        if set(now) != set(before):
+            self.changed.emit(now, verb)
+        else:
+            self._preview = {}
+
+    def cancel(self) -> bool:
+        """Put back what is being dragged; False if nothing is."""
+        if self._drag is None:
+            return False
+        self._drag = self._band = None
+        self._snap = Snap()
+        self._preview = {}
+        self.refresh()
+        self.selection_changed.emit()
+        self.update()
+        return True
+
+    # --- the keyboard --------------------------------------------------------------------
+
+    def event(self, event: QEvent) -> bool:
+        if (
+            event.type() == QEvent.Type.ShortcutOverride
+            and isinstance(event, QKeyEvent)
+            and self._wants(event)
+        ):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def _wants(self, event: QKeyEvent) -> bool:
+        if event.matches(QKeySequence.StandardKey.SelectAll):
+            return True
+        if event.modifiers() & ~_PLAIN:
+            return False
+        key = Qt.Key(event.key())
+        if key == Qt.Key.Key_Escape:
+            return self._drag is not None or bool(self._selected)
+        if key in _ENTER:
+            return len(self._selected) == 1
+        return bool(self._selected) and (key in _ARROWS or key in _DELETE)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
+        if not self._wants(event):
+            super().keyPressEvent(event)
+            return
+        key = Qt.Key(event.key())
+        if event.matches(QKeySequence.StandardKey.SelectAll):
+            self.select_all()
+        elif key == Qt.Key.Key_Escape:
+            if not self.cancel():
+                self.select([])
+        elif key in _ENTER:
+            self._finish_nudge()
+            self.format_requested.emit(self.selection[0].graph_id, None, ())
+        elif key in _DELETE:
+            self._finish_nudge()
+            self.remove_requested.emit(tuple(p.id for p in self.selection))
+        else:
+            big = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            step = BIG_STEP_MM if big else STEP_MM
+            dx, dy = _ARROWS[key]
+            start, x, y = self._nudge if self._nudge is not None else (self.selection, 0.0, 0.0)
+            self._nudge = (start, x + dx * step, y + dy * step)
+            self._show(moved(start, *self._nudge[1:]))
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
+        if not event.isAutoRepeat():
+            self._finish_nudge()
+        super().keyReleaseEvent(event)
+
+    def _finish_nudge(self) -> None:
+        nudge, self._nudge = self._nudge, None
+        if nudge is not None:
+            self._send(nudge[0], "Move")
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt API)
+        super().focusInEvent(event)
+        ids = [p.id for p in reading_order(self.panels)]
+        if event.reason() == Qt.FocusReason.TabFocusReason and ids and not self._selected:
+            self.select(ids[:1])
+        elif event.reason() == Qt.FocusReason.BacktabFocusReason and ids and not self._selected:
+            self.select(ids[-1:])
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt API)
+        self._finish_nudge()
+        super().focusOutEvent(event)
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802 (Qt API)
+        """Tab selects the next panel, and leaves the page after the last."""
+        ids = [p.id for p in reading_order(self.panels)]
+        chosen = [i for i in ids if i in self._selected]
+        if self.hasFocus() and chosen:
+            at = ids.index(chosen[-1] if forward else chosen[0]) + (1 if forward else -1)
+            if 0 <= at < len(ids):
+                self.select([ids[at]])
+                return True
+        return super().focusNextPrevChild(forward)
+
+    # --- dropping a graph ----------------------------------------------------------------
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802 (Qt API)
+        if self.layout_ is not None and event.mimeData().hasFormat(GRAPH_MIME):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802 (Qt API)
+        graph_id = bytes(event.mimeData().data(GRAPH_MIME).data()).decode()
+        self._hold(graph_id, event.position())
+        if self._ghost is not None:
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802 (Qt API)
+        self._let_go()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802 (Qt API)
+        graph_id = bytes(event.mimeData().data(GRAPH_MIME).data()).decode()
+        self._hold(graph_id, event.position())
+        ghost = self._ghost
+        self._let_go()
+        if ghost is not None:
+            event.acceptProposedAction()
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self.dropped.emit(graph_id, ghost[1].left, ghost[1].top)
+
+    def _hold(self, graph_id: str, position: QPointF) -> None:
+        """Show where the graph goes if it is dropped now: with its middle under the
+        pointer, snapped."""
+        size = self._new_size(graph_id)
+        self._ghost = None
+        self._snap = Snap()
+        if size is not None and self.page_rect().contains(position):
+            x, y = self.to_page(position)
+            place = Place(Box(x - size[0] / 2, y - size[1] / 2, x + size[0] / 2, y + size[1] / 2))
+            self._snap = snap_move(place, self._others(()), self._page_size(), SNAP_PX / self.zoom)
+            self._ghost = (graph_id, place.moved(self._snap.dx, self._snap.dy).box)
+        self.update()
+
+    def _let_go(self) -> None:
+        self._ghost = None
+        self._snap = Snap()
+        self.update()

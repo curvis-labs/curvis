@@ -127,9 +127,10 @@ def free_place(layout: LayoutSpec, width: float, height: float) -> tuple[float, 
     """Where a new panel of this size goes: the first room free on the page, row by row,
     :data:`GAP_MM` from the panels before it or, if it only fits so, right against them.
     The middle of the page when there is no room."""
-    for gap in (GAP_MM, 0.0):
-        xs = sorted({0.0, *(p.right + gap for p in layout.panels)})
-        ys = sorted({0.0, *(p.bottom + gap for p in layout.panels)})
+    # A row that only fits without a gap above it keeps the gaps beside its panels.
+    for across, down in ((GAP_MM, GAP_MM), (GAP_MM, 0.0), (0.0, GAP_MM), (0.0, 0.0)):
+        xs = sorted({0.0, *(p.right + across for p in layout.panels)})
+        ys = sorted({0.0, *(p.bottom + down for p in layout.panels)})
         for y in ys:
             for x in xs:
                 place = Box(x, y, x + width, y + height)
