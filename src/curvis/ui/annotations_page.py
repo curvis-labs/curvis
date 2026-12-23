@@ -113,7 +113,9 @@ class AnnotationsPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._build_list(), 1)
         self.options = self._build_options()
-        self.options.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        # Not Fixed: that is the height with the note on one line, and with a wide font it
+        # wraps. The list takes what is left.
+        self.options.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         layout.addWidget(self.options)
         self.load()
 

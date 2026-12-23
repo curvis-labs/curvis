@@ -1541,3 +1541,18 @@ def test_an_annotation_can_be_added_once_the_axes_are_known(qtbot: QtBot, contex
     assert page.add_button.isEnabled()
     page.add(AnnotationKind.LINE)
     assert 10 < dialog.spec.annotations[0].y < 60  # in the middle of the data
+
+
+def test_annotation_options_keep_their_height_when_the_note_wraps(
+    qtbot: QtBot, context: Context
+) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.set_section(ANNOTATIONS)
+    page = dialog.annotations_page
+    for kind in AnnotationKind:  # a wide system font wraps the note under the options
+        page.add(kind)
+        page.note.setText("A note that is too long for one line under the options. " * 3)
+        lines = page.note.fontMetrics().height()
+        qtbot.waitUntil(lambda lines=lines: page.note.height() > 2 * lines, timeout=1000)
+        assert page.options.height() >= page.options.heightForWidth(page.options.width())
+        assert page.place[0].height() >= page.place[0].minimumSizeHint().height()
