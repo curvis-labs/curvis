@@ -446,7 +446,7 @@ A new document type that puts several graphs on one page for a figure.
 **Built in five parts**
 - [x] The layout in the project and its commands (projects are saved in format 34).
 - [x] The page and the side panel.
-- [ ] Letters and annotations.
+- [x] Letters and annotations.
 - [ ] Images.
 - [ ] Graphs from other projects.
 

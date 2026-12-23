@@ -41,7 +41,8 @@ version opens in every later version.
   menus). Drag graphs from the side panel, then move, resize, align and distribute them, with
   the mouse, the keyboard or in millimeters. Each graph is redrawn at the size of its panel, so
   its text keeps its size, and it follows the data. Pages are 85 or 180 mm wide, A4, Letter or
-  your own size.
+  your own size. Panels are lettered A, a or (a) by their place, and texts, arrows, lines and
+  rectangles can be drawn over the page, with calculated values in the texts.
 - **Second Y axis**: on scatter and line graphs, put a series on a right-hand Y axis with
   *Y axis* in the Format dialog (Series), to show two measurements with different units
   together. The right axis has its own title, range, scale, ticks, number format and break,
