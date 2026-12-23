@@ -195,6 +195,8 @@ def test_new_panels_go_where_there_is_room() -> None:
         assert place == want
         layout = layout.with_panels([panel(*place, width, 50)])
     assert free_place(layout, 90, 50) == (45, 35)  # full: the middle
+    tight = LayoutSpec("F", panels=(panel(0, 0, 180, 58),))
+    assert free_place(tight, 88, 60) == (0, 58)  # no room for the gap
 
 
 # --- snapping and resizing ---------------------------------------------------------------

@@ -124,19 +124,21 @@ def distributed(panels: Sequence[Panel], way: Direction) -> tuple[Panel, ...]:
 
 
 def free_place(layout: LayoutSpec, width: float, height: float) -> tuple[float, float]:
-    """Where a new panel of this size goes: the first room free on the page, row by row, or
-    the middle of the page when there is none."""
-    xs = sorted({0.0, *(p.right + GAP_MM for p in layout.panels)})
-    ys = sorted({0.0, *(p.bottom + GAP_MM for p in layout.panels)})
-    for y in ys:
-        for x in xs:
-            place = Box(x, y, x + width, y + height)
-            if (
-                place.right <= layout.width + SLACK_MM
-                and place.bottom <= layout.height + SLACK_MM
-                and not touched(layout.panels, place)
-            ):
-                return x, y
+    """Where a new panel of this size goes: the first room free on the page, row by row,
+    :data:`GAP_MM` from the panels before it or, if it only fits so, right against them.
+    The middle of the page when there is no room."""
+    for gap in (GAP_MM, 0.0):
+        xs = sorted({0.0, *(p.right + gap for p in layout.panels)})
+        ys = sorted({0.0, *(p.bottom + gap for p in layout.panels)})
+        for y in ys:
+            for x in xs:
+                place = Box(x, y, x + width, y + height)
+                if (
+                    place.right <= layout.width + SLACK_MM
+                    and place.bottom <= layout.height + SLACK_MM
+                    and not touched(layout.panels, place)
+                ):
+                    return x, y
     return max(0.0, (layout.width - width) / 2), max(0.0, (layout.height - height) / 2)
 
 
