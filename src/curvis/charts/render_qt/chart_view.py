@@ -1261,6 +1261,11 @@ class ChartView(QWidget):
                 return
         self._redraw()
 
+    def forget(self) -> None:
+        """Do not draw the graph shown again for a new size: another one comes next."""
+        self.spec = None
+        self._xy_parts = None
+
     def _layouts(
         self, spec: ChartSpec, data: ChartData | None
     ) -> tuple[AxesLayout, LegendLayout | None]:
