@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction
-from curvis.charts.layout import PageSize
+from curvis.charts.layout import LetterStyle, PageSize
 from curvis.charts.spec import AnnotationKind, ChartFamily, ChartVariant
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
@@ -187,17 +187,32 @@ ALIGN_ACTIONS = {
 """What lines up the selected annotations: with each other, or a single one in the plot."""
 NOTHING_TO_ALIGN = "Select an annotation on the graph first"
 TWO_PANELS = "Select two or more panels to align"
+NO_LETTERS = "The letters of this layout are off"
+ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
 ONE_PANEL = "Select one panel first"
 NOTHING_ON_LAYOUT = "Put a graph on the layout first"
-LAYOUT_ACTIONS = ("layout.rename", "layout.delete", "layout.page", "layout.page_setup")
+LAYOUT_ACTIONS = (
+    "layout.rename",
+    "layout.delete",
+    "layout.page",
+    "layout.page_setup",
+    "layout.letters",
+    "layout.annotate",
+    "layout.text",
+)
 """Actions that need a layout shown in the current tab."""
 PAGE_ACTIONS = {
     f"layout.page.{size.value}": size for size in PageSize if size is not PageSize.CUSTOM
 }
 """The page sizes of the *Page size* menu."""
+LETTER_ACTIONS = {
+    f"layout.letters.{style.value}": (style, "&None" if style is LetterStyle.NONE else style.label)
+    for style in LetterStyle
+}
+"""The styles of the *Letters* menu."""
 DISTRIBUTE_ACTIONS = {
     "layout.distribute.horizontal": (Direction.HORIZONTAL, "Distribute &horizontally"),
     "layout.distribute.vertical": (Direction.VERTICAL, "Distribute &vertically"),
@@ -932,10 +947,53 @@ class MainWindow(QMainWindow):
             ("layout.remove_panels", "Re&move from layout", DocumentTab.remove_selected_panels),
         ):
             r.register(action_id, text, self._tab_call(method), category="Layout")
+        r.register(
+            "layout.text",
+            "Letters and anno&tations…",
+            self._tab_call(DocumentTab.format_layout_text),
+            category="Layout",
+        )
+        letter = r.register(
+            "layout.letter_panels",
+            "&Letter the panel",
+            self._tab_call(DocumentTab.toggle_letters),
+            category="Layout",
+        )
+        letter.setCheckable(True)
+        letters = r.register(
+            "layout.letters",
+            "&Letters",
+            self._show_layout_menu("layout.letters"),
+            category="Layout",
+        )
+        self.letters_menu = QMenu("&Letters", self)
+        for action_id, (style, text) in LETTER_ACTIONS.items():
+            set_style = functools.partial(DocumentTab.set_letter_style, style=style)
+            action = r.register(action_id, text, self._tab_call(set_style), category="Letters")
+            action.setCheckable(True)
+            self.letters_menu.addAction(action)
+        self.letters_menu.addSeparator()
+        self.letters_menu.addAction(r.action("layout.text"))
+        letters.setMenu(self.letters_menu)
+        annotate = r.register(
+            "layout.annotate",
+            "&Annotate layout",
+            self._show_layout_menu("layout.annotate"),
+            category="Layout",
+        )
+        self.layout_annotate_menu = QMenu("&Annotate layout", self)
+        self.layout_annotate_menu.addActions(
+            [r.action(i) for i, (kind, _t) in ANNOTATE_ACTIONS.items() if kind.across is None]
+        )
+        self.layout_annotate_menu.addSeparator()
+        self.layout_annotate_menu.addAction(r.action("layout.text"))
+        annotate.setMenu(self.layout_annotate_menu)
         for action_id, (way, text) in DISTRIBUTE_ACTIONS.items():
             call = functools.partial(DocumentTab.distribute_panels, way=way)
             r.register(action_id, text, self._tab_call(call), category="Layout")
-        page = r.register("layout.page", "&Page size", self.show_page_menu, category="Layout")
+        page = r.register(
+            "layout.page", "&Page size", self._show_layout_menu("layout.page"), category="Layout"
+        )
         self.page_menu = QMenu("&Page size", self)
         for action_id, size in PAGE_ACTIONS.items():
             set_size = functools.partial(DocumentTab.set_page_size, size=size)
@@ -956,9 +1014,11 @@ class MainWindow(QMainWindow):
         menu.addActions([a("layout.new"), a("layout.rename")])
         menu.addSeparator()
         menu.addActions([a("layout.page"), a("layout.page_setup")])
+        menu.addActions([a("layout.letters"), a("layout.annotate")])
         menu.addSeparator()
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
-        menu.addActions([a("layout.go_to_graph"), a("layout.remove_panels")])
+        menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
+        menu.addAction(a("layout.remove_panels"))
         menu.addSeparator()
         menu.addAction(a("layout.delete"))
 
@@ -1484,14 +1544,19 @@ class MainWindow(QMainWindow):
     def _align_call(self, how: Align) -> Callable[[], None]:
         return self._tab_call(functools.partial(DocumentTab.align_annotations, how=how))
 
-    def show_page_menu(self) -> None:
-        """Open the page size menu under its button (or at the pointer)."""
-        toolbar = self.layout_toolbar
-        button = toolbar.widgetForAction(self.registry.action("layout.page")) if toolbar else None
-        if isinstance(button, QToolButton) and button.isVisible():
-            button.showMenu()
-        else:
-            self.page_menu.popup(QCursor.pos())
+    def _show_layout_menu(self, action_id: str) -> Callable[[], None]:
+        """Opens the menu of a button of the layout toolbar under it (or at the pointer)."""
+
+        def show() -> None:
+            toolbar, action = self.layout_toolbar, self.registry.action(action_id)
+            button = toolbar.widgetForAction(action) if toolbar else None
+            menu = action.menu()
+            if isinstance(button, QToolButton) and button.isVisible():
+                button.showMenu()
+            elif isinstance(menu, QMenu):
+                menu.popup(QCursor.pos())
+
+        return show
 
     def show_annotate_menu(self) -> None:
         """Open the annotations menu under the panel's button (or at the pointer)."""
@@ -1827,8 +1892,20 @@ class MainWindow(QMainWindow):
         for action_id, size in PAGE_ACTIONS.items():
             states[action_id] = (layout is not None, NO_LAYOUT)
             a(action_id).setChecked(layout is not None and layout.page_size is size)
+        for action_id, (style, _text) in LETTER_ACTIONS.items():
+            states[action_id] = (layout is not None, NO_LAYOUT)
+            a(action_id).setChecked(layout is not None and layout.letter_style is style)
+        off = layout is not None and layout.letter_style is LetterStyle.NONE
+        states["layout.letter_panels"] = (chosen > 0 and not off, NO_LETTERS if off else NO_PANEL)
+        a("layout.letter_panels").setChecked(tab is not None and tab.panels_lettered)
+        a("layout.letter_panels").setText(
+            "&Letter the panels" if chosen > 1 else "&Letter the panel"
+        )
         if tab is not None and layout is not None:
-            states |= dict.fromkeys(ALIGN_ACTIONS, (chosen > 1, TWO_PANELS))
+            annotated = tab.selected_layout_annotations
+            states |= dict.fromkeys(ALIGN_ACTIONS, (chosen > 1 or annotated > 0, TWO_PANELS))
+            for action_id, (kind, _text) in ANNOTATE_ACTIONS.items():
+                states[action_id] = (kind.across is None, ONLY_ON_GRAPHS)
             states["graph.format"] = (chosen == 1, ONE_PANEL)
             others = len(tab.document.graphs) > 1 or tab.document.styles or self.settings.styles
             states["graph.match_style"] = (

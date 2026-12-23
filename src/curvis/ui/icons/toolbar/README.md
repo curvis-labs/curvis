@@ -13,7 +13,8 @@ Each file uses two colours, which the app replaces with palette colours for the 
 | `#1d3557` navy, 1.5 px | the object's outline | `ButtonText` |
 | `#00a6a6` teal, 1.5 px | the action (plus, lid, arrow, data) | `Link` |
 
-Layouts (section 14): `layout` (their tabs), `page_setup` (the page size), `align_*` and
+Layouts (section 14): `layout` (their tabs), `page_setup` (the page size), `letters` (a panel
+and its letter A, the action), `align_*` and
 `distribute_*` (the line is the object, the panels the action), `go_to_graph` and
 `remove_panel`.
 

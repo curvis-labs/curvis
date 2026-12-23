@@ -70,6 +70,9 @@ TABLE_BUTTONS: tuple[Button | None, ...] = (
 LAYOUT_BUTTONS: tuple[Button | None, ...] = (
     Button("layout.page", "page_setup"),
     SEPARATOR,
+    Button("layout.letters", "letters", "Letters"),
+    Button("layout.annotate", "annotate", "Annotate"),
+    SEPARATOR,
     Button("graph.match_style", "match_style", "Match style"),
 )
 """The layout toolbar, in place of the table toolbar while a layout is shown."""
@@ -84,6 +87,7 @@ LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
     Button("layout.distribute.vertical", "distribute_vertically"),
     Button("layout.go_to_graph", "go_to_graph"),
     Button("layout.remove_panels", "remove_panel"),
+    Button("layout.letter_panels", "letters", "Letter"),
 )
 """The buttons in the side panel of a layout (with *Format graph*)."""
 GRAPH_BUTTONS: tuple[Button, ...] = (
@@ -186,7 +190,7 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
     for button in LAYOUT_PANEL_BUTTONS:
         registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
-    ids += ["graph.format", "graph.match_style", "layout.page_setup"]
+    ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
     return {action_id: registry.action(action_id) for action_id in ids}
 
 
