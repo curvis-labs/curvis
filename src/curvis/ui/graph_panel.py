@@ -85,8 +85,8 @@ class GraphPanel(QWidget):
     """(annotation, how: "Move", "Resize", "Change"): an annotation of the graph shown was
     added or changed."""
     annotation_deleted = Signal(str)
-    part_format_requested = Signal(object)
-    """(ChartPart): *Format …* in the graph's own menu."""
+    part_format_requested = Signal(object, object)
+    """(ChartPart, sources of the series pointed at): *Format …* in the graph's own menu."""
     annotation_format_requested = Signal(str)
     """(annotation id): *Format annotation…*, or a double-click on an arrow, line or
     rectangle."""
@@ -262,10 +262,13 @@ class GraphPanel(QWidget):
             menu.exec(self.combo.mapToGlobal(self.combo.rect().bottomLeft()))
             menu.deleteLater()
 
-    def chart_menu(self, part: ChartPart | None = None) -> QMenu | None:
+    def chart_menu(
+        self, part: ChartPart | None = None, series: tuple[str, ...] = ()
+    ) -> QMenu | None:
         """The graph's own menu: what can be done with the selected annotation, or *Format …*
-        for the ``part`` of the graph pointed at, and *Copy graph*, the registered action
-        (None before the window gives the panel its actions, with nothing to format)."""
+        for the ``part`` of the graph (and its ``series``) pointed at, and
+        *Copy graph*, the registered action (None before the window gives the panel its
+        actions, with nothing to format)."""
         annotation = self.annotations.selected if self.annotations is not None else None
         if self._copy_action is None and annotation is None and part is None:
             return None
@@ -273,7 +276,9 @@ class GraphPanel(QWidget):
         if annotation is not None:
             self._fill_annotation_menu(menu, annotation)
         elif part is not None:
-            menu.addAction(f"&Format {part.value}…", lambda: self.part_format_requested.emit(part))
+            menu.addAction(
+                f"&Format {part.value}…", lambda: self.part_format_requested.emit(part, series)
+            )
             menu.addSeparator()
         if self._copy_action is not None:
             menu.addAction(self._copy_action)
@@ -365,7 +370,12 @@ class GraphPanel(QWidget):
         if self.chart is None:
             return
         shown = self.current_id is not None and self.chart.spec is not None
-        menu = self.chart_menu(self.chart.part_at(QPointF(pos)) if shown else None)
+        at = QPointF(pos)
+        menu = (
+            self.chart_menu(self.chart.part_at(at), self.chart.series_at(at))
+            if shown
+            else self.chart_menu()
+        )
         if menu is not None:
             self._exec_menu(menu, self.chart.mapToGlobal(pos))
             menu.deleteLater()

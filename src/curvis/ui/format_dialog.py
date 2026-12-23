@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import (
     QAbstractItemModel,
     QEvent,
+    QItemSelectionModel,
     QModelIndex,
     QPersistentModelIndex,
     QRect,
@@ -1869,14 +1870,19 @@ class FormatDialog(QDialog):
         found = self.annotations_page.selected if self.marker.active else None
         self.marker.select(found.id if found is not None else "")
 
-    def show_part(self, part: ChartPart) -> None:
+    def show_part(self, part: ChartPart, series: Sequence[str] = ()) -> None:
         """Open on the options of what the user pointed at in the graph: the title, an axis,
-        or the series."""
+        or the series, with those whose sources are in ``series`` selected."""
         if part is ChartPart.TITLE:
             self.set_section(GRAPH)
             self.title_edit.setFocus()
         elif part is ChartPart.GRAPH:
             self.set_section(SERIES)
+            if any(s.source in series for s in self.spec.series):
+                self.select_series(series)
+                # The keyboard goes on from the one pointed at, and the list shows it.
+                first = self.series_list.selectedItems()[0]
+                self.series_list.setCurrentItem(first, QItemSelectionModel.SelectionFlag.NoUpdate)
             self.series_list.setFocus()
         else:
             self.axes_list.setCurrentRow(0 if part is ChartPart.X_AXIS else 1)

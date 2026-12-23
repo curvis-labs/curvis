@@ -271,7 +271,7 @@ Mockup: `docs/mockups/toolbars.html`.
   legend labels* in the Graph menu and the command palette opens the first.
   Right-clicking it offers *Format title…*, *Format X axis…*, *Format Y axis…* or *Format
   graph…* for what is under the pointer, which open the dialog on Graph, on that axis or on
-  Series, and *Copy graph*. All buttons are equally wide; one that opens a menu has a small
+  Series with the series under the pointer selected (8 px reach), and *Copy graph*. All buttons are equally wide; one that opens a menu has a small
   corner mark (4.5 px, `PlaceholderText`) at its lower right.
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do

@@ -111,7 +111,8 @@ An annotation is anchored to one of two things. Right-click it to switch:
 **Format graph…** (Ctrl+Shift+F, or double-click the graph) has five sections. The
 preview shows each change; **Apply** keeps them. Or right-click the part of the graph to
 change: **Format title…**, **Format X axis…**, **Format Y axis…** or **Format graph…** (the
-series) opens the dialog on those options.
+series) opens the dialog on those options. Right-click a point, line, bar or legend entry to
+open it with that series selected.
 
 **Graph**: the name (shown in the graph list), the title, the graph type (XY and bar graphs can change between the types of
 their family; survival and interaction graphs keep theirs), the page size (Tall 4 × 6 cm,

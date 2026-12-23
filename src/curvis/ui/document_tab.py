@@ -209,7 +209,9 @@ class DocumentTab(QWidget, StyleActions):
         self.graph_panel.label_requested.connect(self.edit_legend_label)
         self.graph_panel.annotation_changed.connect(self._set_annotation)
         self.graph_panel.annotation_deleted.connect(self._delete_annotation)
-        self.graph_panel.part_format_requested.connect(lambda part: self.format_graph(part=part))
+        self.graph_panel.part_format_requested.connect(
+            lambda part, series: self.format_graph(part=part, series=series)
+        )
         self.graph_panel.annotation_format_requested.connect(
             lambda annotation_id: self.format_graph(annotation=annotation_id)
         )
@@ -823,10 +825,11 @@ class DocumentTab(QWidget, StyleActions):
         graph_id: str | None = None,
         annotation: str = "",
         part: ChartPart | None = None,
+        series: tuple[str, ...] = (),
     ) -> bool:
         """Open the Format dialog for ``graph_id`` (default: the one shown), on its
-        annotation with the id ``annotation`` or on the options of ``part`` if given; Apply
-        stores the changes as one undo step."""
+        annotation with the id ``annotation`` or on the options of ``part`` (with ``series``
+        selected) if given; Apply stores the changes as one undo step."""
         from curvis.core import edit_graph
         from curvis.ui.format_dialog import FormatDialog
 
@@ -847,7 +850,7 @@ class DocumentTab(QWidget, StyleActions):
         if annotation:
             dialog.show_annotation(annotation)
         elif part is not None:
-            dialog.show_part(part)
+            dialog.show_part(part, series)
         try:
             if not self._exec_dialog(dialog) or not dialog.changed:
                 return False

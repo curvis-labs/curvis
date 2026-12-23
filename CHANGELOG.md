@@ -25,7 +25,7 @@ version opens in every later version.
   look. Projects are saved in format 29; older projects open unchanged.
 
 - **Right-click to format**: right-click the title, an axis or the graph to open the Format
-  dialog on those options.
+  dialog on those options, with the series you clicked selected.
 
 ### Fixed
 
