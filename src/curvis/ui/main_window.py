@@ -1457,10 +1457,18 @@ class MainWindow(QMainWindow):
         from curvis.ui.constants_dialog import ConstantsDialog
 
         tab = self.current_tab
-        dialog = ConstantsDialog(tab.document if tab else None, self.settings, self)
+        document = tab.document if tab else None
+        dialog = ConstantsDialog(
+            document, self.settings, self, tab.result_values() if tab else None
+        )
+        engine = tab.analysis_engine if tab else None
+        if engine is not None:  # a change can make the analyses run again
+            engine.state_changed.connect(dialog.refresh)
         try:
             self._exec_constants_dialog(dialog)
         finally:
+            if engine is not None:
+                engine.state_changed.disconnect(dialog.refresh)
             dialog.deleteLater()
 
     def _exec_constants_dialog(self, dialog: QDialog) -> None:

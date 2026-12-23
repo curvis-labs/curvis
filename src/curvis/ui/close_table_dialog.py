@@ -53,10 +53,17 @@ def belongings(analyses: Sequence[Analysis], graphs: Sequence[ChartSpec]) -> lis
     return lines
 
 
-def values_lost(graphs: int) -> list[str]:
-    """The line that says that annotations on ``graphs`` graphs lose calculated values."""
-    where = "a graph" if graphs == 1 else f"{graphs} graphs"
-    return [f"The calculated values it gives to annotations on {where}"] if graphs else []
+def values_lost(graphs: int, constants: Sequence[str] = ()) -> list[str]:
+    """The lines that say that annotations on ``graphs`` graphs, and ``constants``, lose
+    calculated values."""
+    lines = []
+    if graphs:
+        where = "a graph" if graphs == 1 else f"{graphs} graphs"
+        lines.append(f"The calculated values it gives to annotations on {where}")
+    if constants:
+        what = "value of the constant" if len(constants) == 1 else "values of the constants"
+        lines.append(f"The {what} {', '.join(constants)}")
+    return lines
 
 
 class DeleteDialog(QDialog):
@@ -125,7 +132,8 @@ class DeleteDialog(QDialog):
 
 class CloseTableDialog(DeleteDialog):
     """Asks whether to delete the table ``name`` with its ``analyses`` and ``graphs``.
-    ``annotated`` graphs of other tables use values of the analyses in annotations."""
+    ``annotated`` graphs of other tables use values of the analyses in annotations, and
+    ``constants`` take their value from them."""
 
     def __init__(
         self,
@@ -135,11 +143,12 @@ class CloseTableDialog(DeleteDialog):
         parent: QWidget | None = None,
         *,
         annotated: int = 0,
+        constants: Sequence[str] = (),
     ) -> None:
         super().__init__(
             "Close table",
             f"Closing “{name}” deletes the table from the project.",
             "Delete table",
-            [*belongings(analyses, graphs), *values_lost(annotated)],
+            [*belongings(analyses, graphs), *values_lost(annotated, constants)],
             parent,
         )

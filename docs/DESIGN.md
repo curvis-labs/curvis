@@ -300,6 +300,11 @@ Mockup: `docs/mockups/toolbars.html`.
   In the field a value has a light `Highlight` tint, and its tooltip names it (*Km (Control)*).
   A line or band says under its field, and in the status bar while selected, what it follows.
   Without an analysis in the project the buttons are off, and their tooltip says to analyze first.
+- **Constants from the results** (since 1.7). The constant editor has the same button beside
+  *Value*, for project constants. While the constant follows a result, a line under the fields
+  names it and says that its uncertainty is not carried along; typing a number ends that. The
+  project tab of Constants has a column *From* (`Km (Control) · Michaelis-Menten · Data 1`),
+  shows 6 digits (all of them in the tooltip), and *No value* when the result is gone.
   Right-clicking the graph list offers *Rename graph*, which edits the name in place over
   the list (Enter keeps it, Esc cancels), as table tabs do.
 

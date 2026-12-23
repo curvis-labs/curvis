@@ -567,7 +567,12 @@ class EquationDialog(QDialog):
     def _names_text(self, parsed: Equation) -> str:
         parts = [f"Parameters: {', '.join(parsed.parameters)}"]
         if parsed.constants:
-            values = ", ".join(f"{c} = {self._constants[c]:.6g}" for c in parsed.constants)
+            values = ", ".join(
+                f"{c} (no value now)"
+                if math.isnan(self._constants[c])
+                else f"{c} = {self._constants[c]:.6g}"
+                for c in parsed.constants
+            )
             parts.append(f"Constants: {values}")
         return ". ".join(parts) + "."
 

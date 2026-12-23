@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QRegularExpression, QSignalBlocker, Qt, Signal
@@ -363,6 +363,7 @@ class CalculateDialog(QDialog):
         calculation: Calculation | None = None,
         selected: Sequence[str] = (),
         global_constants: Sequence[ProjectConstant] = (),
+        linked_values: Callable[[], Mapping[str, float]] = dict,
         manage_constants: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -371,6 +372,7 @@ class CalculateDialog(QDialog):
         self.table: Table = document.table(table_id)
         self.editing = calculation
         self._global_constants = list(global_constants)
+        self._linked_values = linked_values  # of constants from the results, by id
         self._manage_constants = manage_constants
         self._updating = False
         self._suffix_edited = False
@@ -1008,10 +1010,11 @@ class CalculateDialog(QDialog):
 
     def _constant_entries(self) -> list[_PaletteEntry]:
         entries: list[_PaletteEntry] = []
+        linked = self._linked_values()
         for constant in self.document.constants:
-            entries.append(
-                _PaletteEntry(constant.name, constant.name, _constant_text(constant, "project"))
-            )
+            value = linked.get(constant.id, constant.value)
+            text = _constant_text(constant, "project", value)
+            entries.append(_PaletteEntry(constant.name, constant.name, text))
         project = {c.name for c in self.document.constants}
         for constant in self._global_constants:
             if constant.name not in project:
@@ -1049,8 +1052,13 @@ def _children(item: QTreeWidgetItem) -> list[QTreeWidgetItem]:
     return [child for child in children if child is not None]
 
 
-def _constant_text(constant: ProjectConstant, scope: str) -> str:
-    value = f"{constant.value:g}"
+def _constant_text(constant: ProjectConstant, scope: str, number: float | None = None) -> str:
+    number = constant.value if number is None else number
+    if constant.link is not None:
+        scope = f"{scope}, from the results"
+    if math.isnan(number):
+        return f"no value now ({scope})"
+    value = f"{number:g}"
     unit = f" {constant.unit}" if constant.unit else ""
     return f"{value}{unit} ({scope})"
 

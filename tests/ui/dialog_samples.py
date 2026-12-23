@@ -452,6 +452,39 @@ def _format_error_band(ctx: Context) -> QDialog:
     return dialog
 
 
+def _linked_constants(state: str) -> Callable[[Context], QDialog]:
+    """The Constants dialog and its editor with a constant from the results of a fit
+    (``state``: "list", "editor" or "gone", without the results)."""
+
+    def make(ctx: Context) -> QDialog:
+        from curvis.compute.analysis_engine import analysis_job
+        from curvis.samples import dose_response
+        from curvis.ui.constants_dialog import ResultValues
+        from curvis.ui.value_picker import ValuePicker, ValueSource
+
+        doc = dose_response()
+        table, analysis = doc.tables[0], doc.analyses[0]
+        job = analysis_job(table, analysis)
+        source = ValueSource(doc, table.id, {analysis.id: job.fn(*job.args)})
+        picker = ValuePicker(source, for_text=False)
+        model = picker.grids[0].model()
+        labels = [str(model.index(r, 0).data()) for r in range(model.rowCount())]
+        picker.pick_cell(0, labels.index("EC50"), 1)
+        value = picker.value
+        assert value is not None
+        constant = ProjectConstant("EC50_ctrl", 0.0, "µM", link=value.ref)
+        picker.deleteLater()
+        doc.execute(AddConstant(ProjectConstant("k_on", 1.2e6, "1/(M·s)")))
+        doc.execute(AddConstant(constant))
+        if state == "gone":
+            source.results = {}
+        if state == "list":
+            return ConstantsDialog(doc, ctx.settings, values=ResultValues(source))
+        return ConstantEditor("Edit constant", constant, values=ResultValues(source))
+
+    return make
+
+
 def _pick_value(for_text: bool, style: str = "results") -> Callable[[Context], QDialog]:
     """Insert calculated value, with the results of a fit."""
 
@@ -850,6 +883,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "analyze_repeated_spherical": _analyze_repeated_spherical,
     "constants": _constants,
     "constant_editor": _constant_editor,
+    "constants_linked": _linked_constants("list"),
+    "constant_editor_linked": _linked_constants("editor"),
+    "constant_editor_gone": _linked_constants("gone"),
     "settings": _settings,
     "settings_new_graphs": _settings_tab(1),
     "settings_results": _settings_tab(2),

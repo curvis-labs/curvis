@@ -411,12 +411,14 @@ Added Dec 23, 2026.
 - A project constant can take its value from the results of an analysis, for use in calculated columns and user-defined fits.
 
 **Done when**
-- [ ] What uses the constant is recalculated in order when the result changes, at full precision, and a link that would go in a circle is refused.
-- [ ] When the result is gone, what uses the constant shows an error that names it.
+- [x] What uses the constant is recalculated in order when the result changes, at full precision, and a link that would go in a circle is refused.
+- [x] When the result is gone, what uses the constant shows an error that names it.
 
 **Decided (Dec 23, 2026)**
 - Global constants stay typed numbers: they are shared by all projects.
 - The uncertainty of the value is not carried into what is calculated with it, and the dialog says so.
+- A circle that a later change closes (for example, adding the column to the fit) shows an error where it was closed, until a change opens it.
+- Projects are saved in format 33.
 
 ### Step 10.5 — Layouts *(format change)*
 

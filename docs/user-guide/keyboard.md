@@ -53,7 +53,7 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+Shift+C | Copy graph |
 | Ctrl+Shift+X | Export graph |
 | Ctrl+Shift+L | Match style |
-| Ctrl+Shift+V | Insert a calculated value (while you type an annotation) |
+| Ctrl+Shift+V | Insert a calculated value (while you type an annotation, or the value of a project constant) |
 | Ctrl+, | Settings |
 | Ctrl+K | Command palette |
 | F6 / Shift+F6 | Next / previous pane |

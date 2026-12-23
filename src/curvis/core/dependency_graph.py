@@ -55,10 +55,9 @@ class DependencyGraph:
         node depend on itself.
         """
         new_reads = tuple(dict.fromkeys(reads))
-        for source in new_reads:
-            path = self._path(node, source)
-            if path is not None:
-                raise CycleError([*path, node])
+        cycle = self.cycle(node, new_reads)
+        if cycle is not None:
+            raise CycleError(cycle)
         self._unlink(node)
         self._reads[node] = new_reads
         if node not in self._order:
@@ -66,6 +65,15 @@ class DependencyGraph:
             self._next_order += 1
         for source in new_reads:
             self._readers.setdefault(source, {})[node] = None
+
+    def cycle(self, node: str, reads: Iterable[str]) -> list[str] | None:
+        """The circle ``node`` → … → ``node`` there would be if it read ``reads`` (None:
+        there is none)."""
+        for source in reads:
+            path = self._path(node, source)
+            if path is not None:
+                return [*path, node]
+        return None
 
     def remove_node(self, node: str) -> None:
         """Forget what ``node`` reads. Nodes that read it keep doing so (it becomes a source)."""
