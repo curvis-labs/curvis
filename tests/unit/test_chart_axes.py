@@ -5,7 +5,7 @@ import math
 from dataclasses import replace
 
 import pytest
-from hypothesis import assume, given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from curvis.charts.axes import (
@@ -470,6 +470,7 @@ def test_the_plot_keeps_a_share_of_its_height() -> None:
     size=st.floats(10.0, 400.0),
     length=st.floats(1.0, 500.0),
 )
+@example(start=257.35201583040424, size=10.0, length=500.0)  # as long as the page
 def test_a_title_that_can_fit_does(start: float, size: float, length: float) -> None:
     room = (0.0, 500.0)
     end = min(start + size, room[1])
