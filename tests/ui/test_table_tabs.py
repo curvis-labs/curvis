@@ -27,6 +27,7 @@ from curvis.data import Column, ColumnRole, Table
 from curvis.ui.close_table_dialog import CloseTableDialog
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
+from curvis.ui.toolbar_icons import ICON_SIZE
 from tests.ui import test_import_dialog
 from tests.ui.test_import_dialog import DATA, wait_import
 
@@ -525,13 +526,31 @@ def test_every_tab_is_on_screen(qtbot: QtBot, project: DocumentTab) -> None:
     for i in range(bar.count()):
         assert bar.rect().contains(bar.tabRect(i)), bar.tabText(i)
     plus = project.table_tabs.plus.geometry()
-    # the + is drawn as one more tab: right after the last tab, just as high
+    # the button is drawn as one more tab: right after the last tab, just as high
     last = bar.tabRect(bar.count() - 1).translated(bar.pos())
     assert plus.left() == last.right() + 1
     assert plus.top() == last.top() and plus.height() == last.height()
     assert plus.width() >= plus.height()
-    # the + is set like the tab names: same font, same line
-    label = bar.label_rect(0)
-    plus_label = project.table_tabs.plus.label_rect()
-    assert (plus_label.top(), plus_label.height()) == (label.top(), label.height())
-    assert project.table_tabs.plus.font() == bar.font()
+    # its icon is on the line of the tab names, whole and at its own size
+    icon = project.table_tabs.plus.icon_rect()
+    assert icon.center().y() == bar.label_rect(0).center().y()
+    assert (icon.width(), icon.height()) == (ICON_SIZE, ICON_SIZE)
+    assert project.table_tabs.plus.rect().contains(icon)
+
+
+def test_new_table_and_new_layout_have_icons_of_their_own(
+    qtbot: QtBot, project: DocumentTab
+) -> None:
+    tabs = project.table_tabs
+    images = [button.grab().toImage() for button in (tabs.plus, tabs.plus_layout)]
+    assert not tabs.plus.text() and not tabs.plus_layout.text()
+    assert images[0].size() == images[1].size() and images[0] != images[1]
+    for button, image in zip((tabs.plus, tabs.plus_layout), images, strict=True):
+        rect = button.icon_rect()
+        ratio = image.devicePixelRatio()
+        colors = {
+            image.pixelColor(int(x * ratio), int(y * ratio)).name()
+            for x in range(rect.left(), rect.right() + 1)
+            for y in range(rect.top(), rect.bottom() + 1)
+        }
+        assert len(colors) > 3, "the icon drew nothing"

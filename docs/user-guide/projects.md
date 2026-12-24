@@ -20,8 +20,8 @@ of the selected table, and Import data and the table toolbar act on it.
 When you switch back to a table, it shows the graph and the analysis you last looked at,
 with the same cells selected and scrolled to the same place (until the project is closed).
 
-- **New table** (File menu, the **+** after the last table tab, or Ctrl+Shift+N) adds a
-  blank table after the selected one.
+- **New table** (File menu, the button with a table and a plus after the last tab, or
+  Ctrl+Shift+N) adds a blank table after the selected one.
 - Double-click a table tab to rename it (or **File › Rename table**); drag it to reorder
   (or **View › Move table left / right**).
 - **Next table** (Ctrl+Page Down) and **Previous table** (Ctrl+Page Up) move between

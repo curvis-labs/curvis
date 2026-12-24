@@ -1,7 +1,7 @@
 """The tables of a project as tabs along the bottom of its tab (docs/DESIGN.md section 8).
 
-One tab per table, then one per layout (with an icon), then a *+* button (New table) and one
-with the layout icon (New layout). The bar only shows and asks: the owner
+One tab per table, then one per layout (with an icon), then the buttons *New table* and
+*New layout*, each an icon with a plus. The bar only shows and asks: the owner
 (:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
 
 - Clicking a tab selects the table (``current_changed``).
@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QEnterEvent, QMouseEvent, QPainter, QPaintEvent, QPalette
+from PySide6.QtGui import QEnterEvent, QIcon, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QHBoxLayout,
@@ -29,12 +29,10 @@ from PySide6.QtWidgets import (
 )
 
 from curvis.ui.inline_edit import FocusTarget, InlineEditor
-from curvis.ui.toolbar_icons import toolbar_icon
+from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
 NEW_LAYOUT_TIP = "New layout"
-ICON_GAP = 4
-"""Pixels between the icon and the + of a button."""
 
 
 class TableTabBar(QTabBar):
@@ -89,18 +87,16 @@ class TableTabBar(QTabBar):
 
 
 class NewTab(QAbstractButton):
-    """A *+* after the last tab, drawn as an unselected tab of ``bar`` with the same
-    height, so it reads as "one more". ``icon`` (a toolbar icon) says of what, unless it is a
-    table."""
+    """A button after the last tab, drawn as an unselected tab of ``bar`` with the same
+    height, so it reads as "one more". ``icon`` (a toolbar icon) says of what."""
 
     def __init__(
-        self, bar: TableTabBar, name: str, tip: str, icon: str = "", parent: QWidget | None = None
+        self, bar: TableTabBar, name: str, tip: str, icon: str, parent: QWidget | None = None
     ) -> None:
         super().__init__(parent)
         self._bar = bar
-        self._icon = icon
         self._hovered = False
-        self.setText("+")
+        self.setIcon(toolbar_icon(icon))
         self.setToolTip(tip)
         self.setAccessibleName(name)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -108,15 +104,10 @@ class NewTab(QAbstractButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         height = self._tab_height()
-        width = max(height + height // 3, 2 * self.fontMetrics().height())
-        return QSize(width + (self._icon_size() if self._icon else 0), height)
+        return QSize(max(height + height // 3, 2 * ICON_SIZE), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         return self.sizeHint()
-
-    def _icon_size(self) -> int:
-        """The icon is as large as those of the tabs."""
-        return self._bar.iconSize().height()
 
     def _tab_height(self) -> int:
         if self._bar.count():
@@ -150,36 +141,20 @@ class NewTab(QAbstractButton):
         painter = QPainter(self)
         style = self._bar.style()
         style.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter, self._bar)
-        # The + in the tabs' font, on the line of their names.
-        painter.setFont(self._bar.font())
-        label = self.label_rect()
-        if self._icon:
-            size, plus = self._icon_size(), painter.fontMetrics().horizontalAdvance("+")
-            left = (self.width() - size - ICON_GAP - plus) // 2
-            top = label.center().y() - size // 2
-            toolbar_icon(self._icon).paint(painter, QRect(left, top, size, size))
-            label = QRect(left + size + ICON_GAP, label.top(), plus, label.height())
-        style.drawItemText(
-            painter,
-            label,
-            int(Qt.AlignmentFlag.AlignCenter),
-            self._bar.palette(),
-            self.isEnabled(),
-            "+",
-            QPalette.ColorRole.WindowText,
-        )
+        mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+        self.icon().paint(painter, self.icon_rect(), mode=mode)
         painter.end()
 
-    def label_rect(self) -> QRect:
-        """Where the + is drawn: the height and vertical place of the tabs' names."""
-        if not self._bar.count():
-            return self.rect()
-        label = self._bar.label_rect(0)
-        return QRect(0, label.top(), self.width(), label.height())
+    def icon_rect(self) -> QRect:
+        """Where the icon is drawn: in the middle, on the line of the tabs' names."""
+        label = self._bar.label_rect(0) if self._bar.count() else self.rect()
+        rect = QRect(0, 0, ICON_SIZE, ICON_SIZE)
+        rect.moveCenter(QPoint(self.rect().center().x(), label.center().y()))
+        return rect
 
 
 class TableTabs(QWidget):
-    """The tab bar with the *+* buttons after the last tab."""
+    """The tab bar with the *New table* and *New layout* buttons after the last tab."""
 
     current_changed = Signal(str)
     """The user selected the table or layout with this id."""
@@ -193,15 +168,15 @@ class TableTabs(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.bar = TableTabBar(self)
-        self.plus = NewTab(self.bar, "New table", NEW_TABLE_TIP, parent=self)
+        self.plus = NewTab(self.bar, "New table", NEW_TABLE_TIP, "new_table", self)
         self.plus.setObjectName("newTableButton")
         self.plus.clicked.connect(self.new_requested)
-        self.plus_layout = NewTab(self.bar, "New layout", NEW_LAYOUT_TIP, "layout", self)
+        self.plus_layout = NewTab(self.bar, "New layout", NEW_LAYOUT_TIP, "new_layout", self)
         self.plus_layout.setObjectName("newLayoutButton")
         self.plus_layout.clicked.connect(self.new_layout_requested)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)  # the + sits right after the last tab, like another tab
+        layout.setSpacing(0)  # the buttons sit right after the last tab, like another tab
         layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus_layout, 0, Qt.AlignmentFlag.AlignTop)

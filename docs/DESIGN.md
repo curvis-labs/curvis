@@ -240,7 +240,8 @@ Mockup: `docs/mockups/toolbars.html`.
   - the **action** (plus, open lid, arrow, folded corner, data in a chart) in teal, 1.5 px →
     `Link` (#007A7A light, #00A6A6 dark; the icon's own teal is too light on a light window).
 
-  No third tone: thin detail such as table grid lines blurs at 20 px, so it is left out.
+  No third tone: thin detail such as table grid lines blurs at 20 px, so it is left out
+  (`new_table` has two lines each way, to tell it from `new_layout`).
 
   Two tones never meet at a joint. An action part is a closed shape with a gap around it
   (the save label, the bars) or a separate stroke (the import arrow). Where it shares an edge
@@ -324,10 +325,10 @@ Mockup: `docs/mockups/table-tabs.html`.
   for it, its selected cells and its scroll position while the project is open; selecting its
   tab again restores them. A graph or analysis deleted since falls back to the first one. Not
   saved in the `.cvp` file.
-- **New table**: a *+* after the last tab, drawn as one more (unselected) tab of the same
-  height; *New table* in the File menu under *New project*, Ctrl+Shift+N and the command
-  palette. There is no toolbar button; the *+* is
-  always visible. The new table is named “Table 2”, “Table 3” … (the first free number), is
+- **New table**: a button after the last tab, drawn as one more (unselected) tab of the same
+  height, with an icon (`new_table.svg`: a table and a plus); *New table* in the File menu
+  under *New project*, Ctrl+Shift+N and the command palette. There is no toolbar button; the
+  one after the tabs is always visible. The new table is named “Table 2”, “Table 3” … (the first free number), is
   added after the selected tab, and is selected. One undo step.
 - **Closing.** Each tab has a close button (the thin × of section 3) while the project has
   more than one table. *Close table…* is in the File menu above *Close project* (Ctrl+W),
@@ -344,8 +345,8 @@ Mockup: `docs/mockups/table-tabs.html`.
 - **Layouts** (since 1.7, section 14) are tabs after the tables, with the layout icon before
   the name. They are renamed as tables are, stay in the order they were made, and
   always come after the tables. The context menu has *Delete layout…* for *Close table…*, and
-  every tab's menu also has *New layout*. A second *+*, with the layout icon, is right of the
-  one for tables and adds a layout with one click.
+  every tab's menu also has *New layout*. The *New layout* button (`new_layout.svg`: a page
+  with panels, and a plus) is right of the one for tables and adds a layout with one click.
 - **Keyboard.** Ctrl+Page Down and Ctrl+Page Up select the next and previous tab.
 
 ## 9. Renaming in the column header

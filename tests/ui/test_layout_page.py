@@ -165,7 +165,7 @@ def test_a_new_layout_gets_a_tab_and_fills_the_project(
     assert tab.current_layout is not None
 
 
-def test_the_plus_with_the_layout_icon_adds_a_layout(qtbot: QtBot, tab: DocumentTab) -> None:
+def test_the_new_layout_button_adds_a_layout(qtbot: QtBot, tab: DocumentTab) -> None:
     tabs = tab.table_tabs
     tabs.show()
     qtbot.mouseClick(tabs.plus_layout, LEFT)
@@ -174,7 +174,7 @@ def test_the_plus_with_the_layout_icon_adds_a_layout(qtbot: QtBot, tab: Document
     assert tabs.plus_layout.toolTip() == "New layout"
     assert tabs.plus_layout.accessibleName() == "New layout"
     table, layout = tabs.plus.geometry(), tabs.plus_layout.geometry()
-    assert layout.left() == table.right() + 1 and layout.width() > table.width()
+    assert layout.left() == table.right() + 1 and layout.width() == table.width()
     assert (layout.top(), layout.height()) == (table.top(), table.height())
 
 
