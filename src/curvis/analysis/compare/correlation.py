@@ -131,20 +131,35 @@ def _status(x: FloatArray, y: FloatArray) -> Status:
     return Status.RAN
 
 
+_SAFE_EXPONENT = 200
+"""Values with a largest size between 2^-200 and 2^200 are safe to square, sum and
+multiply; a float reaches from 2^-1074 to 2^1024."""
+
+
+def _safe_scale(values: FloatArray) -> FloatArray:
+    """``values``, or if the largest |value| is extremely small or large, ``values`` times
+    the power of 2 that brings it into [0.5, 1). Such a factor changes no digits, so r
+    stays the same to the last bit."""
+    _, exponent = math.frexp(max(float(np.max(values)), -float(np.min(values))))
+    if abs(exponent) <= _SAFE_EXPONENT:
+        return values
+    return np.asarray(np.ldexp(values, -exponent), dtype=np.float64)
+
+
 def pearson_r(x: FloatArray, y: FloatArray) -> float:
     """Pearson's r of complete pairs, as R's ``cor``: deviations from refined means,
-    clamped to [-1, 1]. Exactly ±1 when the sums of squares and products are exact."""
-    dx = x - mean(x)
-    dy = y - mean(y)
+    clamped to [-1, 1]. Exactly ±1 when the sums of squares and products are exact.
+
+    r does not depend on the unit of x or y, so extreme values are scaled before the mean
+    and extreme deviations before the sums: no sum overflows for huge values, nor do the
+    squares of tiny ones underflow to 0."""
+    x, y = _safe_scale(x), _safe_scale(y)
+    dx = _safe_scale(x - mean(x))
+    dy = _safe_scale(y - mean(y))
     sxy = float(np.dot(dx, dy))
     sxx = float(np.dot(dx, dx))
     syy = float(np.dot(dy, dy))
-    product = sxx * syy
-    if math.isfinite(product) and product >= np.finfo(np.float64).tiny:
-        denominator = math.sqrt(product)
-    else:  # under- or overflow of the product
-        denominator = math.sqrt(sxx) * math.sqrt(syy)
-    return max(-1.0, min(1.0, sxy / denominator))
+    return max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
 
 
 def _fisher_ci(r: float, variance: float) -> tuple[float, float]:

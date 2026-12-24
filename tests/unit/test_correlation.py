@@ -96,11 +96,37 @@ def test_r_does_not_depend_on_scale_or_offset(
     x = np.array([p[0] for p in pairs])
     y = np.array([p[1] for p in pairs])
     a = correlation(x, y)
-    b = correlation(x * scale + offset, y)
+    moved = x * scale + offset
+    b = correlation(moved, y)
+    if np.ptp(x) > 0 and np.ptp(moved) <= 1e-6 * np.max(np.abs(moved)) + 1e-9:
+        return  # rounding of the offset can make values this close equal: other data
     assert a.spearman.status == b.spearman.status
     if a.pearson.ran and b.pearson.ran and np.ptp(x) > 1e-6 * np.max(np.abs(x)) + 1e-9:
         assert -1 <= a.pearson.r <= 1
         assert b.pearson.r == pytest.approx(a.pearson.r, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "exponent", [-1060, -600, -540, -500, -210, -200, -190, 190, 200, 210, 500, 540, 1010]
+)
+def test_r_of_tiny_and_huge_values(exponent: int) -> None:
+    """r is the same to the last bit after a change of unit, where the squares of the
+    values underflow to 0 or overflow. (Whole numbers, so a power of 2 is exact.)"""
+    x, y = np.round(X), np.round(Y)
+    moved_x, moved_y = np.ldexp(x, exponent), np.ldexp(y, exponent)
+    expected = correlation(x, y)
+    assert 0 < expected.pearson.r < 1
+    assert correlation(moved_x, y) == expected
+    assert correlation(x, moved_y) == expected
+    assert correlation(moved_x, moved_y) == expected
+
+
+@pytest.mark.parametrize("size", [5e-324, 1e-170, 1e-160, 1e160, 1.7e308])
+def test_r_is_one_for_a_tiny_or_huge_step(size: float) -> None:
+    # Not exactly: the means are thirds, whose last bit depends on the processor.
+    assert pearson_r(np.array([0.0, 0, 1]), np.array([0, 0, size])) == pytest.approx(1, rel=1e-12)
+    r = pearson_r(np.array([0.0, 0, 1]), np.array([size, size, -size]))
+    assert r == pytest.approx(-1, rel=1e-12)
 
 
 def test_r_is_exactly_one_for_a_line() -> None:

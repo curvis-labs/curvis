@@ -57,6 +57,8 @@ version opens in every later version.
 
 ### Fixed
 
+- Correlation of extremely small values (below about 1e-160) no longer stops with an error,
+  and Pearson's r of extremely large ones (above about 1e150) is no longer given as 0.
 - When a project and its copy made with *Save as* were open at the same time, one could show
   calculated values, results or graphs of the other. Each now gets only its own.
 - Renaming a replicate or category group updates the names in the results of its analyses,
