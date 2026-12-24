@@ -53,6 +53,7 @@ from curvis.data import Table
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
 from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.layout_actions import LayoutActions, on_layouts
+from curvis.ui.linked_actions import LinkedActions
 from curvis.ui.results_panel import ResultsPanel
 from curvis.ui.style_actions import StyleActions
 from curvis.ui.table import TableModel, TableView, ViewPosition
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
     from curvis.compute.analysis_engine import AnalysisEngine
     from curvis.compute.calc_engine import CalcEngine
     from curvis.compute.graph_engine import GraphEngine
+    from curvis.ui.add_from_project_dialog import OtherProject
     from curvis.ui.analyze_dialog import AnalyzeDialog
     from curvis.ui.calculate_dialog import CalculateDialog
     from curvis.ui.constants_dialog import ResultValues
@@ -100,7 +102,7 @@ def interpolation_problem(analysis: Analysis | None) -> str | None:
     return None if on else NOT_INTERPOLATED
 
 
-class DocumentTab(QWidget, StyleActions, LayoutActions):
+class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
     """The tab of one document: the view of its selected table, or a placeholder.
 
     The table tabs along the bottom select the table. The table view, the Results and
@@ -140,9 +142,13 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         set_equations: Callable[[list[UserEquation]], None] | None = None,
         export_defaults: Callable[[], tuple[str, int]] = lambda: ("png", 300),
         p_display: PDisplay = DEFAULT_P_DISPLAY,
+        other_projects: Callable[[], Sequence[OtherProject]] = list,
     ) -> None:
         super().__init__(parent)
         self.document = document
+        self._other_projects = other_projects
+        self._updates = None
+        self._asked_to_update = False
         self._graph_defaults = graph_defaults
         """What a new graph copies from the Settings, read when the graph is made."""
         self._palettes = palettes
@@ -288,6 +294,9 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         """Stop recomputing (the tab is closing)."""
         if self.layout_page is not None:
             self.layout_page.close_page()
+        if self._updates is not None:
+            self._updates.close()
+            self._updates = None
         if self.scheduler is not None:
             self.scheduler.finished.disconnect(self._on_job_finished)
             self.scheduler.failed.disconnect(self._on_job_failed)
@@ -1318,6 +1327,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         else:
             self._sync_tabs()
         self._follow_layouts(event)
+        self._follow_linked(event)
 
     def focus_next_pane(self, step: int = 1) -> None:
         """Move the keyboard focus to the next pane (F6), or the previous one (Shift+F6):

@@ -552,6 +552,17 @@ are disabled with a reason.
   it has *Crop image* in place of the graph buttons, and its resolution under the size, with ⚠
   below 300 dpi. A new image is at most as large as it is sharp at 300 dpi,
   but no less than 30 mm wide.
+- **Graphs from other projects.** *Add from project* (icon button before *Import image*) opens
+  a workbench dialog: *Project* (open projects, then recent ones, and *Browse…*), and its graphs
+  by table with a picture and a check box. One copied before says “In this project” and cannot be
+  ticked. The feedback line says when the project has unsaved changes (the saved file is read)
+  or when graphs copied before are updated, too. The copies come last in the side panel, under
+  “From Kinetics”; Delete or the right-click menu deletes one, after a warning. *Go to graph* is
+  disabled with a reason, because their table has no tab.
+- **Updates.** Curvis looks at the original files when a layout is shown or the window is
+  activated. If what was copied has changed, a line under the filter says “Kinetics” has
+  changed, with an *Update* button. A file that is not found is only mentioned after *Update
+  graphs from projects* (Graph menu); *Pick original file…* in a copy's menu says where it is.
 - **Crop image dialog** (Enter or a double-click): the image with a frame to drag at the left,
   what is cut off darkened, and the four edges in pixels (an SVG: in its own
   units) at the right. *Show

@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QShowEvent
 from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
 
 from curvis.analysis.result import DEFAULT_P_DISPLAY
@@ -102,6 +102,12 @@ class LayoutPage(AnnotationTools, QWidget):
     """(panel id)"""
     delete_image_requested = Signal(str)
     """(image id)"""
+    delete_copy_requested = Signal(str)
+    """(id of a graph from another project)"""
+    pick_original_requested = Signal(str)
+    """(id of a graph from another project)"""
+    shown = Signal()
+    """The page came into view."""
     annotation_changed = Signal(object, str)
     """(annotations, how: "Move", "Resize", "Change")"""
     annotation_deleted = Signal(object)
@@ -153,6 +159,8 @@ class LayoutPage(AnnotationTools, QWidget):
         self.view.menu_requested.connect(self._show_menu)
         self.panel.add_requested.connect(self.add_graph)
         self.panel.delete_image_requested.connect(self.delete_image_requested)
+        self.panel.delete_copy_requested.connect(self.delete_copy_requested)
+        self.panel.pick_original_requested.connect(self.pick_original_requested)
         self.panel.changed.connect(self.change_panels)
         self.annotation_changed.connect(self.change_annotations)
         self.annotation_deleted.connect(self.delete_annotations)
@@ -169,6 +177,10 @@ class LayoutPage(AnnotationTools, QWidget):
             engine.state_changed.connect(self._on_graph_state)
             if engine.analysis_engine is not None:
                 engine.analysis_engine.state_changed.connect(self._on_analysis_state)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        self.shown.emit()
 
     def image_pictures(self) -> ImagePictures:
         """What draws the images of the project for one widget."""
@@ -443,6 +455,7 @@ class LayoutPage(AnnotationTools, QWidget):
         else:
             menu.addAction(a["layout.page_setup"])
             menu.addAction(a["layout.text"])
+            menu.addAction(a["layout.add_from_project"])
             menu.addAction(a["layout.import_image"])
         if self.selected_image_panel is None:
             menu.addAction(a["graph.match_style"])

@@ -176,7 +176,7 @@ class MatchStyleDialog(QDialog):
     def _graph_labels(self) -> dict[str, str]:
         """Each graph's name, with its title when it has one ("Bar graph 2 · Viability")."""
         labels: dict[str, str] = {}
-        for table in self.document.tables:
+        for table in self.document.all_tables:
             names = graph_names(self.document, table.id)
             for graph in self.document.graphs_of(table.id):
                 name = names[graph.id]
@@ -378,9 +378,11 @@ class MatchStyleDialog(QDialog):
                     item.setToolTip(0, f"Saved style, kept in {where.label.lower()}")
             if self.document.graphs:
                 section = self._section(tree, "Graphs")
-                for table in self.document.tables:
+                for table in self.document.all_tables:
                     for graph in self.document.graphs_of(table.id):
-                        item = QTreeWidgetItem(section, [self._names[graph.id], table.name])
+                        item = QTreeWidgetItem(
+                            section, [self._names[graph.id], self.document.table_label(table.id)]
+                        )
                         item.setData(0, KIND_ROLE, GRAPH)
                         item.setData(0, ID_ROLE, graph.id)
                         item.setForeground(1, self.palette().placeholderText())
@@ -494,11 +496,11 @@ class MatchStyleDialog(QDialog):
         self._target_items: dict[str, QTreeWidgetItem] = {}
         with QSignalBlocker(tree):
             tree.clear()
-            for table in self.document.tables:
+            for table in self.document.all_tables:
                 graphs = self.document.graphs_of(table.id)
                 if not graphs:
                     continue
-                section = self._section(tree, table.name)
+                section = self._section(tree, self.document.table_label(table.id))
                 for graph in graphs:
                     item = QTreeWidgetItem(section, [self._names[graph.id], graph_type(graph)])
                     item.setData(0, KIND_ROLE, GRAPH)
@@ -616,7 +618,7 @@ class MatchStyleDialog(QDialog):
             self.plan = None
             self.skeleton.set_problem(NOTHING_TICKED)
         else:
-            tables = {t.id: t for t in self.document.tables}
+            tables = {t.id: t for t in self.document.all_tables}
             self.plan = plan_match(
                 style,
                 [self.document.graph(g) for g in ticked],

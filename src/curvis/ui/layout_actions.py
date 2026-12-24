@@ -84,6 +84,9 @@ class LayoutActions:
         def _show_panes(self) -> None: ...
         def select_table(self, table_id: str) -> None: ...
         def show_graph(self) -> None: ...
+        def check_linked(self) -> None: ...
+        def delete_copied_graph(self, graph_id: str) -> bool: ...
+        def pick_original(self, graph_id: str) -> bool: ...
         def format_graph(
             self,
             graph_id: str | None = None,
@@ -145,6 +148,9 @@ class LayoutActions:
             page.annotation_format_requested.connect(self.format_layout_text)
             page.crop_requested.connect(lambda _panel_id: self.crop_image())
             page.delete_image_requested.connect(self.delete_image)
+            page.delete_copy_requested.connect(self.delete_copied_graph)
+            page.pick_original_requested.connect(self.pick_original)
+            page.shown.connect(self.check_linked)
             page.files_dropped.connect(
                 lambda paths, x, y: self.import_images([Path(p) for p in paths], (x, y))
             )
@@ -438,6 +444,12 @@ class LayoutActions:
         return self.layout_page.selected_graph_id
 
     @property
+    def copy_selected(self) -> bool:
+        """Whether the graph of the one panel selected is from another project."""
+        graph = next((g for g in self.document.graphs if g.id == self.layout_graph_id), None)
+        return graph is not None and self.document.linked_of(graph.table_id) is not None
+
+    @property
     def selected_panel_count(self) -> int:
         if self._layout_id is None or self.layout_page is None:
             return 0
@@ -458,7 +470,7 @@ class LayoutActions:
     def go_to_graph(self) -> bool:
         """Show the graph of the panel selected beside its table."""
         graph_id = self.layout_graph_id
-        if graph_id is None:
+        if graph_id is None or self.copy_selected:
             return False
         self.select_table(self.document.graph(graph_id).table_id)
         self.show_graph()

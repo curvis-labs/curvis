@@ -148,10 +148,11 @@ class StyleActions:
         from curvis.ui.style_dialogs import EditStyleDialog
 
         graphs: list[tuple[str, str]] = []
-        for table in self.document.tables:
+        for table in self.document.all_tables:
             names = graph_names(self.document, table.id)
             graphs += [
-                (g.id, f"{names[g.id]} · {table.name}") for g in self.document.graphs_of(table.id)
+                (g.id, f"{names[g.id]} · {self.document.table_label(table.id)}")
+                for g in self.document.graphs_of(table.id)
             ]
         engine = self.analysis_engine
         dialog = EditStyleDialog(

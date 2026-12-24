@@ -448,7 +448,7 @@ A new document type that puts several graphs on one page for a figure.
 - [x] The page and the side panel.
 - [x] Letters and annotations.
 - [x] Images (projects are saved in format 35).
-- [ ] Graphs from other projects.
+- [x] Graphs from other projects (projects are saved in format 36).
 
 ### Step 10.6 — Layout export
 
