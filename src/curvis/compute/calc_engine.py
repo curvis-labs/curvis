@@ -390,7 +390,7 @@ def _circle(path: Sequence[str], document: Document) -> str:
 
 def _node_name(node: str, document: Document) -> str:
     """What a column, constant or analysis is called."""
-    for table in document.tables:
+    for table in document.all_tables:
         for column in table.columns:
             if column.id == node:
                 return table.full_name(column)

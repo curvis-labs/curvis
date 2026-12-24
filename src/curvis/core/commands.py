@@ -85,7 +85,12 @@ class Command(ABC):
 # --- helpers -----------------------------------------------------------------------
 
 
+FROM_ANOTHER_PROJECT = "This table is from another project. Change it there."
+
+
 def _get_table(doc: Document, table_id: str) -> Table:
+    if doc.linked_of(table_id) is not None:
+        raise CommandError(FROM_ANOTHER_PROJECT)
     try:
         return doc.table(table_id)
     except KeyError:

@@ -23,6 +23,7 @@ from curvis.data.names import name_key
 
 if TYPE_CHECKING:
     from curvis.analysis.fit.user import UserEquation
+    from curvis.core.linked_projects import LinkedProject
 
 
 @dataclass
@@ -39,6 +40,8 @@ class Document:
     """The pages with several graphs, in the order of their tabs."""
     images: list[ProjectImage] = field(default_factory=list)
     """The images imported for the layouts, in the order they came."""
+    linked: list[LinkedProject] = field(default_factory=list)
+    """The other projects that graphs were copied from, with the copied tables."""
     settings: dict[str, JsonValue] = field(default_factory=dict)
     styles: list[SavedStyle] = field(default_factory=list)
     """The styles saved in this project (Match style), in the order they were saved."""
@@ -62,11 +65,30 @@ class Document:
         self.undo_stack.redo()
 
     def table(self, table_id: str) -> Table:
-        """The table with ``table_id``; raises ``KeyError`` if there is none."""
-        return self.tables[self.table_index(table_id)]
+        """The table with ``table_id``, also one copied from another project; raises
+        ``KeyError`` if there is none."""
+        for table in self.all_tables:
+            if table.id == table_id:
+                return table
+        raise KeyError(table_id)
+
+    @property
+    def all_tables(self) -> list[Table]:
+        """The tables of the project, then those copied from other projects."""
+        return [*self.tables, *(t for p in self.linked for t in p.tables)]
+
+    def linked_of(self, table_id: str) -> LinkedProject | None:
+        """The other project that the table ``table_id`` was copied from, if any."""
+        return next((p for p in self.linked if table_id in p.table_ids), None)
+
+    def table_label(self, table_id: str) -> str:
+        """The name of a table, after that of the other project if it is from one."""
+        name, project = self.table(table_id).name, self.linked_of(table_id)
+        return f"{project.name}: {name}" if project is not None else name
 
     def table_index(self, table_id: str) -> int:
-        """Position of the table with ``table_id``; raises ``KeyError`` if there is none."""
+        """Position of ``table_id`` in the project's own tables; raises ``KeyError`` if it is not
+        one of them."""
         for i, table in enumerate(self.tables):
             if table.id == table_id:
                 return i

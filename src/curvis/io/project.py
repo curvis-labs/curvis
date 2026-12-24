@@ -3,7 +3,8 @@
 Layout::
 
     project.json          definitions, constants, settings, change log, schema_version
-    tables/<n>.arrow      the column arrays of one table, one field per column id
+    tables/<n>.arrow      the column arrays of one table, one field per column id (those of
+                          the project, then those copied from other projects)
     images/<n>.<format>   an imported image, the file as it was
 
 Column metadata (name, role, unit, group) lives in ``project.json``; the Arrow files hold
@@ -52,6 +53,7 @@ from curvis.core.calculations import CalculatedColumn, Calculation, CalculationK
 from curvis.core.change_log import ChangeLog, ChangeLogEntry
 from curvis.core.constants import JsonValue, ProjectConstant
 from curvis.core.document import Document
+from curvis.core.linked_projects import LinkedProject
 from curvis.data import (
     DEFAULT_CATEGORY_FACTOR,
     CategoryGroup,
@@ -65,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -610,6 +612,16 @@ def _images(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(35)
+def _linked_projects(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 36 stores the other projects that graphs were copied from (``linked``), with
+    the copied tables. In a format-35 project every graph is of its own tables."""
+    document = data.get("document")
+    if isinstance(document, dict):
+        document.setdefault("linked", [])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -636,8 +648,8 @@ def write_temp(document: Document, path: str | os.PathLike[str]) -> Path:
     return it; the caller renames it over ``path`` (or deletes it). ``path`` is not
     touched. If writing fails, the temporary file is removed and the error raised."""
     path = Path(path)
-    for table in document.tables:
-        table.check()
+    for table in document.all_tables:
+        table.check(check_names=document.linked_of(table.id) is None)
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     # os.open with 0o666 applies the user's umask, unlike tempfile's 0o600.
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
@@ -665,12 +677,12 @@ def fsync_dir(folder: Path) -> None:
 
 def _write_project(document: Document, f: BinaryIO) -> None:
     with zipfile.ZipFile(f, "w", allowZip64=True) as zf:
-        files = [f"tables/{i}.arrow" for i in range(len(document.tables))]
+        files = [f"tables/{i}.arrow" for i in range(len(document.all_tables))]
         info = zipfile.ZipInfo(PROJECT_JSON, _ZIP_DATE)
         info.compress_type = zipfile.ZIP_DEFLATED
         text = json.dumps(_project_dict(document, files), ensure_ascii=False, allow_nan=False)
         zf.writestr(info, text.encode("utf-8"))
-        for table, name in zip(document.tables, files, strict=True):
+        for table, name in zip(document.all_tables, files, strict=True):
             _write_table(zf, name, table)
         for image, name in zip(document.images, _image_files(document), strict=True):
             info = zipfile.ZipInfo(name, _ZIP_DATE)
@@ -716,7 +728,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
         "document": {
             "id": document.id,
             "name": document.name,
-            "tables": [_table_dict(t, f) for t, f in zip(document.tables, files, strict=True)],
+            "tables": [_table_dict(t, f) for t, f in zip(document.tables, files, strict=False)],
             "constants": [
                 {
                     "id": c.id,
@@ -735,6 +747,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
                 {**image_to_json(i), "file": f}
                 for i, f in zip(document.images, _image_files(document), strict=True)
             ],
+            "linked": _linked_list(document, files[len(document.tables) :]),
             "styles": [saved_style_to_json(s) for s in document.styles],
             "equations": [equation_to_json(e) for e in document.equations],
             "settings": document.settings,
@@ -748,6 +761,23 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             for e in document.change_log
         ],
     }
+
+
+def _linked_list(document: Document, files: list[str]) -> list[dict[str, Any]]:
+    """The other projects, whose tables are in ``files``."""
+    left = iter(files)
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "path": p.path,
+            "stamp": list(p.stamp),
+            "tables": [_table_dict(t, next(left)) for t in p.tables],
+            "constants": {i: dict(values) for i, values in p.constants.items()},
+            "ids": dict(p.ids),
+        }
+        for p in document.linked
+    ]
 
 
 def _calculation_dict(calculation: Calculation) -> dict[str, Any]:
@@ -879,7 +909,14 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         _read_table(zf, t, f"table {i + 1}")
         for i, t in enumerate(_list(doc_data.get("tables"), "tables"))
     ]
-    _check_unique([t.id for t in tables], "table ids")
+    linked = [
+        _read_linked(zf, p, f"other project {i + 1}")
+        for i, p in enumerate(_list(doc_data.get("linked"), "linked"))
+    ]
+    _check_unique([p.id for p in linked], "ids of other projects")
+    # What analyses and graphs can be of; calculated columns are only in own tables.
+    all_tables = [*tables, *(t for p in linked for t in p.tables)]
+    _check_unique([t.id for t in all_tables], "table ids")
     if not tables:
         tables.append(Table.blank())  # a project always has at least one table
     constants = [
@@ -894,12 +931,12 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
     _check_unique([c.id for c in calculations], "calculation ids")
     _check_unique([o.column_id for c in calculations for o in c.columns], "calculated columns")
     analyses = [
-        _read_analysis(a, f"analysis {i + 1}", tables)
+        _read_analysis(a, f"analysis {i + 1}", all_tables)
         for i, a in enumerate(_list(doc_data.get("analyses"), "analyses"))
     ]
     _check_unique([a.id for a in analyses], "analysis ids")
     graphs = [
-        _read_graph(g, f"graph {i + 1}", tables)
+        _read_graph(g, f"graph {i + 1}", all_tables)
         for i, g in enumerate(_list(doc_data.get("graphs"), "graphs"))
     ]
     _check_unique([g.id for g in graphs], "graph ids")
@@ -936,6 +973,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         graphs=graphs,
         layouts=layouts,
         images=images,
+        linked=linked,
         settings=settings,
         styles=styles,
         equations=equations,
@@ -988,6 +1026,33 @@ def _read_table(zf: zipfile.ZipFile, value: Any, where: str) -> Table:
     if error is not None:
         raise _ContentError(f"table '{table.name}': {error}")
     return table
+
+
+def _read_linked(zf: zipfile.ZipFile, value: Any, where: str) -> LinkedProject:
+    obj = _obj(value, where)
+    stamp = _list(obj.get("stamp"), f"{where} stamp")
+    if len(stamp) != 2:
+        raise _ContentError(f"{where} stamp is not valid")
+    constants: dict[str, dict[str, float]] = {}
+    for analysis_id, values in _obj(obj.get("constants"), f"{where} constants").items():
+        constants[analysis_id] = {}
+        for name, number in _obj(values, f"{where} constants").items():
+            if isinstance(number, bool) or not isinstance(number, int | float):
+                raise _ContentError(f"{where} constant '{name}' is not a number")
+            constants[analysis_id][name] = float(number)
+    ids = _obj(obj.get("ids"), f"{where} ids")
+    return LinkedProject(
+        name=_str(obj.get("name"), f"{where} name"),
+        path=_str(obj.get("path"), f"{where} path"),
+        stamp=(_int(stamp[0], f"{where} stamp"), _int(stamp[1], f"{where} stamp")),
+        tables=tuple(
+            _read_table(zf, t, f"{where} table {i + 1}")
+            for i, t in enumerate(_list(obj.get("tables"), f"{where} tables"))
+        ),
+        constants=constants,
+        ids={old: _str(new, f"{where} id") for old, new in ids.items()},
+        id=_str(obj.get("id"), f"{where} id"),
+    )
 
 
 def _read_column_def(value: Any, where: str) -> Column:
