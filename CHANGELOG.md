@@ -57,6 +57,8 @@ version opens in every later version.
 
 ### Fixed
 
+- When a project and its copy made with *Save as* were open at the same time, one could show
+  calculated values, results or graphs of the other. Each now gets only its own.
 - Renaming a replicate or category group updates the names in the results of its analyses,
   as renaming a column does.
 - On screen, the line of an XY graph is cut at an axis break, as it is in exports.
