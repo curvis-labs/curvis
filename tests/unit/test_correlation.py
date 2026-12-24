@@ -121,8 +121,10 @@ def test_r_of_tiny_and_huge_values(exponent: int) -> None:
 
 @pytest.mark.parametrize("size", [5e-324, 1e-170, 1e-160, 1e160, 1.7e308])
 def test_r_is_one_for_a_tiny_or_huge_step(size: float) -> None:
-    assert pearson_r(np.array([0.0, 0, 1]), np.array([0, 0, size])) == 1.0
-    assert pearson_r(np.array([0.0, 0, 1]), np.array([size, size, -size])) == -1.0
+    # Not exactly: the means are thirds, whose last bit depends on the processor.
+    assert pearson_r(np.array([0.0, 0, 1]), np.array([0, 0, size])) == pytest.approx(1, rel=1e-12)
+    r = pearson_r(np.array([0.0, 0, 1]), np.array([size, size, -size]))
+    assert r == pytest.approx(-1, rel=1e-12)
 
 
 def test_r_is_exactly_one_for_a_line() -> None:
