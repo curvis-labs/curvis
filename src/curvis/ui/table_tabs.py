@@ -1,8 +1,8 @@
 """The tables of a project as tabs along the bottom of its tab (docs/DESIGN.md section 8).
 
-One tab per table, then one per layout (with an icon), then a *+* button (New table). The
-bar only shows and asks: the
-owner (:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
+One tab per table, then one per layout (with an icon), then a *+* button (New table) and one
+with the layout icon (New layout). The bar only shows and asks: the owner
+(:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
 
 - Clicking a tab selects the table (``current_changed``).
 - Double-clicking a tab, or *Rename* in its context menu, asks to rename it in place
@@ -32,6 +32,9 @@ from curvis.ui.inline_edit import FocusTarget, InlineEditor
 from curvis.ui.toolbar_icons import toolbar_icon
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
+NEW_LAYOUT_TIP = "New layout"
+ICON_GAP = 4
+"""Pixels between the icon and the + of a button."""
 
 
 class TableTabBar(QTabBar):
@@ -85,27 +88,35 @@ class TableTabBar(QTabBar):
             self.drag_finished.emit(table_id, ids.index(table_id))
 
 
-class NewTableTab(QAbstractButton):
-    """The *+* after the last tab, drawn as an unselected tab of ``bar`` with the same
-    height, so it reads as "one more table"."""
+class NewTab(QAbstractButton):
+    """A *+* after the last tab, drawn as an unselected tab of ``bar`` with the same
+    height, so it reads as "one more". ``icon`` (a toolbar icon) says of what, unless it is a
+    table."""
 
-    def __init__(self, bar: TableTabBar, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, bar: TableTabBar, name: str, tip: str, icon: str = "", parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self._bar = bar
+        self._icon = icon
         self._hovered = False
-        self.setObjectName("newTableButton")
         self.setText("+")
-        self.setToolTip(NEW_TABLE_TIP)
-        self.setAccessibleName("New table")
+        self.setToolTip(tip)
+        self.setAccessibleName(name)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         height = self._tab_height()
-        return QSize(max(height + height // 3, 2 * self.fontMetrics().height()), height)
+        width = max(height + height // 3, 2 * self.fontMetrics().height())
+        return QSize(width + (self._icon_size() if self._icon else 0), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         return self.sizeHint()
+
+    def _icon_size(self) -> int:
+        """The icon is as large as those of the tabs."""
+        return self._bar.iconSize().height()
 
     def _tab_height(self) -> int:
         if self._bar.count():
@@ -141,9 +152,16 @@ class NewTableTab(QAbstractButton):
         style.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter, self._bar)
         # The + in the tabs' font, on the line of their names.
         painter.setFont(self._bar.font())
+        label = self.label_rect()
+        if self._icon:
+            size, plus = self._icon_size(), painter.fontMetrics().horizontalAdvance("+")
+            left = (self.width() - size - ICON_GAP - plus) // 2
+            top = label.center().y() - size // 2
+            toolbar_icon(self._icon).paint(painter, QRect(left, top, size, size))
+            label = QRect(left + size + ICON_GAP, label.top(), plus, label.height())
         style.drawItemText(
             painter,
-            self.label_rect(),
+            label,
             int(Qt.AlignmentFlag.AlignCenter),
             self._bar.palette(),
             self.isEnabled(),
@@ -161,7 +179,7 @@ class NewTableTab(QAbstractButton):
 
 
 class TableTabs(QWidget):
-    """The tab bar with the *+* button after the last tab."""
+    """The tab bar with the *+* buttons after the last tab."""
 
     current_changed = Signal(str)
     """The user selected the table or layout with this id."""
@@ -175,13 +193,18 @@ class TableTabs(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.bar = TableTabBar(self)
-        self.plus = NewTableTab(self.bar, self)
+        self.plus = NewTab(self.bar, "New table", NEW_TABLE_TIP, parent=self)
+        self.plus.setObjectName("newTableButton")
         self.plus.clicked.connect(self.new_requested)
+        self.plus_layout = NewTab(self.bar, "New layout", NEW_LAYOUT_TIP, "layout", self)
+        self.plus_layout.setObjectName("newLayoutButton")
+        self.plus_layout.clicked.connect(self.new_layout_requested)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)  # the + sits right after the last tab, like another tab
         layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.plus_layout, 0, Qt.AlignmentFlag.AlignTop)
         layout.addStretch(1)
         self.editor: InlineEditor | None = None
         self._syncing = False
@@ -233,6 +256,7 @@ class TableTabs(QWidget):
                         ):
                             bar.setTabButton(index, side, None)
                 self.plus.updateGeometry()
+                self.plus_layout.updateGeometry()
                 # Give the bar its new width now, so selecting a tab below does not
                 # scroll a bar that is still as narrow as before.
                 bar.updateGeometry()
