@@ -184,7 +184,7 @@ def test_edit_during_a_batch_restarts_it_with_new_inputs(h: Harness) -> None:
     h.fns["A"] = lambda v: jobs.sleep_then(0.3, v)
     h.set_x(0, 100)
     h.scheduler.wait_idle(100)  # A is running now
-    assert h.scheduler.is_busy("A")
+    assert h.scheduler.is_busy(h.recalc.job_name("A"))
     h.set_x(0, 200)
     h.settle()
     assert h.finished == ["A", "B"]  # the first run of A was thrown away; B ran once
