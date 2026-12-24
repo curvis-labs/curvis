@@ -131,20 +131,27 @@ def _status(x: FloatArray, y: FloatArray) -> Status:
     return Status.RAN
 
 
+def _unit_scale(values: FloatArray) -> FloatArray:
+    """``values`` times the power of 2 that brings the largest |value| into [0.5, 1).
+    Such a factor changes no digits, so r stays the same to the last bit."""
+    _, exponent = math.frexp(float(np.max(np.abs(values))))
+    return np.asarray(np.ldexp(values, -exponent), dtype=np.float64)
+
+
 def pearson_r(x: FloatArray, y: FloatArray) -> float:
     """Pearson's r of complete pairs, as R's ``cor``: deviations from refined means,
-    clamped to [-1, 1]. Exactly ±1 when the sums of squares and products are exact."""
-    dx = x - mean(x)
-    dy = y - mean(y)
+    clamped to [-1, 1]. Exactly ±1 when the sums of squares and products are exact.
+
+    r does not depend on the unit of x or y, so the values are scaled before the mean and
+    the deviations before the sums: no sum overflows for huge values, nor do the squares
+    of tiny ones underflow to 0."""
+    x, y = _unit_scale(x), _unit_scale(y)
+    dx = _unit_scale(x - mean(x))
+    dy = _unit_scale(y - mean(y))
     sxy = float(np.dot(dx, dy))
     sxx = float(np.dot(dx, dx))
     syy = float(np.dot(dy, dy))
-    product = sxx * syy
-    if math.isfinite(product) and product >= np.finfo(np.float64).tiny:
-        denominator = math.sqrt(product)
-    else:  # under- or overflow of the product
-        denominator = math.sqrt(sxx) * math.sqrt(syy)
-    return max(-1.0, min(1.0, sxy / denominator))
+    return max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
 
 
 def _fisher_ci(r: float, variance: float) -> tuple[float, float]:
