@@ -344,7 +344,8 @@ Mockup: `docs/mockups/table-tabs.html`.
 - **Layouts** (since 1.7, section 14) are tabs after the tables, with the layout icon before
   the name. They are renamed as tables are, stay in the order they were made, and
   always come after the tables. The context menu has *Delete layout…* for *Close table…*, and
-  every tab's menu also has *New layout*.
+  every tab's menu also has *New layout*. A second *+*, with the layout icon, is right of the
+  one for tables and adds a layout with one click.
 - **Keyboard.** Ctrl+Page Down and Ctrl+Page Up select the next and previous tab.
 
 ## 9. Renaming in the column header
@@ -535,6 +536,8 @@ are disabled with a reason.
   thin lines show what it snapped to (6 px reach).
 - **Letters** are drawn in the upper left corner of the panels, over them. *Letter the panel*
   (side panel and right-click menu) leaves a panel out, and the next one gets its letter.
+  The Y axis of a graph stays 2 pt away from its letter: the plot shrinks at its top, only as
+  much as needed. Images fill their panel, under the letter.
 - **Annotations** are drawn over the panels and edited as on a graph (section 7), always
   anchored to the page. Panels and annotations are never selected together. Lines and bands at
   axis values are disabled with a reason: they belong to a graph.

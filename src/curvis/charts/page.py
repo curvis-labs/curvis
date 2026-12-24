@@ -15,10 +15,10 @@ from dataclasses import replace
 
 from curvis.charts.annotations import Box, PageFrame, TextLine
 from curvis.charts.arrange import letters
-from curvis.charts.axes import AxesLayout, AxisLayout
+from curvis.charts.axes import AxesLayout, AxisLayout, LetterCorner
 from curvis.charts.colors import CURVIS
 from curvis.charts.fonts import chart_font_info
-from curvis.charts.layout import LayoutSpec
+from curvis.charts.layout import LayoutSpec, LetterStyle
 from curvis.charts.richtext import Run
 from curvis.charts.spec import DEFAULT_TEXT_SIZE, ChartFamily, ChartSpec, ChartVariant
 
@@ -70,4 +70,37 @@ def letter_lines(layout: LayoutSpec) -> list[TextLine]:
     ]
 
 
-__all__ = ("PT_PER_MM", "letter_lines", "page_frame", "page_spec", "with_page_spec")
+LETTER_GAP_PT = 2.0
+"""Kept clear under and beside the letter of a panel."""
+
+
+def letter_corners(layout: LayoutSpec) -> dict[str, LetterCorner]:
+    """The corner of each panel (by id) that its letter covers, in points. The graph in the
+    panel stays out of it. All letters of a layout are equally high here, so that panels side
+    by side stay alike."""
+    look = layout.letter_text
+    size = DEFAULT_TEXT_SIZE if look.size is None else look.size
+    font = chart_font_info(layout.font)
+    # Capitals stand on the baseline; "(a)" and "g" reach below it.
+    below = 0.0 if layout.letter_style is LetterStyle.UPPER else font.descent_em
+    height = (font.ascent_em + below) * size + LETTER_GAP_PT
+    return {
+        panel_id: LetterCorner(_letter_width_em(text) * size + LETTER_GAP_PT, height)
+        for panel_id, text in letters(layout).items()
+    }
+
+
+def _letter_width_em(text: str) -> float:
+    """The width of ``text`` in ems, rather too much: a bold W is almost 1 em wide."""
+    return sum(0.4 if c in "()" else 1.0 for c in text)
+
+
+__all__ = (
+    "LETTER_GAP_PT",
+    "PT_PER_MM",
+    "letter_corners",
+    "letter_lines",
+    "page_frame",
+    "page_spec",
+    "with_page_spec",
+)

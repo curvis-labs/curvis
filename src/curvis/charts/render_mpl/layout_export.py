@@ -30,11 +30,12 @@ import numpy as np
 
 from curvis.analysis.anchored import LookedUp
 from curvis.charts.arrange import box_of
+from curvis.charts.axes import LetterCorner
 from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.images import MM_PER_INCH, ProjectImage
 from curvis.charts.layout import LayoutSpec, Panel
-from curvis.charts.page import PT_PER_MM, page_spec
+from curvis.charts.page import PT_PER_MM, letter_corners, page_spec
 from curvis.charts.render_mpl.annotations import add_page_annotations
 from curvis.charts.render_mpl.export import (
     COPY_DPI,
@@ -172,10 +173,13 @@ def _graphs(content: LayoutContent, panel: Panel) -> tuple[ChartSpec, ChartData]
     return found[0], found[1]
 
 
-def _panel_figure(spec: ChartSpec, data: ChartData, width: float, height: float) -> Figure:
-    """The graph on a page of ``width`` × ``height`` mm (inside its ``chart_rc``)."""
+def _panel_figure(
+    spec: ChartSpec, data: ChartData, width: float, height: float, corner: LetterCorner | None
+) -> Figure:
+    """The graph on a page of ``width`` × ``height`` mm (inside its ``chart_rc``), out of the
+    ``corner`` its letter covers."""
     size = (width / 10, height / 10)
-    return make_figure(replace(spec, aspect_ratio="custom", custom_size=size), data)
+    return make_figure(replace(spec, aspect_ratio="custom", custom_size=size), data, corner)
 
 
 def _picture(content: LayoutContent, panel: Panel, width: int, height: int) -> Pixels:
@@ -249,6 +253,7 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
     agg: Any = backend_agg  # untyped
     renderer = agg.RendererAgg(width, height, dpi)
     page = np.asarray(renderer.buffer_rgba())  # its own memory: the panels go under the letters
+    corners = letter_corners(content.layout)
     page[:] = [*(round(255 * v) for v in to_rgb(CURVIS.page)), 255]
     for panel in content.layout.panels:
         left, top, right, bottom = _pixel_box(panel, dpi)
@@ -261,7 +266,7 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
             found = _graphs(content, panel)
             if found is None:
                 continue
-            pixels = _graph_pixels(*found, right - left, bottom - top, dpi)
+            pixels = _graph_pixels(*found, right - left, bottom - top, dpi, corners.get(panel.id))
         part, under = pixels[y0 - top : y1 - top, x0 - left : x1 - left], page[y0:y1, x0:x1]
         if (part[..., 3] == 255).all():
             under[:] = part
@@ -275,14 +280,21 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
     return Image.fromarray(page).convert("RGB")
 
 
-def _graph_pixels(spec: ChartSpec, data: ChartData, width: int, height: int, dpi: float) -> Pixels:
+def _graph_pixels(
+    spec: ChartSpec,
+    data: ChartData,
+    width: int,
+    height: int,
+    dpi: float,
+    corner: LetterCorner | None,
+) -> Pixels:
     import matplotlib
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     with matplotlib.rc_context(cast(Any, chart_rc(spec))):
         # The size of whole pixels. The hair keeps Matplotlib from cutting one off.
-        size = ((v + 0.01) / dpi * MM_PER_INCH for v in (width, height))
-        figure = _panel_figure(spec, data, *size)
+        across, down = ((v + 0.01) / dpi * MM_PER_INCH for v in (width, height))
+        figure = _panel_figure(spec, data, across, down, corner)
         figure.set_dpi(dpi)
         canvas: Any = FigureCanvasAgg(figure)
         canvas.draw()
@@ -315,6 +327,7 @@ def _figures(
     page = Figure(figsize=size, facecolor=CURVIS.page)
     page.set_dpi(72)
     yield None, page
+    corners = letter_corners(layout)
     for panel in layout.panels:
         if panel.image_id:
             yield panel, None
@@ -323,7 +336,7 @@ def _figures(
         if found is None:
             continue
         with matplotlib.rc_context(cast(Any, {**chart_rc(found[0]), **rc})):
-            figure = _panel_figure(*found, panel.width, panel.height)
+            figure = _panel_figure(*found, panel.width, panel.height, corners.get(panel.id))
             canvas(figure)  # it measures text as the renderer draws it
             figure.set_dpi(72)
             yield panel, figure

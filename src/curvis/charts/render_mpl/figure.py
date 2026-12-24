@@ -42,6 +42,8 @@ from curvis.charts.axes import (
     TITLE_PAD_PT,
     AxesLayout,
     AxisLayout,
+    LetterCorner,
+    clear_corner,
     column_major,
     fit_centred_title,
     grid_color,
@@ -166,8 +168,11 @@ def _linestyle(style: LineStyle) -> Literal["-", "None"]:
     return "None" if style is LineStyle.NONE else "-"
 
 
-def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
-    """A Matplotlib figure of ``spec`` drawing ``data``, sized to the graph's page.
+def make_figure(
+    spec: ChartSpec, data: ChartData | None, corner: LetterCorner | None = None
+) -> Figure:
+    """A Matplotlib figure of ``spec`` drawing ``data``, sized to the graph's page. Its Y axis
+    stays out of ``corner`` (points).
 
     Call it inside ``matplotlib.rc_context(RC_PARAMS)`` and keep the figure in that
     context while drawing or saving it, so the fonts are the chart's.
@@ -182,7 +187,8 @@ def make_figure(spec: ChartSpec, data: ChartData | None) -> Figure:
     fig = Figure(figsize=(width / CM_PER_INCH, height / CM_PER_INCH), facecolor=colors.page)
     pad = PAGE_PAD_PT / 72
     fig.set_layout_engine(_title_layout()(w_pad=pad, h_pad=pad, wspace=0, hspace=0))
-    ax = fig.add_subplot(axes_class=_chart_axes())
+    ax: Any = fig.add_subplot(axes_class=_chart_axes())
+    ax.corner = corner
     layout, legend = graph_layout(spec, data, legend_names(spec, data, hidden=False))
     _style(ax, spec, colors, layout)
     marks: Marks | None = None
@@ -258,6 +264,14 @@ def _chart_axes() -> type[Axes]:
         y_title_runs: tuple[Run, ...] = ()
         """The Y axis title's runs, styled (:meth:`_wrap_y_title`)."""
         y_title_lines: tuple[tuple[Run, ...], ...] = ()
+        corner: LetterCorner | None = None
+        """What the letter of a layout covers of the page, in points."""
+
+        def top_room(self) -> float:
+            """What stays free over the Y axis title, in pixels."""
+            fig: Any = self.figure
+            covered = self.corner.height if self.corner is not None else 0.0
+            return max(PAGE_PAD_PT, covered) / 72 * float(fig.dpi)
 
         def _wrap_title(self, renderer: Any) -> bool:
             """Wrap the title to the plot's width and the Y axis title to its height
@@ -283,10 +297,12 @@ def _chart_axes() -> type[Axes]:
             measure = measure_with(renderer, label.get_fontproperties(), em)
             whole = one_line(self.y_title_runs)
             fig: Any = self.figure
-            room = fig.bbox.height - 2 * PAGE_PAD_PT / 72 * fig.dpi
+            room = fig.bbox.height - self.top_room() - PAGE_PAD_PT / 72 * fig.dpi
             lines: tuple[tuple[Run, ...], ...] = (whole,)
             if em and place_line(whole, measure)[1] * em > room:
-                lines = wrap_runs(self.y_title_runs, self.bbox.height / em, measure)
+                # As high as the plot is when _over_corner has made room for the corner.
+                plot = min(self.bbox.y1, fig.bbox.height - self.top_room()) - self.bbox.y0
+                lines = wrap_runs(self.y_title_runs, plot / em, measure)
             if lines == self.y_title_lines:
                 return False
             self.y_title_lines = lines
@@ -371,13 +387,16 @@ def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
     pad = PAGE_PAD_PT / 72 * fig.dpi
     low = high = 0.0
     for ax in axes:
+        high = max(high, _over_corner(fig, ax))
         label = ax.yaxis.label
         if not label.get_visible() or not label.get_text():
             continue
         extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
         box = ax.get_position()
         found = fit_centred_title(
-            (box.y0 * height, box.y1 * height), (extent.y0, extent.y1), (pad, height - pad)
+            (box.y0 * height, box.y1 * height),
+            (extent.y0, extent.y1),
+            (pad, height - ax.top_room()),
         )
         low, high = max(low, found[0]), max(high, found[1])
     if low or high:
@@ -386,6 +405,26 @@ def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
             ax._set_position(  # as the constrained layout places it (both positions)
                 [box.x0, box.y0 + low / height, box.width, box.height - (low + high) / height]
             )
+
+
+def _over_corner(fig: Any, ax: Any) -> float:
+    """How much lower the plot of ``ax`` has to start so that its Y tick labels, and an axis
+    title in several lines, stay out of its corner
+    (:func:`~curvis.charts.axes.clear_corner`), in pixels."""
+    if ax.corner is None:
+        return 0.0
+    renderer = fig._get_renderer()
+    height = fig.bbox.height
+    plot = ax.get_position()
+    left, top = plot.x0 * fig.bbox.width, plot.y1 * height
+    shown = [t for t in ax.yaxis.get_majorticklabels() if t.get_visible() and t.get_text()]
+    if shown:
+        extents = [t.get_window_extent(renderer) for t in shown]
+        left, top = min(e.x0 for e in extents), max(top, *(e.y1 for e in extents))
+    if len(ax.y_title_lines) > 1:
+        left = 0.0  # they are as long as the plot is high
+    corner = ax.corner.scaled(fig.dpi / 72)
+    return clear_corner(corner, left, height - top, (plot.y1 - plot.y0) * height)
 
 
 # --- frame -------------------------------------------------------------------------------
