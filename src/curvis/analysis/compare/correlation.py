@@ -7,6 +7,8 @@ definitions; in short:
 - A row is used when both values of the pair are present (pairwise); a matrix can leave
   out every row with any missing value first (listwise). Fewer than 3 pairs, or all x or
   all y equal, gives a :class:`Status` and NaN instead of numbers.
+- With an infinite value Pearson's r is undefined and gives a status too; Spearman's rs
+  is not affected, as an infinite value has a rank like any other.
 - Pearson: as ``stats::cor.test``. t = sqrt(n - 2) r / sqrt(1 - r²) with n - 2 df,
   two-sided P; 95% CI by Fisher's z from 4 pairs.
 - Spearman: rs is Pearson's r of the midranks. The P value as ``cor.test``: exact up to
@@ -52,6 +54,8 @@ class Status(IntEnum):
     RAN = 0
     TOO_FEW = 1
     CONSTANT = 3
+    INFINITE = 4
+    """Pearson only, with an infinite value (not in the fixtures)."""
 
 
 class PMethod(IntEnum):
@@ -190,6 +194,8 @@ def _t_ratio(r: float, df: float) -> float:
 def pearson(x: FloatArray, y: FloatArray) -> PearsonResult:
     """Pearson correlation of complete pairs ``x``, ``y``."""
     status = _status(x, y)
+    if status is Status.RAN and not (np.isfinite(x).all() and np.isfinite(y).all()):
+        status = Status.INFINITE
     if status is not Status.RAN:
         return PearsonResult(status)
     n = len(x)

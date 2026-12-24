@@ -159,6 +159,20 @@ def test_too_few_and_constant() -> None:
     assert math.isnan(r.spearman.r) and r.spearman.p_method is None
 
 
+@pytest.mark.parametrize("infinite", [math.inf, -math.inf])
+def test_an_infinite_value_has_a_rank_but_no_pearson_r(infinite: float) -> None:
+    x, y = X.copy(), Y.copy()
+    x[3] = infinite
+    for r in (correlation(x, y), correlation(y, x)):
+        assert r.pearson.status is Status.INFINITE
+        assert math.isnan(r.pearson.r) and math.isnan(r.pearson.p_value)
+    x[3] = math.copysign(1e6, infinite)  # the same ranks
+    assert r.spearman == correlation(y, x).spearman
+    # in a row that is left out, it does not matter
+    x[3], y[3] = infinite, math.nan
+    assert correlation(x, y).pearson.ran
+
+
 def test_matrix_pairwise_and_listwise() -> None:
     a = np.array([1, 2, 3, 4, 5, np.nan])
     b = np.array([2, 1, 4, 3, np.nan, 6])
@@ -226,6 +240,22 @@ def test_a_constant_pair_is_named_in_the_warnings() -> None:
     result = run(X, Y, np.full(30, 2.0))
     assert len(result.warnings) == 2
     assert result.warnings[0].startswith("A and C: the values of one of them are all the same")
+
+
+def test_an_infinite_value_gives_a_message_instead_of_pearson_r() -> None:
+    x = X.copy()
+    x[3] = math.inf
+    with pytest.raises(AnalysisError, match="A and B: one of them has an infinite value"):
+        run(x, Y)
+    assert run(x, Y, method="spearman").method == "Spearman correlation"
+    z = RNG.normal(0, 1, 30)
+    result = run(x, Y, z)  # a matrix keeps the pair without it
+    assert [row[3] is None or math.isnan(float(row[3])) for row in result.tables[1].rows] == [
+        True,
+        True,
+        False,
+    ]
+    assert len(result.warnings) == 2 and "infinite" in result.warnings[0]
 
 
 def test_nothing_to_compute_is_an_error() -> None:

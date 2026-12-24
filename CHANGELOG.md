@@ -62,6 +62,8 @@ version opens in every later version.
 
 ### Fixed
 
+- Pearson correlation of a column with an infinite value (such as "inf" in an imported file)
+  shows a message; it used to give r = 1 with P = 0.
 - Correlation of extremely small values (below about 1e-160) no longer stops with an error,
   and Pearson's r of extremely large ones (above about 1e150) is no longer given as 0.
 - When a project and its copy made with *Save as* were open at the same time, one could show
