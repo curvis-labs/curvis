@@ -4,6 +4,7 @@ Layout::
 
     project.json          definitions, constants, settings, change log, schema_version
     tables/<n>.arrow      the column arrays of one table, one field per column id
+    images/<n>.<format>   an imported image, the file as it was
 
 Column metadata (name, role, unit, group) lives in ``project.json``; the Arrow files hold
 only the arrays. Numeric columns are stored as ``float64`` (NaN, infinities and -0.0 are
@@ -37,6 +38,7 @@ from curvis.analysis.base import Analysis, params_from_json, params_to_json
 from curvis.analysis.fit.user import UserEquation, equation_from_json, equation_to_json
 from curvis.charts.colors import scheme
 from curvis.charts.fonts import DEFAULT_FONT
+from curvis.charts.images import ProjectImage, image_from_json, image_to_json
 from curvis.charts.layout import LayoutSpec, layout_from_json, layout_to_json
 from curvis.charts.spec import (
     OLD_ASPECTS,
@@ -63,7 +65,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -590,6 +592,24 @@ def _layouts(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(34)
+def _images(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 35 stores images, and lets a panel of a layout show a part of one
+    (``image_id``, ``crop``). In a format-34 project every panel shows a graph."""
+    document = data.get("document")
+    if not isinstance(document, dict):
+        return data
+    document.setdefault("images", [])
+    layouts = document.get("layouts")
+    for layout in layouts if isinstance(layouts, list) else []:
+        panels = layout.get("panels") if isinstance(layout, dict) else None
+        for panel in panels if isinstance(panels, list) else []:
+            if isinstance(panel, dict):
+                panel.setdefault("image_id", "")
+                panel.setdefault("crop", [0.0, 0.0, 1.0, 1.0])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -652,6 +672,14 @@ def _write_project(document: Document, f: BinaryIO) -> None:
         zf.writestr(info, text.encode("utf-8"))
         for table, name in zip(document.tables, files, strict=True):
             _write_table(zf, name, table)
+        for image, name in zip(document.images, _image_files(document), strict=True):
+            info = zipfile.ZipInfo(name, _ZIP_DATE)
+            info.compress_type = zipfile.ZIP_STORED  # these files are compressed already
+            zf.writestr(info, image.data)
+
+
+def _image_files(document: Document) -> list[str]:
+    return [f"images/{i}.{image.format.value}" for i, image in enumerate(document.images)]
 
 
 def _write_table(zf: zipfile.ZipFile, name: str, table: Table) -> None:
@@ -703,6 +731,10 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             "analyses": [_analysis_dict(a) for a in document.analyses],
             "graphs": [spec_to_json(g) for g in document.graphs],
             "layouts": [layout_to_json(x) for x in document.layouts],
+            "images": [
+                {**image_to_json(i), "file": f}
+                for i, f in zip(document.images, _image_files(document), strict=True)
+            ],
             "styles": [saved_style_to_json(s) for s in document.styles],
             "equations": [equation_to_json(e) for e in document.equations],
             "settings": document.settings,
@@ -871,8 +903,13 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         for i, g in enumerate(_list(doc_data.get("graphs"), "graphs"))
     ]
     _check_unique([g.id for g in graphs], "graph ids")
+    images = [
+        _read_image(zf, x, f"image {i + 1}")
+        for i, x in enumerate(_list(doc_data.get("images"), "images"))
+    ]
+    _check_unique([i.id for i in images], "image ids")
     layouts = [
-        _read_layout(x, f"layout {i + 1}", graphs)
+        _read_layout(x, f"layout {i + 1}", graphs, images)
         for i, x in enumerate(_list(doc_data.get("layouts"), "layouts"))
     ]
     _check_unique([x.id for x in layouts], "layout ids")
@@ -898,6 +935,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         analyses=analyses,
         graphs=graphs,
         layouts=layouts,
+        images=images,
         settings=settings,
         styles=styles,
         equations=equations,
@@ -1112,7 +1150,21 @@ def _read_graph(value: Any, where: str, tables: list[Table]) -> ChartSpec:
     return graph
 
 
-def _read_layout(value: Any, where: str, graphs: list[ChartSpec]) -> LayoutSpec:
+def _read_image(zf: zipfile.ZipFile, value: Any, where: str) -> ProjectImage:
+    file = _str(_obj(value, where).get("file"), f"{where} file")
+    try:
+        data = zf.read(file)
+    except KeyError:
+        raise _ContentError(f"the file of {where} ({file}) is missing") from None
+    try:
+        return image_from_json(value, data)
+    except ValueError as e:
+        raise _ContentError(f"{where}: {e}") from None
+
+
+def _read_layout(
+    value: Any, where: str, graphs: list[ChartSpec], images: list[ProjectImage]
+) -> LayoutSpec:
     try:
         layout = layout_from_json(value)
     except ValueError as e:
@@ -1120,6 +1172,8 @@ def _read_layout(value: Any, where: str, graphs: list[ChartSpec]) -> LayoutSpec:
     known = {g.id for g in graphs}
     if any(graph_id not in known for graph_id in layout.graph_ids):
         raise _ContentError(f"{where} shows a graph that does not exist")
+    if not {i.id for i in images}.issuperset(layout.image_ids):
+        raise _ContentError(f"{where} shows an image that does not exist")
     return layout
 
 

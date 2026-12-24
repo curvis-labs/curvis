@@ -398,6 +398,35 @@ def _layout_text(section: int, kind: str = "text") -> Callable[[Context], QDialo
     return make
 
 
+def _crop_image(vector: bool = False) -> Callable[[Context], QDialog]:
+    """A gel (or a drawing), cropped already."""
+
+    def make(_ctx: Context) -> QDialog:
+        import io
+
+        import numpy as np
+        from PIL import Image
+
+        from curvis.charts.images import FULL, Crop, ImageFormat, ProjectImage, cropped
+        from curvis.charts.layout import Panel
+        from curvis.ui.crop_dialog import CropDialog
+
+        if vector:
+            data = (
+                b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
+                b'<circle cx="150" cy="100" r="80" fill="#00a6a6"/></svg>'
+            )
+            image = ProjectImage("Scheme", ImageFormat.SVG, 300, 200, data)
+        else:
+            file = io.BytesIO()
+            Image.fromarray(np.tile(np.arange(240, dtype=np.uint8), (160, 1))).save(file, "PNG")
+            image = ProjectImage("Gel", ImageFormat.PNG, 240, 160, file.getvalue())
+        panel = Panel("", 0, 0, 60, 40, image_id=image.id, crop=FULL)
+        return CropDialog(cropped(panel, image, Crop(0.1, 0.25, 0.9, 0.75)), image)
+
+    return make
+
+
 def _delete_analysis(_ctx: Context) -> QDialog:
     from curvis.ui.close_table_dialog import DeleteDialog
 
@@ -883,6 +912,8 @@ def _equation(equation: str | None, place_settings: bool = False) -> Callable[[C
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "page_setup": _page_setup,
     "layout_letters": _layout_text(0),
+    "crop_image": _crop_image(),
+    "crop_drawing": _crop_image(vector=True),
     "layout_annotations_text": _layout_text(1),
     "layout_annotations_rectangle": _layout_text(1, "rectangle"),
     "analyze_user_fit": _analyze_user_fit,

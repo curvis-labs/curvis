@@ -20,6 +20,7 @@ Priorities, in order: **correct statistics**, **an easy UI**, **fast processing*
 | Survival | NumPy (Kaplan-Meier, validated against R); lifelines only in tests (cross-check) |
 | Live plots | pyqtgraph |
 | Export plots | Matplotlib (PNG, SVG, PDF) |
+| Images on layouts | Pillow (PNG, JPEG, TIFF), QtSvg |
 | Formula parser | Lark (no `eval`, no `exec`, ever) |
 | Tests | pytest, pytest-qt, hypothesis, pytest-benchmark |
 | Lint / types | ruff (lint + format), mypy (strict on `core`, `formula`, `analysis`, `io`) |

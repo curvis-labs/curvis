@@ -26,6 +26,14 @@ from typing import Any
 
 from curvis.analysis.anchored import ValueRef
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
+from curvis.charts.images import (
+    FULL,
+    MIN_IMAGE_MM,
+    Crop,
+    crop_from_json,
+    crop_problem,
+    crop_to_json,
+)
 from curvis.charts.spec import (
     DEFAULT_TEXT_SIZE,
     MAX_TEXT_SIZE,
@@ -114,16 +122,26 @@ class LetterStyle(StrEnum):
 
 @dataclass(frozen=True)
 class Panel:
-    """A graph on a layout, with its place and size on the page in mm."""
+    """A graph or an image on a layout, with its place and size on the page in mm."""
 
     graph_id: str
+    """"" for an image."""
     x: float
     y: float
     width: float
     height: float
     lettered: bool = True
     """False leaves it out of the letters: the next panel gets the letter it would have."""
+    image_id: str = ""
+    """The image it shows in place of a graph."""
+    crop: Crop = FULL
+    """The part of the image that is shown. The panel has its proportions."""
     id: str = field(default_factory=new_id)
+
+    @property
+    def min_side(self) -> float:
+        """The shortest a side can be, in mm."""
+        return MIN_IMAGE_MM if self.image_id else MIN_PANEL_MM
 
     @property
     def right(self) -> float:
@@ -173,7 +191,12 @@ class LayoutSpec:
     @property
     def graph_ids(self) -> tuple[str, ...]:
         """The graphs on the page, each once."""
-        return tuple(dict.fromkeys(p.graph_id for p in self.panels))
+        return tuple(dict.fromkeys(p.graph_id for p in self.panels if p.graph_id))
+
+    @property
+    def image_ids(self) -> tuple[str, ...]:
+        """The images on the page, each once."""
+        return tuple(dict.fromkeys(p.image_id for p in self.panels if p.image_id))
 
     @property
     def value_refs(self) -> tuple[ValueRef, ...]:
@@ -195,6 +218,11 @@ class LayoutSpec:
     def without_graphs(self, graph_ids: Collection[str]) -> LayoutSpec:
         """A copy without the panels of ``graph_ids`` (itself if it has none)."""
         kept = tuple(p for p in self.panels if p.graph_id not in graph_ids)
+        return self if len(kept) == len(self.panels) else replace(self, panels=kept)
+
+    def without_images(self, image_ids: Collection[str]) -> LayoutSpec:
+        """A copy without the panels of ``image_ids`` (itself if it has none)."""
+        kept = tuple(p for p in self.panels if p.image_id not in image_ids)
         return self if len(kept) == len(self.panels) else replace(self, panels=kept)
 
     def with_page(self, width: float, height: float) -> LayoutSpec:
@@ -232,9 +260,12 @@ def panel_problem(panel: Panel) -> str | None:
     """Why ``panel`` is not valid, or None."""
     if not all(math.isfinite(v) and abs(v) <= FAR_MM for v in (panel.x, panel.y)):
         return "a panel is too far from the page"
-    if not all(MIN_PANEL_MM <= v <= MAX_PAGE_MM for v in (panel.width, panel.height)):
-        return f"a panel is {MIN_PANEL_MM:g} to {MAX_PAGE_MM:g} mm wide and high"
-    return None
+    if bool(panel.graph_id) == bool(panel.image_id):
+        return "a panel shows a graph or an image"
+    least, slack = panel.min_side, 1e-6
+    if not all(least - slack <= v <= MAX_PAGE_MM + slack for v in (panel.width, panel.height)):
+        return f"a panel is {least:g} to {MAX_PAGE_MM:g} mm wide and high"
+    return crop_problem(panel.crop)
 
 
 def layout_problem(layout: LayoutSpec) -> str | None:
@@ -280,6 +311,8 @@ def layout_to_json(layout: LayoutSpec) -> dict[str, Any]:
             {
                 "id": p.id,
                 "graph_id": p.graph_id,
+                "image_id": p.image_id,
+                "crop": crop_to_json(p.crop),
                 "x": p.x,
                 "y": p.y,
                 "width": p.width,
@@ -329,5 +362,7 @@ def _panel_from_json(data: Any) -> Panel:
         width=_num(obj.get("width"), "panel width"),
         height=_num(obj.get("height"), "panel height"),
         lettered=_bool(obj.get("lettered"), "panel lettered"),
+        image_id=_str(obj.get("image_id"), "panel image_id"),
+        crop=crop_from_json(obj.get("crop")),
         id=_str(obj.get("id"), "panel id"),
     )

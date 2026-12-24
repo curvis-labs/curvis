@@ -468,7 +468,7 @@ def test_the_list_has_every_graph_filters_and_adds_with_enter(
     qtbot.keyClick(panel.list, Qt.Key.Key_Return)
     assert places(tab) == {"g2": (0, 0)}
     panel.filter.setText("nothing like it")
-    assert panel.empty.text() == "No graph has this name." and not panel.list.isVisible()
+    assert panel.empty.text() == "No graph or image has this name." and not panel.list.isVisible()
 
 
 def test_the_arrow_keys_reach_the_graphs_of_every_table(qtbot: QtBot, tab: DocumentTab) -> None:

@@ -3,13 +3,15 @@ the actions on the panels selected (SPEC.md, Layouts)."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
-from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 from curvis.charts.annotations import Align
-from curvis.charts.arrange import Direction
-from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize
+from curvis.charts.arrange import Direction, free_place
+from curvis.charts.images import ProjectImage
+from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize, Panel
 from curvis.charts.spec import AnnotationKind
 from curvis.core import (
     Command,
@@ -19,21 +21,28 @@ from curvis.core import (
     UndoEvent,
     add_layout,
     change_layout,
+    import_images,
     letter_panels,
     new_layout_name,
+    remove_image,
     remove_layout,
     rename_layout,
 )
 from curvis.core.commands import CommandGroup
+from curvis.data import new_id
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QAction
     from PySide6.QtWidgets import QDialog, QVBoxLayout
 
     from curvis.charts.parts import ChartPart
+    from curvis.compute.scheduler import Scheduler
     from curvis.ui.graph_panel import GraphPanel
     from curvis.ui.layout_page import LayoutPage
     from curvis.ui.table_tabs import TableTabs
+
+
+IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.tif *.tiff *.svg);;All files (*)"
 
 
 def on_layouts(document: Document, graph_ids: Collection[str]) -> list[str]:
@@ -54,12 +63,16 @@ class LayoutActions:
     layout_page: LayoutPage | None
     _layout_id: str | None
     _layout_buttons: Mapping[str, QAction]
+    _image_folder: Path | None
+    _pending_images: dict[str, tuple[str, tuple[float, float] | None]]
+    """The layout, and the place on it, that images being read are for."""
 
     # provided by DocumentTab
     if TYPE_CHECKING:
         message: Any
         state_changed: Any
         graph_engine: Any
+        scheduler: Scheduler | None
         graph_panel: GraphPanel
         table_tabs: TableTabs
         _layout: QVBoxLayout
@@ -125,11 +138,16 @@ class LayoutActions:
             from curvis.ui.layout_page import LayoutPage
 
             assert isinstance(self, QWidget)
-            page = LayoutPage(self.document, self.graph_engine, self._execute, self)
+            page = LayoutPage(self.document, self.graph_engine, self._execute, self, self.scheduler)
             page.message.connect(self.message)
             page.hint.connect(self.message)
             page.state_changed.connect(self.state_changed)
             page.annotation_format_requested.connect(self.format_layout_text)
+            page.crop_requested.connect(lambda _panel_id: self.crop_image())
+            page.delete_image_requested.connect(self.delete_image)
+            page.files_dropped.connect(
+                lambda paths, x, y: self.import_images([Path(p) for p in paths], (x, y))
+            )
             page.format_requested.connect(
                 lambda graph_id, part, series: self.format_graph(graph_id, part=part, series=series)
             )
@@ -282,7 +300,9 @@ class LayoutActions:
         layout, page = self.current_layout, self.layout_page
         if layout is None or page is None:
             return False
-        dialog = LayoutTextDialog(layout, page.source, page.value_source(), page)
+        dialog = LayoutTextDialog(
+            layout, page.source, page.value_source(), page, page.image_pictures()
+        )
         if annotation_id:
             dialog.show_annotation(annotation_id)
         try:
@@ -292,6 +312,121 @@ class LayoutActions:
             return self._execute(change_layout(self.document, dialog.layout_spec, summary))
         finally:
             dialog.deleteLater()
+
+    # --- images --------------------------------------------------------------------------
+
+    def _ask_image_files(self) -> list[Path]:
+        """Ask for the files to import (tests replace this)."""
+        from PySide6.QtWidgets import QFileDialog
+
+        names, _ = QFileDialog.getOpenFileNames(
+            self,  # type: ignore[arg-type]
+            "Import image",
+            str(self._image_folder or ""),
+            IMAGE_FILTER,
+        )
+        return [Path(n) for n in names]
+
+    def import_images(
+        self, paths: Sequence[Path] | None = None, at: tuple[float, float] | None = None
+    ) -> bool:
+        """Read image files (default: ask for them) and put them on the layout shown, the
+        first with its middle at ``at`` (mm) if that is given. They are read by the
+        scheduler."""
+        from curvis.compute import Job
+        from curvis.io.images import IMPORTS
+
+        if self._layout_id is None:
+            return False
+        paths = self._ask_image_files() if paths is None else list(paths)
+        if not paths:
+            return False
+        self._image_folder = paths[0].parent
+        job = Job(read_images, (tuple(paths),), imports=IMPORTS)
+        if self.scheduler is None:
+            self._add_images(job(), self._layout_id, at)
+            return True
+        node = f"import-image:{self.document.id}:{new_id()}"
+        self._pending_images[node] = (self._layout_id, at)
+        self.message.emit("Importing image…" if len(paths) == 1 else "Importing images…")
+        self.scheduler.submit(node, job, delay_ms=0)
+        return True
+
+    def _add_images(self, read: ReadImages, layout_id: str, at: tuple[float, float] | None) -> None:
+        """Put the images that were read in the project and on the layout they are for (only
+        in the project if that was deleted in the meantime)."""
+        from curvis.ui.layout_page import new_image_size
+
+        layout = next((x for x in self.document.layouts if x.id == layout_id), None)
+        panels: list[Panel] = []
+        for image in read.images if layout is not None else ():
+            assert layout is not None
+            width, height = new_image_size(layout, image)
+            if at is not None and not panels:
+                x, y = at[0] - width / 2, at[1] - height / 2
+            else:
+                x, y = free_place(layout, width, height)
+            panels.append(Panel("", x, y, width, height, image_id=image.id))
+            layout = layout.with_panels(panels[-1:])
+        done = False
+        if read.images:
+            command = import_images(self.document, read.images, layout_id, panels)
+            done = self._execute(command)
+        if done and panels and layout_id == self._layout_id and self.layout_page is not None:
+            self.layout_page.view.select([p.id for p in panels])
+        count = len(read.images)
+        said = f"Imported {count} {'image' if count == 1 else 'images'}." if done else ""
+        self.message.emit(" ".join(t for t in (said, *read.notes) if t))
+
+    def _on_images_read(self, node: str, read: object) -> bool:
+        """Whether ``node`` was a job of :meth:`import_images`."""
+        found = self._pending_images.pop(node, None)
+        if found is not None:
+            self._add_images(cast("ReadImages", read), *found)
+        return found is not None
+
+    def crop_image(self) -> bool:
+        """Ask which part of the image of the panel selected to show."""
+        from curvis.ui.crop_dialog import CropDialog
+
+        page = self.layout_page if self._layout_id is not None else None
+        panel = page.selected_image_panel if page is not None else None
+        if page is None or panel is None:
+            return False
+        dialog = CropDialog(panel, self.document.image(panel.image_id), self.scheduler, page)
+        try:
+            return (
+                bool(self._exec_dialog(dialog))
+                and dialog.changed
+                and page.change_panels([dialog.panel], "Crop")
+            )
+        finally:
+            dialog.deleteLater()
+
+    @property
+    def image_selected(self) -> bool:
+        """Whether one panel with an image is selected on the layout shown."""
+        page = self.layout_page if self._layout_id is not None else None
+        return page is not None and page.selected_image_panel is not None
+
+    def delete_image(self, image_id: str) -> bool:
+        """Delete an image from the project, after a warning if layouts show it."""
+        from curvis.ui.close_table_dialog import DeleteDialog
+
+        image = self.document.image(image_id)
+        names = [f"“{x.name}”" for x in self.document.layouts if image_id in x.image_ids]
+        if names:
+            what = "the layout" if len(names) == 1 else "the layouts"
+            dialog = DeleteDialog(
+                "Delete image",
+                f"Deleting “{image.name}” removes the image from the project.",
+                "Delete image",
+                [f"Its panels on {what} {', '.join(names)}"],
+                self,  # type: ignore[arg-type]
+            )
+            if not self._confirm(dialog):
+                return False
+        return self._execute(remove_image(self.document, image_id))
 
     # --- the panels selected -------------------------------------------------------------
 
@@ -329,6 +464,33 @@ class LayoutActions:
         self.show_graph()
         self.graph_panel.set_current(graph_id)
         return True
+
+
+@dataclass(frozen=True)
+class ReadImages:
+    """What came of reading image files: the images, and what to tell about the files."""
+
+    images: tuple[ProjectImage, ...]
+    notes: tuple[str, ...]
+
+
+def read_images(paths: Sequence[Path]) -> ReadImages:
+    """Read the files; one that cannot be used does not stop the others."""
+    from curvis.io.images import ImageError, read_image
+
+    images, notes = [], []
+    for path in paths:
+        try:
+            image, note = read_image(path)
+        except ImageError as e:
+            notes.append(str(e))
+        except OSError as e:
+            notes.append(f"'{path.name}' cannot be read: {e.strerror or e}.")
+        else:
+            images.append(image)
+            if note:
+                notes.append(note if len(paths) == 1 else f"{image.name}: {note}")
+    return ReadImages(tuple(images), tuple(notes))
 
 
 def _layout_to_show(event: UndoEvent) -> str | None:

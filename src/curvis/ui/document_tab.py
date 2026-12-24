@@ -171,6 +171,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         self.graph_engine: GraphEngine | None = None
         self.scheduler = scheduler
         self._pending_exports: dict[str, Path] = {}
+        self._pending_images = {}
+        self._image_folder = None
         self._copy_node = f"copy-graph:{id(self)}"
         self._export_settings: tuple[str, int] | None = None
         """The format and resolution of this tab's last export; the first one starts
@@ -1086,6 +1088,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
         if node == self._copy_node:
             self._put_on_clipboard(cast("CopiedGraph", result))
             return
+        if self._on_images_read(node, result):
+            return
         path = self._pending_exports.pop(node, None)
         if path is not None:
             self.message.emit(f"Exported {path.name}.")
@@ -1093,6 +1097,9 @@ class DocumentTab(QWidget, StyleActions, LayoutActions):
     def _on_job_failed(self, node: str, error: object) -> None:
         if node == self._copy_node:
             self.message.emit(f"Could not copy the graph: {getattr(error, 'message', error)}")
+            return
+        if self._pending_images.pop(node, None) is not None:
+            self.message.emit(f"Could not import: {getattr(error, 'message', error)}")
             return
         path = self._pending_exports.pop(node, None)
         if path is not None:

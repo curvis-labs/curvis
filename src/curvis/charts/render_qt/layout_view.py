@@ -22,7 +22,11 @@ that into undoable commands. Until it shows the layout again
 - **Annotations** are over the panels, and picked, moved and edited as those of a graph
   (:class:`~curvis.charts.render_qt.annotation_editor.AnnotationEditor`). Either panels or
   annotations are selected, never both. Tab goes on from the last panel to the annotations.
-- **Drop.** A graph dragged from the list (:data:`GRAPH_MIME`) shows where it will go.
+- **Images** are drawn by :class:`~curvis.charts.render_qt.image_pictures.ImagePictures`.
+  They keep their proportions, so they have handles at the corners only, and Enter or a
+  double-click asks to crop them.
+- **Drop.** A graph or an image dragged from the list (:data:`GRAPH_MIME`) shows where it
+  will go. Image files can be dropped too.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
@@ -85,11 +89,12 @@ from curvis.charts.render_qt.annotation_editor import (
 from curvis.charts.render_qt.annotations import paint_shapes
 from curvis.charts.render_qt.chart_view import RunFonts, chart_font_family
 from curvis.charts.render_qt.graph_image import GraphImage
+from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.richtext import place_line
 from curvis.charts.spec import Annotation, ChartSpec
 
 GRAPH_MIME = "application/x-curvis-graph"
-"""What a graph dragged from the list carries: its id."""
+"""What a graph or an image dragged from the list carries: its id."""
 
 MARGIN_PX = 24
 """Around the page."""
@@ -178,6 +183,14 @@ class _Drawing:
         return key is None or key[1] is not data or key[2] != size or key[0] != spec
 
 
+def image_files(data: QMimeData) -> tuple[str, ...]:
+    """The image files that are dragged in from outside Curvis."""
+    from curvis.io.images import is_image_file
+
+    paths = [url.toLocalFile() for url in data.urls() if url.isLocalFile()]
+    return tuple(p for p in paths if is_image_file(p))
+
+
 class LayoutView(QWidget):
     """A layout, with its panels to select, move and resize."""
 
@@ -187,7 +200,11 @@ class LayoutView(QWidget):
     remove_requested = Signal(object)
     """(ids of panels)"""
     dropped = Signal(str, float, float)
-    """(graph id, x, y): a graph was dropped with its corner here, in mm."""
+    """(id, x, y): a graph or an image was dropped with its corner here, in mm."""
+    files_dropped = Signal(object, float, float)
+    """(paths, x, y): image files were dropped here, in mm."""
+    crop_requested = Signal(str)
+    """(panel id)"""
     format_requested = Signal(str, object, object)
     """(graph id, ChartPart or None, sources of the series pointed at)"""
     menu_requested = Signal(QPoint)
@@ -201,10 +218,12 @@ class LayoutView(QWidget):
         new_size: Callable[[str], tuple[float, float] | None],
         parent: QWidget | None = None,
         *,
+        pictures: ImagePictures | None = None,
         preview: bool = False,
     ) -> None:
         """``source`` gives what a graph id draws, and ``new_size`` the size in mm its new
-        panel would have. A ``preview`` only marks an annotation (:attr:`marker`)."""
+        panel would have. ``pictures`` draws the images. A ``preview`` only marks an
+        annotation (:attr:`marker`)."""
         super().__init__(parent)
         self.setObjectName("layoutView")
         self.setAccessibleName("Layout page")
@@ -217,6 +236,9 @@ class LayoutView(QWidget):
         """Pixels per mm."""
         self.redrawn = 0
         """How many graphs were drawn (for the tests and benchmarks)."""
+        self.pictures = pictures
+        if pictures is not None:
+            pictures.ready.connect(self.panel_drawn)
         self._source = source
         self._new_size = new_size
         self._preview: dict[str, Panel] = {}
@@ -261,6 +283,8 @@ class LayoutView(QWidget):
         for panel_id in [i for i in self._drawings if i not in ids]:
             self._drawings.pop(panel_id).graph.close()
         self._queue = [i for i in self._queue if i in ids]
+        if self.pictures is not None:
+            self.pictures.keep(ids)
         self._fit()
         self.show_values(self._values)
         self.refresh()
@@ -290,7 +314,7 @@ class LayoutView(QWidget):
         """Draw the panels again whose graph, data or size changed (only those of
         ``graph_id``, if given)."""
         for panel in self.panels:
-            if graph_id is not None and panel.graph_id != graph_id:
+            if panel.image_id or (graph_id is not None and panel.graph_id != graph_id):
                 continue
             found = self._source(panel.graph_id)
             if found is None:
@@ -313,6 +337,8 @@ class LayoutView(QWidget):
         for drawn in self._drawings.values():
             drawn.graph.close()
         self._drawings = {}
+        if self.pictures is not None:
+            self.pictures.close()
 
     @property
     def panels(self) -> tuple[Panel, ...]:
@@ -324,9 +350,18 @@ class LayoutView(QWidget):
     @property
     def is_drawn(self) -> bool:
         """Whether every panel shows its graph as it is."""
-        return not self._queue and not self._unsettled and not self._timer.isActive()
+        images = self.pictures is None or self.pictures.is_idle
+        return images and not self._queue and not self._unsettled and not self._timer.isActive()
 
     def image_of(self, panel_id: str) -> QImage | None:
+        panel = next((p for p in self.panels if p.id == panel_id), None)
+        if panel is not None and panel.image_id:
+            if self.pictures is None:
+                return None
+            size = self._pixels(panel)
+            return self.pictures.picture(
+                panel_id, panel.image_id, panel.crop, size.width(), size.height()
+            )
         drawing = self._drawings.get(panel_id)
         return drawing.graph.image if drawing is not None else None
 
@@ -460,6 +495,7 @@ class LayoutView(QWidget):
                 ),
             )
             for h, v in _HANDLES
+            if (h and v) or not panel.image_id
         ]
 
     def _fit(self) -> None:
@@ -582,15 +618,19 @@ class LayoutView(QWidget):
         if not rect.intersects(area):
             return
         image = self.image_of(panel.id)
-        found = self._source(panel.graph_id)
         if image is not None:
             painter.drawImage(self._sharp(rect, image), image)
         else:
             painter.fillRect(rect, QColor(CURVIS.page))
-        if found is not None and found.problem:
+        if panel.image_id:
+            problem = self.pictures.problem(panel.id) if self.pictures is not None else ""
+        else:
+            found = self._source(panel.graph_id)
+            problem = found.problem if found is not None else ""
+        if problem:
             painter.setPen(QColor(CURVIS.ink))
             flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
-            painter.drawText(rect.adjusted(8, 8, -8, -8), int(flags), found.problem)
+            painter.drawText(rect.adjusted(8, 8, -8, -8), int(flags), problem)
 
     def _sharp(self, rect: QRectF, image: QImage) -> QRectF:
         """Where to draw ``image`` for ``rect``: on whole pixels when it has the size of the
@@ -703,6 +743,9 @@ class LayoutView(QWidget):
             return
         self._drag = None
         self.select([panel.id])
+        if panel.image_id:
+            self.crop_requested.emit(panel.id)
+            return
         drawing = self._drawings.get(panel.id)
         if drawing is None:
             self.format_requested.emit(panel.graph_id, None, ())
@@ -768,7 +811,7 @@ class LayoutView(QWidget):
         new = resized(panel, handle, dx, dy)
         self._snap = snap_resize(
             self._place(new), handle, self._others({panel.id}), self._page_size(),
-            SNAP_PX / self.zoom,
+            SNAP_PX / self.zoom, in_proportion=bool(panel.image_id),
         )  # fmt: skip
         self._show([resized(new, handle, self._snap.dx, self._snap.dy)])
         self.refresh()
@@ -833,7 +876,11 @@ class LayoutView(QWidget):
                 self.select([])
         elif key in _ENTER:
             self._finish_nudge()
-            self.format_requested.emit(self.selection[0].graph_id, None, ())
+            panel = self.selection[0]
+            if panel.image_id:
+                self.crop_requested.emit(panel.id)
+            else:
+                self.format_requested.emit(panel.graph_id, None, ())
         elif key in _DELETE:
             self._finish_nudge()
             self.remove_requested.emit(tuple(p.id for p in self.selection))
@@ -903,10 +950,14 @@ class LayoutView(QWidget):
     # --- dropping a graph ----------------------------------------------------------------
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802 (Qt API)
-        if self.layout_ is not None and event.mimeData().hasFormat(GRAPH_MIME):
+        data = event.mimeData()
+        if self.layout_ is not None and (data.hasFormat(GRAPH_MIME) or image_files(data)):
             event.acceptProposedAction()
 
     def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802 (Qt API)
+        if not event.mimeData().hasFormat(GRAPH_MIME):
+            event.acceptProposedAction()
+            return
         graph_id = bytes(event.mimeData().data(GRAPH_MIME).data()).decode()
         self._hold(graph_id, event.position())
         if self._ghost is not None:
@@ -919,6 +970,12 @@ class LayoutView(QWidget):
         super().dragLeaveEvent(event)
 
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802 (Qt API)
+        if not event.mimeData().hasFormat(GRAPH_MIME):
+            if files := image_files(event.mimeData()):
+                event.acceptProposedAction()
+                self.setFocus(Qt.FocusReason.MouseFocusReason)
+                self.files_dropped.emit(files, *self.to_page(event.position()))
+            return
         graph_id = bytes(event.mimeData().data(GRAPH_MIME).data()).decode()
         self._hold(graph_id, event.position())
         ghost = self._ghost

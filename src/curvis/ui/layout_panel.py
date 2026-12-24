@@ -1,9 +1,10 @@
-"""The side panel of a layout: the graphs of the project to put on the page, and the place
-and size of what is selected there (SPEC.md, Layouts; docs/DESIGN.md, section 14).
+"""The side panel of a layout: the graphs and images to put on the page, and the place and size
+of what is selected there (SPEC.md, Layouts; docs/DESIGN.md, section 14).
 
-:class:`GraphList` lists every graph under the name of its table, each as a small picture.
-A graph is dragged onto the page, or added with Enter or a double-click. The pictures are
-drawn one at a time, a moment after the last change, so they never slow down the page.
+:class:`GraphList` lists every graph under the name of its table, each as a small picture,
+and under them the imported images. They are dragged onto the page, or added with Enter or
+a double-click. The pictures are drawn one at a time, a moment after the last change, so
+they never slow down the page.
 
 The panel changes nothing itself: it says what the user asks for, and the owner
 (:class:`~curvis.ui.layout_page.LayoutPage`) runs the commands.
@@ -22,12 +23,14 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QRect,
     QSize,
+    QSizeF,
     Qt,
     QTimer,
     Signal,
 )
 from PySide6.QtGui import (
     QAction,
+    QContextMenuEvent,
     QDrag,
     QFont,
     QHideEvent,
@@ -48,6 +51,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
@@ -57,11 +61,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.charts.images import FULL, ProjectImage, fitted
 from curvis.charts.layout import FAR_MM, MAX_PAGE_MM, MIN_PANEL_MM, Panel
 from curvis.charts.render_qt.graph_image import GraphImage
+from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.render_qt.layout_view import GRAPH_MIME, Source
 from curvis.charts.spec import ChartSpec
 from curvis.core import Document, graph_names
+from curvis.ui.crop_dialog import resolution_text
 from curvis.ui.dialogs import SPACING, buddy_label, secondary_label
 from curvis.ui.theme import control_border
 from curvis.ui.toolbar_icons import ICON_SIZE
@@ -82,8 +89,10 @@ PICTURE_WAIT_MS = 300
 """Pictures are drawn when nothing has changed this long."""
 ON_PAGE = "On this page"
 ADD_TIP = "Drag onto the page, or press Enter"
-NO_GRAPHS = "There are no graphs yet. Show a table and click Plot to make one."
-NO_MATCH = "No graph has this name."
+NO_GRAPHS = "There are no graphs yet. Show a table and click Plot to make one, or import an image."
+NO_MATCH = "No graph or image has this name."
+IMAGES = "Images"
+"""The heading over the images."""
 ONE_ANNOTATION = "Drag it or use the arrow keys to move it. Double-click it to change it."
 ANNOTATIONS = "Drag them or use the arrow keys to move them. Right-click them to line them up."
 NOTHING_SELECTED = (
@@ -94,18 +103,34 @@ ALIGN_IDS = tuple(
     f"graph.align.{how}" for how in ("left", "center", "right", "top", "middle", "bottom")
 )
 DISTRIBUTE_IDS = ("layout.distribute.horizontal", "layout.distribute.vertical")
-ONE_IDS = ("graph.format", "layout.go_to_graph", "layout.remove_panels", "layout.letter_panels")
-"""The buttons under the place and size of one panel."""
+ONE_IDS = {
+    "graph.format": (0, 0),
+    "layout.go_to_graph": (0, 1),
+    "layout.crop_image": (0, 0),
+    "layout.remove_panels": (1, 0),
+    "layout.letter_panels": (1, 1),
+}
+"""The buttons under the place and size of one panel, and their row and column. A graph has
+the first two, an image the third."""
 
 
 class Pictures(QObject):
-    """Small pictures of the graphs, drawn one at a time when there is time for it."""
+    """Small pictures of the graphs, drawn one at a time when there is time for it, and of
+    the images."""
 
     ready = Signal(str)
     """(graph id)"""
 
-    def __init__(self, source: Callable[[str], Source | None], parent: QObject) -> None:
+    def __init__(
+        self,
+        source: Callable[[str], Source | None],
+        parent: QObject,
+        images: ImagePictures | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._images = images
+        if images is not None:
+            images.ready.connect(self.ready)
         self._source = source
         self._image: GraphImage | None = None
         self._pictures: dict[str, tuple[ChartSpec, ChartData | None, QPixmap]] = {}
@@ -118,7 +143,20 @@ class Pictures(QObject):
 
     def of(self, graph_id: str) -> QPixmap | None:
         found = self._pictures.get(graph_id)
-        return found[2] if found is not None else None
+        if found is not None:
+            return found[2]
+        image = self._images.find(graph_id) if self._images is not None else None
+        if self._images is None or image is None:
+            return None
+        room = QSizeF(PICTURE * self.ratio)
+        size = QSizeF(image.width, image.height).scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
+        width, height = max(1, round(size.width())), max(1, round(size.height()))
+        picture = self._images.picture(graph_id, graph_id, FULL, width, height)
+        if picture is None:
+            return None
+        pixmap = QPixmap.fromImage(picture)
+        pixmap.setDevicePixelRatio(self.ratio)
+        return pixmap
 
     def want(self, graph_ids: Sequence[str]) -> None:
         """Draw the pictures of ``graph_ids`` that are missing or out of date."""
@@ -135,6 +173,8 @@ class Pictures(QObject):
         if self._image is not None:
             self._image.close()
             self._image = None
+        if self._images is not None:
+            self._images.close()
 
     def _old(self, graph_id: str) -> bool:
         source, have = self._source(graph_id), self._pictures.get(graph_id)
@@ -239,12 +279,15 @@ class GraphList(QListWidget):
     """The graphs of the project under the names of their tables, as cards."""
 
     add_requested = Signal(str)
-    """(graph id): Enter or a double-click."""
+    """(id of a graph or an image): Enter or a double-click."""
+    delete_image_requested = Signal(str)
+    """(image id): Delete, or the menu of an image."""
 
     def __init__(self, pictures: Pictures, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("layoutGraphs")
-        self.setAccessibleName("Graphs of the project")
+        self.setAccessibleName("Graphs and images of the project")
+        self._image_ids: frozenset[str] = frozenset()
         self.pictures = pictures
         self.setViewMode(QListWidget.ViewMode.IconMode)
         self.setMovement(QListWidget.Movement.Static)
@@ -261,10 +304,14 @@ class GraphList(QListWidget):
         pictures.ready.connect(lambda _graph_id: self.viewport().update())
 
     def show_graphs(
-        self, tables: Sequence[tuple[str, Sequence[tuple[str, str]]]], used: Collection[str]
+        self,
+        tables: Sequence[tuple[str, Sequence[tuple[str, str]]]],
+        used: Collection[str],
+        images: Collection[str] = (),
     ) -> None:
         """List ``tables``, each with its name and its graphs as (id, name). ``used`` are on
-        the page."""
+        the page, and ``images`` are the ids that are images."""
+        self._image_ids = frozenset(images)
         rows: list[tuple[str | None, str, bool]] = []
         for table, graphs in tables:
             rows.append((None, table, False))
@@ -327,7 +374,27 @@ class GraphList(QListWidget):
             if item is not None:
                 self._add(item)
             return
+        current = self.current_graph_id
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and current in self._image_ids:
+            assert current is not None
+            self.delete_image_requested.emit(current)
+            return
         super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
+        menu = self.context_menu()
+        if menu is not None:
+            menu.exec(event.globalPos())
+
+    def context_menu(self) -> QMenu | None:
+        """What can be done with the image selected; a graph has no menu here."""
+        current = self.current_graph_id
+        if current is None or current not in self._image_ids:
+            return None
+        menu = QMenu(self)
+        menu.addAction("&Add to page", lambda: self.add_requested.emit(current))
+        menu.addAction("&Delete image", lambda: self.delete_image_requested.emit(current))
+        return menu
 
     def focusInEvent(self, event: object) -> None:  # noqa: N802 (Qt API)
         super().focusInEvent(event)  # type: ignore[arg-type]
@@ -365,17 +432,22 @@ class LayoutPanel(QWidget):
     """The graphs to put on a layout, and the selected panels."""
 
     add_requested = Signal(str)
-    """(graph id)"""
+    """(id of a graph or an image)"""
+    delete_image_requested = Signal(str)
     changed = Signal(object, str)
     """(panels, "Move" or "Resize"): a place or a size was typed."""
 
     def __init__(
-        self, document: Document, source: Callable[[str], Source | None], parent: QWidget
+        self,
+        document: Document,
+        source: Callable[[str], Source | None],
+        parent: QWidget,
+        images: ImagePictures | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("layoutPanel")
         self.document = document
-        self.pictures = Pictures(source, self)
+        self.pictures = Pictures(source, self, images)
         self._used: frozenset[str] = frozenset()
         self._panel: Panel | None = None
         self._filling = False
@@ -387,13 +459,15 @@ class LayoutPanel(QWidget):
         header.addWidget(_heading("Graphs", self))
         self.filter = QLineEdit(self)
         self.filter.setPlaceholderText("Filter")
-        self.filter.setAccessibleName("Filter graphs")
+        self.filter.setAccessibleName("Filter graphs and images")
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(lambda _text: self.refresh_list())
         header.addWidget(self.filter, 1)
+        self._header = header
         layout.addLayout(header)
         self.list = GraphList(self.pictures, self)
         self.list.add_requested.connect(self.add_requested)
+        self.list.delete_image_requested.connect(self.delete_image_requested)
         layout.addWidget(self.list, 1)
         self.empty = secondary_label("", self)
         self.empty.setWordWrap(True)
@@ -427,6 +501,9 @@ class LayoutPanel(QWidget):
             grid.addWidget(field, row, 2 * column + 1)
             grid.setColumnStretch(2 * column + 1, 1)
         layout.addWidget(self.one)
+        self.sharpness = secondary_label("", self)
+        self.sharpness.setWordWrap(True)
+        layout.addWidget(self.sharpness)
         self.several = QWidget(self)
         self._rows = QGridLayout(self.several)
         self._rows.setContentsMargins(0, 0, 0, 0)
@@ -440,7 +517,8 @@ class LayoutPanel(QWidget):
         self.note = secondary_label("", self)
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
-        self._one_buttons: list[QToolButton] = []
+        self._graph_buttons: list[QToolButton] = []
+        self._image_buttons: list[QToolButton] = []
         self.show_selection(())
         self.show_note("")
 
@@ -448,18 +526,21 @@ class LayoutPanel(QWidget):
 
     def set_actions(self, actions: Mapping[str, QAction]) -> None:
         """Put the registered actions of the window on the panel, as buttons."""
+        self._header.addWidget(self._button(actions["layout.import_image"], self))
         for row, (text, ids) in enumerate((("Align", ALIGN_IDS), ("Distribute", DISTRIBUTE_IDS))):
             self._rows.addWidget(QLabel(text, self.several), row, 0)
             for column, action_id in enumerate(ids, 1):
                 button = self._button(actions[action_id], self.several)
                 self._rows.addWidget(button, row, column)
         self._rows.setColumnStretch(len(ALIGN_IDS) + 1, 1)
-        for i, action_id in enumerate(ONE_IDS):
+        for action_id, place in ONE_IDS.items():
             button = self._button(actions[action_id], self.actions_row)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            self._buttons.addWidget(button, *divmod(i, 2), Qt.AlignmentFlag.AlignLeft)
+            self._buttons.addWidget(button, *place, Qt.AlignmentFlag.AlignLeft)
             if action_id in ("graph.format", "layout.go_to_graph"):
-                self._one_buttons.append(button)
+                self._graph_buttons.append(button)
+            elif action_id == "layout.crop_image":
+                self._image_buttons.append(button)
         self._buttons.setColumnStretch(2, 1)
 
     @staticmethod
@@ -476,12 +557,13 @@ class LayoutPanel(QWidget):
     # --- the list ------------------------------------------------------------------------
 
     def set_used(self, graph_ids: Collection[str]) -> None:
-        """The graphs on the page."""
+        """The graphs and images on the page."""
         self._used = frozenset(graph_ids)
         self.refresh_list()
 
     def refresh_list(self) -> None:
-        """List the graphs whose name, or whose table's name, has the text of the filter."""
+        """List the graphs and images whose name, or whose table's name, has the text of the
+        filter."""
         wanted = self.filter.text().strip().casefold()
         tables = []
         for table in self.document.tables:
@@ -495,9 +577,16 @@ class LayoutPanel(QWidget):
             ]
             if graphs:
                 tables.append((table.name, graphs))
-        self.list.show_graphs(tables, self._used)
+        images = [
+            (i.id, i.name)
+            for i in self.document.images
+            if wanted in i.name.casefold() or wanted in IMAGES.casefold()
+        ]
+        if images:
+            tables.append((IMAGES, images))
+        self.list.show_graphs(tables, self._used, [i for i, _name in images])
         self.list.setVisible(bool(tables))
-        self.empty.setText(NO_MATCH if self.document.graphs else NO_GRAPHS)
+        self.empty.setText(NO_MATCH if self.document.graphs or self.document.images else NO_GRAPHS)
         self.empty.setVisible(not tables)
         self.refresh_pictures()
 
@@ -516,9 +605,11 @@ class LayoutPanel(QWidget):
 
     # --- what is selected ----------------------------------------------------------------
 
-    def show_selection(self, panels: Sequence[Panel], name: str = "") -> None:
-        """Show the place and size of one panel (whose graph is called ``name``), or what
-        several can do."""
+    def show_selection(
+        self, panels: Sequence[Panel], name: str = "", image: ProjectImage | None = None
+    ) -> None:
+        """Show the place and size of one panel (whose graph or ``image`` is called
+        ``name``), or what several can do."""
         one = len(panels) == 1
         self._panel = panels[0] if one else None
         self.title.setText(
@@ -529,10 +620,18 @@ class LayoutPanel(QWidget):
         self.one.setVisible(one)
         self.several.setVisible(len(panels) > 1)
         self.actions_row.setVisible(bool(panels))
-        for button in self._one_buttons:
-            button.setVisible(one)
+        for button in self._graph_buttons:
+            button.setVisible(one and image is None)
+        for button in self._image_buttons:
+            button.setVisible(one and image is not None)
+        self.sharpness.setVisible(one and image is not None)
+        if one and image is not None:
+            text, low = resolution_text(image, panels[0])
+            self.sharpness.setText(f"⚠ {text}" if low else text)
         if self._panel is not None:
             self._filling = True
+            for key in ("width", "height"):
+                self.fields[key].setMinimum(self._panel.min_side)
             for key, field in self.fields.items():
                 field.setValue(getattr(self._panel, key))
             self._filling = False
@@ -553,6 +652,10 @@ class LayoutPanel(QWidget):
         if self._filling or self._panel is None:
             return
         changes: dict[str, float] = {key: value}
+        if self._panel.image_id and key in ("width", "height"):  # it keeps its proportions
+            aspect = self._panel.width / self._panel.height
+            width, height = fitted(value if key == "width" else value * aspect, aspect)
+            changes = {"width": width, "height": height}
         verb = "Move" if key in ("x", "y") else "Resize"
         self.changed.emit((replace(self._panel, **changes),), verb)  # type: ignore[arg-type]
 

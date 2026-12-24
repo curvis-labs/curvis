@@ -12,7 +12,8 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from curvis.charts.annotations import Align, Box
-from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, LetterStyle, Panel
+from curvis.charts.images import fitted
+from curvis.charts.layout import LayoutSpec, LetterStyle, Panel
 from curvis.data.names import column_letters
 
 GAP_MM = 4.0
@@ -187,27 +188,46 @@ def snap_move(
 
 
 def snap_resize(
-    resized: Place, handle: Handle, others: Sequence[Place], page: tuple[float, float], reach: float
+    resized: Place,
+    handle: Handle,
+    others: Sequence[Place],
+    page: tuple[float, float],
+    reach: float,
+    in_proportion: bool = False,
 ) -> Snap:
-    """How far to move the edges ``handle`` drags so they line up, as :func:`snap_move`."""
+    """How far to move the edges ``handle`` drags so they line up, as :func:`snap_move`.
+    What is resized ``in_proportion`` snaps in one direction only."""
     across, down = handle
     dx, x_guides = _snap(_lines(resized, others, page[0], 0, (across,)) if across else [], reach)
     dy, y_guides = _snap(_lines(resized, others, page[1], 1, (down,)) if down else [], reach)
+    if in_proportion and x_guides and y_guides:  # it can only follow the nearer one
+        if abs(dx) <= abs(dy):
+            return Snap(dx=dx, x_guides=x_guides)
+        return Snap(dy=dy, y_guides=y_guides)
     return Snap(dx, dy, x_guides, y_guides)
 
 
 def resized(panel: Panel, handle: Handle, dx: float, dy: float) -> Panel:
     """``panel`` with one of its handles dragged by ``dx``, ``dy``. The opposite edges stay,
-    and it does not get smaller than a panel can be."""
-    x, width = _dragged(panel.x, panel.width, handle[0], dx)
-    y, height = _dragged(panel.y, panel.height, handle[1], dy)
+    and it does not get smaller than a panel can be. An image keeps its proportions: it
+    follows the direction in which the handle goes farther."""
+    x, width = _dragged(panel.x, panel.width, handle[0], dx, panel.min_side)
+    y, height = _dragged(panel.y, panel.height, handle[1], dy, panel.min_side)
+    if panel.image_id:
+        aspect = panel.width / panel.height
+        wide, high = width / panel.width, height / panel.height
+        width, height = fitted(width if abs(wide - 1) >= abs(high - 1) else height * aspect, aspect)
+        x = panel.right - width if handle[0] < 0 else panel.x
+        y = panel.bottom - height if handle[1] < 0 else panel.y
     return replace(panel, x=x, y=y, width=width, height=height)
 
 
-def _dragged(start: float, length: float, side: int, by: float) -> tuple[float, float]:
+def _dragged(
+    start: float, length: float, side: int, by: float, least: float
+) -> tuple[float, float]:
     if side == 0:
         return start, length
-    new = max(length + side * by, MIN_PANEL_MM)
+    new = max(length + side * by, least)
     return (start + length - new if side < 0 else start), new
 
 
