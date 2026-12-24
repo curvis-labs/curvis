@@ -464,6 +464,7 @@ def snapshot(document: Document) -> Document:
         graphs=list(document.graphs),
         layouts=list(document.layouts),
         images=list(document.images),
+        linked=list(document.linked),  # never changed in place
         settings=json.loads(json.dumps(document.settings)),
         styles=list(document.styles),
         equations=list(document.equations),

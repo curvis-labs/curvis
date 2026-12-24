@@ -70,6 +70,7 @@ from curvis.charts.spec import ChartSpec
 from curvis.core import Document, graph_names
 from curvis.ui.crop_dialog import resolution_text
 from curvis.ui.dialogs import SPACING, buddy_label, secondary_label
+from curvis.ui.linked_actions import quoted
 from curvis.ui.theme import control_border
 from curvis.ui.toolbar_icons import ICON_SIZE
 
@@ -282,12 +283,17 @@ class GraphList(QListWidget):
     """(id of a graph or an image): Enter or a double-click."""
     delete_image_requested = Signal(str)
     """(image id): Delete, or the menu of an image."""
+    delete_copy_requested = Signal(str)
+    """(id of a graph from another project)"""
+    pick_original_requested = Signal(str)
+    """(id of a graph from another project): its menu."""
 
     def __init__(self, pictures: Pictures, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("layoutGraphs")
         self.setAccessibleName("Graphs and images of the project")
         self._image_ids: frozenset[str] = frozenset()
+        self._copied: frozenset[str] = frozenset()
         self.pictures = pictures
         self.setViewMode(QListWidget.ViewMode.IconMode)
         self.setMovement(QListWidget.Movement.Static)
@@ -308,10 +314,13 @@ class GraphList(QListWidget):
         tables: Sequence[tuple[str, Sequence[tuple[str, str]]]],
         used: Collection[str],
         images: Collection[str] = (),
+        copied: Collection[str] = (),
     ) -> None:
         """List ``tables``, each with its name and its graphs as (id, name). ``used`` are on
-        the page, and ``images`` are the ids that are images."""
+        the page, ``images`` are the ids that are images, and ``copied`` those of graphs from
+        other projects."""
         self._image_ids = frozenset(images)
+        self._copied = frozenset(copied)
         rows: list[tuple[str | None, str, bool]] = []
         for table, graphs in tables:
             rows.append((None, table, False))
@@ -375,10 +384,13 @@ class GraphList(QListWidget):
                 self._add(item)
             return
         current = self.current_graph_id
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and current in self._image_ids:
-            assert current is not None
-            self.delete_image_requested.emit(current)
-            return
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and current is not None:
+            if current in self._image_ids:
+                self.delete_image_requested.emit(current)
+                return
+            if current in self._copied:
+                self.delete_copy_requested.emit(current)
+                return
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802 (Qt API)
@@ -387,12 +399,19 @@ class GraphList(QListWidget):
             menu.exec(event.globalPos())
 
     def context_menu(self) -> QMenu | None:
-        """What can be done with the image selected; a graph has no menu here."""
+        """What can be done with the image selected, or the graph from another project; one
+        of this project has no menu here."""
         current = self.current_graph_id
-        if current is None or current not in self._image_ids:
+        if current is None or current not in self._image_ids | self._copied:
             return None
         menu = QMenu(self)
         menu.addAction("&Add to page", lambda: self.add_requested.emit(current))
+        if current in self._copied:
+            menu.addAction(
+                "&Pick original file…", lambda: self.pick_original_requested.emit(current)
+            )
+            menu.addAction("&Delete graph…", lambda: self.delete_copy_requested.emit(current))
+            return menu
         menu.addAction("&Delete image", lambda: self.delete_image_requested.emit(current))
         return menu
 
@@ -434,6 +453,8 @@ class LayoutPanel(QWidget):
     add_requested = Signal(str)
     """(id of a graph or an image)"""
     delete_image_requested = Signal(str)
+    delete_copy_requested = Signal(str)
+    pick_original_requested = Signal(str)
     changed = Signal(object, str)
     """(panels, "Move" or "Resize"): a place or a size was typed."""
 
@@ -465,9 +486,21 @@ class LayoutPanel(QWidget):
         header.addWidget(self.filter, 1)
         self._header = header
         layout.addLayout(header)
+        self.updates = QWidget(self)
+        self._updates_row = QHBoxLayout(self.updates)
+        self._updates_row.setContentsMargins(0, 0, 0, 0)
+        self._updates_row.setSpacing(SPACING)
+        self.updates_text = QLabel("", self.updates)
+        self.updates_text.setTextFormat(Qt.TextFormat.PlainText)
+        self.updates_text.setWordWrap(True)
+        self._updates_row.addWidget(self.updates_text, 1)
+        self.updates.setVisible(False)
+        layout.addWidget(self.updates)
         self.list = GraphList(self.pictures, self)
         self.list.add_requested.connect(self.add_requested)
         self.list.delete_image_requested.connect(self.delete_image_requested)
+        self.list.delete_copy_requested.connect(self.delete_copy_requested)
+        self.list.pick_original_requested.connect(self.pick_original_requested)
         layout.addWidget(self.list, 1)
         self.empty = secondary_label("", self)
         self.empty.setWordWrap(True)
@@ -526,7 +559,12 @@ class LayoutPanel(QWidget):
 
     def set_actions(self, actions: Mapping[str, QAction]) -> None:
         """Put the registered actions of the window on the panel, as buttons."""
+        self._header.addWidget(self._button(actions["layout.add_from_project"], self))
         self._header.addWidget(self._button(actions["layout.import_image"], self))
+        self.update_button = self._button(actions["layout.update_linked"], self.updates)
+        self.update_button.setAutoRaise(False)
+        self.update_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self._updates_row.addWidget(self.update_button, 0, Qt.AlignmentFlag.AlignTop)
         for row, (text, ids) in enumerate((("Align", ALIGN_IDS), ("Distribute", DISTRIBUTE_IDS))):
             self._rows.addWidget(QLabel(text, self.several), row, 0)
             for column, action_id in enumerate(ids, 1):
@@ -561,6 +599,13 @@ class LayoutPanel(QWidget):
         self._used = frozenset(graph_ids)
         self.refresh_list()
 
+    def show_updates(self, names: Sequence[str]) -> None:
+        """Offer to update the graphs from the projects ``names``, which have changed."""
+        if names:
+            have = "has" if len(names) == 1 else "have"
+            self.updates_text.setText(f"{quoted(names)} {have} changed.")
+        self.updates.setVisible(bool(names))
+
     def refresh_list(self) -> None:
         """List the graphs and images whose name, or whose table's name, has the text of the
         filter."""
@@ -584,7 +629,21 @@ class LayoutPanel(QWidget):
         ]
         if images:
             tables.append((IMAGES, images))
-        self.list.show_graphs(tables, self._used, [i for i, _name in images])
+        copied: list[str] = []
+        for project in self.document.linked:
+            several = len({g.table_id for g in self.document.graphs} & project.table_ids) > 1
+            graphs = []
+            for table in project.tables:
+                names = graph_names(self.document, table.id)
+                for graph in self.document.graphs_of(table.id):
+                    words = (names[graph.id], table.name, graph.title, project.name)
+                    if any(wanted in w.casefold() for w in words):
+                        name = names[graph.id]
+                        graphs.append((graph.id, f"{name} · {table.name}" if several else name))
+            if graphs:
+                tables.append((f"From {project.name}", graphs))
+                copied += [i for i, _name in graphs]
+        self.list.show_graphs(tables, self._used, [i for i, _name in images], copied)
         self.list.setVisible(bool(tables))
         self.empty.setText(NO_MATCH if self.document.graphs or self.document.images else NO_GRAPHS)
         self.empty.setVisible(not tables)

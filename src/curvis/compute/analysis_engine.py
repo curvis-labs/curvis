@@ -32,7 +32,7 @@ from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.jobs import Job, JobError, Weight
 from curvis.compute.linked_constants import NoValueError
 from curvis.compute.recalc import UPSTREAM_ERROR, NodeJob
-from curvis.core import Document, UndoEvent
+from curvis.core import Document, UndoEvent, constant_node
 from curvis.data import Table
 
 FIRST_RESULT_S = 0.25
@@ -149,6 +149,9 @@ class AnalysisEngine(QObject):
             try:
                 table = self.document.table(analysis.table_id)
                 reads = tuple(analysis.analysis_type.reads(table, analysis))
+                if self.document.linked_of(table.id) is not None:
+                    # It has its own constants, whatever those here are called.
+                    reads = tuple(r for r in reads if not r.startswith(constant_node("")))
                 names = _names(table, analysis)
             except KeyError:
                 reads, names = (), ()
@@ -187,7 +190,12 @@ class AnalysisEngine(QObject):
         if circle is not None:
             raise AnalysisError(f"This analysis depends on its own result: {circle}.")
         constants: dict[str, float] = {}
-        if kind.uses_constants:
+        linked = self.document.linked_of(table.id)
+        if kind.uses_constants and linked is not None:
+            from curvis.formula.constants import BUILTIN_VALUES
+
+            constants = {**BUILTIN_VALUES, **linked.constants.get(analysis.id, {})}
+        elif kind.uses_constants:
             try:
                 constants = self.calc_engine.constant_values(node)
             except NoValueError as exc:

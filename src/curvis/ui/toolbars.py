@@ -88,6 +88,7 @@ LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
     Button("layout.go_to_graph", "go_to_graph"),
     Button("layout.remove_panels", "remove_panel"),
     Button("layout.letter_panels", "letters", "Letter"),
+    Button("layout.add_from_project", "add_from_project"),
     Button("layout.import_image", "import_image"),
     Button("layout.crop_image", "crop", "Crop image"),
 )
@@ -193,6 +194,8 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
         registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
     ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
+    ids.append("layout.update_linked")
+    registry.action("layout.update_linked").setIconText("Update")
     return {action_id: registry.action(action_id) for action_id in ids}
 
 

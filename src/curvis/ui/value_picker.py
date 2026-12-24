@@ -315,11 +315,14 @@ class ValueSource:
 
     def analyses(self) -> list[tuple[str, str]]:
         """(id, label) of every analysis of the project, those of the table first."""
-        tables = sorted(self.document.tables, key=lambda t: t.id != self.table_id)
+        tables = sorted(self.document.all_tables, key=lambda t: t.id != self.table_id)
         found: list[tuple[str, str]] = []
         for table in tables:
             labels = analysis_labels(self.document.analyses_of(table.id))
-            found += [(i, f"{label} · {table.name}") for i, label in labels.items()]
+            found += [
+                (i, f"{label} · {self.document.table_label(table.id)}")
+                for i, label in labels.items()
+            ]
         return found
 
     @property

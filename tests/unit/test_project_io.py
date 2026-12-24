@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 35
+    assert data["schema_version"] == SCHEMA_VERSION == 36
     assert set(data["document"]) == {
         "id",
         "name",
@@ -236,6 +236,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "graphs",
         "layouts",
         "images",
+        "linked",
         "styles",
         "equations",
         "settings",
@@ -399,7 +400,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 35
+    assert SCHEMA_VERSION == 36
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1489,3 +1490,57 @@ def test_images_round_trip_unchanged_and_version_34_has_none(tmp_path: Path) -> 
     _rewrite(path, to_v34)
     old = load(path)
     assert old.images == [] and old.layouts == document.layouts
+
+
+def test_other_projects_round_trip_and_version_35_has_none(tmp_path: Path) -> None:
+    """Format 36 stores the projects that graphs were copied from, with the copied tables."""
+    from curvis.core import LinkedProject
+
+    path = tmp_path / "v35.cvp"
+    document = _graph_document()
+    graph = document.graphs[0]
+    copied = dataclasses.replace(document.tables[0], id="copied")
+    project = LinkedProject(
+        "Kinetics",
+        "/data/Kinetics.cvp",
+        (1_700_000_000_123_456_789, 4_096),
+        (copied,),
+        {"fit": {"k_on": 1.2e6}},
+        {document.tables[0].id: "copied", graph.id: "copy"},
+    )
+    document.linked = [project]
+    document.graphs.append(dataclasses.replace(graph, id="copy", table_id="copied"))
+    save(document, path)
+    loaded = load(path)
+    [again] = loaded.linked
+    for field in ("id", "name", "path", "stamp", "constants", "ids"):
+        assert getattr(again, field) == getattr(project, field)
+    np.testing.assert_array_equal(again.tables[0].columns[0].values, copied.columns[0].values)
+    assert loaded.graphs == document.graphs
+    assert [t.id for t in loaded.tables] == [t.id for t in document.tables]
+
+    def damage(key: str, value: Any) -> Any:
+        return lambda data: data["document"]["linked"][0].update({key: value})
+
+    for change, message in (
+        (damage("stamp", [1]), "other project 1 stamp"),
+        (damage("constants", {"fit": {"k_on": "x"}}), "constant 'k_on' is not a number"),
+        (damage("tables", []), "graph 3"),
+    ):
+        damaged = tmp_path / "damaged.cvp"
+        save(document, damaged)
+        _rewrite(damaged, change)
+        with pytest.raises(CorruptProjectError, match=message):
+            load(damaged)
+
+    document.linked = []
+    del document.graphs[-1]
+    save(document, path)
+
+    def to_v35(data: dict[str, Any]) -> None:
+        data["schema_version"] = 35
+        del data["document"]["linked"]
+
+    _rewrite(path, to_v35)
+    old = load(path)
+    assert old.linked == [] and old.graphs == document.graphs

@@ -16,7 +16,8 @@ Each file uses two colours, which the app replaces with palette colours for the 
 Layouts (section 14): `layout` (their tabs), `page_setup` (the page size), `letters` (a panel
 and its letter A, the action), `align_*` and
 `distribute_*` (the line is the object, the panels the action), `go_to_graph`,
-`remove_panel`, `import_image` (a picture, and the arrow of `import_data`) and `crop` (the two
+`remove_panel`, `import_image` (a picture, and the arrow of `import_data`),
+`add_from_project` (the folder of `open_project`, and an arrow out of it) and `crop` (the two
 angles of a crop tool).
 
 `annotate` (Annotate graph) is the axes of a graph (object) and a pencil (action).

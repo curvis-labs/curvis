@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from curvis.core import Command
     from curvis.io.importers import CsvOptions
     from curvis.io.recovery import RecoveredCopy, RecoveryStore
+    from curvis.ui.add_from_project_dialog import OtherProject
     from curvis.ui.autosave import Autosave
     from curvis.ui.updates import UpdateBar, UpdateController
 
@@ -193,6 +194,8 @@ THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
 ONE_PANEL = "Select one panel with a graph first"
+COPIED_GRAPH = "This graph is from another project, where its table is"
+NOTHING_LINKED = "There are no graphs from other projects"
 ONE_IMAGE = "Select one panel with an image first"
 NOTHING_ON_LAYOUT = "Put a graph on the layout first"
 LAYOUT_ACTIONS = (
@@ -204,6 +207,7 @@ LAYOUT_ACTIONS = (
     "layout.annotate",
     "layout.text",
     "layout.import_image",
+    "layout.add_from_project",
 )
 """Actions that need a layout shown in the current tab."""
 PAGE_ACTIONS = {
@@ -361,6 +365,13 @@ class MainWindow(QMainWindow):
         # so building the window stays quick; it is in place before the first paint.
         self._ensure_main_toolbar()
         super().showEvent(event)
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 (Qt API)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            tab = self.tabs.currentWidget() if hasattr(self, "tabs") else None
+            if isinstance(tab, DocumentTab) and tab.current_layout is not None:
+                tab.check_linked()  # another project may have been saved meanwhile
 
     def _ensure_main_toolbar(self) -> QToolBar:
         """The main toolbar, made on first use (first show, or the table toolbar)."""
@@ -947,6 +958,8 @@ class MainWindow(QMainWindow):
             ("layout.page_setup", "Page &setup…", DocumentTab.page_setup),
             ("layout.go_to_graph", "&Go to graph", DocumentTab.go_to_graph),
             ("layout.import_image", "&Import image…", DocumentTab.import_images),
+            ("layout.add_from_project", "Add &from project…", DocumentTab.add_from_project),
+            ("layout.update_linked", "&Update graphs from projects", DocumentTab.update_linked),
             ("layout.crop_image", "&Crop image…", DocumentTab.crop_image),
             ("layout.remove_panels", "Re&move from layout", DocumentTab.remove_selected_panels),
         ):
@@ -1019,6 +1032,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addActions([a("layout.page"), a("layout.page_setup")])
         menu.addActions([a("layout.letters"), a("layout.annotate")])
+        menu.addActions([a("layout.add_from_project"), a("layout.update_linked")])
         menu.addActions([a("layout.import_image"), a("layout.crop_image")])
         menu.addSeparator()
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
@@ -1037,6 +1051,17 @@ class MainWindow(QMainWindow):
     def document_tabs(self) -> list[DocumentTab]:
         tabs = (self.tabs.widget(i) for i in range(self.tabs.count()))
         return [t for t in tabs if isinstance(t, DocumentTab)]
+
+    def _other_projects(self) -> list[OtherProject]:
+        """The projects to copy graphs from: those open and saved, then recent ones."""
+        from curvis.ui.add_from_project_dialog import OtherProject
+
+        found = [OtherProject(t.path, t.is_modified) for t in self.document_tabs() if t.path]
+        known = {_file_key(p.path) for p in found}
+        for recent in self.settings.recent_projects:
+            if _file_key(recent.path) not in known and recent.path.is_file():
+                found.append(OtherProject(recent.path))
+        return found
 
     def new_document(self) -> DocumentTab:
         """Open a blank project in a new tab."""
@@ -1189,6 +1214,7 @@ class MainWindow(QMainWindow):
             set_equations=self._set_settings_equations,
             export_defaults=lambda: (self.settings.export_format, self.settings.png_dpi),
             p_display=self.settings.p_display,
+            other_projects=self._other_projects,
         )
         tab.message.connect(self._show_status)
         tab.manage_constants_requested.connect(self.show_constants)
@@ -1891,7 +1917,11 @@ class MainWindow(QMainWindow):
         states = dict.fromkeys(LAYOUT_ACTIONS, (layout is not None, NO_LAYOUT))
         states |= dict.fromkeys(DISTRIBUTE_ACTIONS, (chosen > 2, THREE_PANELS))
         graph = tab is not None and tab.layout_graph_id is not None
-        states["layout.go_to_graph"] = (graph, ONE_PANEL)
+        copied = tab is not None and tab.copy_selected
+        reason = COPIED_GRAPH if copied else ONE_PANEL
+        states["layout.go_to_graph"] = (graph and not copied, reason)
+        linked = tab is not None and layout is not None and bool(tab.document.linked)
+        states["layout.update_linked"] = (linked, NOTHING_LINKED)
         states["layout.crop_image"] = (tab is not None and tab.image_selected, ONE_IMAGE)
         states["layout.remove_panels"] = (chosen > 0, NO_PANEL)
         page = a("layout.page")

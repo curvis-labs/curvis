@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from curvis.analysis.base import Analysis
-from curvis.core.commands import AddColumn, Command, CommandError, CommandGroup
+from curvis.core.commands import (
+    FROM_ANOTHER_PROJECT,
+    AddColumn,
+    Command,
+    CommandError,
+    CommandGroup,
+)
 from curvis.data.column import Column
 from curvis.data.layout import full_names
 from curvis.data.names import unique_name
@@ -111,6 +117,8 @@ def write_interpolated(
 
 
 def _check_analysis(doc: Document, analysis: Analysis) -> None:
+    if doc.linked_of(analysis.table_id) is not None:
+        raise CommandError(FROM_ANOTHER_PROJECT)
     try:
         table = doc.table(analysis.table_id)
     except KeyError:

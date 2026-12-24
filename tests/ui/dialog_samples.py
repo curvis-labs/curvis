@@ -13,7 +13,14 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog
 
 from curvis.compute import Scheduler
-from curvis.core import AddConstant, AddTable, Calculation, CalculationKind, Document
+from curvis.core import (
+    AddConstant,
+    AddTable,
+    Calculation,
+    CalculationKind,
+    Document,
+    add_graph,
+)
 from curvis.core import calculation_formulas as cf
 from curvis.core.calculation_commands import add_calculation
 from curvis.core.constants import ProjectConstant
@@ -423,6 +430,37 @@ def _crop_image(vector: bool = False) -> Callable[[Context], QDialog]:
             image = ProjectImage("Gel", ImageFormat.PNG, 240, 160, file.getvalue())
         panel = Panel("", 0, 0, 60, 40, image_id=image.id, crop=FULL)
         return CropDialog(cropped(panel, image, Crop(0.1, 0.25, 0.9, 0.75)), image)
+
+    return make
+
+
+def _add_from_project(state: str) -> Callable[[Context], QDialog]:
+    """``state``: "" (no project picked), "read", or "ticked" with unsaved changes."""
+
+    def make(ctx: Context) -> QDialog:
+        import tempfile
+
+        from curvis.charts.builder import default_spec
+        from curvis.charts.spec import ChartFamily
+        from curvis.compute.source_project import SourceProject
+        from curvis.io.project import save
+        from curvis.ui.add_from_project_dialog import AddFromProjectDialog, OtherProject
+
+        projects = []
+        if state:
+            path = Path(tempfile.mkdtemp()) / "Kinetics of the second enzyme.cvp"
+            other = sample_document()
+            for family in (ChartFamily.XY, ChartFamily.BAR):
+                other.execute(add_graph(other, default_spec(other.table("t"), family)))
+            save(other, path)
+            projects = [OtherProject(path, modified=state == "ticked")]
+        dialog = AddFromProjectDialog(
+            Document(), projects, lambda path: SourceProject(path, ctx.scheduler)
+        )
+        if dialog.source is not None and state == "ticked":
+            source = dialog.source
+            source.ready.connect(lambda: dialog.set_ticked(list(dialog._items)))
+        return dialog
 
     return make
 
@@ -913,6 +951,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "page_setup": _page_setup,
     "layout_letters": _layout_text(0),
     "crop_image": _crop_image(),
+    "add_from_project_none": _add_from_project(""),
+    "add_from_project": _add_from_project("read"),
+    "add_from_project_ticked": _add_from_project("ticked"),
     "crop_drawing": _crop_image(vector=True),
     "layout_annotations_text": _layout_text(1),
     "layout_annotations_rectangle": _layout_text(1, "rectangle"),
