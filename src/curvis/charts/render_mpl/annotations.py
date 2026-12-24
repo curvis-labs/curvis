@@ -1,5 +1,6 @@
 """The annotations of a graph in the export: one Matplotlib artist over the whole figure,
-and one behind the data for the bands.
+and one behind the data for the bands. And the letters and annotations of a layout, over its
+page.
 
 It draws what :mod:`curvis.charts.annotations` says, as the Graph panel does
 (``render_qt.annotations``). Where the plot is on the page is only known once the layout
@@ -11,11 +12,13 @@ Matplotlib is imported inside the functions (CLAUDE.md rule 9).
 from __future__ import annotations
 
 import functools
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from curvis.charts.annotations import (
     DASHES,
     Box,
+    Drawn,
     Outline,
     PageFrame,
     TextLine,
@@ -23,11 +26,17 @@ from curvis.charts.annotations import (
 )
 from curvis.charts.axes import AxesLayout
 from curvis.charts.fonts import chart_font_info
+from curvis.charts.layout import LayoutSpec
+from curvis.charts.page import letter_lines, page_frame
 from curvis.charts.richtext import is_formatted, plain_text
 from curvis.charts.spec import ChartSpec
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+type Shapes = Callable[[], tuple[PageFrame, Sequence[Drawn]]]
+"""What to draw and the page it is on, asked for when the figure is drawn."""
 
 
 @functools.cache
@@ -35,27 +44,21 @@ def _artist_class() -> type[Any]:
     from matplotlib.artist import Artist
 
     class Annotations(Artist):
-        def __init__(
-            self, ax: Axes, spec: ChartSpec, layout: AxesLayout, *, behind: bool = False
-        ) -> None:
+        def __init__(self, spec: ChartSpec, shapes: Shapes, *, behind: bool = False) -> None:
             super().__init__()
-            self.ax, self.spec, self.layout, self.behind = ax, spec, layout, behind
+            self.spec, self.shapes = spec, shapes
             self.set_zorder(0.1 if behind else 1000)  # 0.1: under the gridlines
             self.set_in_layout(False)  # over the graph: no room of its own
 
-        def page_frame(self) -> PageFrame:
-            fig: Any = self.ax.figure
-            pt = 72 / fig.dpi
-            width, height = fig.bbox.width * pt, fig.bbox.height * pt
-            box = self.ax.bbox
-            plot = Box(box.x0 * pt, height - box.y1 * pt, box.x1 * pt, height - box.y0 * pt)
-            return PageFrame((width, height), plot, self.layout)
+        @property
+        def page_figure(self) -> Any:
+            return self.get_figure(root=True)
 
         def draw(self, renderer: Any) -> None:
             if not self.get_visible():
                 return
-            frame = self.page_frame()
-            for shape in drawing(self.spec, frame, behind=self.behind):
+            frame, shapes = self.shapes()
+            for shape in shapes:
                 if isinstance(shape, TextLine):
                     self._text(renderer, shape, frame)
                 else:
@@ -63,7 +66,7 @@ def _artist_class() -> type[Any]:
             self.stale = False
 
         def _px(self, x: float, y: float, frame: PageFrame) -> tuple[float, float]:
-            scale = self.ax.figure.dpi / 72
+            scale = self.page_figure.dpi / 72
             return x * scale, (frame.page[1] - y) * scale
 
         def _outline(self, renderer: Any, shape: Outline, frame: PageFrame) -> None:
@@ -87,7 +90,7 @@ def _artist_class() -> type[Any]:
                     joinstyle="miter",
                     transform=IdentityTransform(),
                 )
-                patch.set_figure(self.ax.figure)
+                patch.set_figure(self.page_figure)
                 if clip is not None:
                     x0, y0 = self._px(clip.left, clip.bottom, frame)
                     x1, y1 = self._px(clip.right, clip.top, frame)
@@ -112,7 +115,7 @@ def _artist_class() -> type[Any]:
                 horizontalalignment=line.align.value,
                 transform=IdentityTransform(),
             )
-            text.set_figure(self.ax.figure)
+            text.set_figure(self.page_figure)
             if whole is None and is_formatted(line.runs):
                 from curvis.charts.render_mpl.rich import set_rich
 
@@ -122,14 +125,38 @@ def _artist_class() -> type[Any]:
     return Annotations
 
 
+def _graph_frame(ax: Axes, layout: AxesLayout) -> PageFrame:
+    """The page of the graph on ``ax`` and where its plot is, in points."""
+    fig: Any = ax.figure
+    pt = 72 / fig.dpi
+    width, height = fig.bbox.width * pt, fig.bbox.height * pt
+    box = ax.bbox
+    plot = Box(box.x0 * pt, height - box.y1 * pt, box.x1 * pt, height - box.y0 * pt)
+    return PageFrame((width, height), plot, layout)
+
+
 def add_annotations(ax: Axes, spec: ChartSpec, layout: AxesLayout) -> None:
     """Draw the annotations of ``spec`` over the figure of ``ax``, and its bands behind the
     data."""
+
+    def shapes(behind: bool) -> tuple[PageFrame, Sequence[Drawn]]:
+        frame = _graph_frame(ax, layout)
+        return frame, drawing(spec, frame, behind=behind)
+
+    artist = _artist_class()
     if any(a.kind.is_band for a in spec.annotations):
-        ax.add_artist(_artist_class()(ax, spec, layout, behind=True))
+        ax.add_artist(artist(spec, lambda: shapes(True), behind=True))
     if any(not a.kind.is_band for a in spec.annotations):
         figure: Any = ax.figure
-        figure.add_artist(_artist_class()(ax, spec, layout))
+        figure.add_artist(artist(spec, lambda: shapes(False)))
 
 
-__all__ = ("add_annotations",)
+def add_page_annotations(figure: Figure, layout: LayoutSpec, spec: ChartSpec) -> None:
+    """Draw the letters of ``layout`` and its annotations over ``figure``, its page. ``spec``
+    is its :func:`~curvis.charts.page.page_spec`, with the calculated values looked up."""
+    frame = page_frame(layout)
+    shapes = [*letter_lines(layout), *drawing(spec, frame)]
+    figure.add_artist(_artist_class()(spec, lambda: (frame, shapes)))
+
+
+__all__ = ("add_annotations", "add_page_annotations")

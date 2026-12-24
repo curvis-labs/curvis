@@ -277,6 +277,14 @@ def picture(image: ProjectImage, crop: Crop, width: int, height: int) -> Pixels:
     return np.asarray(small.convert("RGBA"))
 
 
+def shown_pixels(image: ProjectImage, crop: Crop) -> tuple[int, int]:
+    """How many pixels of its own the part ``crop`` of ``image`` has across and down (an SVG:
+    units)."""
+    left, right = _edges(crop.left, crop.right, round(image.width))
+    top, bottom = _edges(crop.top, crop.bottom, round(image.height))
+    return right - left, bottom - top
+
+
 def _edges(start: float, end: float, length: int) -> tuple[int, int]:
     """The first pixel of ``length`` that is kept and the one after the last."""
     first = min(round(start * length), length - 1)

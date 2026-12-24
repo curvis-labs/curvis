@@ -1535,6 +1535,111 @@
       ]
     },
     {
+      "name": "test_copy_layout",
+      "fullname": "tests/bench/test_export.py::test_copy_layout",
+      "stats": {
+        "min": 0.5784780429999046
+      },
+      "runs": [
+        {
+          "min": 0.5690016570000012,
+          "median": 0.5790542989999778
+        },
+        {
+          "min": 0.5867195390000006,
+          "median": 0.5956882230000247
+        },
+        {
+          "min": 0.5784780429999046,
+          "median": 0.584038124000017
+        }
+      ]
+    },
+    {
+      "name": "test_export_layout_pdf_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_layout_pdf_300_dpi",
+      "stats": {
+        "min": 0.6404201249999915
+      },
+      "runs": [
+        {
+          "min": 0.6462400030000026,
+          "median": 0.6663230835000036
+        },
+        {
+          "min": 0.6394962499999792,
+          "median": 0.6714931745000285
+        },
+        {
+          "min": 0.6404201249999915,
+          "median": 0.6612497174999703
+        }
+      ]
+    },
+    {
+      "name": "test_export_layout_png_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_layout_png_300_dpi",
+      "stats": {
+        "min": 0.3215891799999895
+      },
+      "runs": [
+        {
+          "min": 0.3074605220000137,
+          "median": 0.31914521550000075
+        },
+        {
+          "min": 0.3215891799999895,
+          "median": 0.32798069099996496
+        },
+        {
+          "min": 0.3400612519999413,
+          "median": 0.34244667600000867
+        }
+      ]
+    },
+    {
+      "name": "test_export_layout_svg_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_layout_svg_300_dpi",
+      "stats": {
+        "min": 0.2445313960000135
+      },
+      "runs": [
+        {
+          "min": 0.24373925199998325,
+          "median": 0.24700990350001462
+        },
+        {
+          "min": 0.2445313960000135,
+          "median": 0.25366508449997127
+        },
+        {
+          "min": 0.24925970399999642,
+          "median": 0.2529361080000285
+        }
+      ]
+    },
+    {
+      "name": "test_export_layout_tiff_300_dpi",
+      "fullname": "tests/bench/test_export.py::test_export_layout_tiff_300_dpi",
+      "stats": {
+        "min": 0.28061594799999057
+      },
+      "runs": [
+        {
+          "min": 0.2714043340000103,
+          "median": 0.27796651699999586
+        },
+        {
+          "min": 0.2845580430000041,
+          "median": 0.2891810655000029
+        },
+        {
+          "min": 0.28061594799999057,
+          "median": 0.28988761900001236
+        }
+      ]
+    },
+    {
       "name": "test_kruskal_wallis_with_dunn_10k_points",
       "fullname": "tests/bench/test_stats.py::test_kruskal_wallis_with_dunn_10k_points",
       "stats": {

@@ -208,6 +208,8 @@ LAYOUT_ACTIONS = (
     "layout.text",
     "layout.import_image",
     "layout.add_from_project",
+    "layout.copy",
+    "layout.export",
 )
 """Actions that need a layout shown in the current tab."""
 PAGE_ACTIONS = {
@@ -961,9 +963,18 @@ class MainWindow(QMainWindow):
             ("layout.add_from_project", "Add &from project…", DocumentTab.add_from_project),
             ("layout.update_linked", "&Update graphs from projects", DocumentTab.update_linked),
             ("layout.crop_image", "&Crop image…", DocumentTab.crop_image),
+            ("layout.export", "E&xport layout…", DocumentTab.export_layout),
             ("layout.remove_panels", "Re&move from layout", DocumentTab.remove_selected_panels),
         ):
             r.register(action_id, text, self._tab_call(method), category="Layout")
+        # The keys of Copy graph, which is disabled while a layout is shown.
+        r.register(
+            "layout.copy",
+            "Cop&y layout",
+            self._tab_call(DocumentTab.copy_layout),
+            category="Layout",
+            shortcut="Ctrl+Shift+C",
+        )
         r.register(
             "layout.text",
             "Letters and anno&tations…",
@@ -1038,6 +1049,8 @@ class MainWindow(QMainWindow):
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
         menu.addAction(a("layout.remove_panels"))
+        menu.addSeparator()
+        menu.addActions([a("layout.copy"), a("layout.export")])
         menu.addSeparator()
         menu.addAction(a("layout.delete"))
 

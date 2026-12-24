@@ -59,13 +59,17 @@ def test_the_palette_lists_every_menu_and_toolbar_action(window: MainWindow) -> 
 
 
 def test_no_two_actions_share_a_shortcut(window: MainWindow) -> None:
+    """Except one pair, of which one is always disabled: see
+    test_layout_export.test_the_shortcut_copies_what_is_shown."""
     window.new_document()
     keys = [
         key.toString(QKeySequence.SequenceFormat.PortableText)
         for entry in window.registry.entries()
         for key in entry.action.shortcuts()
-        if not key.isEmpty()
+        if not key.isEmpty() and entry.action.objectName() != "layout.copy"
     ]
+    copy = (window.registry.action(i) for i in ("layout.copy", "graph.copy"))
+    assert len({a.shortcut().toString() for a in copy}) == 1  # Ctrl+Shift+C for both
     clashes = [key for key, n in Counter(keys).items() if n > 1]
     assert clashes == []
 

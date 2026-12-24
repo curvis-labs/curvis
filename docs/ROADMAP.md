@@ -455,7 +455,21 @@ A new document type that puts several graphs on one page for a figure.
 - PDF, SVG, PNG and TIFF export at the exact page size, with fonts embedded and consistent text size across panels.
 
 **Done when**
-- [ ] Exported layouts match the on-screen layout (image-diff test); a four-panel 300 dpi export stays under 1 s or a new target is agreed.
+- [x] Exported layouts match the on-screen layout (image-diff test); a four-panel 300 dpi export stays under 1 s or a new target is agreed.
+
+**Decided (Dec 24, 2026)**
+- *Copy layout* is part of this step, also in every right-click menu on the page.
+- The suggested file name is the name on the layout's tab.
+- Images in PDF and SVG keep their pixels up to 600 dpi, and imported SVG files become pictures. A PNG or TIFF has at most 150 megapixels.
+
+### Step 10.6b — Edit a pasted figure from Word *(Windows only)*
+
+- A graph or layout pasted into Word or PowerPoint opens in Curvis with a double-click, and the picture in the document changes with it (Microsoft's object embedding, OLE).
+- The document holds a copy of the figure with only the tables and analyses it needs, not a link to a file. Pasting as a plain picture stays possible, for documents that are shared without the data.
+- It starts with a small trial version to test in Word, and gets a plan of its own after that. A new dependency needs approval first.
+
+**Done when**
+- [ ] The trial version works in Word on Windows, and the rest is planned.
 
 ### Step 10.7 — Release 1.7.0
 

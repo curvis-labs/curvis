@@ -352,7 +352,7 @@ def fit_centred_title(
     length = title[1] - title[0]
     centre = (start + end) / 2
     offset = (title[0] + title[1]) / 2 - centre  # the title's centre off the plot's
-    if length > high - low:
+    if length > high - low + 1e-6:  # more than rounding
         return (0.0, 0.0)  # it cannot fit, however small the plot
     target = min(max(centre, low + length / 2 - offset), high - length / 2 - offset)
     most = (1.0 - MIN_PLOT_SHARE) * (end - start)

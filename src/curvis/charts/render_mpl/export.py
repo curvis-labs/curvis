@@ -13,6 +13,9 @@
 arguments, so the scheduler can run them in a worker process (CLAUDE.md rule 5). A file is
 written to a temporary name next to the target and then renamed, so a failed export never
 leaves half a file.
+
+Layouts are exported by :mod:`curvis.charts.render_mpl.layout_export`, with the formats and
+the writing of files of this module.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import contextlib
 import io
 import os
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -98,26 +102,38 @@ def export_graph(
     import matplotlib
 
     fmt, colors = ExportFormat(fmt), TiffColors(colors)
-    if not MIN_DPI <= dpi <= MAX_DPI:
-        raise ValueError(f"Choose a resolution from {MIN_DPI} to {MAX_DPI} dpi.")
-    target = Path(path)
+    check_dpi(dpi)
     with matplotlib.rc_context(cast(Any, chart_rc(spec))):
         fig = make_figure(spec, data)
-        handle, temporary = tempfile.mkstemp(
-            prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-        )
-        os.close(handle)
-        try:
+        with replacing(path) as temporary:
             if fmt is ExportFormat.TIFF:
                 _save_tiff(fig, temporary, dpi, colors)
             else:
                 _save(fig, temporary, fmt, dpi)
-            os.replace(temporary, target)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary)
-            raise
-    return str(target)
+    return path
+
+
+def check_dpi(dpi: float) -> None:
+    if not MIN_DPI <= dpi <= MAX_DPI:
+        raise ValueError(f"Choose a resolution from {MIN_DPI} to {MAX_DPI} dpi.")
+
+
+@contextlib.contextmanager
+def replacing(path: str) -> Iterator[str]:
+    """A temporary file next to ``path`` to write to. It takes the place of ``path`` at the
+    end, or is deleted if something goes wrong."""
+    target = Path(path)
+    handle, temporary = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(handle)
+    try:
+        yield temporary
+        os.replace(temporary, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
 
 
 def copy_graph(
@@ -140,14 +156,17 @@ def copy_graph(
     return CopiedGraph(png.getvalue(), vector.getvalue(), vector_format)
 
 
+METADATA: dict[ExportFormat, dict[str, Any]] = {
+    ExportFormat.PNG: {"Software": "Curvis"},
+    ExportFormat.SVG: {"Creator": "Curvis", "Date": None},
+    ExportFormat.PDF: {"Creator": "Curvis", "Producer": "Curvis", "CreationDate": None},
+}
+"""What a file says about itself: no date, so the same graph gives the same file."""
+
+
 def _save(fig: Any, target: str | io.BytesIO, fmt: ExportFormat, dpi: float) -> None:
-    metadata: dict[ExportFormat, dict[str, Any]] = {
-        ExportFormat.PNG: {"Software": "Curvis"},
-        ExportFormat.SVG: {"Creator": "Curvis", "Date": None},
-        ExportFormat.PDF: {"Creator": "Curvis", "Producer": "Curvis", "CreationDate": None},
-    }
     fig.savefig(
-        target, format=fmt.value, dpi=dpi, facecolor=fig.get_facecolor(), metadata=metadata[fmt]
+        target, format=fmt.value, dpi=dpi, facecolor=fig.get_facecolor(), metadata=METADATA[fmt]
     )
 
 
@@ -160,7 +179,11 @@ def _save_tiff(fig: Any, target: str, dpi: float, colors: TiffColors) -> None:
     canvas: Any = FigureCanvasAgg(fig)
     canvas.draw()
     # The page is opaque, so the alpha channel can go without changing a pixel.
-    image = Image.fromarray(np.asarray(canvas.buffer_rgba())).convert("RGB")
+    save_tiff(Image.fromarray(np.asarray(canvas.buffer_rgba())).convert("RGB"), target, dpi, colors)
+
+
+def save_tiff(image: Any, target: str, dpi: float, colors: TiffColors) -> None:
+    """Write an RGB ``image`` as journals ask for it, in ``colors``."""
     extra: dict[str, Any] = {}
     if colors is TiffColors.CMYK:
         image = _to_cmyk(image)

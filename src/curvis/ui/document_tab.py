@@ -53,6 +53,7 @@ from curvis.data import Table
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
 from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.layout_actions import LayoutActions, on_layouts
+from curvis.ui.layout_export import LayoutExportActions
 from curvis.ui.linked_actions import LinkedActions
 from curvis.ui.results_panel import ResultsPanel
 from curvis.ui.style_actions import StyleActions
@@ -65,6 +66,7 @@ if TYPE_CHECKING:
     from curvis.analysis.fit.user import UserEquation
     from curvis.charts.annotations import Align
     from curvis.charts.data import ChartData
+    from curvis.charts.layout import LayoutSpec
     from curvis.charts.parts import ChartPart
     from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
     from curvis.compute import Scheduler
@@ -102,7 +104,7 @@ def interpolation_problem(analysis: Analysis | None) -> str | None:
     return None if on else NOT_INTERPOLATED
 
 
-class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
+class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, LinkedActions):
     """The tab of one document: the view of its selected table, or a placeholder.
 
     The table tabs along the bottom select the table. The table view, the Results and
@@ -179,6 +181,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
         self._pending_exports: dict[str, Path] = {}
         self._pending_images = {}
         self._image_folder = None
+        self._waiting_for_pictures = {}
+        self._copied = "graph"
         self._copy_node = f"copy-graph:{id(self)}"
         self._export_settings: tuple[str, int] | None = None
         """The format and resolution of this tab's last export; the first one starts
@@ -1055,11 +1059,13 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
             return False
         spec = self.document.graph(graph_id)
         args = (spec, self._graph_data(spec), vector_format())
+        self._copied = "graph"
         if self.scheduler is None:
             return self._put_on_clipboard(copy_graph(*args))
         from curvis.compute import Job
 
         self.message.emit("Copying the graph…")
+        self._forget_pictures(self._copy_node)  # of a layout copied before
         # One node for all graphs of the tab: only the last one copied counts.
         self.scheduler.submit(self._copy_node, Job(copy_graph, args), weight="heavy", delay_ms=0)
         return True
@@ -1070,20 +1076,21 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
         try:
             set_clipboard(graph)
         except OSError as exc:
-            self.message.emit(f"Could not copy the graph: {exc}")
+            self.message.emit(f"Could not copy the {self._copied}: {exc}")
             return False
-        self.message.emit("Copied the graph.")
+        self.message.emit(f"Copied the {self._copied}.")
         return True
 
-    def _ask_export_path(self, spec: ChartSpec, fmt: ExportFormat) -> Path | None:
+    def _ask_export_path(self, spec: ChartSpec | LayoutSpec, fmt: ExportFormat) -> Path | None:
         """Ask where to save the export (tests replace this)."""
         from PySide6.QtWidgets import QFileDialog
 
         name = export_file_name(self.document, spec)
+        title = "Export graph" if isinstance(spec, ChartSpec) else "Export layout"
         folder = self._export_folder or Path.home()
         start = str(folder / f"{name}{fmt.suffixes[0]}")
         filters = f"{fmt.label} ({' '.join(f'*{s}' for s in fmt.suffixes)})"
-        chosen, _filter = QFileDialog.getSaveFileName(self, "Export graph", start, filters)
+        chosen, _filter = QFileDialog.getSaveFileName(self, title, start, filters)
         if not chosen:
             return None
         path = Path(chosen)
@@ -1094,6 +1101,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
         )
 
     def _on_job_finished(self, node: str, result: object) -> None:
+        if self._on_pictures_ready(node, result):
+            return
         if node == self._copy_node:
             self._put_on_clipboard(cast("CopiedGraph", result))
             return
@@ -1104,8 +1113,11 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LinkedActions):
             self.message.emit(f"Exported {path.name}.")
 
     def _on_job_failed(self, node: str, error: object) -> None:
+        node = self._failed_drawing(node)
         if node == self._copy_node:
-            self.message.emit(f"Could not copy the graph: {getattr(error, 'message', error)}")
+            self.message.emit(
+                f"Could not copy the {self._copied}: {getattr(error, 'message', error)}"
+            )
             return
         if self._pending_images.pop(node, None) is not None:
             self.message.emit(f"Could not import: {getattr(error, 'message', error)}")
@@ -1465,10 +1477,12 @@ def _table_to_select(event: UndoEvent) -> str | None:
     return None
 
 
-def export_file_name(document: Document, spec: ChartSpec) -> str:
+def export_file_name(document: Document, spec: ChartSpec | LayoutSpec) -> str:
     """The name the Export dialog suggests for the graph ``spec``, without the extension:
     its table's name, then its own ("Tumour volume_Bar graph 2"), without the characters
-    a file name cannot hold."""
+    a file name cannot hold. For a layout, the name on its tab ("Figure 1")."""
+    if not isinstance(spec, ChartSpec):
+        return _file_name(spec.name, "Figure")
     parts = (document.table(spec.table_id).name, graph_name(document, spec.id))
     return _file_name("_".join(p for p in (_file_name(n, "") for n in parts) if p))
 

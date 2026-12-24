@@ -1,0 +1,94 @@
+"""An exported layout matches the page on screen, in every format. See IMAGE_DIFF.md."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from PySide6.QtWidgets import QApplication
+
+from curvis.charts.layout import Panel
+from curvis.charts.render_mpl.layout_export import LayoutContent
+from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
+from tests.ui.layout_diff import IMAGE_COLORS, exported, layout_content, screen
+from tests.ui.test_image_diff import FAILED, PLOT_THRESHOLD
+
+GRAPHS_THRESHOLD = 0.05
+"""Largest miss allowed for the graphs (measured: at most 0.0094). Lower than for a graph
+alone: a panel 4 mm from its place misses 0.098."""
+
+
+def figure() -> LayoutContent:
+    return layout_content()
+
+
+def overlapping() -> LayoutContent:
+    """Panels over each other: the image over two graphs, one of them over the other. And one
+    past the right and the bottom of the page. (Qt reads no clip paths, but the page itself
+    ends there.)"""
+    content = layout_content()
+    panels = (
+        Panel("g0", 0, 0, 88, 58),
+        Panel("g1", 60, 30, 88, 58),
+        Panel("", 40, 45, 50, 25, image_id="gel"),
+        Panel("g3", 130, 125, 88, 58),
+    )
+    return replace(content, layout=replace(content.layout, panels=panels))
+
+
+CASES = {"figure": figure, "overlapping": overlapping}
+
+
+@pytest.fixture(scope="module", params=CASES)
+def case(
+    request: pytest.FixtureRequest, qapp: QApplication
+) -> Iterator[tuple[str, LayoutContent, Image.Image]]:
+    content = CASES[request.param]()
+    yield request.param, content, screen(content)
+
+
+@pytest.mark.parametrize("fmt", ["png", "svg", "pdf"])
+def test_an_exported_layout_matches_the_screen(
+    case: tuple[str, LayoutContent, Image.Image], fmt: str, tmp_path: Path
+) -> None:
+    name, content, shown = case
+    export = exported(content, fmt, tmp_path)
+    assert export.size == shown.size
+    # What lies on the page itself is at its place to a pixel or two; text in the graphs may
+    # move as in an exported graph.
+    drawn = [_rgb(a.style.color or "") for a in content.layout.annotations]
+    graphs = sorted({c for spec, _data in content.graphs.values() for c in key_colors(spec)})
+    found = {
+        "annotations": (miss(shown, export, drawn, PLOT_RADIUS), PLOT_THRESHOLD),
+        "images": (miss(shown, export, IMAGE_COLORS, PLOT_RADIUS), PLOT_THRESHOLD),
+        "graphs": (miss(shown, export, graphs, PAGE_RADIUS), GRAPHS_THRESHOLD),
+    }
+    report = f"{name} in {fmt}: " + ", ".join(f"{k} {v:.4f}" for k, (v, _most) in found.items())
+    print(report)
+    if any(v > most for v, most in found.values()):
+        FAILED.mkdir(parents=True, exist_ok=True)
+        shown.save(FAILED / f"layout-{name}-screen.png")
+        export.save(FAILED / f"layout-{name}-{fmt}.png")
+        pytest.fail(report)
+
+
+def test_a_tiff_has_the_pixels_of_a_png(tmp_path: Path) -> None:
+    content = layout_content()
+    png, tiff = (exported(content, fmt, tmp_path) for fmt in ("png", "tiff"))
+    assert png.tobytes() == tiff.tobytes()
+
+
+def test_the_measure_sees_a_moved_panel(
+    case: tuple[str, LayoutContent, Image.Image], tmp_path: Path
+) -> None:
+    name, content, shown = case
+    if name != "figure":
+        pytest.skip("once is enough")
+    first, *others = content.layout.panels
+    moved = replace(content.layout, panels=(replace(first, x=4.0), *others))
+    export = exported(replace(content, layout=moved), "png", tmp_path)
+    colors = key_colors(content.graphs["g0"][0])
+    assert miss(shown, export, colors, PAGE_RADIUS) > GRAPHS_THRESHOLD

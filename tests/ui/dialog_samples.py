@@ -745,6 +745,17 @@ def _export(_ctx: Context) -> QDialog:
     return ExportDialog(doc.graph(graph_id))
 
 
+def _export_layout(_ctx: Context) -> QDialog:
+    """A page with a panel that is cut off: the dialog warns."""
+    from curvis.charts.layout import LayoutSpec, Panel
+    from curvis.ui.export_dialog import ExportDialog
+    from curvis.ui.layout_page import cut_note
+
+    panels = (Panel("a", 0, 0, 88, 58), Panel("b", 120, 0, 88, 58))
+    layout = LayoutSpec("Figure 1", panels=panels)
+    return ExportDialog(layout, warnings=[cut_note(layout)])
+
+
 CRASH_REPORT = """Curvis 0.1.0b1
 Python 3.12.3 (CPython)
 Qt 6.9.0 (PySide6 6.9.0)
@@ -1036,6 +1047,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_column_scatter_series": _format_variant("column_scatter", 2),
     "format_bad_range": _format_bad_range,
     "export_graph": _export,
+    "export_layout": _export_layout,
     "crash": _crash,
     "about": _about,
     "update_checking": _update("checking"),
