@@ -227,3 +227,14 @@ two-colour fill, with a break, with a Box frame and gridlines, with every series
 right, with a title longer than the plot, and with the legend inside. The new cases found two
 differences that graphs with one Y axis had too, now fixed: the line on screen was not cut at
 an axis break, and ticks pointing in were under the symbols in exports.
+
+Step 10.6 added layouts (`tests/ui/test_layout_image_diff.py`, with the page and its exports
+from `tests/ui/layout_diff.py`): the page as `LayoutView` paints it, against an exported PNG,
+SVG and PDF read back as above. One page has four graphs, each in a bundled font of its own,
+an image, letters, a rectangle, an arrow and a text; the other has panels and an image that
+overlap and a panel that reaches past the page. A TIFF has to have the pixels of the PNG. The
+annotations and the image are compared within the plot's radius and threshold (measured on
+Linux, offscreen: 0 and at most 0.0008), the graphs within the page's radius (at most 0.0094)
+and a threshold of 0.05: with the usual 0.12, a panel 4 mm from its place (0.098) would pass.
+Qt reads no clip paths, so that panels are cut off in an SVG is checked in
+`tests/unit/test_layout_export.py`.

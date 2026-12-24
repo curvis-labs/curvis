@@ -287,6 +287,8 @@ def test_the_menu_of_an_annotation(annotated: DocumentTab) -> None:
         "Align &text",
         "Align &in the page",
         "De&lete text",
+        "Cop&y layout",
+        "E&xport layout…",
     ]
 
 

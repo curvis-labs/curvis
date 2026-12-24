@@ -527,7 +527,8 @@ are disabled with a reason.
 
 - **Layout toolbar**: the page size with a menu (*Single column* … *Custom*, the present one
   checked, then *Page setup…*), *Letters* (A, a, (a) or none, then *Letters and annotations…*),
-  *Annotate* (text, arrow, line, rectangle) and *Match style*.
+  *Annotate* (text, arrow, line, rectangle) and *Match style*, then *Copy layout* and *Export
+  layout*, with the icons they have for a graph.
 - **Page.** White in both themes, as large as fits with 24 px around it, on a `Window` darkened
   by 8 %. An empty page says how to start. A selected panel has a 1.5 px `Highlight` outline, and
   handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
@@ -567,6 +568,11 @@ are disabled with a reason.
   what is cut off darkened, and the four edges in pixels (an SVG: in its own
   units) at the right. *Show
   whole image* undoes the crop. The scale on the page stays the same.
+- **Export layout dialog** (simple): the one for graphs, with the size of the page in mm and, for
+  an image, in pixels. The feedback line warns (⚠) of what would be cut off, blurred or left
+  out; *Export…* stays enabled. It is disabled only for an image of more than 150 megapixels.
+- **Right-click menus.** *Copy layout* and *Export layout…* come last, after a separator, in the
+  menu of the page, a panel, an image and an annotation.
 - **Feedback.** A note at the bottom of the side panel says when panels reach past the page, or
   when a calculated value in a text is no longer in the results. Deleting an analysis or a table
   names the layouts whose texts use its values.

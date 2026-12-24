@@ -186,7 +186,13 @@ def test_what_can_be_done_with_an_image(
     for action_id in ("graph.format", "layout.go_to_graph"):
         assert not action(action_id).isEnabled() and action(action_id).toolTip() == ONE_PANEL
     texts = [a.text() for a in page.context_menu().actions() if not a.isSeparator()]
-    assert texts == ["&Crop image…", "&Letter the panel", "Re&move from layout"]
+    assert texts == [
+        "&Crop image…",
+        "&Letter the panel",
+        "Re&move from layout",
+        "Cop&y layout",
+        "E&xport layout…",
+    ]
     page.view.select([layout_of(figure).panels[0].id])
     assert action("graph.format").isEnabled()
     crop = action("layout.crop_image")

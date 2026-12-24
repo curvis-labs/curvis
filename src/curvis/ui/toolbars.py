@@ -74,6 +74,9 @@ LAYOUT_BUTTONS: tuple[Button | None, ...] = (
     Button("layout.annotate", "annotate", "Annotate"),
     SEPARATOR,
     Button("graph.match_style", "match_style", "Match style"),
+    SEPARATOR,
+    Button("layout.copy", "copy_graph", "Copy layout"),
+    Button("layout.export", "export_graph", "Export layout"),
 )
 """The layout toolbar, in place of the table toolbar while a layout is shown."""
 LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
@@ -194,6 +197,7 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
         registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
     ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
+    ids += ["layout.copy", "layout.export"]
     ids.append("layout.update_linked")
     registry.action("layout.update_linked").setIconText("Update")
     return {action_id: registry.action(action_id) for action_id in ids}

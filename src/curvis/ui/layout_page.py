@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
 from curvis.analysis.result import DEFAULT_P_DISPLAY
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction, aligned, distributed, free_place
-from curvis.charts.images import GOOD_DPI, MM_PER_INCH, ProjectImage, aspect_of, fitted
+from curvis.charts.images import GOOD_DPI, MM_PER_INCH, ProjectImage, aspect_of, fitted, resolution
 from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, Panel
 from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.render_qt.layout_view import LayoutView, Source
@@ -59,6 +59,24 @@ def off_page_note(layout: LayoutSpec) -> str:
         return ""
     what = "1 panel reaches" if n == 1 else f"{n} panels reach"
     return f"{what} past the page. Move or resize {'it' if n == 1 else 'them'}."
+
+
+def cut_note(layout: LayoutSpec) -> str:
+    """What to say before exporting a page that panels reach past, or ""."""
+    n = len(layout.off_page)
+    if not n:
+        return ""
+    what = "1 panel reaches past the page and is" if n == 1 else f"{n} panels reach past the page"
+    return f"{what} cut off." if n == 1 else f"{what} and are cut off."
+
+
+def blurred_note(layout: LayoutSpec, images: Mapping[str, ProjectImage]) -> str:
+    """What to say before exporting images with less than 300 dpi, or ""."""
+    found = [resolution(images[p.image_id], p) for p in layout.panels if p.image_id in images]
+    n = sum(1 for dpi in found if dpi is not None and round(dpi) < GOOD_DPI)
+    if not n:
+        return ""
+    return f"{'1 image has' if n == 1 else f'{n} images have'} less than {GOOD_DPI:g} dpi."
 
 
 def lost_note(lost: int) -> str:
@@ -441,6 +459,7 @@ class LayoutPage(AnnotationTools, QWidget):
         annotation = self.annotations.selected if self.annotations is not None else None
         if annotation is not None:
             self._fill_annotation_menu(menu, annotation)
+            menu.addActions([a["layout.copy"], a["layout.export"]])
             return menu
         chosen = self.selection
         if self.selected_image_panel is not None:
@@ -463,6 +482,8 @@ class LayoutPage(AnnotationTools, QWidget):
             menu.addAction(a["layout.letter_panels"])
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
+        menu.addSeparator()
+        menu.addActions([a["layout.copy"], a["layout.export"]])
         return menu
 
     def _show_menu(self, at: QPoint) -> None:

@@ -46,6 +46,10 @@ version opens in every later version.
 - **Images on layouts**: import PNG, JPEG, TIFF and SVG files, such as gels and schemes, or drop
   them on the page. Crop and resize them; their proportions and the file itself never change.
   The side panel shows the resolution, with a warning below 300 dpi.
+- **Export and copy layouts**: *Export layout…* writes a layout as PDF, SVG, PNG or TIFF at the
+  exact size of its page, as it looks on screen, and warns before exporting of panels that are
+  cut off, coarse images and graphs that cannot be drawn. *Copy layout* (Ctrl+Shift+C) puts the
+  page on the clipboard. Both are also in the right-click menu everywhere on the page.
 - **Graphs from other projects on layouts**: *Add from project* copies graphs of another
   project into this one, with their data and results, so a figure can combine several
   projects. The copies can be formatted here and keep working without the original. When the
