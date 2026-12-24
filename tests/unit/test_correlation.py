@@ -106,7 +106,9 @@ def test_r_does_not_depend_on_scale_or_offset(
         assert b.pearson.r == pytest.approx(a.pearson.r, abs=1e-6)
 
 
-@pytest.mark.parametrize("exponent", [-1060, -600, -565, -540, -500, 500, 540, 1020])
+@pytest.mark.parametrize(
+    "exponent", [-1060, -600, -540, -500, -210, -200, -190, 190, 200, 210, 500, 540, 1010]
+)
 def test_r_of_tiny_and_huge_values(exponent: int) -> None:
     """r is the same to the last bit after a change of unit, where the squares of the
     values underflow to 0 or overflow. (Whole numbers, so a power of 2 is exact.)"""
