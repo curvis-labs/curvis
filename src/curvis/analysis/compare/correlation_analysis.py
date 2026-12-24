@@ -283,6 +283,11 @@ def _reason(e: MatrixEntry, names: Sequence[str], spearman: bool) -> str | None:
             f"{_pair_name(e, names)}: the values of one of them are all the same on the rows "
             "they share, so there is no correlation coefficient."
         )
+    if m.status is Status.INFINITE:
+        return (
+            f"{_pair_name(e, names)}: one of them has an infinite value, so Pearson r cannot "
+            "be computed. Exclude that value, or choose Spearman, which uses ranks."
+        )
     return None
 
 
