@@ -63,19 +63,27 @@ class Curvis:
         self.write()
 
 
-@pytest.fixture
-def curvis(tmp_path: Path, qtbot: QtBot) -> Iterator[Curvis]:
-    if QGuiApplication.platformName() != "windows":
-        pytest.skip("needs Qt's windows platform")
-    script = tmp_path / "steps.json"
+@pytest.fixture(scope="module")
+def script(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """The steps for Curvis. One path for all tests: Windows remembers how it started a class."""
+    script = tmp_path_factory.mktemp("curvis") / "steps.json"
     root = SERVER.parents[2]
     run = "from tests.ole.figure_server import main; sys.exit(main())"
     boot = f"import sys; sys.path.insert(0, r'{root}'); {run}"
     register(subprocess.list2cmdline([sys.executable, "-c", boot, str(script)]))
-    yield Curvis(script, qtbot)
+    yield script
     unregister()
+
+
+@pytest.fixture
+def curvis(script: Path, qtbot: QtBot) -> Iterator[Curvis]:
+    if QGuiApplication.platformName() != "windows":
+        pytest.skip("needs Qt's windows platform")
+    yield Curvis(script, qtbot)
     log = script.with_suffix(".log")
     print(log.read_text() if log.exists() else "Curvis did not start")
+    fault = log.with_suffix(".fault")
+    print(fault.read_text() if fault.exists() else "")
 
 
 @pytest.fixture

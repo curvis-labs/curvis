@@ -11,16 +11,20 @@ from pathlib import Path
 
 
 def main() -> int:
+    import faulthandler
+
+    script = Path(sys.argv[1])
+    log = script.with_suffix(".log")
+    logging.basicConfig(filename=log, level=logging.DEBUG, format="%(asctime)s %(message)s")
+    logging.getLogger("matplotlib").setLevel(logging.WARNING)
+    logging.info("started: %s", sys.argv)
+    faulthandler.enable(log.with_suffix(".fault").open("w"))
     from PySide6.QtCore import QTimer
 
     from curvis import app, crash
     from curvis.core import SetCellValue
     from curvis.ui.main_window import MainWindow
 
-    script = Path(sys.argv[1])
-    log = script.with_suffix(".log")
-    logging.basicConfig(filename=log, level=logging.DEBUG, force=True)
-    logging.getLogger("matplotlib").setLevel(logging.WARNING)
     done: list[str] = []
     windows: list[MainWindow] = []
     timer: list[QTimer] = []

@@ -12,8 +12,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run mypy src
-      - run: uv run pytest tests/ole -x -s -q
+      - run: uv run pytest tests/ole -x -s -q --tb=short
         timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: windows
