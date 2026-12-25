@@ -309,7 +309,8 @@ class ComObject:
     its identity, and has a method for each of theirs, which gets the arguments and returns an
     HRESULT (None: S_OK). An exception in one is logged and becomes ``E_FAIL``.
 
-    The object is kept alive while other programs have references to it."""
+    The object is kept alive while it has references. Take one with :meth:`add_ref` before its
+    address is given to Windows: an address without a reference is not known here."""
 
     interfaces: ClassVar[Sequence[Interface]] = ()
     _alive: ClassVar[dict[int, ComObject]] = {}

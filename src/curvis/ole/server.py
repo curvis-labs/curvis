@@ -88,6 +88,7 @@ class FigureServer(QObject):
         self._tabs: dict[EmbeddedObject, DocumentTab] = {}
         self._locks = 0
         self._factory = FigureFactory(self)
+        self._factory.add_ref()  # ours: Windows only finds objects that have a reference
         self._registration = DWORD()
 
     def start(self) -> None:
