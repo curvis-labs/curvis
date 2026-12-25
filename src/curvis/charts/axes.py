@@ -364,6 +364,30 @@ def fit_centred_title(
     return (0.0, 0.0)
 
 
+@dataclass(frozen=True)
+class LetterCorner:
+    """The upper left corner of a page that something else is drawn on: the letter of a panel
+    on a layout. In points, or in the pixels of a renderer."""
+
+    width: float
+    height: float
+
+    def scaled(self, scale: float) -> LetterCorner:
+        return LetterCorner(self.width * scale, self.height * scale)
+
+
+def clear_corner(corner: LetterCorner, left: float, top: float, plot: float) -> float:
+    """How much to shrink the plot at its top so that its Y tick labels stay out of ``corner``.
+
+    ``left`` and ``top`` are where the labels (or the axis line, without labels) begin on the
+    page, from its upper left corner, and ``plot`` is the height of the plot, which keeps at
+    least :data:`MIN_PLOT_SHARE` of it. A long Y axis title is kept out by
+    :func:`fit_centred_title`, whose room then starts under the corner."""
+    if left >= corner.width:
+        return 0.0
+    return min(max(0.0, corner.height - top), (1.0 - MIN_PLOT_SHARE) * plot)
+
+
 def page_px(spec: ChartSpec, dpi: float = SCREEN_DPI) -> tuple[int, int]:
     """The graph's page in whole pixels at ``dpi``, cut off as Matplotlib does."""
     width, height = spec.page_size_cm

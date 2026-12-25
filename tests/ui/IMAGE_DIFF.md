@@ -236,5 +236,7 @@ overlap and a panel that reaches past the page. A TIFF has to have the pixels of
 annotations and the image are compared within the plot's radius and threshold (measured on
 Linux, offscreen: 0 and at most 0.0008), the graphs within the page's radius (at most 0.0094)
 and a threshold of 0.05: with the usual 0.12, a panel 4 mm from its place (0.098) would pass.
+A third page has graphs that make room for their letter: long Y axis titles, on one line and on
+several, and tick labels in the corner (graphs at most 0.0034).
 Qt reads no clip paths, so that panels are cut off in an SVG is checked in
 `tests/unit/test_layout_export.py`.

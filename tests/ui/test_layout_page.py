@@ -165,6 +165,19 @@ def test_a_new_layout_gets_a_tab_and_fills_the_project(
     assert tab.current_layout is not None
 
 
+def test_the_new_layout_button_adds_a_layout(qtbot: QtBot, tab: DocumentTab) -> None:
+    tabs = tab.table_tabs
+    tabs.show()
+    qtbot.mouseClick(tabs.plus_layout, LEFT)
+    assert [x.name for x in tab.document.layouts] == ["Figure 1"]
+    assert tab.current_layout is not None and len(tab.document.tables) == 4
+    assert tabs.plus_layout.toolTip() == "New layout"
+    assert tabs.plus_layout.accessibleName() == "New layout"
+    table, layout = tabs.plus.geometry(), tabs.plus_layout.geometry()
+    assert layout.left() == table.right() + 1 and layout.width() == table.width()
+    assert (layout.top(), layout.height()) == (table.top(), table.height())
+
+
 def test_the_tab_keys_go_from_the_tables_to_the_layouts(
     window: MainWindow, tab: DocumentTab
 ) -> None:

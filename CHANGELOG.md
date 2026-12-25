@@ -37,12 +37,13 @@ version opens in every later version.
   calculated again when the results change. Right-click a number in the results and pick *Make
   constant from result…*, or click the button beside *Value* in the Constants dialog. The uncertainty of the value is not carried into what is calculated with it.
   Projects are saved in format 36; older projects open unchanged.
-- **Layouts**: put several graphs on one page for a figure (*New layout* in the File and Graph
-  menus). Drag graphs from the side panel, then move, resize, align and distribute them, with
-  the mouse, the keyboard or in millimeters. Each graph is redrawn at the size of its panel, so
-  its text keeps its size, and it follows the data. Pages are 85 or 180 mm wide, A4, Letter or
-  your own size. Panels are lettered A, a or (a) by their place, and texts, arrows, lines and
-  rectangles can be drawn over the page, with calculated values in the texts.
+- **Layouts**: put several graphs on one page for a figure (the button beside *New table* at
+  the bottom, or *New layout* in the File and Graph menus). Drag graphs from the side panel, then
+  move, resize, align and distribute them, with the mouse, the keyboard or in millimeters. Each
+  graph is redrawn at the size of its panel, so its text keeps its size, and it follows the
+  data. Pages are 85 or 180 mm wide, A4, Letter or your own size. Panels are lettered A, a or
+  (a) by their place, and texts, arrows, lines and rectangles can be drawn over the page, with
+  calculated values in the texts. A graph makes room for its letter.
 - **Images on layouts**: import PNG, JPEG, TIFF and SVG files, such as gels and schemes, or drop
   them on the page. Crop and resize them; their proportions and the file itself never change.
   The side panel shows the resolution, with a warning below 300 dpi.
@@ -77,6 +78,8 @@ version opens in every later version.
 - On screen, the line of an XY graph is cut at an axis break, as it is in exports.
 - In exports, ticks that point into the plot are drawn over the symbols, as on screen.
 - The buttons of the Graph panel's toolbar are equally wide.
+- On screen, removing a graph's title gives its room to the plot at once. The room stayed
+  empty until the graph was opened again.
 - Names with "<" or "&" are drawn as typed in the legend on screen, as they were in exports.
 - An exported SVG keeps the space after a superscript or subscript in a title ("R² = 0.98").
 - With the crash log on, closing Curvis on Windows no longer ends in an error when the

@@ -22,6 +22,9 @@ angles of a crop tool).
 
 `annotate` (Annotate graph) is the axes of a graph (object) and a pencil (action).
 
+`new_table` and `new_layout` (the buttons after the table tabs) are a table and a page with
+panels, with the plus of `new_project`.
+
 Disabled icons use the disabled text colour for both; on a highlighted menu row both use
 `HighlightedText`. Thin detail such as grid lines is left out: it blurs at 20 px. The two
 colours never meet at a joint: an action part is either a closed shape with a gap around

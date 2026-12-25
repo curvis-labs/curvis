@@ -77,10 +77,11 @@ from curvis.charts.arrange import (
     snap_resize,
     touched,
 )
+from curvis.charts.axes import LetterCorner
 from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.layout import LayoutSpec, Panel
-from curvis.charts.page import PT_PER_MM, letter_lines, page_frame, page_spec
+from curvis.charts.page import PT_PER_MM, letter_corners, letter_lines, page_frame, page_spec
 from curvis.charts.render_qt.annotation_editor import (
     AnnotationEditor,
     AnnotationMarker,
@@ -176,11 +177,15 @@ class _Drawing:
     def __init__(self, view: LayoutView, panel_id: str) -> None:
         self.graph = GraphImage(view)
         self.graph.drawn.connect(lambda: view.panel_drawn(panel_id))
-        self.key: tuple[ChartSpec, ChartData | None, QSize] | None = None
+        self.key: tuple[ChartSpec, ChartData | None, QSize, LetterCorner | None] | None = None
 
-    def needs(self, spec: ChartSpec, data: ChartData | None, size: QSize) -> bool:
+    def needs(
+        self, spec: ChartSpec, data: ChartData | None, size: QSize, corner: LetterCorner | None
+    ) -> bool:
         key = self.key
-        return key is None or key[1] is not data or key[2] != size or key[0] != spec
+        if key is None or key[1] is not data:
+            return True
+        return key[2:] != (size, corner) or key[0] != spec
 
 
 def image_files(data: QMimeData) -> tuple[str, ...]:
@@ -313,6 +318,7 @@ class LayoutView(QWidget):
     def refresh(self, graph_id: str | None = None) -> None:
         """Draw the panels again whose graph, data or size changed (only those of
         ``graph_id``, if given)."""
+        corners = self._corners()
         for panel in self.panels:
             if panel.image_id or (graph_id is not None and panel.graph_id != graph_id):
                 continue
@@ -323,7 +329,8 @@ class LayoutView(QWidget):
             if found.waiting and (drawing is not None or found.data is None):
                 continue  # drawn when the new data is there
             if panel.id not in self._queue and (
-                drawing is None or drawing.needs(found.spec, found.data, self._pixels(panel))
+                drawing is None
+                or drawing.needs(found.spec, found.data, self._pixels(panel), corners.get(panel.id))
             ):
                 self._queue.append(panel.id)
         if (self._queue or self._unsettled) and not self._timer.isActive():
@@ -521,6 +528,12 @@ class LayoutView(QWidget):
 
     # --- drawing the graphs --------------------------------------------------------------
 
+    def _corners(self) -> dict[str, LetterCorner]:
+        """What the letters cover of the panels."""
+        if self.layout_ is None:
+            return {}
+        return letter_corners(replace(self.layout_, panels=self.panels))
+
     def _pixels(self, panel: Panel) -> QSize:
         scale = self.zoom * self.devicePixelRatioF()
         return QSize(max(1, round(panel.width * scale)), max(1, round(panel.height * scale)))
@@ -528,6 +541,7 @@ class LayoutView(QWidget):
     def _draw_next(self) -> None:
         """Draw the graph of the first panel waiting."""
         panels = {p.id: p for p in self.panels}
+        corners = self._corners()
         while self._queue:
             panel = panels.get(self._queue.pop(0))
             found = self._source(panel.graph_id) if panel is not None else None
@@ -537,13 +551,14 @@ class LayoutView(QWidget):
             drawing = self._drawings.get(panel.id)
             if drawing is None:
                 drawing = self._drawings[panel.id] = _Drawing(self, panel.id)
-            if not drawing.needs(found.spec, found.data, size):
+            corner = corners.get(panel.id)
+            if not drawing.needs(found.spec, found.data, size, corner):
                 continue
-            drawing.key = (found.spec, found.data, size)
+            drawing.key = (found.spec, found.data, size, corner)
             cm = (panel.width / 10, panel.height / 10)
             spec = replace(found.spec, aspect_ratio="custom", custom_size=cm)
             self.redrawn += 1
-            drawing.graph.draw(spec, found.data, size, hold=True)
+            drawing.graph.draw(spec, found.data, size, hold=True, corner=corner)
             if panel.id not in self._unsettled:
                 self._unsettled.append(panel.id)
             break

@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from curvis.charts.annotations import Box
+from curvis.charts.axes import LetterCorner
 from curvis.charts.data import ChartData
 from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.chart_view import ChartView
@@ -52,17 +53,23 @@ class GraphImage(QObject):
         self.chart.plot_widget.scene().changed.connect(self._on_scene_changed)
 
     def draw(
-        self, spec: ChartSpec, data: ChartData | None, size: QSize, hold: bool = False
+        self,
+        spec: ChartSpec,
+        data: ChartData | None,
+        size: QSize,
+        hold: bool = False,
+        corner: LetterCorner | None = None,
     ) -> None:
         """Draw ``spec`` with ``data`` on ``size`` pixels, which must have the aspect of its
-        page. With ``hold`` it is painted once, and again only after :meth:`settle`."""
+        page. With ``hold`` it is painted once, and again only after :meth:`settle`.
+        The graph stays out of ``corner`` (points)."""
         chart = self.chart
         if chart.size() != size:
             chart.forget()  # drawn once, at its new size
             chart.resize(size)
         if not chart.isVisible():
             chart.show()
-        chart.render_chart(spec, data)
+        chart.render_chart(spec, data, corner)
         self._rounds = 0
         self._held = hold
         self._timer.stop()

@@ -1,8 +1,8 @@
 """The tables of a project as tabs along the bottom of its tab (docs/DESIGN.md section 8).
 
-One tab per table, then one per layout (with an icon), then a *+* button (New table). The
-bar only shows and asks: the
-owner (:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
+One tab per table, then one per layout (with an icon), then the buttons *New table* and
+*New layout*, each an icon with a plus. The bar only shows and asks: the owner
+(:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
 
 - Clicking a tab selects the table (``current_changed``).
 - Double-clicking a tab, or *Rename* in its context menu, asks to rename it in place
@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QEnterEvent, QMouseEvent, QPainter, QPaintEvent, QPalette
+from PySide6.QtGui import QEnterEvent, QIcon, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QHBoxLayout,
@@ -29,9 +29,10 @@ from PySide6.QtWidgets import (
 )
 
 from curvis.ui.inline_edit import FocusTarget, InlineEditor
-from curvis.ui.toolbar_icons import toolbar_icon
+from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
+NEW_LAYOUT_TIP = "New layout"
 
 
 class TableTabBar(QTabBar):
@@ -85,24 +86,25 @@ class TableTabBar(QTabBar):
             self.drag_finished.emit(table_id, ids.index(table_id))
 
 
-class NewTableTab(QAbstractButton):
-    """The *+* after the last tab, drawn as an unselected tab of ``bar`` with the same
-    height, so it reads as "one more table"."""
+class NewTab(QAbstractButton):
+    """A button after the last tab, drawn as an unselected tab of ``bar`` with the same
+    height, so it reads as "one more". ``icon`` (a toolbar icon) says of what."""
 
-    def __init__(self, bar: TableTabBar, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, bar: TableTabBar, name: str, tip: str, icon: str, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self._bar = bar
         self._hovered = False
-        self.setObjectName("newTableButton")
-        self.setText("+")
-        self.setToolTip(NEW_TABLE_TIP)
-        self.setAccessibleName("New table")
+        self.setIcon(toolbar_icon(icon))
+        self.setToolTip(tip)
+        self.setAccessibleName(name)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         height = self._tab_height()
-        return QSize(max(height + height // 3, 2 * self.fontMetrics().height()), height)
+        return QSize(max(height + height // 3, 2 * ICON_SIZE), height)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         return self.sizeHint()
@@ -139,29 +141,20 @@ class NewTableTab(QAbstractButton):
         painter = QPainter(self)
         style = self._bar.style()
         style.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option, painter, self._bar)
-        # The + in the tabs' font, on the line of their names.
-        painter.setFont(self._bar.font())
-        style.drawItemText(
-            painter,
-            self.label_rect(),
-            int(Qt.AlignmentFlag.AlignCenter),
-            self._bar.palette(),
-            self.isEnabled(),
-            "+",
-            QPalette.ColorRole.WindowText,
-        )
+        mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+        self.icon().paint(painter, self.icon_rect(), mode=mode)
         painter.end()
 
-    def label_rect(self) -> QRect:
-        """Where the + is drawn: the height and vertical place of the tabs' names."""
-        if not self._bar.count():
-            return self.rect()
-        label = self._bar.label_rect(0)
-        return QRect(0, label.top(), self.width(), label.height())
+    def icon_rect(self) -> QRect:
+        """Where the icon is drawn: in the middle, on the line of the tabs' names."""
+        label = self._bar.label_rect(0) if self._bar.count() else self.rect()
+        rect = QRect(0, 0, ICON_SIZE, ICON_SIZE)
+        rect.moveCenter(QPoint(self.rect().center().x(), label.center().y()))
+        return rect
 
 
 class TableTabs(QWidget):
-    """The tab bar with the *+* button after the last tab."""
+    """The tab bar with the *New table* and *New layout* buttons after the last tab."""
 
     current_changed = Signal(str)
     """The user selected the table or layout with this id."""
@@ -175,13 +168,18 @@ class TableTabs(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.bar = TableTabBar(self)
-        self.plus = NewTableTab(self.bar, self)
+        self.plus = NewTab(self.bar, "New table", NEW_TABLE_TIP, "new_table", self)
+        self.plus.setObjectName("newTableButton")
         self.plus.clicked.connect(self.new_requested)
+        self.plus_layout = NewTab(self.bar, "New layout", NEW_LAYOUT_TIP, "new_layout", self)
+        self.plus_layout.setObjectName("newLayoutButton")
+        self.plus_layout.clicked.connect(self.new_layout_requested)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)  # the + sits right after the last tab, like another tab
+        layout.setSpacing(0)  # the buttons sit right after the last tab, like another tab
         layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.plus_layout, 0, Qt.AlignmentFlag.AlignTop)
         layout.addStretch(1)
         self.editor: InlineEditor | None = None
         self._syncing = False
@@ -233,6 +231,7 @@ class TableTabs(QWidget):
                         ):
                             bar.setTabButton(index, side, None)
                 self.plus.updateGeometry()
+                self.plus_layout.updateGeometry()
                 # Give the bar its new width now, so selecting a tab below does not
                 # scroll a bar that is still as narrow as before.
                 bar.updateGeometry()

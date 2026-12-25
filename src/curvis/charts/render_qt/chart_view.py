@@ -80,6 +80,8 @@ from curvis.charts.axes import (
     TITLE_PAD_PT,
     AxesLayout,
     AxisLayout,
+    LetterCorner,
+    clear_corner,
     fit_centred_title,
     grid_color,
     page_px,
@@ -893,6 +895,7 @@ class ChartTitle(QGraphicsWidget):
         self.runs, self.fonts = (runs, fonts) if fonts is not None else ((), None)
         self.lines = ()
         self.rich_lines = ()
+        self.baselines = ()  # of the text before: laid out again, also when there is none
         self.setVisible(bool(text))
         self._lay_out()
 
@@ -1192,6 +1195,8 @@ class ChartView(QWidget):
         self._title_fit = (0.0, 0.0)
         """How much the plot is shrunk at its top and bottom so that a long Y axis title
         fits the page (:meth:`_fit_y_title`)."""
+        self.corner: LetterCorner | None = None
+        """What the letter of a layout covers of the page, in points."""
         self._y_lines: dict[str, tuple[tuple[Run, ...], ...]] = {}
         """The lines the title of each Y axis is drawn in (:meth:`_wrap_y_title`)."""
         for name in ("bottom", *SIDES):
@@ -1239,8 +1244,12 @@ class ChartView(QWidget):
 
     # --- rendering -------------------------------------------------------------------
 
-    def render_chart(self, spec: ChartSpec, data: ChartData | None) -> None:
-        """Draw ``spec`` with ``data`` (None: the frame and titles only)."""
+    def render_chart(
+        self, spec: ChartSpec, data: ChartData | None, corner: LetterCorner | None = None
+    ) -> None:
+        """Draw ``spec`` with ``data`` (None: the frame and titles only), its Y axis out of
+        ``corner`` (points)."""
+        self.corner = corner
         if data is not None:
             spec = spec.looked_up(data.anchored)
         page_changed = self.spec is None or self.spec.page_size_cm != spec.page_size_cm
@@ -1621,7 +1630,7 @@ class ChartView(QWidget):
         that the title, centred on it, fits (:func:`~curvis.charts.axes.fit_centred_title`).
         The room goes round the plot item, so the graph title moves down with the plot
         and a legend below it stays where it is. With a Y axis on each side, both titles
-        get the room they need."""
+        get the room they need. The left axis stays out of :attr:`corner`, too."""
         top, bottom = self._title_fit
         wanted = (0.0, 0.0)
         for name in SIDES:
@@ -1633,18 +1642,45 @@ class ChartView(QWidget):
             page = self.plot_widget.ci.geometry()
             pad = self._px(PAGE_PAD_PT)
             start, end = plot.top() - top, plot.bottom() + bottom  # before any shrinking
-            room = (page.top() + pad, page.bottom() - pad)
-            self._wrap_y_title(name, axis, room[1] - room[0], end - start)
+            covered = self._px(self.corner.height) if self.corner and name == "left" else 0.0
+            room = (page.top() + max(pad, covered), page.bottom() - pad)
+            # As high as the plot is when _clear_corner has made room for the corner.
+            self._wrap_y_title(name, axis, room[1] - room[0], end - max(start, room[0]))
             length = label.boundingRect().width()  # turned: its width is its height
             centre = (start + end) / 2
             found = fit_centred_title(
                 (start, end), (centre - length / 2, centre + length / 2), room
             )
             wanted = (max(wanted[0], found[0]), max(wanted[1], found[1]))
+        wanted = (max(wanted[0], self._clear_corner()), wanted[1])
         if all(abs(a - b) < 0.5 for a, b in zip(wanted, self._title_fit, strict=True)):
             return
         self._title_fit = wanted
         self.plot_item.layout.setContentsMargins(0, wanted[0], 0, wanted[1])
+
+    def _clear_corner(self) -> float:
+        """How much lower the plot has to start so that the labels of the left axis, and its
+        title in several lines, stay out of :attr:`corner`
+        (:func:`~curvis.charts.axes.clear_corner`)."""
+        if self.corner is None or self.spec is None:
+            return 0.0
+        page = self.plot_widget.ci.geometry()
+        plot = self.plot_item.vb.sceneBoundingRect()
+        axis = self._axis("left")
+        left, top = plot.left(), plot.top() - self._title_fit[0]
+        height = plot.bottom() + self._title_fit[1] - top
+        if self.spec.y_axis.show_labels and not axis.blank:
+            left = axis.sceneBoundingRect().left()
+            if self.spec.y_axis.title and axis.label.isVisible():
+                left += axis.label.boundingRect().height()  # turned: its height is its width
+        if self.spec.y_axis.title and len(self._y_lines.get("left", ())) > 1:
+            left = page.left()  # they are as long as the plot is high
+        return clear_corner(
+            self.corner.scaled(self._px(1.0)),
+            left - page.left(),
+            top - axis.overflow[0] - page.top(),
+            height,
+        )
 
     def _side_axis(self, name: str) -> AxisSpec | None:
         """The spec of the Y axis on side ``name`` (None: the graph draws none there)."""
@@ -2478,7 +2514,10 @@ def _nearest(distances: Any) -> float:
 
 
 def render_page(
-    spec: ChartSpec, data: ChartData | None, scale: float = 1.0
+    spec: ChartSpec,
+    data: ChartData | None,
+    scale: float = 1.0,
+    corner: LetterCorner | None = None,
 ) -> tuple[QImage, QRectF]:
     """Draw ``spec`` offscreen on its page at 96 dpi × ``scale``; returns the image and
     the plot area in it. For the image-diff tests and screenshots.
@@ -2493,7 +2532,7 @@ def render_page(
     view.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     view.resize(width, height)
     view.show()
-    view.render_chart(spec, data)
+    view.render_chart(spec, data, corner)
     app = QApplication.instance()
     # Painting lays the axes out, which can give the tick labels more room; a few
     # rounds settle it.

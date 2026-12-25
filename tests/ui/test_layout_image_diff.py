@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 from PySide6.QtWidgets import QApplication
 
-from curvis.charts.layout import Panel
+from curvis.charts.layout import LetterStyle, Panel
 from curvis.charts.render_mpl.layout_export import LayoutContent
 from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
 from tests.ui.layout_diff import IMAGE_COLORS, exported, layout_content, screen
@@ -39,7 +39,33 @@ def overlapping() -> LayoutContent:
     return replace(content, layout=replace(content.layout, panels=panels))
 
 
-CASES = {"figure": figure, "overlapping": overlapping}
+def corners() -> LayoutContent:
+    """Graphs that make room for their letter: Y axis titles about as long as their panel is
+    high, and tick labels that would be in the corner."""
+    content = layout_content()
+    titles = {
+        "g0": ("", "Response (% of ctrl)"),
+        "g1": ("Groups", "Tumour volume (mm³)"),
+        "g2": ("", ""),  # its tick labels are at the edge of the panel
+        "g3": ("", "Relative growth of the treated cells (% of control)"),  # in several lines
+    }
+    graphs = {}
+    for graph_id, (title, y_title) in titles.items():
+        spec, data = content.graphs[graph_id]
+        y_axis = replace(spec.y_axis, title=y_title)
+        graphs[graph_id] = replace(spec, title=title, y_axis=y_axis), data
+    panels = tuple(Panel(f"g{i}", 92 * (i % 2), 50 * (i // 2), 88, 46) for i in range(4))
+    layout = replace(
+        content.layout,
+        panels=panels,
+        height=100,
+        letter_style=LetterStyle.PARENTHESES,
+        annotations=(),
+    )
+    return replace(content, layout=layout, graphs=graphs)
+
+
+CASES = {"figure": figure, "overlapping": overlapping, "corners": corners}
 
 
 @pytest.fixture(scope="module", params=CASES)
