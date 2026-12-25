@@ -28,8 +28,7 @@ from tests.ole.registry import register, unregister
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
-pytest_plugins = ["tests.ui.conftest"]
-SERVER = Path(__file__).with_name("figure_server.py")
+SERVER = Path(__file__).parents[1] / "ole" / "figure_server.py"
 TIMEOUT = 60_000
 
 

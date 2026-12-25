@@ -1,5 +1,5 @@
 """A figure of a Word or PowerPoint document in a tab: Save goes to the document. The
-document is a stand-in here; tests/ole has the real thing, on Windows."""
+document is a stand-in here; test_word_figures.py has the real thing, on Windows."""
 
 from __future__ import annotations
 
