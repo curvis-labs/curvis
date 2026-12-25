@@ -252,6 +252,15 @@ jobs:
           $assoc = (Get-ItemProperty 'HKCU:\Software\Classes\.cvp').'(default)'
           if ($assoc -ne 'Curvis.Project') { throw ".cvp is not associated with Curvis ($assoc)" }
 
+      # Windows starts the installed Curvis for a figure in a document (curvis.ole). The
+      # check plays the part of Word, which the runner does not have.
+      - name: Open a figure from a document in the installed app
+        timeout-minutes: 5
+        env:
+          QT_QPA_PLATFORM: windows
+          CURVIS_EXIT_AFTER_LAUNCHER: ""
+        run: uv run --no-sync python tests/ole/installed.py
+
       - uses: actions/upload-artifact@v7
         with:
           name: curvis-windows

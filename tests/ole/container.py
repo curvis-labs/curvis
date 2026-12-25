@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ctypes
+import struct
 import sys
 from ctypes import byref, c_void_p
 from ctypes.wintypes import DWORD, LPCWSTR
@@ -15,6 +16,7 @@ if sys.platform != "win32":
 
 from curvis.ole import com
 from curvis.ole.com import ComObject, Interface, Pointer
+from curvis.ole.figure import Figure
 
 OLERENDER_DRAW = 1
 STGM = 0x12  # read and write, share exclusive
@@ -41,6 +43,18 @@ com._declare(
 )
 com._declare(com.gdi32, "GetEnhMetaFileBits", ctypes.c_uint, com.HANDLE, ctypes.c_uint, c_void_p)
 com._declare(com.gdi32, "GetMetaFileBitsEx", ctypes.c_uint, com.HANDLE, ctypes.c_uint, c_void_p)
+
+com._declare(ole32, "OleDraw", ctypes.c_long, c_void_p, DWORD, com.HANDLE, c_void_p)
+com._declare(com.gdi32, "CreateCompatibleDC", com.HANDLE, com.HANDLE)
+com._declare(com.gdi32, "DeleteDC", ctypes.c_int, com.HANDLE)
+com._declare(com.gdi32, "SelectObject", com.HANDLE, com.HANDLE, com.HANDLE)
+com._declare(com.gdi32, "DeleteObject", ctypes.c_int, com.HANDLE)
+com._declare(
+    com.gdi32,
+    "CreateDIBSection",
+    com.HANDLE,
+    *(com.HANDLE, ctypes.c_char_p, ctypes.c_uint, _P, com.HANDLE, DWORD),
+)
 
 ICLIENTSITE = Interface(
     [com.IID_IOLECLIENTSITE],
@@ -194,6 +208,26 @@ class WordDocument:
                 ole32.ReleaseStgMedium(byref(medium))
         raise problems[0]
 
+    def draw(self, width: int, height: int) -> bytes:
+        """What the document looks like where the figure is: rows from the top, each pixel
+        blue, green, red and an unused byte."""
+        assert self.object is not None
+        info = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+        bits = c_void_p()
+        dc = com.gdi32.CreateCompatibleDC(None)
+        section = com.gdi32.CreateDIBSection(dc, info, 0, byref(bits), None, 0)
+        old = com.gdi32.SelectObject(dc, section)
+        try:
+            area = (com.LONG * 4)(0, 0, width, height)
+            code = ole32.OleDraw(self.object.address, com.DVASPECT_CONTENT, dc, area)
+            com.check(code, "OleDraw")
+            com.gdi32.GdiFlush()
+            return ctypes.string_at(bits, width * height * 4)
+        finally:
+            com.gdi32.SelectObject(dc, old)
+            com.gdi32.DeleteObject(section)
+            com.gdi32.DeleteDC(dc)
+
     def close(self, *, save: bool = True) -> None:
         """Close the document, and the figure if it is open in Curvis."""
         assert self.object is not None
@@ -225,10 +259,10 @@ def _bits(kind: int, handle: int) -> bytes:
     return buffer.raw
 
 
-def stored_project(path: Path) -> bytes:
-    """The project of the figure in the file of a closed document."""
+def stored_figure(path: Path) -> Figure:
+    """The figure in the file of a closed document."""
     from curvis.ole.objects import read_figure
 
     out = c_void_p()
     code = ole32.StgOpenStorage(str(path), None, STGM, None, 0, byref(out))
-    return read_figure(_out(code, out, "StgOpenStorage")).project
+    return read_figure(_out(code, out, "StgOpenStorage"))

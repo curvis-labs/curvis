@@ -3,12 +3,14 @@ open again, double-click, change it in Curvis, and close either one first."""
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 if sys.platform != "win32":
@@ -21,7 +23,7 @@ from curvis.charts.spec import ChartFamily
 from curvis.core import AddTable, Document
 from curvis.ole.figure import read_project
 from curvis.ui.main_window import MainWindow
-from tests.ole.container import WordDocument, stored_project
+from tests.ole.container import WordDocument, stored_figure
 from tests.ole.registry import register, unregister
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
@@ -114,9 +116,23 @@ def test_pasting_does_not_start_curvis(pasted: WordDocument, copied: Document) -
     assert not pasted.is_running
     assert len(pasted.picture()) > 1062 * 708 * 3 * 0.9  # 9 × 6 cm at 300 dpi
     pasted.close()
-    stored = read_project(stored_project(pasted.path))
+    stored = read_project(stored_figure(pasted.path).project)
     assert [t.name for t in stored.tables] == [copied.tables[0].name]
     assert [g.id for g in stored.graphs] == [copied.graphs[0].id]
+
+
+def test_the_document_draws_the_graph(pasted: WordDocument, tmp_path: Path) -> None:
+    from PIL import Image
+
+    size = (531, 354)
+    drawn = Image.frombuffer("RGB", size, pasted.draw(*size), "raw", "BGRX", 0, 1)
+    pasted.close()
+    figure = stored_figure(pasted.path)
+    with Image.open(io.BytesIO(figure.png)) as image:
+        expected = image.convert("RGB").resize(size, Image.Resampling.BOX)
+    difference = np.abs(np.asarray(drawn, dtype=float) - np.asarray(expected, dtype=float))
+    assert np.asarray(expected).std() > 5  # there is something to see
+    assert difference.mean() < 1.5
 
 
 def test_a_change_in_curvis_reaches_the_document(
@@ -133,7 +149,7 @@ def test_a_change_in_curvis_reaches_the_document(
     assert not pasted.is_running
     changed = pasted.picture()
     pasted.close()
-    assert _first_value(stored_project(pasted.path)) == 55
+    assert _first_value(stored_figure(pasted.path).project) == 55
 
     again = WordDocument.open(pasted.path)  # the change is still there
     assert again.picture() == changed
@@ -141,7 +157,7 @@ def test_a_change_in_curvis_reaches_the_document(
     curvis.do("edit 60", "save")
     again.close()
     curvis.quits()
-    assert _first_value(stored_project(pasted.path)) == 60
+    assert _first_value(stored_figure(pasted.path).project) == 60
 
 
 def test_closing_the_document_first_saves_the_figure(pasted: WordDocument, curvis: Curvis) -> None:
@@ -149,7 +165,7 @@ def test_closing_the_document_first_saves_the_figure(pasted: WordDocument, curvi
     curvis.do("edit 70")
     pasted.close()
     curvis.quits()
-    assert _first_value(stored_project(pasted.path)) == 70
+    assert _first_value(stored_figure(pasted.path).project) == 70
 
 
 def test_closing_the_document_without_saving(
@@ -160,7 +176,7 @@ def test_closing_the_document_without_saving(
     pasted.close(save=False)
     curvis.quits()
     first = float(copied.tables[0].columns[1].values[0])
-    assert _first_value(stored_project(pasted.path)) == first
+    assert _first_value(stored_figure(pasted.path).project) == first
 
 
 def test_two_figures_open_in_one_window(copied: Document, tmp_path: Path, curvis: Curvis) -> None:
@@ -171,8 +187,8 @@ def test_two_figures_open_in_one_window(copied: Document, tmp_path: Path, curvis
     one.close()
     two.close()
     curvis.quits()
-    assert _first_value(stored_project(two.path)) == 90
-    assert _first_value(stored_project(one.path)) != 90
+    assert _first_value(stored_figure(two.path).project) == 90
+    assert _first_value(stored_figure(one.path).project) != 90
 
 
 def test_the_clipboard_has_a_plain_picture_too(copied: Document) -> None:

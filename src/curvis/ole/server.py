@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 
 UNUSED_MS = 60_000
 """Curvis quits if no document has asked for a figure by then."""
+LET_GO_MS = 3000
+"""How long a document has to let go of a figure that was closed. It may still be in the call
+that closed it, which fails if Curvis quits at once."""
 
 
 class FigureFactory(ComObject):
@@ -152,8 +155,8 @@ class FigureServer(QObject):
     def tab_closed(self, figure: EmbeddedObject) -> None:
         self._tabs.pop(figure, None)
         figure.closed()
-        if not self._window.document_tabs():
-            QTimer.singleShot(0, self._close_empty_window)
+        QTimer.singleShot(LET_GO_MS, lambda: self._let_go(figure))
+        QTimer.singleShot(0, self._hide_empty_window)
 
     def forget_figure(self, figure: EmbeddedObject) -> None:
         self._objects.discard(figure)
@@ -161,11 +164,15 @@ class FigureServer(QObject):
 
     # --- quitting ------------------------------------------------------------------------
 
-    def _close_empty_window(self) -> None:
+    def _hide_empty_window(self) -> None:
+        """The user goes back to the document; Curvis quits once that has let go."""
         if not self._window.document_tabs():
-            self.stop()
-            self._window.close()
-            QApplication.quit()
+            self._window.hide()
+            self._quit_if_unused()
+
+    def _let_go(self, figure: EmbeddedObject) -> None:
+        if figure in self._objects and figure not in self._tabs:
+            figure.disconnect()
 
     def _quit_soon(self) -> None:
         QTimer.singleShot(0, self._quit_if_unused)

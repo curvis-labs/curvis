@@ -210,7 +210,14 @@ class EmbeddedObject(FigureData):
                 self._site.call(7, (ctypes.c_int, 0))  # OnShowWindow
             self._shown = False
             self._ole_advise.call(8)  # SendOnClose
-            self._site = None
+        finally:
+            self.release()
+
+    def disconnect(self) -> None:
+        """Let go of a document that did not let go itself. Not during a call from it: the
+        call would fail."""
+        self.add_ref()
+        try:
             com.ole32.CoDisconnectObject(self.address(), 0)
         finally:
             self.release()
