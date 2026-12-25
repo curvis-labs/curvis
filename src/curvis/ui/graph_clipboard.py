@@ -39,15 +39,16 @@ def set_clipboard(graph: CopiedGraph) -> None:
     QGuiApplication.clipboard().setMimeData(mime_data(graph))
 
 
-def set_figure(project: bytes, graph: CopiedGraph) -> None:
-    """Put ``graph`` on the clipboard as a figure that holds the project file ``project`` and
-    opens in Curvis from the document it is pasted in (Windows only)."""
+def set_figure(project: bytes, picture: CopiedGraph, shown: str) -> None:
+    """Put ``picture`` of the graph or layout ``shown`` on the clipboard as a figure that holds
+    the project file ``project`` and opens in Curvis from the document it is pasted in
+    (Windows only)."""
     if sys.platform != "win32":
         raise OSError("only possible on Windows")
     from curvis.ole.figure import Figure
     from curvis.ole.objects import copy_figure
 
-    copy_figure(Figure(project, graph.png))
+    copy_figure(Figure(project, picture.png, picture.vector, shown))
 
 
 def mime_data(graph: CopiedGraph) -> QMimeData:

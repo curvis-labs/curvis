@@ -20,7 +20,9 @@ def main() -> None:
 
     from curvis.charts.builder import default_spec
     from curvis.charts.data import compute, gather
-    from curvis.charts.render_mpl.export import copy_graph
+    from curvis.charts.layout import LayoutSpec, Panel
+    from curvis.charts.render_mpl.emf import copy_layout
+    from curvis.charts.render_mpl.layout_export import LayoutContent
     from curvis.charts.spec import ChartFamily
     from curvis.core import Document, add_graph
     from curvis.ole import com
@@ -45,8 +47,12 @@ def main() -> None:
     project = Document(tables=[table])
     spec = default_spec(table, ChartFamily.XY)
     project.execute(add_graph(project, spec))
-    picture = copy_graph(spec, compute(gather(table, spec, {})), "svg", 100).png
-    copy_figure(Figure(project_bytes(project), picture))
+    layout = LayoutSpec("Figure 1", 180, 60, tuple(Panel(spec.id, x, 0, 90, 60) for x in (0, 90)))
+    project.layouts.append(layout)
+    content = LayoutContent(layout, {spec.id: (spec, compute(gather(table, spec, {})))})
+    picture = copy_layout(content)
+    # Without the drawing, to see that Curvis makes it.
+    copy_figure(Figure(project_bytes(project), picture.png, b"", layout.id))
 
     path = Path(tempfile.mkdtemp()) / "report.doc"
     document = WordDocument.paste(path)
@@ -66,8 +72,8 @@ def main() -> None:
     document.close()
     wait("Curvis quits", lambda: not com.user32.IsWindow(ctypes.c_void_p(window)))
     stored = stored_figure(path)
-    if stored.bitmap.width != 1062:  # drawn by the installed Curvis, at 300 dpi
-        raise SystemExit(f"FAILED: the picture is {stored.bitmap.width} pixels wide")
+    if stored.drawing != picture.vector:  # the installed Curvis draws the same lines and shapes
+        raise SystemExit(f"FAILED: the picture has {len(stored.drawing)} bytes")
     print("ok: the document has the new picture")
 
 

@@ -1,4 +1,5 @@
-"""What a document holds of a figure: a small Curvis project and a picture of its graph."""
+"""What a document holds of a figure: a small Curvis project and a picture of its graph
+or layout."""
 
 from __future__ import annotations
 
@@ -8,10 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from curvis.ole.emf import Bitmap, bitmap_from_png
+from curvis.ole.emf import Bitmap, bitmap_from_png, emf, metafile_size
 
 if TYPE_CHECKING:
     from curvis.core import Document
+    from curvis.io.project import ProjectFileError
 
 
 @dataclass(frozen=True)
@@ -21,7 +23,20 @@ class Figure:
     project: bytes
     """A project file (.cvp)."""
     png: bytes
-    """The graph at the resolution of its picture in the document."""
+    """The picture as pixels, for programs that take no drawing."""
+    drawing: bytes = b""
+    """The picture as an enhanced metafile. Figures of the trial version have none."""
+    shown: str = ""
+    """The id of the graph or layout in the picture ("": the only graph)."""
+
+    @functools.cached_property
+    def metafile(self) -> bytes:
+        return self.drawing or emf(self.bitmap)
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """Width and height in hundredths of a millimetre."""
+        return metafile_size(self.metafile)
 
     @functools.cached_property
     def bitmap(self) -> Bitmap:
@@ -48,4 +63,16 @@ def read_project(data: bytes) -> Document:
         return load(path)
 
 
-__all__ = ("Figure", "project_bytes", "read_project")
+def cannot_open(problem: ProjectFileError) -> str:
+    """What to tell the user about a figure whose project cannot be read."""
+    from curvis.io.project import NewerVersionError
+
+    if isinstance(problem, NewerVersionError):
+        return (
+            "This figure was made with a newer version of Curvis. Update Curvis to open it. "
+            "The figure in the document was not changed."
+        )
+    return "This figure cannot be opened: the data in the document is damaged."
+
+
+__all__ = ("Figure", "cannot_open", "project_bytes", "read_project")

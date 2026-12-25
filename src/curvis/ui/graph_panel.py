@@ -111,6 +111,8 @@ class GraphPanel(AnnotationTools, QWidget):
         self.value_editor: AxisValueEditor | None = None
         """The field of the line or band across the plot whose values are typed."""
         self._copy_action: QAction | None = None
+        self.copy_with_data_action: QAction | None = None
+        """*Copy with data*, for the menu of the graph (Windows only)."""
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
@@ -268,8 +270,8 @@ class GraphPanel(AnnotationTools, QWidget):
     ) -> QMenu | None:
         """The graph's own menu: what can be done with the selected annotation, or *Format …*
         for the ``part`` of the graph (and its ``series``) pointed at, and
-        *Copy graph*, the registered action (None before the window gives the panel its
-        actions, with nothing to format)."""
+        *Copy graph* and *Copy with data*, the registered actions (None before the window
+        gives the panel its actions, with nothing to format)."""
         annotation = self.annotations.selected if self.annotations is not None else None
         if self._copy_action is None and annotation is None and part is None:
             return None
@@ -283,6 +285,8 @@ class GraphPanel(AnnotationTools, QWidget):
             menu.addSeparator()
         if self._copy_action is not None:
             menu.addAction(self._copy_action)
+        if self.copy_with_data_action is not None:
+            menu.addAction(self.copy_with_data_action)
         return menu
 
     # --- annotations -------------------------------------------------------------------

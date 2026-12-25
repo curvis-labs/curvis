@@ -1,9 +1,10 @@
-"""The small project behind one graph, to put in a Word or PowerPoint document.
+"""The small project behind one graph or layout, to put in a Word or PowerPoint document.
 
-It holds the graph, its table, the analyses whose results the graph shows, and what those need
-in turn (constants, calculated columns, the tables of values in texts). Nothing else of the
-project goes along, nor its change log: whoever gets the document can read what is in it.
-Everything keeps its id, and calculated columns stay calculated, so the graph can be edited as
+It holds the graph (or the layout with its graphs and images), the tables, the analyses whose
+results are shown, and what those need in turn (constants, calculated columns, the tables of
+values in texts). Nothing else of the project goes along, nor its change log: whoever gets the
+document can read what is in it.
+Everything keeps its id, and calculated columns stay calculated, so the figure can be edited as
 in the project it came from.
 """
 
@@ -23,24 +24,29 @@ type Reads = Callable[[str], Iterable[str]]
 
 def figure_document(
     document: Document,
-    graph_id: str,
+    figure_id: str,
     reads: Reads,
     global_constants: Sequence[ProjectConstant] = (),
 ) -> Document:
-    """A new document with the graph ``graph_id`` and only what it needs.
+    """A new document with the graph or layout ``figure_id`` and only what it needs.
 
     ``reads`` gives the nodes a node of the dependency graph reads
     (:meth:`curvis.core.dependency_graph.DependencyGraph.reads`). It shares the tables of
     ``document``: write it or take a snapshot of it, do not change it.
     """
-    graph = document.graph(graph_id)
+    layout = next((x for x in document.layouts if x.id == figure_id), None)
+    shown = layout.graph_ids if layout is not None else (figure_id,)
+    graphs = [document.graph(graph_id) for graph_id in shown]
     analyses = {a.id: a for a in document.analyses}
     start = constant_node("")
     constants = {start + c.name: c for c in (*global_constants, *document.constants)}
 
-    table_ids = {graph.table_id}
+    table_ids = {g.table_id for g in graphs}
     needed: set[str] = set()
-    todo = [*analyses_shown(graph), *_columns(document, graph.table_id)]
+    todo = [a for g in graphs for a in analyses_shown(g)]
+    todo += [c for table_id in table_ids for c in _columns(document, table_id)]
+    if layout is not None:
+        todo += [ref.analysis_id for ref in layout.value_refs]
     while todo:
         node = todo.pop()
         if node in needed:
@@ -54,14 +60,16 @@ def figure_document(
         if constant is not None and constant.link is not None:
             todo.append(constant.link.analysis_id)
 
-    name = graph_names(document, graph.table_id)[graph_id]
+    names = {k: v for t in table_ids for k, v in graph_names(document, t).items()}
     return Document(
-        name=name,
+        name=layout.name if layout is not None else names[figure_id],
         tables=[t for t in document.tables if t.id in table_ids],
         constants=[replace(c) for node, c in constants.items() if node in needed],
         calculations=[c for c in document.calculations if c.table_id in table_ids],
         analyses=[a for a in document.analyses if a.id in needed],
-        graphs=[replace(graph, name=name)],
+        graphs=[replace(g, name=names[g.id]) for g in graphs],
+        layouts=[layout] if layout is not None else [],
+        images=[i for i in document.images if layout is not None and i.id in layout.image_ids],
         linked=[_only(p, table_ids, needed) for p in document.linked if p.table_ids & table_ids],
     )
 

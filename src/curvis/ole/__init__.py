@@ -1,5 +1,5 @@
-"""Figures in Word and PowerPoint documents that open in Curvis with a double-click (a trial;
-ROADMAP.md, step 10.6b). Windows only: Microsoft's object embedding, OLE.
+"""Figures in Word and PowerPoint documents that open in Curvis with a double-click (SPEC.md,
+Copy with data). Windows only: Microsoft's object embedding, OLE.
 
 - :mod:`~curvis.ole.figure`: what a document holds: a small project and its picture.
 - :mod:`~curvis.ole.emf`: the picture as Windows metafiles. Both work on every platform.

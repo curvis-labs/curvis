@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import numpy as np
 import pytest
 from pytestqt.qtbot import QtBot
 
+from curvis.analysis.anchored import AnchoredValue, ValueRef
 from curvis.charts.builder import default_spec, with_fit
-from curvis.charts.spec import ChartFamily
+from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.spec import VALUE_MARK, Anchor, Annotation, AnnotationKind, ChartFamily
 from curvis.compute import Scheduler
 from curvis.compute.calc_engine import CalcEngine
 from curvis.core import (
@@ -23,8 +26,10 @@ from curvis.core import (
 from curvis.core.figure_project import figure_document
 from curvis.data import Column, ColumnRole, Table
 from curvis.data.pairing import Pairing
-from curvis.ole.figure import project_bytes, read_project
+from curvis.io.project import CorruptProjectError, NewerVersionError
+from curvis.ole.figure import cannot_open, project_bytes, read_project
 from tests.unit.charts_tables import column_table, linear_fit, replicate_table
+from tests.unit.test_layout_export import plain
 
 
 @pytest.fixture
@@ -111,3 +116,39 @@ def test_the_graph_keeps_the_name_it_had(reads: Callable) -> None:  # type: igno
     figure = figure_document(document, second.id, reads(document))
     assert figure.graphs[0].name == graph_names(document, second.table_id)[second.id]
     assert figure.name == figure.graphs[0].name
+
+
+def test_a_layout_has_its_graphs_and_images_and_nothing_else(reads: Callable) -> None:  # type: ignore[type-arg]
+    document = _project()
+    first, second, third = document.graphs
+    shown, other = plain("Gel", (9, 9, 9)), plain("Unused", (1, 1, 1))
+    document.images = [shown, other]
+    slope = AnchoredValue(ValueRef(document.analyses[1].id, None, ("Slope",)))
+    note = Annotation(
+        AnnotationKind.TEXT, anchor=Anchor.PAGE, x=0.1, y=0.9, text=VALUE_MARK, inserted=(slope,)
+    )
+    layout = LayoutSpec(
+        "Figure 1",
+        panels=(
+            Panel(third.id, 0, 0, 60, 40),
+            Panel(first.id, 60, 0, 60, 40),
+            Panel("", 0, 40, 60, 40, image_id=shown.id),
+        ),
+        annotations=(note,),
+    )
+    document.layouts = [layout, LayoutSpec("Figure 2")]
+    figure = figure_document(document, layout.id, reads(document), [GLOBAL])
+    assert figure.name == "Figure 1" and figure.layouts == [layout]
+    assert [g.id for g in figure.graphs] == [first.id, third.id]
+    assert second.id not in {g.id for g in figure.graphs}
+    assert _names(figure.tables) == _names(document.tables)
+    assert figure.images == [shown]
+    # The fit of the first graph, and the one whose value the text shows.
+    assert [a.id for a in figure.analyses] == [a.id for a in document.analyses]
+    stored = read_project(project_bytes(figure))
+    assert stored.layouts == [layout] and [i.id for i in stored.images] == [shown.id]
+
+
+def test_why_a_figure_cannot_be_opened() -> None:
+    assert "newer version" in cannot_open(NewerVersionError(Path("figure.cvp"), 999))
+    assert "damaged" in cannot_open(CorruptProjectError("figure.cvp"))

@@ -1,14 +1,21 @@
 """A picture as an enhanced metafile (EMF): the kind of picture an embedded object has.
 
-The metafile holds one bitmap, so it is as sharp as its resolution. The records are written
-here (MS-EMF) rather than by Windows, so they are the same everywhere and can be tested.
+The records are written here (MS-EMF) rather than by Windows, so they are the same everywhere
+and can be tested. :func:`emf` holds one bitmap; :mod:`curvis.charts.render_mpl.emf` draws a
+graph or layout with lines and shapes.
 """
 
 from __future__ import annotations
 
 import io
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
+    import numpy.typing as npt
 
 HIMETRIC_PER_INCH = 2540
 """Windows gives the size of an object in hundredths of a millimetre."""
@@ -57,49 +64,95 @@ def bitmap_from_png(png: bytes) -> Bitmap:
         rgba = image.convert("RGBA")
     page = Image.new("RGBA", rgba.size, "white")
     page.alpha_composite(rgba)
-    pixels = np.asarray(page)[::-1, :, 2::-1]
+    return bitmap(np.asarray(page)[..., :3], dpi)
+
+
+def bitmap(pixels: npt.NDArray[np.uint8], dpi: float) -> Bitmap:
+    """RGB ``pixels``, the top row first."""
+    import numpy as np
+
     height, width = pixels.shape[:2]
     rows = np.zeros((height, (width * 3 + 3) // 4 * 4), dtype=np.uint8)  # whole DWORDs
-    rows[:, : width * 3] = pixels.reshape(height, width * 3)
+    rows[:, : width * 3] = pixels[::-1, :, ::-1].reshape(height, width * 3)
     return Bitmap(width, height, dpi, rows.tobytes())
 
 
-def _record(kind: int, body: bytes) -> bytes:
+def record(kind: int, body: bytes = b"") -> bytes:
+    """One record of a metafile; ``body`` is a whole number of 4 bytes."""
     return struct.pack("<II", kind, len(body) + 8) + body
 
 
-def emf(bitmap: Bitmap) -> bytes:
-    """``bitmap`` as an enhanced metafile of its own size."""
-    w, h = bitmap.width, bitmap.height
-    bounds = (0, 0, w - 1, h - 1)
-    offset = 80  # of the BITMAPINFOHEADER in its record
-    records = [
-        _record(_SET_STRETCH_MODE, struct.pack("<I", _HALFTONE)),
-        _record(
-            _STRETCH_DIBITS,
-            struct.pack("<4i", *bounds)
-            + struct.pack("<6i", 0, 0, 0, 0, w, h)
-            + struct.pack("<4I", offset, 40, offset + 40, len(bitmap.rows))
-            + struct.pack("<IIii", 0, _SRCCOPY, w, h)
-            + bitmap.info
-            + bitmap.rows,
-        ),
-        _record(_EOF, struct.pack("<III", 0, 0, 20)),
-    ]
-    size = 108 + sum(map(len, records))
-    # The reference device: 254 mm wide and high, at the resolution of the bitmap.
-    device = (round(bitmap.dpi * 10),) * 2
-    header = _record(
+def metafile(
+    drawing: Sequence[bytes], width: int, height: int, dpi: float, handles: int = 1
+) -> bytes:
+    """An enhanced metafile of ``width`` × ``height`` units, ``dpi`` to the inch, drawn by
+    ``drawing``: records, each part one or more. ``handles`` is one more than the highest number
+    of a pen or brush in them."""
+    contents = b"".join([*drawing, record(_EOF, struct.pack("<III", 0, 0, 20))])
+    size = 108 + len(contents)
+    scale = HIMETRIC_PER_INCH / dpi
+    # The reference device: 254 mm wide and high, at ``dpi``.
+    device = (round(dpi * 10),) * 2
+    header = record(
         _HEADER,
-        struct.pack("<4i", *bounds)
-        + struct.pack("<4i", 0, 0, *bitmap.size)
-        + struct.pack("<4sIIIHH", b" EMF", 0x10000, size, len(records) + 1, 1, 0)
+        struct.pack("<4i", 0, 0, width - 1, height - 1)
+        + struct.pack("<4i", 0, 0, round(width * scale), round(height * scale))
+        + struct.pack("<4sIIIHH", b" EMF", 0x10000, size, _count(contents) + 1, handles, 0)
         + struct.pack("<III", 0, 0, 0)
         + struct.pack("<4i", *device, 254, 254)
         + struct.pack("<III", 0, 0, 0)
         + struct.pack("<2i", 254_000, 254_000),
     )
-    return header + b"".join(records)
+    return header + contents
 
 
-__all__ = ("HIMETRIC_PER_INCH", "Bitmap", "bitmap_from_png", "emf")
+def _count(records: bytes) -> int:
+    count = at = 0
+    while at < len(records):
+        at += struct.unpack_from("<I", records, at + 4)[0]
+        count += 1
+    return count
+
+
+def metafile_size(data: bytes) -> tuple[int, int]:
+    """Width and height of the metafile ``data`` in hundredths of a millimetre."""
+    left, top, right, bottom = struct.unpack_from("<4i", data, 24)
+    return right - left, bottom - top
+
+
+def picture_record(bitmap: Bitmap, box: tuple[int, int, int, int]) -> bytes:
+    """Draw ``bitmap`` in ``box`` (left, top, width, height)."""
+    left, top, width, height = box
+    offset = 80  # of the BITMAPINFOHEADER in its record
+    return record(
+        _STRETCH_DIBITS,
+        struct.pack("<4i", left, top, left + width - 1, top + height - 1)
+        + struct.pack("<6i", left, top, 0, 0, bitmap.width, bitmap.height)
+        + struct.pack("<4I", offset, 40, offset + 40, len(bitmap.rows))
+        + struct.pack("<IIii", 0, _SRCCOPY, width, height)
+        + bitmap.info
+        + bitmap.rows,
+    )
+
+
+SMOOTH_PICTURES = record(_SET_STRETCH_MODE, struct.pack("<I", _HALFTONE))
+
+
+def emf(bitmap: Bitmap) -> bytes:
+    """``bitmap`` as an enhanced metafile of its own size."""
+    w, h = bitmap.width, bitmap.height
+    return metafile([SMOOTH_PICTURES, picture_record(bitmap, (0, 0, w, h))], w, h, bitmap.dpi)
+
+
+__all__ = (
+    "HIMETRIC_PER_INCH",
+    "SMOOTH_PICTURES",
+    "Bitmap",
+    "bitmap",
+    "bitmap_from_png",
+    "emf",
+    "metafile",
+    "metafile_size",
+    "picture_record",
+    "record",
+)

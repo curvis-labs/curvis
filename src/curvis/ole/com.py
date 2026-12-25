@@ -116,6 +116,7 @@ MM_ANISOTROPIC = 8
 GMEM_MOVEABLE = 2
 STGM_CREATE_EXCLUSIVE = 0x1000 | 0x10 | 0x2  # create, share exclusive, read and write
 STGM_READ_EXCLUSIVE = 0x10
+STG_E_FILENOTFOUND = 0x80030002
 CLSCTX_LOCAL_SERVER = 4
 REGCLS_MULTIPLEUSE = 1
 
@@ -443,8 +444,9 @@ def write_stream(storage: Pointer, name: str, data: bytes) -> None:
         raise ComError(E_FAIL, f"Writing the stream {name}")
 
 
-def read_stream(storage: Pointer, name: str) -> bytes:
-    """The contents of the stream ``name`` of ``storage``."""
+def read_stream(storage: Pointer, name: str, *, missing: bytes | None = None) -> bytes:
+    """The contents of the stream ``name`` of ``storage``; ``missing``, if given, when there is
+    none."""
     out = c_void_p()
     code = storage.call(
         4,
@@ -454,6 +456,8 @@ def read_stream(storage: Pointer, name: str) -> bytes:
         (DWORD, 0),
         (_P, byref(out)),
     )
+    if code & 0xFFFFFFFF == STG_E_FILENOTFOUND and missing is not None:
+        return missing
     check(code, f"Opening the stream {name}")
     stream = Pointer(out.value, "IStream")
     buffer = ctypes.create_string_buffer(1 << 20)

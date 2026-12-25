@@ -82,11 +82,11 @@ class TiffColors(StrEnum):
 
 @dataclass(frozen=True)
 class CopiedGraph:
-    """A graph drawn for the clipboard."""
+    """A graph or layout drawn for the clipboard."""
 
     png: bytes
     vector: bytes
-    vector_format: Literal["svg", "pdf"]
+    vector_format: Literal["svg", "pdf", "emf"]
 
 
 def export_graph(

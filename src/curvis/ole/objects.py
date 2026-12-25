@@ -10,18 +10,20 @@ if sys.platform != "win32":
 
 import ctypes
 import logging
+import zlib
 from collections.abc import Callable
 from ctypes.wintypes import DWORD
 from typing import Any, ClassVar, Protocol
 
 from curvis.ole import CLSID, USER_TYPE, com
 from curvis.ole.com import ComError, ComObject, Interface, Pointer
-from curvis.ole.emf import emf
 from curvis.ole.figure import Figure
 
 log = logging.getLogger(__name__)
 
 PROJECT_STREAM, PICTURE_STREAM = "CurvisProject", "CurvisPicture"
+DRAWING_STREAM, SHOWN_STREAM = "CurvisDrawing", "CurvisShown"
+"""Not in figures of the trial version. The drawing is compressed."""
 CLOSE_WITHOUT_SAVING = 1  # OLECLOSE_NOSAVE
 VERB_PRIMARY, VERB_SHOW, VERB_OPEN, VERB_HIDE = 0, -1, -2, -3
 DATADIR_GET = 1
@@ -47,11 +49,17 @@ def write_figure(storage: Pointer, figure: Figure) -> None:
     com.check(code, "WriteFmtUserTypeStg")
     com.write_stream(storage, PROJECT_STREAM, figure.project)
     com.write_stream(storage, PICTURE_STREAM, figure.png)
+    com.write_stream(storage, DRAWING_STREAM, zlib.compress(figure.metafile))
+    com.write_stream(storage, SHOWN_STREAM, figure.shown.encode("utf-8"))
 
 
 def read_figure(storage: Pointer) -> Figure:
+    drawing = com.read_stream(storage, DRAWING_STREAM, missing=b"")
     return Figure(
-        com.read_stream(storage, PROJECT_STREAM), com.read_stream(storage, PICTURE_STREAM)
+        com.read_stream(storage, PROJECT_STREAM),
+        com.read_stream(storage, PICTURE_STREAM),
+        zlib.decompress(drawing) if drawing else b"",
+        com.read_stream(storage, SHOWN_STREAM, missing=b"").decode("utf-8"),
     )
 
 
@@ -63,7 +71,7 @@ def object_descriptor(figure: Figure) -> bytes:
         start + len(name) + len(source),
         com.GUID.of(CLSID),
         com.DVASPECT_CONTENT,
-        com.SIZEL(*figure.bitmap.size),
+        com.SIZEL(*figure.size),
         com.SIZEL(0, 0),
         0,
         start,
@@ -106,9 +114,9 @@ class FigureData(ComObject):
             storage.call(1)  # AddRef: the medium has a reference of its own
             handle = storage.address
         elif kind == com.CF_ENHMETAFILE:
-            handle = com.enhanced_metafile(emf(figure.bitmap))
+            handle = com.enhanced_metafile(figure.metafile)
         elif kind == com.CF_METAFILEPICT:
-            handle = com.metafile_picture(emf(figure.bitmap), figure.bitmap.size)
+            handle = com.metafile_picture(figure.metafile, figure.size)
         elif kind == com.CF_DIB:
             handle = com.global_memory(figure.bitmap.dib)
         else:
@@ -157,8 +165,9 @@ class FigureData(ComObject):
 class Editor(Protocol):
     """Curvis, as the object of a figure sees it."""
 
-    def show_figure(self, figure: EmbeddedObject) -> None:
-        """Open the figure in a tab, or bring its tab to the front."""
+    def show_figure(self, figure: EmbeddedObject) -> bool:
+        """Open the figure in a tab, or bring its tab to the front. False if it cannot be
+        opened; the user is told why."""
 
     def close_figure(self, figure: EmbeddedObject, save: bool) -> None:
         """The document closes the figure: save its changes if ``save``, and close its tab."""
@@ -267,7 +276,8 @@ class EmbeddedObject(FigureData):
             return com.S_OK
         if verb < VERB_HIDE:  # editing inside the document's window
             return com.E_NOTIMPL
-        self.editor.show_figure(self)
+        if not self.editor.show_figure(self):
+            return com.S_OK
         active = Pointer(site, "IOleClientSite", add_ref=True) if site else self._site
         if active is not None:
             active.call(6)  # ShowObject
@@ -291,12 +301,12 @@ class EmbeddedObject(FigureData):
         out[0] = com.task_string(USER_TYPE)
 
     def SetExtent(self, _aspect: int, _size: Any) -> int:  # noqa: N802
-        return com.E_FAIL  # the size is that of the graph; the document scales the picture
+        return com.E_FAIL  # the size is that of the page; the document scales the picture
 
     def GetExtent(self, aspect: int, out: Any) -> int:  # noqa: N802
         if aspect != com.DVASPECT_CONTENT:
             return com.DV_E_DVASPECT
-        out[0] = com.SIZEL(*self._content().bitmap.size)
+        out[0] = com.SIZEL(*self._content().size)
         return com.S_OK
 
     def Advise(self, sink: int, out: Any) -> int:  # noqa: N802
@@ -342,7 +352,7 @@ class EmbeddedObject(FigureData):
         return com.S_OK if self._dirty else com.S_FALSE
 
     def InitNew(self, _storage: int) -> int:  # noqa: N802
-        return com.E_NOTIMPL  # figures are made by copying a graph, not from Insert object
+        return com.E_NOTIMPL  # figures are made by copying, not from Insert object
 
     def Load(self, storage: int) -> None:  # noqa: N802
         self.figure = read_figure(Pointer(storage, "IStorage", add_ref=True))

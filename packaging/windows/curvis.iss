@@ -72,7 +72,7 @@ Root: HKA; Subkey: "Software\Classes\Curvis.Project\DefaultIcon"; ValueType: str
 Root: HKA; Subkey: "Software\Classes\Curvis.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Curvis.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Applications\Curvis.exe\SupportedTypes"; ValueType: string; ValueName: ".cvp"; ValueData: ""; Flags: uninsdeletekey
 
-; Figures in Word and PowerPoint documents (a trial; curvis.ole): a double-click on one starts
+; Figures in Word and PowerPoint documents (curvis.ole): a double-click on one starts
 ; Curvis. Office can be 32-bit, and Windows keeps the classes of 32-bit programs apart, so the
 ; class is in both places. The class id is curvis.ole.CLSID.
 Root: HKA; Subkey: "Software\Classes\Curvis.Figure.1"; ValueType: string; ValueName: ""; ValueData: "Curvis figure"; Flags: uninsdeletekey

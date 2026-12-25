@@ -20,11 +20,12 @@ from pathlib import PureWindowsPath
 from typing import Any, ClassVar
 
 from PySide6.QtCore import QObject, Qt, QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from curvis.io.project import ProjectFileError
 from curvis.ole import CLSID, com
 from curvis.ole.com import ComObject, Interface
-from curvis.ole.figure import Figure, read_project
+from curvis.ole.figure import Figure, cannot_open, read_project
 from curvis.ole.objects import EmbeddedObject
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
@@ -126,12 +127,20 @@ class FigureServer(QObject):
         self._locks += change
         self._quit_soon()
 
-    def show_figure(self, figure: EmbeddedObject) -> None:
+    def show_figure(self, figure: EmbeddedObject) -> bool:
         tab = self._tabs.get(figure)
         if tab is None:
             assert figure.figure is not None
-            document = read_project(figure.figure.project)
-            tab = self._window.open_figure(document, TabFigure(self, figure))
+            try:
+                document = read_project(figure.figure.project)
+            except ProjectFileError as exc:
+                log.warning("a figure cannot be opened: %s", exc)
+                # Not during the call of the document, which waits for it.
+                message = cannot_open(exc)
+                QTimer.singleShot(0, lambda: self._cannot_open(figure, message))
+                return False
+            shown = figure.figure.shown
+            tab = self._window.open_figure(document, TabFigure(self, figure), shown)
             self._tabs[figure] = tab
         self._window.tabs.setCurrentWidget(tab)
         if not self._window.isVisible():
@@ -141,6 +150,20 @@ class FigureServer(QObject):
         self._window.raise_()
         self._window.activateWindow()
         com.user32.SetForegroundWindow(int(self._window.winId()))
+        return True
+
+    def _cannot_open(self, figure: EmbeddedObject, message: str) -> None:
+        self._locks += 1  # Curvis stays until the message is read
+        try:
+            box = QMessageBox(QMessageBox.Icon.Warning, "Curvis", message)
+            box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+            box.exec()
+        finally:
+            self._locks -= 1
+        if figure in self._objects and figure not in self._tabs:
+            figure.closed()
+            QTimer.singleShot(LET_GO_MS, lambda: self._let_go(figure))
+        self._quit_soon()
 
     def close_figure(self, figure: EmbeddedObject, save: bool) -> None:
         tab = self._tabs.get(figure)

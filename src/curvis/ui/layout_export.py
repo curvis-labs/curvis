@@ -38,7 +38,7 @@ class LayoutExportActions:
     """The job to run once the SVG images of a page are drawn, by its node."""
     _copied: str
     """What is being copied: "graph" or "layout"."""
-    _figure_project: bytes | None
+    _figure_project: tuple[bytes, str] | None
 
     # provided by DocumentTab
     if TYPE_CHECKING:
@@ -61,6 +61,8 @@ class LayoutExportActions:
             self, spec: ChartSpec | LayoutSpec, fmt: ExportFormat
         ) -> Path | None: ...
         def _put_on_clipboard(self, graph: CopiedGraph) -> bool: ...
+        def _take_project(self, what: str, figure_id: str) -> bool: ...
+        def _ensure_layout_page(self) -> LayoutPage: ...
 
     def export_layout(self) -> bool:
         """Ask for a format and a file, then export the layout shown."""
@@ -123,20 +125,35 @@ class LayoutExportActions:
 
     def copy_layout(self) -> bool:
         """Put the layout shown on the clipboard, as an image and a drawing."""
-        from curvis.charts.render_mpl.export import COPY_DPI
         from curvis.charts.render_mpl.layout_export import copy_layout
-        from curvis.compute.jobs import Job
         from curvis.ui.graph_clipboard import vector_format
+
+        self._copied = "layout"
+        self._figure_project = None
+        return self._copy_page(copy_layout, vector_format())
+
+    def copy_layout_with_data(self) -> bool:
+        """Put the layout shown on the clipboard with its data, so that it opens in Curvis
+        from a Word or PowerPoint document (Windows only)."""
+        from curvis.charts.render_mpl.emf import copy_layout
+
+        layout = self.current_layout
+        if layout is None or not self._take_project("layout", layout.id):
+            return False
+        return self._copy_page(copy_layout)
+
+    def _copy_page(self, draw: Callable[..., CopiedGraph], *args: object) -> bool:
+        """Put the layout shown on the clipboard as ``draw`` draws it."""
+        from curvis.charts.render_mpl.export import COPY_DPI
+        from curvis.compute.jobs import Job
 
         content = self._layout_content()
         if content is None:
             return False
 
         def make(ready: LayoutContent) -> Job:
-            return Job(copy_layout, (ready, vector_format()))
+            return Job(draw, (ready, *args))
 
-        self._copied = "layout"
-        self._figure_project = None
         if self.scheduler is None:
             return self._put_on_clipboard(make(content)())
         self.message.emit("Copying the layout…")
@@ -207,11 +224,13 @@ class LayoutExportActions:
 
     def _layout_content(self) -> LayoutContent | None:
         """The layout shown with its graphs, images and calculated values as they are now."""
+        layout = self.current_layout
+        return self._content_of(layout) if layout is not None else None
+
+    def _content_of(self, layout: LayoutSpec) -> LayoutContent:
+        """``layout`` with its graphs, images and calculated values as they are now."""
         from curvis.charts.render_mpl.layout_export import LayoutContent
 
-        layout = self.current_layout
-        if layout is None or self.layout_page is None:
-            return None
         undrawn = self._undrawn(layout)
         graphs = {}
         for graph_id in layout.graph_ids:
@@ -219,5 +238,5 @@ class LayoutExportActions:
             graphs[graph_id] = (spec, None if graph_id in undrawn else self._graph_data(spec))
         images = {i: self.document.image(i) for i in layout.image_ids}
         refs = layout.value_refs
-        values = self.layout_page.value_source().look_up(*refs) if refs else None
+        values = self._ensure_layout_page().value_source().look_up(*refs) if refs else None
         return LayoutContent(layout, graphs, images, values)

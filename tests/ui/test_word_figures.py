@@ -3,6 +3,7 @@ open again, double-click, change it in Curvis, and close either one first."""
 
 from __future__ import annotations
 
+import ctypes
 import io
 import json
 import subprocess
@@ -19,10 +20,14 @@ if sys.platform != "win32":
 from PySide6.QtGui import QGuiApplication
 from pytestqt.qtbot import QtBot
 
+from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.spec import ChartFamily
 from curvis.core import AddTable, Document
-from curvis.ole.figure import read_project
+from curvis.core.layout_commands import add_layout
+from curvis.ole import CLSID, com, objects
+from curvis.ole.figure import Figure, project_bytes, read_project
 from curvis.ui.main_window import MainWindow
+from tests.ole.compare import missed
 from tests.ole.container import WordDocument, stored_figure
 from tests.ole.registry import register, unregister
 from tests.ui.test_graph_panel import settle
@@ -96,7 +101,7 @@ def copied(window: MainWindow, qtbot: QtBot, curvis: Curvis) -> Document:
     settle(qtbot, tab)
     messages: list[str] = []
     tab.message.connect(messages.append)
-    window.registry.action("graph.copy_for_word").trigger()
+    window.registry.action("graph.copy_with_data").trigger()
     qtbot.waitUntil(lambda: any("Copied" in m or "not copy" in m for m in messages), timeout=30_000)
     assert messages[-1].startswith("Copied the graph with its data"), messages
     return tab.document
@@ -113,7 +118,7 @@ def pasted(copied: Document, tmp_path: Path) -> WordDocument:
 
 def test_pasting_does_not_start_curvis(pasted: WordDocument, copied: Document) -> None:
     assert not pasted.is_running
-    assert len(pasted.picture()) > 1062 * 708 * 3 * 0.9  # 9 × 6 cm at 300 dpi
+    assert len(pasted.picture()) > 1000
     pasted.close()
     stored = read_project(stored_figure(pasted.path).project)
     assert [t.name for t in stored.tables] == [copied.tables[0].name]
@@ -123,15 +128,15 @@ def test_pasting_does_not_start_curvis(pasted: WordDocument, copied: Document) -
 def test_the_document_draws_the_graph(pasted: WordDocument, tmp_path: Path) -> None:
     from PIL import Image
 
-    size = (531, 354)
-    drawn = Image.frombuffer("RGB", size, pasted.draw(*size), "raw", "BGRX", 0, 1)
+    size, finer = (531, 354), (531 * 4, 354 * 4)  # Windows does not smooth edges
+    drawn = Image.frombuffer("RGB", finer, pasted.draw(*finer), "raw", "BGRX", 0, 1)
+    drawn = drawn.resize(size, Image.Resampling.BOX)
     pasted.close()
     figure = stored_figure(pasted.path)
     with Image.open(io.BytesIO(figure.png)) as image:
         expected = image.convert("RGB").resize(size, Image.Resampling.BOX)
-    difference = np.abs(np.asarray(drawn, dtype=float) - np.asarray(expected, dtype=float))
     assert np.asarray(expected).std() > 5  # there is something to see
-    assert difference.mean() < 1.5
+    assert missed(np.asarray(drawn), np.asarray(expected)).mean() < 0.001
 
 
 def test_a_change_in_curvis_reaches_the_document(
@@ -188,6 +193,63 @@ def test_two_figures_open_in_one_window(copied: Document, tmp_path: Path, curvis
     curvis.quits()
     assert _first_value(stored_figure(two.path).project) == 90
     assert _first_value(stored_figure(one.path).project) != 90
+
+
+def test_a_layout_opens_and_changes_too(
+    copied: Document, window: MainWindow, tmp_path: Path, qtbot: QtBot, curvis: Curvis
+) -> None:
+    tab = window.current_tab
+    assert tab is not None
+    panels = tuple(Panel(copied.graphs[0].id, 90 * i, 0, 90, 60) for i in range(2))
+    layout = LayoutSpec("Figure 1", 180, 60, panels)
+    copied.execute(add_layout(copied, layout))
+    tab.select_layout(layout.id)
+    messages: list[str] = []
+    tab.message.connect(messages.append)
+    window.registry.action("layout.copy_with_data").trigger()
+    qtbot.waitUntil(
+        lambda: any(m.startswith("Copied the layout with") for m in messages), timeout=30_000
+    )
+    document = WordDocument.paste(tmp_path / "layout.doc")
+    document.double_click()
+    curvis.do("edit 55", "save")
+    document.close()
+    curvis.quits()
+    stored = stored_figure(document.path)
+    assert stored.shown == layout.id and stored.size == (18000, 6000)
+    assert _first_value(stored.project) == 55
+    assert read_project(stored.project).layouts == [layout]
+
+
+def test_a_figure_of_the_trial_version_opens_and_gets_a_sharp_picture(
+    copied: Document, tmp_path: Path, curvis: Curvis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    png = stored_figure(_pasted_and_closed(tmp_path / "new.doc")).png
+
+    def write_as_the_trial(storage: com.Pointer, figure: Figure) -> None:
+        clsid = com.GUID.of(CLSID)
+        com.check(com.ole32.WriteClassStg(storage.address, ctypes.byref(clsid)), "WriteClassStg")
+        com.write_stream(storage, objects.PROJECT_STREAM, figure.project)
+        com.write_stream(storage, objects.PICTURE_STREAM, figure.png)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(objects, "write_figure", write_as_the_trial)
+        objects.copy_figure(Figure(project_bytes(copied), png))
+        path = _pasted_and_closed(tmp_path / "trial.doc")
+    assert stored_figure(path).drawing == b""
+    document = WordDocument.open(path)
+    document.double_click()
+    curvis.do("edit 55", "save")
+    document.close()
+    curvis.quits()
+    stored = stored_figure(path)
+    assert _first_value(stored.project) == 55
+    assert stored.drawing and stored.shown == copied.graphs[0].id
+
+
+def _pasted_and_closed(path: Path) -> Path:
+    WordDocument.paste(path).close()
+    return path
 
 
 def test_the_clipboard_has_a_plain_picture_too(copied: Document) -> None:

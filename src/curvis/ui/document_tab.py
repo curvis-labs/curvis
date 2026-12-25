@@ -171,8 +171,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         """The modification time of ``path`` when the project was last opened or saved."""
         self.embedded: DocumentFigure | None = None
         """The figure of a Word or PowerPoint document that this tab edits, if it does."""
-        self.embedded_graph_id = ""
-        """The graph that is its picture."""
+        self.embedded_id = ""
+        """The graph or layout that is its picture."""
         self.check_file_changed = False
         """A recovered project: Save warns first if ``path`` changed after
         ``file_mtime_ns`` (another program, or another copy of the project, saved it)."""
@@ -188,8 +188,9 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         self._image_folder = None
         self._waiting_for_pictures = {}
         self._copied = "graph"
-        self._figure_project: bytes | None = None
-        """The project that goes on the clipboard with the graph being copied, if any."""
+        self._figure_project: tuple[bytes, str] | None = None
+        """The project that goes on the clipboard with the graph or layout being copied, and
+        the id of that; None for a plain picture."""
         self._copy_node = f"copy-graph:{id(self)}"
         self._export_settings: tuple[str, int] | None = None
         """The format and resolution of this tab's last export; the first one starts
@@ -1068,54 +1069,65 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
             data = compute(gather(table, spec, results, self._p_display, anchored))
         return data
 
-    def copy_for_word(self) -> bool:
+    def copy_graph_with_data(self) -> bool:
         """Put the graph shown on the clipboard with its data, so that it opens in Curvis
-        from a Word or PowerPoint document (a trial, Windows only)."""
-        from curvis.ui.embedded import project_of_graph
+        from a Word or PowerPoint document (Windows only)."""
+        from curvis.charts.render_mpl.emf import copy_graph
 
         graph_id = self.current_graph_id
-        if graph_id is None:
+        if graph_id is None or not self._take_project("graph", graph_id):
             return False
-        try:
-            project = project_of_graph(self, graph_id)
-        except OSError as exc:
-            self.message.emit(f"Could not copy the graph: {exc}")
-            return False
-        return self.copy_graph(graph_id, project=project)
+        spec = self.document.graph(graph_id)
+        return self._copy_drawn(copy_graph, (spec, self._graph_data(spec)))
 
-    def copy_graph(self, graph_id: str | None = None, *, project: bytes | None = None) -> bool:
+    def _take_project(self, what: str, figure_id: str) -> bool:
+        """Keep the project of the graph or layout ``figure_id`` until its picture is drawn."""
+        from curvis.ui.embedded import project_of
+
+        self._copied = what
+        try:
+            self._figure_project = project_of(self, figure_id), figure_id
+        except OSError as exc:
+            self.message.emit(f"Could not copy the {what}: {exc}")
+            return False
+        return True
+
+    def copy_graph(self, graph_id: str | None = None) -> bool:
         """Put the graph ``graph_id`` (default: the one shown) on the clipboard, as an image
-        and a drawing, drawn in a worker process. The status bar says when it is done.
-        With ``project``, it is copied as a figure that holds this project file."""
+        and a drawing, drawn in a worker process. The status bar says when it is done."""
         from curvis.charts.render_mpl.export import copy_graph
         from curvis.ui.graph_clipboard import vector_format
 
         graph_id = graph_id or self.current_graph_id
         if graph_id is None:
             return False
-        self._figure_project = project
-        spec = self.document.graph(graph_id)
-        args = (spec, self._graph_data(spec), vector_format())
+        self._figure_project = None
         self._copied = "graph"
+        spec = self.document.graph(graph_id)
+        return self._copy_drawn(copy_graph, (spec, self._graph_data(spec), vector_format()))
+
+    def _copy_drawn(self, draw: Callable[..., CopiedGraph], args: tuple[Any, ...]) -> bool:
+        """Put the graph that ``draw`` draws on the clipboard."""
         if self.scheduler is None:
-            return self._put_on_clipboard(copy_graph(*args))
+            return self._put_on_clipboard(draw(*args))
         from curvis.compute import Job
 
         self.message.emit("Copying the graph…")
         self._forget_pictures(self._copy_node)  # of a layout copied before
         # One node for all graphs of the tab: only the last one copied counts.
-        self.scheduler.submit(self._copy_node, Job(copy_graph, args), weight="heavy", delay_ms=0)
+        self.scheduler.submit(self._copy_node, Job(draw, args), weight="heavy", delay_ms=0)
         return True
 
     def _put_on_clipboard(self, graph: CopiedGraph) -> bool:
         from curvis.ui.embedded import COPIED
         from curvis.ui.graph_clipboard import set_clipboard, set_figure
 
-        project, self._figure_project = self._figure_project, None
+        figure, self._figure_project = self._figure_project, None
         try:
-            if project is not None:
-                set_figure(project, graph)
-                self.message.emit(COPIED)
+            if figure is not None:
+                project, shown = figure
+                set_figure(project, graph, shown)
+                self.message.emit(COPIED.format(self._copied))
                 return True
             set_clipboard(graph)
         except OSError as exc:
