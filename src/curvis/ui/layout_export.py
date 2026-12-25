@@ -38,6 +38,7 @@ class LayoutExportActions:
     """The job to run once the SVG images of a page are drawn, by its node."""
     _copied: str
     """What is being copied: "graph" or "layout"."""
+    _figure_project: bytes | None
 
     # provided by DocumentTab
     if TYPE_CHECKING:
@@ -135,6 +136,7 @@ class LayoutExportActions:
             return Job(copy_layout, (ready, vector_format()))
 
         self._copied = "layout"
+        self._figure_project = None
         if self.scheduler is None:
             return self._put_on_clipboard(make(content)())
         self.message.emit("Copying the layout…")

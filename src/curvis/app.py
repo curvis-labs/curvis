@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QFileOpenEvent
 from PySide6.QtWidgets import QApplication, QWidget
 
-from curvis import __version__
+from curvis import __version__, ole
 from curvis.crash import CrashLog
 from curvis.settings import Settings
 from curvis.settings.store import APPLICATION, ORGANIZATION, ORGANIZATION_DOMAIN
@@ -119,20 +119,27 @@ def main(argv: list[str] | None = None) -> int:
     if os.environ.get(EXIT_AFTER_LAUNCHER):
         probe = _ExitWhenShown(window)
         window.launcher.installEventFilter(probe)
-    show_main_window(window)
+    embedding = ole.started_by_a_document(argv)
+    if embedding:  # the document says when to show the window
+        from curvis.ole.server import FigureServer
+
+        FigureServer(window, lambda: show_main_window(window)).start()
+    else:
+        show_main_window(window)
     # Start-up ends with the formula warm-up: freeze what is alive by then, so later
     # full garbage collections (on the main thread) stay short.
     window.warm_up_done.connect(_freeze_startup_objects)
     # Then, unless Settings turn it off, ask GitHub whether there is a newer version.
-    window.warm_up_done.connect(
-        lambda: QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window.check_for_updates_at_start)
-    )
+    if not embedding:
+        window.warm_up_done.connect(
+            lambda: QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window.check_for_updates_at_start)
+        )
     QTimer.singleShot(FORMULA_WARM_UP_DELAY_MS, window.warm_up_formulas)
     router.set_window(window)
     for path in project_paths(argv[1:]):
         window.open_path(path)
     leftover = crash_log.take_leftover_fault()
-    if leftover is not None:  # the last session crashed hard
+    if leftover is not None and not embedding:  # the last session crashed hard
         QTimer.singleShot(0, lambda: show_crash_report(window, *leftover))
     try:
         return app.exec()

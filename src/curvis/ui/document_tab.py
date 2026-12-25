@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from curvis.ui.analyze_dialog import AnalyzeDialog
     from curvis.ui.calculate_dialog import CalculateDialog
     from curvis.ui.constants_dialog import ResultValues
+    from curvis.ui.embedded import DocumentFigure
 
 RESULTS_PANEL_WIDTH = 520
 """Starting width of the Results and Graph panels."""
@@ -168,6 +169,10 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         self.path = path
         self.file_mtime_ns: int | None = None
         """The modification time of ``path`` when the project was last opened or saved."""
+        self.embedded: DocumentFigure | None = None
+        """The figure of a Word or PowerPoint document that this tab edits, if it does."""
+        self.embedded_graph_id = ""
+        """The graph that is its picture."""
         self.check_file_changed = False
         """A recovered project: Save warns first if ``path`` changed after
         ``file_mtime_ns`` (another program, or another copy of the project, saved it)."""
@@ -183,6 +188,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         self._image_folder = None
         self._waiting_for_pictures = {}
         self._copied = "graph"
+        self._figure_project: bytes | None = None
+        """The project that goes on the clipboard with the graph being copied, if any."""
         self._copy_node = f"copy-graph:{id(self)}"
         self._export_settings: tuple[str, int] | None = None
         """The format and resolution of this tab's last export; the first one starts
@@ -272,12 +279,25 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
     @property
     def title(self) -> str:
         """The file name without extension, or the document name for a new project."""
+        if self.embedded is not None:
+            return self.embedded.title
         return self.path.stem if self.path is not None else self.document.name
 
     @property
     def is_modified(self) -> bool:
         """True when there are changes since the last save (or since it was created)."""
         return not self.document.undo_stack.is_clean
+
+    @property
+    def is_computing(self) -> bool:
+        """True while results or graphs are not up to date with the data."""
+        return self.engine is not None and self.engine.busy
+
+    @property
+    def global_constants(self) -> Sequence[ProjectConstant]:
+        """The constants of the Settings."""
+        constants: Sequence[ProjectConstant] = self._global_constants()
+        return constants
 
     def set_p_display(self, display: PDisplay) -> None:
         """Show P values as ``display`` (Settings, Results): in the results and on
@@ -1048,15 +1068,32 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
             data = compute(gather(table, spec, results, self._p_display, anchored))
         return data
 
-    def copy_graph(self, graph_id: str | None = None) -> bool:
+    def copy_for_word(self) -> bool:
+        """Put the graph shown on the clipboard with its data, so that it opens in Curvis
+        from a Word or PowerPoint document (a trial, Windows only)."""
+        from curvis.ui.embedded import project_of_graph
+
+        graph_id = self.current_graph_id
+        if graph_id is None:
+            return False
+        try:
+            project = project_of_graph(self, graph_id)
+        except OSError as exc:
+            self.message.emit(f"Could not copy the graph: {exc}")
+            return False
+        return self.copy_graph(graph_id, project=project)
+
+    def copy_graph(self, graph_id: str | None = None, *, project: bytes | None = None) -> bool:
         """Put the graph ``graph_id`` (default: the one shown) on the clipboard, as an image
-        and a drawing, drawn in a worker process. The status bar says when it is done."""
+        and a drawing, drawn in a worker process. The status bar says when it is done.
+        With ``project``, it is copied as a figure that holds this project file."""
         from curvis.charts.render_mpl.export import copy_graph
         from curvis.ui.graph_clipboard import vector_format
 
         graph_id = graph_id or self.current_graph_id
         if graph_id is None:
             return False
+        self._figure_project = project
         spec = self.document.graph(graph_id)
         args = (spec, self._graph_data(spec), vector_format())
         self._copied = "graph"
@@ -1071,9 +1108,15 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         return True
 
     def _put_on_clipboard(self, graph: CopiedGraph) -> bool:
-        from curvis.ui.graph_clipboard import set_clipboard
+        from curvis.ui.embedded import COPIED
+        from curvis.ui.graph_clipboard import set_clipboard, set_figure
 
+        project, self._figure_project = self._figure_project, None
         try:
+            if project is not None:
+                set_figure(project, graph)
+                self.message.emit(COPIED)
+                return True
             set_clipboard(graph)
         except OSError as exc:
             self.message.emit(f"Could not copy the {self._copied}: {exc}")
