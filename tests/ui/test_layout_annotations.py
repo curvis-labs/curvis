@@ -13,6 +13,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
+from curvis import ole
 from curvis.analysis.anchored import AnchoredValue
 from curvis.charts.layout import LayoutSpec, LetterStyle
 from curvis.charts.page import PT_PER_MM
@@ -288,6 +289,7 @@ def test_the_menu_of_an_annotation(annotated: DocumentTab) -> None:
         "Align &in the page",
         "De&lete text",
         "Cop&y layout",
+        *(["Copy &with data"] if ole.AVAILABLE else []),
         "E&xport layout…",
     ]
 

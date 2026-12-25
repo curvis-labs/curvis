@@ -13,6 +13,7 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
+from curvis import ole
 from curvis.charts.images import FULL, Crop
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.render_qt.image_pictures import UNREADABLE
@@ -191,6 +192,7 @@ def test_what_can_be_done_with_an_image(
         "&Letter the panel",
         "Re&move from layout",
         "Cop&y layout",
+        *(["Copy &with data"] if ole.AVAILABLE else []),
         "E&xport layout…",
     ]
     page.view.select([layout_of(figure).panels[0].id])

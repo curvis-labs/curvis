@@ -15,6 +15,7 @@ from PySide6.QtGui import QContextMenuEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMenu
 from pytestqt.qtbot import QtBot
 
+from curvis import ole
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
 from curvis.charts.spec import AnnotationKind
@@ -33,6 +34,7 @@ from tests.ui.test_toolbars import native
 __all__ = ("annotated", "figure", "gel", "tab")  # fixtures
 
 BOTH = ["layout.copy", "layout.export"]
+WITH_DATA = ["layout.copy_with_data"] if ole.AVAILABLE else []
 SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
     '<rect width="300" height="200" fill="#00c800"/>'
@@ -142,7 +144,8 @@ def test_a_right_click_anywhere_on_the_page_offers_them(
     event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, pos, page.view.mapToGlobal(pos))
     QApplication.sendEvent(page.view, event)
     (names,) = shown
-    assert names[-2:] == BOTH
+    end = [BOTH[0], *WITH_DATA, BOTH[1]]
+    assert names[-len(end) :] == end
     first = {
         "page": "layout.page_setup",
         "panel": "graph.format",

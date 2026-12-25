@@ -6,9 +6,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 from PySide6.QtWidgets import QApplication
 
 from curvis.charts.data import ChartData
@@ -37,6 +39,7 @@ CASES: dict[str, Callable[[], Case]] = {
     **{f"notes-{c}": lambda c=c: graphs._annotated(c) for c in graphs.ANNOTATION_CASES},  # type: ignore[misc]
 }
 PICTURE = 81
+FAILED = Path("build/image-diff")
 SHAPE_KINDS = {62, 64}
 
 
@@ -48,24 +51,30 @@ def players() -> list[Callable[[bytes, float], np.ndarray]]:
     return [play, windows_play]
 
 
+def check(picture: bytes, wanted: np.ndarray, name: str) -> None:
+    """Each player draws ``picture`` like ``wanted``; CI keeps the images if not."""
+    for player in players():
+        got = player(picture, DPI)
+        wrong = missed(got, wanted)
+        if wrong.mean() >= 0.001:
+            height, width = wrong.shape
+            marked = np.repeat(np.where(wrong, 0, 255).astype(np.uint8)[..., None], 3, axis=2)
+            images = [x[:height, :width, :3] for x in (got, wanted, marked)]
+            FAILED.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(np.hstack(images)).save(FAILED / f"emf-{name}.png")
+            pytest.fail(f"{wrong.sum()} pixels differ ({player.__module__})")
+
+
 @pytest.mark.parametrize("case", CASES)
 def test_a_graph_looks_like_its_export(case: str, qapp: QApplication) -> None:
     spec, data = CASES[case]()
-    picture = graph_metafile(spec, data)
-    wanted = render_image(spec, data, DPI)[0]
-    for player in players():
-        wrong = missed(player(picture, DPI), wanted)
-        assert wrong.mean() < 0.001, f"{wrong.sum()} pixels ({player.__module__})"
+    check(graph_metafile(spec, data), render_image(spec, data, DPI)[0], case)
 
 
 @pytest.mark.parametrize("case", layouts.CASES)
 def test_a_layout_looks_like_its_export(case: str, qapp: QApplication) -> None:
     content = layouts.CASES[case]()
-    picture = layout_metafile(content)
-    wanted = np.asarray(draw_pixels(content, DPI))
-    for player in players():
-        wrong = missed(player(picture, DPI), wanted)
-        assert wrong.mean() < 0.001, f"{wrong.sum()} pixels ({player.__module__})"
+    check(layout_metafile(content), np.asarray(draw_pixels(content, DPI)), f"layout-{case}")
 
 
 def _kinds(picture: bytes) -> list[int]:

@@ -1,0 +1,23 @@
+name: Figures on Windows (temporary)
+on:
+  push:
+    branches: ["claude/project-thread-js3p17"]
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest tests/ui/test_figure_picture.py tests/ui/test_copy_graph.py tests/ui/test_annotations.py tests/ui/test_layout_export.py tests/ui/test_layout_images.py tests/ui/test_layout_annotations.py tests/unit/test_figure_project.py -q --tb=short
+        timeout-minutes: 8
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: figures
+          path: build/image-diff/

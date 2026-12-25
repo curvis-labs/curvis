@@ -35,8 +35,10 @@ def figure_document(
     ``document``: write it or take a snapshot of it, do not change it.
     """
     layout = next((x for x in document.layouts if x.id == figure_id), None)
-    shown = layout.graph_ids if layout is not None else (figure_id,)
-    graphs = [document.graph(graph_id) for graph_id in shown]
+    if layout is None:
+        graphs = [document.graph(figure_id)]
+    else:  # in the order of the project, which numbers their names
+        graphs = [g for g in document.graphs if g.id in layout.graph_ids]
     analyses = {a.id: a for a in document.analyses}
     start = constant_node("")
     constants = {start + c.name: c for c in (*global_constants, *document.constants)}
