@@ -12,9 +12,9 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest tests/ui/test_figure_picture.py -k 'thick or break or horizontal' -q --tb=short
+      - run: uv run pytest tests/ui/test_figure_picture.py -q --tb=short
         timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: uv run python tests/ole/differences_temporary.py lines-thick lines-break notes-horizontal-bar
+      - run: uv run python tests/ole/differences_temporary.py
         if: failure()

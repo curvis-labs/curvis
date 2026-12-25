@@ -10,7 +10,9 @@ from scipy.ndimage import maximum_filter, minimum_filter
 
 type Pixels = npt.NDArray[np.uint8]
 
-DPI = 300
+DPI = 381
+"""15 pixels to the millimetre, so that a page is whole pixels. An export cuts off part of a
+pixel at the top, and everything on it would then be up to a pixel higher than on the page."""
 TOLERANCE = 60
 """Of a colour (0 to 255): edges are smoothed in different ways."""
 

@@ -1,13 +1,12 @@
 """Temporary: print where Windows draws a figure differently."""
 
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-for name in sys.argv[1:]:
+for name in sorted(p.stem[4:] for p in Path("build/image-diff").glob("emf-*.png")):
     page = np.asarray(Image.open(Path("build/image-diff") / f"emf-{name}.png").convert("L"))
     got, wanted, marked = np.split(page.astype(int), 3, axis=1)
     labels, count = ndimage.label(marked == 0, structure=np.ones((3, 3)))
