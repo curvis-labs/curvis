@@ -470,7 +470,7 @@ A new document type that puts several graphs on one page for a figure.
 
 **Done when**
 - [x] The trial version works in Word on Windows, and the rest is planned. (Checked Dec 25, 2026, in Word and PowerPoint.)
-- [ ] A graph with an error band and a layout with a photo look right in Word and PowerPoint, on screen and saved as PDF, and open with a double-click.
+- [x] A graph with an error band and a layout with a photo look right in Word and PowerPoint, on screen and saved as PDF, and open with a double-click. (Checked Dec 26, 2026. In a PDF saved from Office a photo has a lower resolution than in the document.)
 
 **Decided (Dec 25, 2026)**
 - A command of its own, *Copy with data*, for graphs and layouts. *Copy graph* and *Copy layout* stay pictures without data, so no data goes into a document unnoticed.
@@ -479,7 +479,7 @@ A new document type that puts several graphs on one page for a figure.
 ### Step 10.7 — Release 1.7.0
 
 **Done when**
-- [ ] The user guide covers annotations, the second Y axis and layouts; a sample project includes a finished multi-panel figure.
+- [ ] The user guide covers annotations, the second Y axis, layouts and *Copy with data* (with a note that Word lowers the resolution of photos in a PDF); a sample project includes a finished multi-panel figure.
 - [ ] All benchmarks meet their targets; 1.7.0 is released.
 
 **Gate for phase 10:** you build a real figure from your lab's data, as you would for a journal, without leaving Curvis.
