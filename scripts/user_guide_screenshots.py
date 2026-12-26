@@ -130,7 +130,7 @@ def annotated_graph(window: MainWindow) -> None:
 
 def multi_panel_figure(window: MainWindow) -> None:
     tab = window.new_from_sample("figure")
-    end = monotonic() + 1.5  # its graphs, then (on a timer) their pictures in the side panel
+    end = monotonic() + 5  # its graphs, then (on a timer) their pictures in the side panel
     while monotonic() < end:
         pump(QApplication.instance(), window)  # type: ignore[arg-type]
     page = tab.layout_page
