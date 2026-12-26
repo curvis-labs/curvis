@@ -558,7 +558,9 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         return self._title_line() + self.label_gap
 
     def _updateWidth(self) -> None:  # noqa: N802 (pyqtgraph API)
-        if self.orientation not in SIDES or self.fixedWidth is not None or not self.isVisible():
+        if self.orientation not in SIDES:
+            return  # as wide as the plot: pyqtgraph would fix it at the width of a label
+        if self.fixedWidth is not None or not self.isVisible():
             super()._updateWidth()
             return
         shown = self.style["showValues"] and not self.blank
