@@ -469,7 +469,12 @@ A new document type that puts several graphs on one page for a figure.
 - It starts with a small trial version to test in Word, and gets a plan of its own after that. A new dependency needs approval first.
 
 **Done when**
-- [ ] The trial version works in Word on Windows, and the rest is planned.
+- [x] The trial version works in Word on Windows, and the rest is planned. (Checked Dec 25, 2026, in Word and PowerPoint.)
+- [ ] A graph with an error band and a layout with a photo look right in Word and PowerPoint, on screen and saved as PDF, and open with a double-click.
+
+**Decided (Dec 25, 2026)**
+- A command of its own, *Copy with data*, for graphs and layouts. *Copy graph* and *Copy layout* stay pictures without data, so no data goes into a document unnoticed.
+- The picture is a classic EMF, not EMF+, which Word does not save to PDF reliably. Transparent areas become images in it.
 
 ### Step 10.7 — Release 1.7.0
 

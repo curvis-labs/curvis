@@ -11,6 +11,7 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMenu
 from pytestqt.qtbot import QtBot
 
+from curvis import ole
 from curvis.charts.render_qt.annotation_editor import AnnotationEditor
 from curvis.charts.render_qt.chart_view import ChartView
 from curvis.charts.spec import (
@@ -34,6 +35,9 @@ from tests.unit.charts_tables import replicate_table
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 NONE = Qt.KeyboardModifier.NoModifier
+
+COPY = ["Copy graph", *(["Copy with data"] if ole.AVAILABLE else [])]
+"""The end of a menu of the graph."""
 
 
 @pytest.fixture
@@ -412,7 +416,7 @@ def test_the_menu_anchors_and_deletes(
         "Anchor to the page",
         "Align in the plot",
         "Delete arrow",
-        "Copy graph",
+        *COPY,
     ]
 
 
@@ -482,7 +486,7 @@ def test_right_click_formats_what_is_under_the_pointer(
     }
     for position in places.values():
         panel._show_chart_menu(position.toPoint())
-    assert texts == [[f"Format {name}…", "Copy graph"] for name in places]
+    assert texts == [[f"Format {name}…", *COPY] for name in places]
     assert opened == [(SERIES, 0), (GRAPH, 0), (AXES, 0), (AXES, 1)]
 
 
@@ -588,7 +592,7 @@ def test_align_from_the_menu_and_the_palette(
 
     def bottom(menu: QMenu, _pos: object) -> None:
         texts = [a.text().replace("&", "") for a in menu.actions() if a.text()]
-        assert texts == ["Align with each other", "Delete 2 annotations", "Copy graph"]
+        assert texts == ["Align with each other", "Delete 2 annotations", *COPY]
         align = next(a for a in menu.actions() if a.text() == "&Align with each other").menu()
         assert isinstance(align, QMenu)
         next(a for a in align.actions() if a.text() == "&Bottom").trigger()

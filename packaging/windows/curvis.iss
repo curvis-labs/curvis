@@ -10,6 +10,9 @@
   #define NumericVersion "0.0.0"
 #endif
 
+; The class of figures in documents, with the brace doubled as Inno Setup wants it.
+#define FigureClass "{{C5B0B6B4-3C39-4C0E-9D0B-6A8E1F0D7A52}"
+
 [Setup]
 AppId={{6B3C2A0E-8E7D-4B6A-9C1F-3D5E7A9B2C41}
 AppName=Curvis
@@ -68,6 +71,27 @@ Root: HKA; Subkey: "Software\Classes\Curvis.Project"; ValueType: string; ValueNa
 Root: HKA; Subkey: "Software\Classes\Curvis.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Curvis.exe,0"
 Root: HKA; Subkey: "Software\Classes\Curvis.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Curvis.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Applications\Curvis.exe\SupportedTypes"; ValueType: string; ValueName: ".cvp"; ValueData: ""; Flags: uninsdeletekey
+
+; Figures in Word and PowerPoint documents (curvis.ole): a double-click on one starts
+; Curvis. Office can be 32-bit, and Windows keeps the classes of 32-bit programs apart, so the
+; class is in both places. The class id is curvis.ole.CLSID.
+Root: HKA; Subkey: "Software\Classes\Curvis.Figure.1"; ValueType: string; ValueName: ""; ValueData: "Curvis figure"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Curvis.Figure.1\CLSID"; ValueType: string; ValueName: ""; ValueData: "{#FigureClass}"
+#sub FigureClassKeys
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}"; ValueType: string; ValueName: ""; ValueData: "Curvis figure"; Flags: uninsdeletekey
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\ProgID"; ValueType: string; ValueName: ""; ValueData: "Curvis.Figure.1"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\Curvis.exe"""
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\InprocHandler32"; ValueType: string; ValueName: ""; ValueData: "ole32.dll"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Curvis.exe,0"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\Verb\0"; ValueType: string; ValueName: ""; ValueData: "&Open in Curvis,0,2"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\MiscStatus"; ValueType: string; ValueName: ""; ValueData: "0"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\AuxUserType\2"; ValueType: string; ValueName: ""; ValueData: "Curvis figure"
+Root: {#FigureRoot}; Subkey: "Software\Classes\CLSID\{#FigureClass}\AuxUserType\3"; ValueType: string; ValueName: ""; ValueData: "Curvis"
+#endsub
+#define FigureRoot "HKA64"
+#expr FigureClassKeys
+#define FigureRoot "HKA32"
+#expr FigureClassKeys
 
 [Run]
 Filename: "{app}\Curvis.exe"; Description: "{cm:LaunchProgram,Curvis}"; Flags: nowait postinstall skipifsilent

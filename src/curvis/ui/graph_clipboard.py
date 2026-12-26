@@ -39,6 +39,18 @@ def set_clipboard(graph: CopiedGraph) -> None:
     QGuiApplication.clipboard().setMimeData(mime_data(graph))
 
 
+def set_figure(project: bytes, picture: CopiedGraph, shown: str) -> None:
+    """Put ``picture`` of the graph or layout ``shown`` on the clipboard as a figure that holds
+    the project file ``project`` and opens in Curvis from the document it is pasted in
+    (Windows only)."""
+    if sys.platform != "win32":
+        raise OSError("only possible on Windows")
+    from curvis.ole.figure import Figure
+    from curvis.ole.objects import copy_figure
+
+    copy_figure(Figure(project, picture.png, picture.vector, shown))
+
+
 def mime_data(graph: CopiedGraph) -> QMimeData:
     """``graph`` as Qt's clipboard takes it."""
     image = QImage.fromData(graph.png)  # keeps the resolution, so the size in cm
@@ -108,4 +120,11 @@ def set_pasteboard(items: dict[str, bytes], name: str | None = None) -> None:
         send(pool, b"drain", result=None)
 
 
-__all__ = ("SVG_TYPE", "mime_data", "set_clipboard", "set_pasteboard", "vector_format")
+__all__ = (
+    "SVG_TYPE",
+    "mime_data",
+    "set_clipboard",
+    "set_figure",
+    "set_pasteboard",
+    "vector_format",
+)

@@ -22,6 +22,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMainWindow, QToolBar, QToolButton
 
+from curvis import ole
 from curvis.ui.actions import ActionRegistry, RegisteredAction
 from curvis.ui.theme import TOOL_BUTTON_HEIGHT as BUTTON_HEIGHT
 from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
@@ -197,8 +198,9 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
         registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
     ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
-    ids += ["layout.copy", "layout.export"]
-    ids.append("layout.update_linked")
+    ids += ["layout.copy", "layout.export", "layout.update_linked"]
+    if ole.AVAILABLE:
+        ids.append("layout.copy_with_data")
     registry.action("layout.update_linked").setIconText("Update")
     return {action_id: registry.action(action_id) for action_id in ids}
 

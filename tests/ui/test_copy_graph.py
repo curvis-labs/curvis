@@ -10,6 +10,7 @@ from PySide6.QtGui import QContextMenuEvent, QGuiApplication, QImage
 from PySide6.QtWidgets import QApplication, QMenu
 from pytestqt.qtbot import QtBot
 
+from curvis import ole
 from curvis.charts.render_mpl.export import CopiedGraph, copy_graph
 from curvis.charts.spec import ChartFamily
 from curvis.core import AddTable
@@ -139,7 +140,8 @@ def test_right_clicking_the_graph_offers_copy_graph(
     local = target.mapFrom(chart, pos)
     event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, local, target.mapToGlobal(local))
     QApplication.sendEvent(target, event)
-    assert [names[-1] for names in shown] == ["graph.copy"]  # below Format … (step 10.3)
+    copy = ["graph.copy", *(["graph.copy_with_data"] if ole.AVAILABLE else [])]
+    assert [names[-len(copy) :] for names in shown] == [copy]  # below Format … (step 10.3)
     menu = panel.chart_menu()
     assert menu is not None
-    assert menu.actions()[-1] == window.registry.action("graph.copy")
+    assert menu.actions()[-len(copy)] == window.registry.action("graph.copy")

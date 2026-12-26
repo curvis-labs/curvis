@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis import ole
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction
 from curvis.charts.layout import LetterStyle, PageSize
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
     from curvis.io.recovery import RecoveredCopy, RecoveryStore
     from curvis.ui.add_from_project_dialog import OtherProject
     from curvis.ui.autosave import Autosave
+    from curvis.ui.embedded import DocumentFigure
     from curvis.ui.updates import UpdateBar, UpdateController
 
 PROJECT_SUFFIX = ".cvp"
@@ -698,6 +700,13 @@ class MainWindow(QMainWindow):
             category="Graph",
             shortcut="Ctrl+Shift+C",
         )
+        if ole.AVAILABLE:
+            r.register(
+                "graph.copy_with_data",
+                "Copy &with data",
+                self._tab_call(DocumentTab.copy_graph_with_data),
+                category="Graph",
+            )
         r.register(
             "graph.export",
             "&Export graph…",
@@ -921,6 +930,7 @@ class MainWindow(QMainWindow):
                 a("graph.format"),
                 a("graph.match_style"),
                 a("graph.copy"),
+                *([a("graph.copy_with_data")] if ole.AVAILABLE else []),
                 a("graph.export"),
             ]
         )
@@ -975,6 +985,13 @@ class MainWindow(QMainWindow):
             category="Layout",
             shortcut="Ctrl+Shift+C",
         )
+        if ole.AVAILABLE:
+            r.register(
+                "layout.copy_with_data",
+                "Copy &with data",
+                self._tab_call(DocumentTab.copy_layout_with_data),
+                category="Layout",
+            )
         r.register(
             "layout.text",
             "Letters and anno&tations…",
@@ -1050,7 +1067,10 @@ class MainWindow(QMainWindow):
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
         menu.addAction(a("layout.remove_panels"))
         menu.addSeparator()
-        menu.addActions([a("layout.copy"), a("layout.export")])
+        menu.addAction(a("layout.copy"))
+        if ole.AVAILABLE:
+            menu.addAction(a("layout.copy_with_data"))
+        menu.addAction(a("layout.export"))
         menu.addSeparator()
         menu.addAction(a("layout.delete"))
 
@@ -1235,6 +1255,8 @@ class MainWindow(QMainWindow):
         tab.state_changed.connect(functools.partial(self._on_tab_state_changed, tab))
         tab.set_layout_actions(layout_actions(self.registry))
         tab.graph_panel.set_toolbar_actions(graph_panel_actions(self.registry))
+        if ole.AVAILABLE:
+            tab.graph_panel.copy_with_data_action = self.registry.action("graph.copy_with_data")
         tab.results_panel.set_toolbar_actions(results_panel_actions(self.registry))
         tab.results_panel.menu_actions = [self.registry.action("analyze.make_constant")]
         index = self.tabs.addTab(tab, tab.title)
@@ -1246,6 +1268,55 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.tabs)
         self._update_state()
         return tab
+
+    # --- figures in documents ----------------------------------------------------------
+
+    def open_figure(
+        self, document: Document, figure: DocumentFigure, shown: str = ""
+    ) -> DocumentTab:
+        """Open the figure of a Word or PowerPoint document in a new tab, at the graph or
+        layout ``shown`` (default: its first graph). Save puts it back in the document."""
+        tab = self._add_tab(document, None)
+        tab.embedded = figure
+        if any(x.id == shown for x in document.layouts):
+            tab.embedded_id = shown
+            tab.select_layout(shown)
+        elif document.graphs:
+            graph = next((g for g in document.graphs if g.id == shown), document.graphs[0])
+            tab.embedded_id = graph.id
+            tab.select_table(graph.table_id)
+            tab.show_graph()
+            tab.graph_panel.set_current(graph.id)
+        self._update_tab(tab)
+        return tab
+
+    def _save_figure(self, tab: DocumentTab) -> bool:
+        from curvis.ui.embedded import NOTHING_LEFT, SAVED, draw_figure
+
+        assert tab.embedded is not None
+        graphs, layouts = tab.document.graphs, tab.document.layouts
+        if tab.embedded_id not in {*(g.id for g in graphs), *(x.id for x in layouts)}:
+            self._show_error("Cannot update figure", NOTHING_LEFT)
+            return False
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        error = ""
+        try:
+            tab.embedded.update(draw_figure(tab, tab.embedded_id))
+        except (OSError, ValueError) as exc:
+            error = str(exc)
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        if error:
+            self._show_error(
+                "Cannot update figure", f"The figure in the document was not changed.\n\n{error}"
+            )
+            return False
+        tab.document.undo_stack.set_clean()
+        if self.autosave is not None:
+            self.autosave.saved(tab)
+        self._update_tab(tab)
+        self._show_status(SAVED)
+        return True
 
     # --- recovery -------------------------------------------------------------------
 
@@ -1437,6 +1508,8 @@ class MainWindow(QMainWindow):
 
         A recovered project warns first if its file was changed after the copy was made.
         """
+        if tab.embedded is not None:
+            return self._save_figure(tab)
         if tab.path is None:
             return self.save_tab_as(tab)
         if tab.check_file_changed and tab.file_mtime_ns is not None:
@@ -1469,6 +1542,10 @@ class MainWindow(QMainWindow):
         if error:
             self._show_error("Cannot save project", f"'{path}' could not be saved.\n\n{error}")
             return False
+        if tab.embedded is not None:  # a copy: the tab still edits the figure of the document
+            self.settings.add_recent_project(path)
+            self._show_status(f"Saved a copy as {path.name}.")
+            return True
         tab.path = path
         tab.file_mtime_ns = _mtime_ns(path)
         tab.check_file_changed = False
@@ -1496,6 +1573,8 @@ class MainWindow(QMainWindow):
         if self._autosave is not None:
             self._autosave.remove(tab)
         tab.close_engine()
+        if tab.embedded is not None:
+            tab.embedded.closed()
         tab.deleteLater()
         if self.tabs.count() == 0:
             self.stack.setCurrentWidget(self.launcher)
@@ -1866,6 +1945,7 @@ class MainWindow(QMainWindow):
             ("graph.annotate", NO_GRAPH_TO_ANNOTATE),
             *((action_id, NO_GRAPH_TO_ANNOTATE) for action_id in ANNOTATE_ACTIONS),
             ("graph.copy", NO_GRAPH_TO_COPY),
+            *([("graph.copy_with_data", NO_GRAPH_TO_COPY)] if ole.AVAILABLE else []),
             ("graph.export", NO_GRAPH_TO_EXPORT),
             ("graph.type", NO_GRAPH_TO_CHANGE),
             ("graph.rename", NO_GRAPH_TO_RENAME),
@@ -1928,6 +2008,8 @@ class MainWindow(QMainWindow):
         layout = tab.current_layout if tab is not None else None
         chosen = tab.selected_panel_count if tab is not None and layout is not None else 0
         states = dict.fromkeys(LAYOUT_ACTIONS, (layout is not None, NO_LAYOUT))
+        if ole.AVAILABLE:
+            states["layout.copy_with_data"] = states["layout.copy"]
         states |= dict.fromkeys(DISTRIBUTE_ACTIONS, (chosen > 2, THREE_PANELS))
         graph = tab is not None and tab.layout_graph_id is not None
         copied = tab is not None and tab.copy_selected

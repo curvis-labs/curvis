@@ -14,6 +14,10 @@ version opens in every later version.
   right-click the graph) puts the
   graph on the clipboard at its size, as a 300 dpi image and as a drawing (SVG on Windows
   and Linux, PDF on macOS), to paste into a document or slides.
+- **Copy with data** (Windows; in the Graph menu and on a right-click, for graphs and layouts):
+  paste a figure in Word or PowerPoint and double-click it there to change it in Curvis. Save
+  puts the new figure back in the document. The document then holds the data of the figure;
+  *Copy graph* and *Copy layout* still copy a picture without data.
 - **Editable legend labels**: double-click a name in a graph's legend to change it, or use
   *Legend label* in the Format dialog (Series) or *Graph › Edit legend labels*. Labels can
   have superscript, subscript, bold and italic parts, stay when the column is renamed, and

@@ -272,7 +272,8 @@ Mockup: `docs/mockups/toolbars.html`.
   legend labels* in the Graph menu and the command palette opens the first.
   Right-clicking it offers *Format title…*, *Format X axis…*, *Format Y axis…* or *Format
   graph…* for what is under the pointer, which open the dialog on Graph, on that axis or on
-  Series with the series under the pointer selected (8 px reach), and *Copy graph*. All
+  Series with the series under the pointer selected (8 px reach), *Copy graph* and, on Windows,
+  *Copy with data*. All
   buttons are equally wide; one that opens a menu has a small corner mark (4.5 px, `PlaceholderText`) at its lower right.
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
@@ -575,7 +576,7 @@ are disabled with a reason.
 - **Export layout dialog** (simple): the one for graphs, with the size of the page in mm and, for
   an image, in pixels. The feedback line warns (⚠) of what would be cut off, blurred or left
   out; *Export…* stays enabled. It is disabled only for an image of more than 150 megapixels.
-- **Right-click menus.** *Copy layout* and *Export layout…* come last, after a separator, in the
+- **Right-click menus.** *Copy layout*, *Copy with data* (Windows) and *Export layout…* come last, after a separator, in the
   menu of the page, a panel, an image and an annotation.
 - **Feedback.** A note at the bottom of the side panel says when panels reach past the page, or
   when a calculated value in a text is no longer in the results. Deleting an analysis or a table

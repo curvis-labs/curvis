@@ -217,6 +217,11 @@ A double-click on the graph opens the Format dialog, and a right-click offers it
 
 *Copy graph* (since 1.7; Ctrl+Shift+C, in the Graph panel toolbar, the Graph menu, the menu of a right-click on the graph and the command palette) puts the graph shown on the clipboard at its size, to paste into a document or slides: an image at 300 dpi together with a drawing (SVG on Windows and Linux, PDF on macOS), and the program it is pasted in takes the one it prefers. The text of a copied SVG is drawn as shapes, so it looks right without the graph's font. EMF is not offered.
 
+*Copy with data* (since 1.7, Windows only; below *Copy graph* and *Copy layout* in the menus, and in the command palette) copies the graph or layout for a Word or PowerPoint document so that a double-click there opens it in Curvis. Save puts the changed figure and its picture back in the document; the project it was copied from does not change.
+  - The document holds a small project: the graph, or the layout with its graphs and images, and only the tables, analyses, calculated columns and constants they need. The rest of the project and its change log stay out. The status bar says that everyone who gets the document can see the data. *Copy graph* and *Copy layout* copy a picture without data.
+  - The picture is an EMF of the figure's size that looks like the export: lines, areas and letters as shapes, images with at most 300 dpi. EMF has no transparency, so where something transparent is drawn, such as an error band, there is an image of up to 600 dpi under what is drawn over it. A figure with very many shapes becomes one such image.
+  - A figure saved by a newer version of Curvis is not opened; a message says to update.
+
 ## Layouts
 
 A layout (since 1.7) is a page with several graphs of the project, for a figure with panels A, B, C. It has a tab of its own in the bottom row, after the tables, and fills the project tab while it is shown. *New layout* is a button after the last tab, beside the one for tables, and in the File menu, the Graph menu and the command palette; new layouts are called "Figure 1", "Figure 2" and so on, and can be renamed. Deleting a layout never deletes its graphs.

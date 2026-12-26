@@ -61,6 +61,10 @@ def off_page_note(layout: LayoutSpec) -> str:
     return f"{what} past the page. Move or resize {'it' if n == 1 else 'them'}."
 
 
+COPY_IDS = ("layout.copy", "layout.copy_with_data", "layout.export")
+"""The end of a menu. *Copy with data* is there on Windows only."""
+
+
 def cut_note(layout: LayoutSpec) -> str:
     """What to say before exporting a page that panels reach past, or ""."""
     n = len(layout.off_page)
@@ -459,7 +463,7 @@ class LayoutPage(AnnotationTools, QWidget):
         annotation = self.annotations.selected if self.annotations is not None else None
         if annotation is not None:
             self._fill_annotation_menu(menu, annotation)
-            menu.addActions([a["layout.copy"], a["layout.export"]])
+            menu.addActions([a[i] for i in COPY_IDS if i in a])
             return menu
         chosen = self.selection
         if self.selected_image_panel is not None:
@@ -483,7 +487,7 @@ class LayoutPage(AnnotationTools, QWidget):
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
         menu.addSeparator()
-        menu.addActions([a["layout.copy"], a["layout.export"]])
+        menu.addActions([a[i] for i in COPY_IDS if i in a])
         return menu
 
     def _show_menu(self, at: QPoint) -> None:
