@@ -2,15 +2,16 @@
 
 ## Projects
 
-A project keeps its tables, calculated columns, analyses, graphs and its own constants
-together in one `.cvp` file. Each open project is a tab in the main window.
+A project keeps its tables, calculated columns, analyses, graphs, [layouts](layouts.md) and
+its own constants together in one `.cvp` file. Each open project is a tab in the main window.
 
 - **File › New project** (Ctrl+N), **Open…** (Ctrl+O), **Save** (Ctrl+S), **Save as…**
   (Ctrl+Shift+S) and **Close project** (Ctrl+W).
 - **File › New from sample** opens a sample project as a new copy, so you can change it
   freely; **Save** asks where to keep it.
 - Projects saved by older versions of Curvis open as they were, and are saved in the
-  current format.
+  current format. An older version of Curvis cannot open a project saved by a newer one: if
+  you share projects, update Curvis on every computer.
 
 ## Tables in a project
 
@@ -43,8 +44,8 @@ When Curvis starts, and whenever no project is open, it shows the launcher.
 ![The launcher with recent projects](images/launcher.png)
 
 - Tiles to start from: a blank project and the sample projects (Group comparison,
-  Dose-response, XY with replicates, Paired comparison and Survival comparison), each
-  sample with a small picture of its graph.
+  Dose-response, XY with replicates, Paired comparison, Survival comparison and
+  Multi-panel figure), each with a small picture of its graph or figure.
 - **Open project…** to pick a file.
 - The recent projects, with their folder and when they were last used ("2 days ago").
   Click one to open it. Right-click it to remove it from the list (the file is kept). A

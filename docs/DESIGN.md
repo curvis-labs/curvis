@@ -383,7 +383,8 @@ Mockup: `docs/mockups/launcher.html`.
 - **Tiles.** 178 px wide: a framed picture 104 px high on `Base`, the name under it, and a
   secondary line (*Sample* for a sample; empty for Blank project). *Blank project* comes
   first and has the focus, so Enter starts a project. Sample tiles show a small picture of
-  their graph drawn with `Link` and `PlaceholderText`. A sample opens as a new, untitled
+  their graph drawn with `Link` and `PlaceholderText`. A sample with a layout opens
+  on it, and its picture is the page. A sample opens as a new, untitled
   copy named after the sample (no file until it is saved; not added to the recent list); the
   samples are also under *File › New from sample*. Hover and focus outline the picture in
   `Highlight`. Tiles that do not fit wrap to a second row.

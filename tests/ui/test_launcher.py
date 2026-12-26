@@ -72,8 +72,9 @@ def test_blank_project_then_the_samples(qtbot: QtBot) -> None:
         "XY with replicates",
         "Paired comparison",
         "Survival comparison",
+        "Multi-panel figure",
     ]
-    assert [t.tile.detail for t in launcher.tiles[1:]] == ["Sample"] * 5
+    assert [t.tile.detail for t in launcher.tiles[1:]] == ["Sample"] * 6
     assert launcher.blank_tile.tile.detail == ""  # no key combination on the launcher
     assert launcher.blank_tile.sizeHint().width() == TILE_WIDTH
 

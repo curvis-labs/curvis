@@ -277,12 +277,39 @@ def draw_survival(painter: QPainter, rect: QRectF, palette: QPalette) -> None:
     painter.restore()
 
 
+def draw_figure(painter: QPainter, rect: QRectF, palette: QPalette) -> None:
+    """The picture of *Multi-panel figure*: a page with four small graphs."""
+    painter.save()
+    _thumb_origin(painter, rect)
+    link = palette.color(_R.Link)
+    axis = palette.color(_R.PlaceholderText)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(_pen(axis, 1.0))
+    painter.drawRect(QRectF(6, 2, 108, 72))
+    corners = [(16, 8), (68, 8), (16, 43), (68, 43)]  # of each graph, 36 x 24
+    for x, y in corners:
+        painter.drawPolyline([QPointF(x, y), QPointF(x, y + 24), QPointF(x + 36, y + 24)])
+    curve = QPainterPath(QPointF(18, 29))
+    curve.cubicTo(QPointF(36, 29), QPointF(32, 11), QPointF(50, 11))
+    painter.setPen(_pen(link, 1.5))
+    painter.drawPath(curve)
+    painter.drawPolyline([QPointF(x, y) for x, y in ((18, 64), (28, 59), (38, 52), (50, 47))])
+    steps = ((70, 46), (80, 46), (80, 52), (90, 52), (90, 58), (102, 58))
+    painter.drawPolyline([QPointF(x, y) for x, y in steps])
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(link)
+    for x, height in ((72, 19), (82, 14), (92, 8)):
+        painter.drawRect(QRectF(x, 32 - height, 7, height))
+    painter.restore()
+
+
 SAMPLE_PICTURES: dict[str, PictureFn] = {
     "group_comparison": draw_bars,
     "dose_response": draw_dose_response,
     "xy_replicates": draw_xy,
     "paired": draw_paired,
     "survival": draw_survival,
+    "figure": draw_figure,
 }
 """The picture of each sample tile, by sample key (see curvis.samples)."""
 
@@ -292,6 +319,7 @@ SAMPLE_NAMES = {
     "xy_replicates": "XY with replicates",
     "paired": "Paired comparison",
     "survival": "Survival comparison",
+    "figure": "Multi-panel figure",
 }
 """The sample names, here so the launcher does not import curvis.samples at start-up
 (a test checks that they match)."""

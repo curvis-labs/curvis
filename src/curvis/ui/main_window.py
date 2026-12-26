@@ -1138,10 +1138,14 @@ class MainWindow(QMainWindow):
 
     def new_from_sample(self, key: str) -> DocumentTab:
         """Open the sample project ``key`` as a new, untitled copy: it has no file, so
-        Save asks where to save it, and it is not added to the recent projects."""
+        Save asks where to save it, and it is not added to the recent projects. A sample
+        with a layout opens on it."""
         from curvis.samples import sample
 
-        return self._add_tab(sample(key).build(), None)
+        tab = self._add_tab(sample(key).build(), None)
+        if tab.document.layouts:
+            tab.select_layout(tab.document.layouts[0].id)
+        return tab
 
     def open_document(self) -> None:
         """Ask for a project file and open it."""

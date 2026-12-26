@@ -3,7 +3,13 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
-## Unreleased
+## 1.7.0 — 2026-12-27
+
+This release is about finished figures: several graphs on one page, with annotations, a second
+Y axis and calculated values, exported for a journal or pasted into Word.
+
+**Sharing projects:** projects saved by 1.7.0 do not open in 1.6.0 or earlier. If you
+share projects, update Curvis on every computer first.
 
 ### New
 
@@ -56,6 +62,8 @@ version opens in every later version.
   exact size of its page, as it looks on screen, and warns before exporting of panels that are
   cut off, coarse images and graphs that cannot be drawn. *Copy layout* (Ctrl+Shift+C) puts the
   page on the clipboard. Both are also in the right-click menu everywhere on the page.
+- **Sample project** *Multi-panel figure*: a finished layout with four graphs, on the start
+  screen and under *File › New from sample*.
 - **Graphs from other projects on layouts**: *Add from project* copies graphs of another
   project into this one, with their data and results, so a figure can combine several
   projects. The copies can be formatted here and keep working without the original. When the

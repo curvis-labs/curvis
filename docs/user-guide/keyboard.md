@@ -58,6 +58,17 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+K | Command palette |
 | F6 / Shift+F6 | Next / previous pane |
 
+## On a layout
+
+| Keys | Does |
+| --- | --- |
+| Tab | Select the next panel, then the annotations |
+| Arrow keys / with Shift | Move what is selected by 1 mm / 10 mm |
+| Enter | Format the graph, or crop the image |
+| Delete | Remove the panel from the page |
+| Ctrl+A / Esc | Select all panels / none |
+| F6 | Go between the page and the side panel |
+
 ## In dialogs
 
 - Tab follows the reading order: the tabs across the top, the left column, the right

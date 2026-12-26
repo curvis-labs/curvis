@@ -486,7 +486,7 @@ A new document type that puts several graphs on one page for a figure.
 ### Step 10.7 — Release 1.7.0
 
 **Done when**
-- [ ] The user guide covers annotations, the second Y axis, layouts and *Copy with data* (with a note that Word lowers the resolution of photos in a PDF); a sample project includes a finished multi-panel figure.
+- [x] The user guide covers annotations, the second Y axis, layouts and *Copy with data* (with a note that Word lowers the resolution of photos in a PDF); a sample project includes a finished multi-panel figure.
 - [ ] All benchmarks meet their targets; 1.7.0 is released.
 
 **Gate for phase 10:** you build a real figure from your lab's data, as you would for a journal, without leaving Curvis.
