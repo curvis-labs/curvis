@@ -199,6 +199,7 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
     ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
     ids += ["layout.copy", "layout.export", "layout.update_linked"]
+    ids += ["layout.move_letter", "layout.reset_letter"]
     if ole.AVAILABLE:
         ids.append("layout.copy_with_data")
     registry.action("layout.update_linked").setIconText("Update")

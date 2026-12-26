@@ -190,6 +190,7 @@ def test_what_can_be_done_with_an_image(
     assert texts == [
         "&Crop image…",
         "&Letter the panel",
+        "Mo&ve letter",
         "Re&move from layout",
         "Cop&y layout",
         *(["Copy &with data"] if ole.AVAILABLE else []),

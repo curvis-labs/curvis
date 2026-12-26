@@ -81,6 +81,11 @@ def test_the_corner_is_as_large_as_the_letter() -> None:
     assert not letter_corners(replace(layout, letter_style=LetterStyle.NONE))
 
 
+def test_a_graph_makes_no_room_for_a_letter_that_was_moved() -> None:
+    panels = (Panel("a", 0, 0, 88, 58, letter_x=20), Panel("b", 90, 0, 88, 58))
+    assert list(letter_corners(LayoutSpec("F", panels=panels))) == [panels[1].id]
+
+
 def test_the_plot_makes_way_only_when_it_has_to() -> None:
     corner = LetterCorner(14, 13)
     assert clear_corner(corner, left=20, top=2, plot=100) == 0  # beside the letter

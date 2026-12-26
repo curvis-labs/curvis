@@ -476,6 +476,13 @@ A new document type that puts several graphs on one page for a figure.
 - A command of its own, *Copy with data*, for graphs and layouts. *Copy graph* and *Copy layout* stay pictures without data, so no data goes into a document unnoticed.
 - The picture is a classic EMF, not EMF+, which Word does not save to PDF reliably. Transparent areas become images in it.
 
+### Step 10.6c — Move the letters of a layout *(format change)*
+
+- The letter of a panel can be dragged, or moved with the arrow keys, when it covers a part of an image. It goes with its panel, and can be put back in the corner.
+
+**Done when**
+- [x] A moved letter is saved, undone and exported where the page shows it (projects are saved in format 37).
+
 ### Step 10.7 — Release 1.7.0
 
 **Done when**

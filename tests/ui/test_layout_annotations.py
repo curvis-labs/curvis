@@ -18,6 +18,7 @@ from curvis.analysis.anchored import AnchoredValue
 from curvis.charts.layout import LayoutSpec, LetterStyle
 from curvis.charts.page import PT_PER_MM
 from curvis.charts.render_qt.annotation_editor import AnnotationEditor
+from curvis.charts.render_qt.layout_view import LayoutView
 from curvis.charts.spec import (
     VALUE_MARK,
     Anchor,
@@ -31,7 +32,13 @@ from curvis.io.project import load, save
 from curvis.ui.close_table_dialog import CloseTableDialog, DeleteDialog
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.layout_text_dialog import LayoutTextDialog
-from curvis.ui.main_window import NO_LETTERS, ONLY_ON_GRAPHS, MainWindow
+from curvis.ui.main_window import (
+    LETTER_IN_PLACE,
+    NO_LETTERS,
+    ONE_LETTER,
+    ONLY_ON_GRAPHS,
+    MainWindow,
+)
 from curvis.ui.value_picker import ValuePicker, ValueSource
 from tests.ui.test_layout_page import (
     CTRL,
@@ -139,6 +146,133 @@ def test_a_panel_can_be_left_out_of_the_letters(window: MainWindow, figure: Docu
     assert undo_steps(figure) == 2
     figure.set_letter_style(LetterStyle.NONE)
     assert not action.isEnabled() and action.toolTip() == NO_LETTERS
+
+
+def letter_center(view: LayoutView, panel_id: str) -> QPoint:
+    box = view.letter_box(panel_id)
+    assert box is not None
+    return at(view, *box.center)
+
+
+def letter_place(tab: DocumentTab, i: int) -> tuple[float, float]:
+    panel = layout_of(tab).panels[i]
+    return panel.letter_x, panel.letter_y
+
+
+def test_drag_a_letter_and_put_it_back(
+    window: MainWindow, qtbot: QtBot, figure: DocumentTab
+) -> None:
+    view, side = page_of(figure).view, page_of(figure).panel
+    before = layout_of(figure).panels
+    start = letter_center(view, before[1].id)
+    shift = QPoint(round(30 * view.zoom), round(25 * view.zoom))
+    drag(qtbot, view, start, start + shift)
+    assert letter_place(figure, 1) == pytest.approx((30, 25), abs=0.3)
+    after = layout_of(figure).panels
+    assert replace(after[1], letter_x=0.0, letter_y=0.0) == before[1]  # the panel stays
+    assert (after[0], *after[2:]) == (before[0], *before[2:])
+    assert undo_steps(figure) == 1
+    assert not view.selection and view.letter_panel == after[1]
+    assert side.title.text().startswith("Letter of ") and "right-click" in side.hint.text()
+
+    back = window.registry.action("layout.reset_letter")
+    assert back.isEnabled() and back in page_of(figure).context_menu().actions()
+    back.trigger()
+    assert layout_of(figure).panels == before
+    assert not back.isEnabled() and back.toolTip() == LETTER_IN_PLACE
+    figure.document.undo()
+    assert layout_of(figure).panels == after
+
+
+def test_a_moved_letter_goes_with_its_panel(qtbot: QtBot, figure: DocumentTab) -> None:
+    view = page_of(figure).view
+    start = letter_center(view, view.panels[0].id)
+    drag(qtbot, view, start, start + QPoint(100, 60))
+    moved = letter_place(figure, 0)
+    drag(qtbot, view, at(view, 60, 40), at(view, 72, 53))
+    panel = layout_of(figure).panels[0]
+    assert panel.x > 5 and letter_place(figure, 0) == moved
+
+
+def test_a_dragged_letter_snaps_and_stays_on_the_page(qtbot: QtBot, figure: DocumentTab) -> None:
+    view = page_of(figure).view
+    start = letter_center(view, view.panels[1].id)
+    drag(qtbot, view, start, start + QPoint(-80, 4))  # level with the letter beside it
+    x, y = letter_place(figure, 1)
+    assert x == pytest.approx(-80 / view.zoom, abs=0.01) and y == 0
+    start = letter_center(view, view.panels[0].id)
+    drag(qtbot, view, start, start - QPoint(60, 60))
+    assert letter_place(figure, 0) == (0, 0) and undo_steps(figure) == 1
+    drag(qtbot, view, start, QPoint(view.width() - 2, view.height() - 2))
+    box = view.letter_box(view.panels[0].id)
+    assert box is not None and (box.right, box.bottom) == pytest.approx((180, 120))
+
+
+def test_esc_lets_go_of_a_dragged_letter(qtbot: QtBot, figure: DocumentTab) -> None:
+    view = page_of(figure).view
+    start = letter_center(view, view.panels[0].id)
+    qtbot.mousePress(view, LEFT, pos=start)
+    qtbot.mouseMove(view, start + QPoint(50, 50))
+    assert view.panels[0].letter_moved
+    qtbot.keyClick(view, Qt.Key.Key_Escape)
+    qtbot.mouseRelease(view, LEFT, pos=start + QPoint(50, 50))
+    assert not view.panels[0].letter_moved and undo_steps(figure) == 0
+
+
+def test_move_a_letter_with_the_keyboard(
+    window: MainWindow, qtbot: QtBot, figure: DocumentTab
+) -> None:
+    page, move = page_of(figure), window.registry.action("layout.move_letter")
+    view = page.view
+    assert not move.isEnabled() and move.toolTip() == ONE_LETTER
+    view.select([view.panels[0].id])
+    assert move.isEnabled() and move in page.context_menu().actions()
+    move.trigger()
+    assert view.letter_panel == view.panels[0] and not view.selection
+    qtbot.keyPress(view, Qt.Key.Key_Right)
+    qtbot.keyPress(view, Qt.Key.Key_Right)
+    qtbot.keyPress(view, Qt.Key.Key_Down, SHIFT)
+    qtbot.keyRelease(view, Qt.Key.Key_Down)
+    assert letter_place(figure, 0) == (1, 5) and undo_steps(figure) == 1
+    qtbot.keyClick(view, Qt.Key.Key_Up, SHIFT)
+    qtbot.keyClick(view, Qt.Key.Key_Up)  # not past the edge of the page
+    assert letter_place(figure, 0) == (1, 0)
+    qtbot.keyClick(view, Qt.Key.Key_Delete)
+    assert not layout_of(figure).panels[0].lettered and view.letter_panel is None
+    figure.document.undo()
+    assert view.select_letter(view.panels[0].id)
+    qtbot.keyClick(view, Qt.Key.Key_Escape)
+    assert view.letter_panel is None
+    view.select_letter(view.panels[0].id)
+    figure.set_letter_style(LetterStyle.NONE)
+    assert view.letter_panel is None and not move.isEnabled()
+
+
+def test_a_letter_and_other_things_are_not_selected_together(
+    qtbot: QtBot, annotated: DocumentTab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    view = page_of(annotated).view
+    letter = letter_center(view, view.panels[0].id)
+    qtbot.mouseClick(view, LEFT, pos=at(view, 120, 100))
+    qtbot.mouseClick(view, LEFT, pos=letter)
+    assert view.letter_panel is not None and not kinds(annotated)
+    qtbot.mouseClick(view, LEFT, pos=at(view, 120, 100))
+    assert view.letter_panel is None and kinds(annotated)
+    qtbot.mouseClick(view, LEFT, pos=letter)
+    qtbot.mouseClick(view, LEFT, pos=at(view, 30, 30))
+    assert view.letter_panel is None and chosen(view) == {"g0"}
+    qtbot.mouseClick(view, LEFT, CTRL, letter)  # it adds or takes out the panel
+    assert view.letter_panel is None and not view.selection
+
+    opened: list[QDialog] = []
+
+    def reject(_tab: DocumentTab, dialog: QDialog) -> int:
+        opened.append(dialog)
+        return 0
+
+    monkeypatch.setattr(DocumentTab, "_exec_dialog", reject)
+    qtbot.mouseDClick(view, LEFT, pos=letter)
+    assert len(opened) == 1 and isinstance(opened[0], LayoutTextDialog)
 
 
 # --- adding --------------------------------------------------------------------------------

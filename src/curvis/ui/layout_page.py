@@ -20,7 +20,7 @@ from curvis.analysis.result import DEFAULT_P_DISPLAY
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction, aligned, distributed, free_place
 from curvis.charts.images import GOOD_DPI, MM_PER_INCH, ProjectImage, aspect_of, fitted, resolution
-from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, Panel
+from curvis.charts.layout import MIN_PANEL_MM, LayoutSpec, LetterStyle, Panel
 from curvis.charts.render_qt.image_pictures import ImagePictures
 from curvis.charts.render_qt.layout_view import LayoutView, Source
 from curvis.charts.spec import Annotation, AnnotationKind
@@ -30,8 +30,10 @@ from curvis.core import (
     Document,
     add_panels,
     delete_layout_annotations,
+    letter_panels,
     panel_name,
     remove_panels,
+    reset_letters,
     set_layout_annotations,
     set_panels,
 )
@@ -115,7 +117,7 @@ class LayoutPage(AnnotationTools, QWidget):
 
     message = Signal(str)
     state_changed = Signal()
-    """Other panels are selected."""
+    """Other panels, or another letter, are selected."""
     format_requested = Signal(str, object, object)
     """(graph id, ChartPart or None, sources of the series pointed at)"""
     files_dropped = Signal(object, float, float)
@@ -136,6 +138,7 @@ class LayoutPage(AnnotationTools, QWidget):
     """(ids)"""
     annotation_format_requested = Signal(str)
     """(annotation id)"""
+    letter_format_requested = Signal()
     hint = Signal(str)
     """Something to say in the status bar."""
 
@@ -178,6 +181,8 @@ class LayoutPage(AnnotationTools, QWidget):
         self.view.files_dropped.connect(self.files_dropped)
         self.view.crop_requested.connect(self.crop_requested)
         self.view.format_requested.connect(self.format_requested)
+        self.view.letter_format_requested.connect(self.letter_format_requested)
+        self.view.letter_removed.connect(lambda i: self.set_lettered((i,), False))
         self.view.menu_requested.connect(self._show_menu)
         self.panel.add_requested.connect(self.add_graph)
         self.panel.delete_image_requested.connect(self.delete_image_requested)
@@ -321,6 +326,21 @@ class LayoutPage(AnnotationTools, QWidget):
         chosen = self.selection
         return chosen[0] if len(chosen) == 1 and chosen[0].image_id else None
 
+    @property
+    def panels_for_letters(self) -> tuple[Panel, ...]:
+        """The panels that actions on letters are for: those selected, or the one whose letter
+        is selected."""
+        letter = self.view.letter_panel
+        return self.selection or ((letter,) if letter is not None else ())
+
+    @property
+    def movable_letter(self) -> str:
+        """The one panel selected, if it has a letter to move, or ""."""
+        layout, chosen = self.layout_spec, self.panels_for_letters
+        if layout is None or layout.letter_style is LetterStyle.NONE or len(chosen) != 1:
+            return ""
+        return chosen[0].id if chosen[0].lettered else ""
+
     def _on_selection(self) -> None:
         chosen = self.selection
         name = ""
@@ -334,6 +354,16 @@ class LayoutPage(AnnotationTools, QWidget):
         annotations = self.annotations.selection if self.annotations is not None else ()
         if annotations:  # its editor says what is selected
             self.panel.show_annotations([annotation_label(a) for a in annotations])
+            self.state_changed.emit()
+            return
+        lettered = self.view.letter_panel
+        if lettered is not None:
+            try:
+                name = panel_name(self.document, lettered)
+            except KeyError:
+                return
+            self.panel.show_letter(name, lettered.letter_moved)
+            self.view.setAccessibleDescription(f"Letter of {name}")
             self.state_changed.emit()
             return
         text = name or (f"{len(chosen)} panels selected" if chosen else "")
@@ -389,6 +419,22 @@ class LayoutPage(AnnotationTools, QWidget):
         if not ids:
             return False
         return self._run(lambda layout_id: remove_panels(self.document, layout_id, ids))
+
+    def set_lettered(self, panel_ids: Sequence[str], lettered: bool) -> bool:
+        """Give panels a letter, or leave them out."""
+        return self._run(lambda i: letter_panels(self.document, i, panel_ids, lettered))
+
+    def move_letter(self) -> bool:
+        """Select the letter of the panel selected, to move it with the arrow keys."""
+        if not self.view.select_letter(self.movable_letter):
+            return False
+        self.view.setFocus(Qt.FocusReason.OtherFocusReason)
+        return True
+
+    def reset_letters(self) -> bool:
+        """Put the letters of the panels selected back in their corners."""
+        ids = [p.id for p in self.panels_for_letters]
+        return self._run(lambda i: reset_letters(self.document, i, ids))
 
     def align(self, how: Align) -> bool:
         """Line up the selected panels with each other, or the selected annotations (a single
@@ -465,6 +511,13 @@ class LayoutPage(AnnotationTools, QWidget):
             self._fill_annotation_menu(menu, annotation)
             menu.addActions([a[i] for i in COPY_IDS if i in a])
             return menu
+        if self.view.letter_panel is not None:
+            menu.addActions([a[i] for i in ("layout.reset_letter", "layout.letter_panels")])
+            menu.addSeparator()
+            menu.addAction(a["layout.text"])
+            menu.addSeparator()
+            menu.addActions([a[i] for i in COPY_IDS if i in a])
+            return menu
         chosen = self.selection
         if self.selected_image_panel is not None:
             menu.addAction(a["layout.crop_image"])
@@ -484,6 +537,10 @@ class LayoutPage(AnnotationTools, QWidget):
             menu.addAction(a["graph.match_style"])
         if chosen:
             menu.addAction(a["layout.letter_panels"])
+            if len(chosen) == 1:
+                menu.addAction(a["layout.move_letter"])
+            if any(p.letter_moved for p in chosen):
+                menu.addAction(a["layout.reset_letter"])
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
         menu.addSeparator()

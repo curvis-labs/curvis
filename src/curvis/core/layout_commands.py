@@ -224,6 +224,23 @@ def letter_panels(
     )
 
 
+def reset_letters(doc: Document, layout_id: str, panel_ids: Collection[str]) -> Command:
+    """A command that puts letters that were moved back in the corners of their panels."""
+    layout = _layout(doc, layout_id)
+    changed = [
+        replace(p, letter_x=0.0, letter_y=0.0)
+        for p in layout.panels
+        if p.id in panel_ids and p.letter_moved
+    ]
+    if not changed:
+        raise CommandError("Nothing has changed.")
+    what = "letter" if len(changed) == 1 else "letters"
+    return SetLayout(
+        _with_panels(layout, changed),
+        f"Put back the {what} of {_panels_name(doc, changed)} on '{layout.name}'",
+    )
+
+
 # --- annotations -------------------------------------------------------------------------
 
 

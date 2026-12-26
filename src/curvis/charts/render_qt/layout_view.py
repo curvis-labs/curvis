@@ -19,9 +19,13 @@ that into undoable commands. Until it shows the layout again
 - **Keyboard.** Tab goes through the panels and then on to the next widget; the arrow keys
   move by 1 mm (Shift: 10 mm), one undo step for as long as the key is down; Enter formats
   the graph, Delete takes panels off the page, Ctrl+A selects all and Esc none.
+- **Letters** are dragged as panels are, one at a time, and snap to the corner of their panel
+  and to each other. The arrow keys move the one selected by 0.5 mm (Shift: 5 mm), Delete
+  leaves it out, and Enter or a double-click formats the letters. They stay on the page.
 - **Annotations** are over the panels, and picked, moved and edited as those of a graph
-  (:class:`~curvis.charts.render_qt.annotation_editor.AnnotationEditor`). Either panels or
-  annotations are selected, never both. Tab goes on from the last panel to the annotations.
+  (:class:`~curvis.charts.render_qt.annotation_editor.AnnotationEditor`). Either panels, a
+  letter or annotations are selected, never two of these. Tab goes on from the last panel to
+  the annotations.
 - **Images** are drawn by :class:`~curvis.charts.render_qt.image_pictures.ImagePictures`.
   They keep their proportions, so they have handles at the corners only, and Enter or a
   double-click asks to crop them.
@@ -73,6 +77,7 @@ from curvis.charts.arrange import (
     moved,
     reading_order,
     resized,
+    snap_letter,
     snap_move,
     snap_resize,
     touched,
@@ -80,8 +85,16 @@ from curvis.charts.arrange import (
 from curvis.charts.axes import LetterCorner
 from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
+from curvis.charts.fonts import chart_font_info
 from curvis.charts.layout import LayoutSpec, Panel
-from curvis.charts.page import PT_PER_MM, letter_corners, letter_lines, page_frame, page_spec
+from curvis.charts.page import (
+    PT_PER_MM,
+    letter_corners,
+    letter_lines,
+    page_frame,
+    page_spec,
+    placed_letters,
+)
 from curvis.charts.render_qt.annotation_editor import (
     AnnotationEditor,
     AnnotationMarker,
@@ -108,6 +121,10 @@ DRAG_PX = 3.0
 """The pointer moves at least this far before a press becomes a drag."""
 STEP_MM, BIG_STEP_MM = 1.0, 10.0
 """How far an arrow key moves panels, without and with Shift."""
+LETTER_STEP_MM, BIG_LETTER_STEP_MM = 0.5, 5.0
+"""How far an arrow key moves a letter, without and with Shift."""
+MOVE_LETTER = "Move the letter of"
+"""How a panel was changed whose letter was moved."""
 REZOOM_MS = 120
 """Graphs are drawn again for a new size of the window when it has not changed this long."""
 EMPTY_PAGE = "Drag graphs here from the list, or pick one there and press Enter."
@@ -168,6 +185,8 @@ class _Drag:
     """What stays selected while the rectangle is drawn."""
     clicked: str = ""
     """The panel to select alone if the pointer does not move."""
+    letter: bool = False
+    """The letter of the one panel is moved, not the panel."""
     moving: bool = False
 
 
@@ -201,9 +220,13 @@ class LayoutView(QWidget):
 
     selection_changed = Signal()
     changed = Signal(object, str)
-    """(panels, "Move" or "Resize"): the panels with their ids were changed."""
+    """(panels, "Move", "Resize" or "Move the letter of"): the panels with their ids were
+    changed."""
     remove_requested = Signal(object)
     """(ids of panels)"""
+    letter_removed = Signal(str)
+    """(id of the panel): its letter is to be left out."""
+    letter_format_requested = Signal()
     dropped = Signal(str, float, float)
     """(id, x, y): a graph or an image was dropped with its corner here, in mm."""
     files_dropped = Signal(object, float, float)
@@ -249,6 +272,8 @@ class LayoutView(QWidget):
         self._preview: dict[str, Panel] = {}
         """Panels as the user has just left them."""
         self._selected: frozenset[str] = frozenset()
+        self._letter = ""
+        """The panel whose letter is selected."""
         self._drawings: dict[str, _Drawing] = {}
         self._queue: list[str] = []
         self._unsettled: list[str] = []
@@ -294,10 +319,11 @@ class LayoutView(QWidget):
         self.show_values(self._values)
         self.refresh()
         kept = frozenset() if other else self._selected & ids
-        if kept != self._selected:
-            self._selected = kept
+        letter = self._letter if not other and self._letter in self._letters() else ""
+        if (kept, letter) != (self._selected, self._letter):
+            self._selected, self._letter = kept, letter
             self.selection_changed.emit()
-        elif kept:
+        elif kept or letter:
             self.selection_changed.emit()  # their places can be others
         self.update()
 
@@ -380,14 +406,32 @@ class LayoutView(QWidget):
 
     def select(self, panel_ids: Collection[str]) -> None:
         ids = frozenset(panel_ids) & {p.id for p in self.panels}
-        if ids == self._selected:
+        if ids == self._selected and not self._letter:
             return
         self._finish_nudge()
-        self._selected = ids
+        self._selected, self._letter = ids, ""
         if ids and self.annotations is not None:
             self.annotations.select("")
         self.selection_changed.emit()
         self.update()
+
+    @property
+    def letter_panel(self) -> Panel | None:
+        """The panel whose letter is selected."""
+        return next((p for p in self.panels if p.id == self._letter), None)
+
+    def select_letter(self, panel_id: str) -> bool:
+        """Select the letter of a panel, to move it. False if it has none."""
+        if panel_id not in self._letters():
+            return False
+        if panel_id != self._letter:
+            self._finish_nudge()
+            self._selected, self._letter = frozenset(), panel_id
+            if self.annotations is not None:
+                self.annotations.select("")
+            self.selection_changed.emit()
+            self.update()
+        return True
 
     def _on_annotation_selected(self) -> None:
         if self.annotations is not None and self.annotations.selection:
@@ -474,6 +518,61 @@ class LayoutView(QWidget):
         if line.align.share:
             x -= line.align.share * place_line(line.runs, fonts.measure)[1] * fonts.em
         fonts.draw(painter, line.runs, x, line.y * scale)
+
+    # --- the letters ---------------------------------------------------------------------
+
+    def _letters(self) -> dict[str, TextLine]:
+        """The letters as they are shown, by the id of their panel."""
+        if self.layout_ is None:
+            return {}
+        return placed_letters(replace(self.layout_, panels=self.panels))
+
+    def _letter_box(self, line: TextLine) -> Box:
+        """The room of a letter on the page, in mm."""
+        assert self.layout_ is not None
+        font, size = chart_font_info(self.layout_.font), line.size / PT_PER_MM
+        left, base = line.x / PT_PER_MM, line.y / PT_PER_MM
+        width = place_line(line.runs, self._fonts(line.size).measure)[1] * size
+        return Box(left, base - font.ascent_em * size, left + width, base + font.descent_em * size)
+
+    def letter_box(self, panel_id: str) -> Box | None:
+        """The room of the letter of a panel on the page, in mm (None: it has none)."""
+        line = self._letters().get(panel_id)
+        return self._letter_box(line) if line is not None else None
+
+    def letter_at(self, position: QPointF) -> str:
+        """The panel whose letter is at ``position``, or ""."""
+        if not self.page_rect().contains(position):
+            return ""
+        point = self.to_page(position)
+        found = [i for i, line in self._letters().items() if self._letter_box(line).contains(point)]
+        return found[-1] if found else ""
+
+    def _with_letter_at(self, panel: Panel, x: float, y: float) -> Panel:
+        """``panel`` with the corner of its letter at ``x``, ``y`` mm on the page, or as near
+        to it as the letter can be without leaving the page."""
+        box, (width, height) = self.letter_box(panel.id), self._page_size()
+        if box is not None:
+            x = max(0.0, min(x, width - box.width))
+            y = max(0.0, min(y, height - box.height))
+        return replace(panel, letter_x=x - panel.x, letter_y=y - panel.y)
+
+    def _move_letter_to(self, panel: Panel, dx: float, dy: float) -> None:
+        x, y = panel.x + panel.letter_x + dx, panel.y + panel.letter_y + dy
+        others = [
+            (p.x + p.letter_x, p.y + p.letter_y)
+            for p in self.panels
+            if p.id != panel.id and p.id in self._letters()
+        ]
+        snap = snap_letter((x, y), panel, others, SNAP_PX / self.zoom)
+        new = self._with_letter_at(panel, x + snap.dx, y + snap.dy)
+        # No line for a place that the edge of the page keeps the letter from.
+        self._snap = replace(
+            snap,
+            x_guides=snap.x_guides if abs(new.x + new.letter_x - x - snap.dx) < 1e-6 else (),
+            y_guides=snap.y_guides if abs(new.y + new.letter_y - y - snap.dy) < 1e-6 else (),
+        )
+        self._show([new])
 
     # --- panels at a place ---------------------------------------------------------------
 
@@ -671,6 +770,9 @@ class LayoutView(QWidget):
             painter.setBrush(self.palette().color(QPalette.ColorRole.Base))
             for _handle, rect in self._handle_rects(chosen[0]):
                 painter.drawRect(rect)
+        letter = self.letter_box(self._letter) if self._letter else None
+        if letter is not None:
+            painter.drawRect(self.rect_of(letter))
         faint = QColor(highlight)
         faint.setAlphaF(0.12)
         painter.setBrush(faint)
@@ -702,6 +804,11 @@ class LayoutView(QWidget):
         if handle is not None:
             self._drag = _Drag(at, self.selection, handle)
             return
+        if not add and self.select_letter(self.letter_at(at)):
+            panel = self.letter_panel
+            assert panel is not None
+            self._drag = _Drag(at, (panel,), letter=True)
+            return
         panel = self.panel_at(at)
         if panel is None:
             kept = self._selected if add else frozenset()
@@ -731,6 +838,8 @@ class LayoutView(QWidget):
         if not drag.panels:
             self._band = Box.around([self.to_page(drag.start), self.to_page(event.position())])
             self.select(drag.kept | {p.id for p in touched(self.panels, self._band)})
+        elif drag.letter:
+            self._move_letter_to(drag.panels[0], by.x() / self.zoom, by.y() / self.zoom)
         elif drag.handle is None:
             self._move_to(drag.panels, by.x() / self.zoom, by.y() / self.zoom)
         else:
@@ -748,13 +857,20 @@ class LayoutView(QWidget):
             if drag.clicked:
                 self.select([drag.clicked])
         elif drag.panels:
-            self._send(drag.panels, "Move" if drag.handle is None else "Resize")
+            if drag.letter:
+                self._send(drag.panels, MOVE_LETTER)
+            else:
+                self._send(drag.panels, "Move" if drag.handle is None else "Resize")
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt API)
-        panel = self.panel_at(event.position())
-        if event.button() != Qt.MouseButton.LeftButton or panel is None:
+        if event.button() != Qt.MouseButton.LeftButton or self.annotations is None:
             return
-        if self.annotations is None:
+        if self.letter_at(event.position()):
+            self._drag = None
+            self.letter_format_requested.emit()
+            return
+        panel = self.panel_at(event.position())
+        if panel is None:
             return
         self._drag = None
         self.select([panel.id])
@@ -780,6 +896,9 @@ class LayoutView(QWidget):
             if editor.select_at(QPointF(event.pos())) is not None:
                 self.menu_requested.emit(event.globalPos())
                 return
+            if self.select_letter(self.letter_at(QPointF(event.pos()))):
+                self.menu_requested.emit(event.globalPos())
+                return
             panel = self.panel_at(QPointF(event.pos()))
             if panel is None:
                 self.select([])
@@ -788,7 +907,9 @@ class LayoutView(QWidget):
             self.menu_requested.emit(event.globalPos())
             return
         chosen, frame = self.selection, self.page_frame()
-        rect = self.rect_of(around(chosen)) if chosen else self.page_rect()
+        letter = self.letter_box(self._letter) if self._letter else None
+        box = around(chosen) if chosen else letter
+        rect = self.rect_of(box) if box is not None else self.page_rect()
         if editor.selected is not None and frame is not None:
             points = [self.from_page(p) for p in frame.points(editor.selected)]
             rect = QRectF(points[0], points[-1])
@@ -800,6 +921,8 @@ class LayoutView(QWidget):
         handle = self.handle_at(position)
         if handle is not None:
             self.setCursor(_CURSORS[handle])
+        elif self.letter_at(position):
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
         elif self.panel_at(position) is not None:
             self.setCursor(Qt.CursorShape.SizeAllCursor)
         else:
@@ -874,10 +997,10 @@ class LayoutView(QWidget):
             return False
         key = Qt.Key(event.key())
         if key == Qt.Key.Key_Escape:
-            return self._drag is not None or bool(self._selected)
+            return self._drag is not None or bool(self._selected or self._letter)
         if key in _ENTER:
-            return len(self._selected) == 1
-        return bool(self._selected) and (key in _ARROWS or key in _DELETE)
+            return len(self._selected) == 1 or bool(self._letter)
+        return bool(self._selected or self._letter) and (key in _ARROWS or key in _DELETE)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
         if not self._wants(event):
@@ -889,6 +1012,8 @@ class LayoutView(QWidget):
         elif key == Qt.Key.Key_Escape:
             if not self.cancel():
                 self.select([])
+        elif self._letter:
+            self._letter_key(key, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
         elif key in _ENTER:
             self._finish_nudge()
             panel = self.selection[0]
@@ -907,6 +1032,25 @@ class LayoutView(QWidget):
             self._nudge = (start, x + dx * step, y + dy * step)
             self._show(moved(start, *self._nudge[1:]))
 
+    def _letter_key(self, key: Qt.Key, shift: bool) -> None:
+        """What Enter, Delete and the arrow keys do with the letter selected."""
+        panel = self.letter_panel
+        if panel is None:
+            return
+        if key in _ENTER:
+            self._finish_nudge()
+            self.letter_format_requested.emit()
+        elif key in _DELETE:
+            self._finish_nudge()
+            self.letter_removed.emit(panel.id)
+        else:
+            step = BIG_LETTER_STEP_MM if shift else LETTER_STEP_MM
+            dx, dy = _ARROWS[key]
+            if self._nudge is None:
+                self._nudge = ((panel,), 0.0, 0.0)
+            x, y = panel.x + panel.letter_x, panel.y + panel.letter_y
+            self._show([self._with_letter_at(panel, x + dx * step, y + dy * step)])
+
     def keyReleaseEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
         if not event.isAutoRepeat():
             self._finish_nudge()
@@ -915,7 +1059,7 @@ class LayoutView(QWidget):
     def _finish_nudge(self) -> None:
         nudge, self._nudge = self._nudge, None
         if nudge is not None:
-            self._send(nudge[0], "Move")
+            self._send(nudge[0], MOVE_LETTER if self._letter else "Move")
 
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt API)
         super().focusInEvent(event)
@@ -938,7 +1082,8 @@ class LayoutView(QWidget):
 
     def _chosen_ids(self) -> list[str]:
         editor = self.annotations
-        chosen = [p.id for p in reading_order(self.panels) if p.id in self._selected]
+        held = self._selected | {self._letter}  # Tab goes on from the panel of a letter
+        chosen = [p.id for p in reading_order(self.panels) if p.id in held]
         return chosen or ([a.id for a in editor.selection] if editor is not None else [])
 
     def _step(self, by: int) -> bool:

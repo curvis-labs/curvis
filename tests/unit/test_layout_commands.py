@@ -29,6 +29,7 @@ from curvis.core import (
     remove_layout,
     remove_panels,
     rename_layout,
+    reset_letters,
     set_layout_annotations,
     set_panels,
 )
@@ -201,6 +202,25 @@ def test_panels_are_left_out_of_the_letters() -> None:
     assert [p.lettered for p in doc.layouts[0].panels] == [False, False, True, True]
     with pytest.raises(CommandError):
         letter_panels(doc, layout.id, ids, False)
+
+
+def test_a_moved_letter_goes_with_its_panel_and_back() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    first, second = layout.panels[:2]
+    away = replace(first, letter_x=-3.0, letter_y=1.5)
+    move = set_panels(doc, layout.id, (away,), "Move the letter of")
+    assert move.summary.startswith("Move the letter of '")
+    check_undo(doc, move)
+    check_undo(doc, set_panels(doc, layout.id, (replace(away, x=20.0),), "Move"))
+    panel = doc.layouts[0].panels[0]
+    assert panel.x == 20 and (panel.letter_x, panel.letter_y) == (-3, 1.5)
+    back = reset_letters(doc, layout.id, (first.id, second.id))
+    assert back.summary.startswith("Put back the letter of '")
+    check_undo(doc, back)
+    assert doc.layouts[0].panels == (replace(first, x=20.0), *layout.panels[1:])
+    with pytest.raises(CommandError):
+        reset_letters(doc, layout.id, (first.id,))
 
 
 def test_layouts_that_use_values_of_an_analysis() -> None:

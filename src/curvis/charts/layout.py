@@ -136,7 +136,16 @@ class Panel:
     """The image it shows in place of a graph."""
     crop: Crop = FULL
     """The part of the image that is shown. The panel has its proportions."""
+    letter_x: float = 0.0
+    """How far the letter was moved from the upper left corner of the panel, in mm. It goes
+    where the panel goes."""
+    letter_y: float = 0.0
     id: str = field(default_factory=new_id)
+
+    @property
+    def letter_moved(self) -> bool:
+        """Whether the letter was moved out of its corner."""
+        return (self.letter_x, self.letter_y) != (0.0, 0.0)
 
     @property
     def min_side(self) -> float:
@@ -260,6 +269,8 @@ def panel_problem(panel: Panel) -> str | None:
     """Why ``panel`` is not valid, or None."""
     if not all(math.isfinite(v) and abs(v) <= FAR_MM for v in (panel.x, panel.y)):
         return "a panel is too far from the page"
+    if not all(math.isfinite(v) and abs(v) <= FAR_MM for v in (panel.letter_x, panel.letter_y)):
+        return "a letter is too far from its panel"
     if bool(panel.graph_id) == bool(panel.image_id):
         return "a panel shows a graph or an image"
     least, slack = panel.min_side, 1e-6
@@ -318,6 +329,8 @@ def layout_to_json(layout: LayoutSpec) -> dict[str, Any]:
                 "width": p.width,
                 "height": p.height,
                 "lettered": p.lettered,
+                "letter_x": p.letter_x,
+                "letter_y": p.letter_y,
             }
             for p in layout.panels
         ],
@@ -364,5 +377,7 @@ def _panel_from_json(data: Any) -> Panel:
         lettered=_bool(obj.get("lettered"), "panel lettered"),
         image_id=_str(obj.get("image_id"), "panel image_id"),
         crop=crop_from_json(obj.get("crop")),
+        letter_x=_num(obj.get("letter_x"), "panel letter_x"),
+        letter_y=_num(obj.get("letter_y"), "panel letter_y"),
         id=_str(obj.get("id"), "panel id"),
     )

@@ -15,12 +15,14 @@ from curvis.charts.arrange import (
     GAP_MM,
     Direction,
     Place,
+    Snap,
     aligned,
     around,
     distributed,
     free_place,
     letters,
     resized,
+    snap_letter,
     snap_move,
     snap_resize,
     touched,
@@ -222,6 +224,16 @@ def test_snap_to_the_page_and_other_panels() -> None:
     assert snap_move(place(60, 45), [other], PAGE, 2) == snap_move(place(60, 45), [], PAGE, 2)
     middle = snap_move(place(71, 46), [], PAGE, 2)
     assert (middle.dx, middle.dy) == (-1, -1) and middle.x_guides == (90.0,)
+
+
+def test_a_letter_snaps_to_its_corner_and_to_other_letters() -> None:
+    own = panel(50, 40)
+    back = snap_letter((51, 39), own, [(0, 0)], 2)
+    assert (back.dx, back.dy) == (-1, 1)
+    assert (back.x_guides, back.y_guides) == ((50.0,), (40.0,))
+    beside = snap_letter((45, 1), own, [(0, 0), (100, 0)], 2)  # level with the others
+    assert (beside.dx, beside.dy) == (0, -1) and beside.x_guides == ()
+    assert snap_letter((45, 30), own, [(0, 0)], 2) == Snap()
 
 
 def test_axis_lines_snap_to_axis_lines() -> None:
