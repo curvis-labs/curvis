@@ -90,6 +90,7 @@ from curvis.core.layout_commands import (
     remove_layout,
     remove_panels,
     rename_layout,
+    reset_letters,
     set_layout_annotations,
     set_panels,
 )
@@ -211,6 +212,7 @@ __all__ = [
     "rename_graph",
     "rename_layout",
     "rename_style",
+    "reset_letters",
     "save_style",
     "set_annotation",
     "set_annotations",

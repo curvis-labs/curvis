@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 36
+    assert data["schema_version"] == SCHEMA_VERSION == 37
     assert set(data["document"]) == {
         "id",
         "name",
@@ -400,7 +400,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 36
+    assert SCHEMA_VERSION == 37
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1544,3 +1544,33 @@ def test_other_projects_round_trip_and_version_35_has_none(tmp_path: Path) -> No
     _rewrite(path, to_v35)
     old = load(path)
     assert old.linked == [] and old.graphs == document.graphs
+
+
+def test_moved_letters_round_trip_and_version_36_has_none(tmp_path: Path) -> None:
+    """Format 37 stores how far the letter of a panel was moved from its corner."""
+    from curvis.charts.layout import LayoutSpec, Panel
+
+    path = tmp_path / "v36.cvp"
+    document = _graph_document()
+    panel = Panel(document.graphs[0].id, 10.0, 5.0, 80.0, 40.0, letter_x=-4.5, letter_y=2.25)
+    document.layouts = [LayoutSpec("Figure 1", panels=(panel,))]
+    save(document, path)
+    assert load(path).layouts == document.layouts
+
+    def far(data: dict[str, Any]) -> None:
+        data["document"]["layouts"][0]["panels"][0]["letter_x"] = 1e9
+
+    damaged = tmp_path / "damaged.cvp"
+    save(document, damaged)
+    _rewrite(damaged, far)
+    with pytest.raises(CorruptProjectError, match="too far from its panel"):
+        load(damaged)
+
+    def to_v36(data: dict[str, Any]) -> None:
+        data["schema_version"] = 36
+        for key in ("letter_x", "letter_y"):
+            del data["document"]["layouts"][0]["panels"][0][key]
+
+    _rewrite(path, to_v36)
+    [layout] = load(path).layouts
+    assert layout.panels == (dataclasses.replace(panel, letter_x=0.0, letter_y=0.0),)

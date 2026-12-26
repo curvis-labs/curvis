@@ -116,7 +116,7 @@ def test_the_shortcut_copies_what_is_shown(
     assert copied == ["graph", "layout"]
 
 
-@pytest.mark.parametrize("place", ["page", "panel", "image", "annotation"])
+@pytest.mark.parametrize("place", ["page", "panel", "image", "letter", "annotation"])
 def test_a_right_click_anywhere_on_the_page_offers_them(
     qtbot: QtBot,
     annotated: DocumentTab,
@@ -137,7 +137,8 @@ def test_a_right_click_anywhere_on_the_page_offers_them(
     places = {
         "page": (89, 59),
         "panel": (40, 30),
-        "image": (image.x + 2, image.y + 2),
+        "image": ((image.x + image.right) / 2, (image.y + image.bottom) / 2),
+        "letter": (image.x + 2, image.y + 2),
         "annotation": (35, 105),  # the middle of the arrow
     }
     pos = at(page.view, *places[place])
@@ -150,6 +151,7 @@ def test_a_right_click_anywhere_on_the_page_offers_them(
         "page": "layout.page_setup",
         "panel": "graph.format",
         "image": "layout.crop_image",
+        "letter": "layout.reset_letter",
     }
     if place in first:
         assert names[0] == first[place]

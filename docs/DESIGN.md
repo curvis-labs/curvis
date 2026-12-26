@@ -540,6 +540,11 @@ are disabled with a reason.
   (side panel and right-click menu) leaves a panel out, and the next one gets its letter.
   The Y axis of a graph stays 2 pt away from its letter: the plot shrinks at its top, only as
   much as needed. Images fill their panel, under the letter.
+  A letter is dragged by itself (open hand over it) and snaps as panels do. Selected, it has
+  the 1.5 px outline without handles, and the side panel says “Letter of …” and how to move it.
+  The arrow keys move it by 0.5 mm, with Shift 5 mm; Delete leaves it out, and Enter or a
+  double-click opens *Letters and annotations*. *Move letter* (right-click menu of a panel)
+  selects it, and *Put letter back* is there once it was moved.
 - **Annotations** are drawn over the panels and edited as on a graph (section 7), always
   anchored to the page. Panels and annotations are never selected together. Lines and bands at
   axis values are disabled with a reason: they belong to a graph.

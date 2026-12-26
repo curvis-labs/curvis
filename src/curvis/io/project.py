@@ -67,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -619,6 +619,21 @@ def _linked_projects(data: dict[str, Any]) -> dict[str, Any]:
     document = data.get("document")
     if isinstance(document, dict):
         document.setdefault("linked", [])
+    return data
+
+
+@register_migration(36)
+def _moved_letters(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 37 stores how far the letter of a panel was moved (``letter_x``,
+    ``letter_y``). In a format-36 project every letter is in the corner of its panel."""
+    document = data.get("document")
+    layouts = document.get("layouts") if isinstance(document, dict) else None
+    for layout in layouts if isinstance(layouts, list) else []:
+        panels = layout.get("panels") if isinstance(layout, dict) else None
+        for panel in panels if isinstance(panels, list) else []:
+            if isinstance(panel, dict):
+                panel.setdefault("letter_x", 0.0)
+                panel.setdefault("letter_y", 0.0)
     return data
 
 

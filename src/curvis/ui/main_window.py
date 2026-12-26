@@ -191,6 +191,8 @@ ALIGN_ACTIONS = {
 NOTHING_TO_ALIGN = "Select an annotation on the graph first"
 TWO_PANELS = "Select two or more panels to align"
 NO_LETTERS = "The letters of this layout are off"
+ONE_LETTER = "Select one panel with a letter first"
+LETTER_IN_PLACE = "The letter is in the corner of its panel"
 ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
@@ -1005,6 +1007,18 @@ class MainWindow(QMainWindow):
             category="Layout",
         )
         letter.setCheckable(True)
+        r.register(
+            "layout.move_letter",
+            "Mo&ve letter",
+            self._tab_call(DocumentTab.move_letter),
+            category="Layout",
+        )
+        r.register(
+            "layout.reset_letter",
+            "Put letter &back",
+            self._tab_call(DocumentTab.reset_letters),
+            category="Layout",
+        )
         letters = r.register(
             "layout.letters",
             "&Letters",
@@ -1065,6 +1079,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
+        menu.addActions([a("layout.move_letter"), a("layout.reset_letter")])
         menu.addAction(a("layout.remove_panels"))
         menu.addSeparator()
         menu.addAction(a("layout.copy"))
@@ -2028,10 +2043,14 @@ class MainWindow(QMainWindow):
             states[action_id] = (layout is not None, NO_LAYOUT)
             a(action_id).setChecked(layout is not None and layout.letter_style is style)
         off = layout is not None and layout.letter_style is LetterStyle.NONE
-        states["layout.letter_panels"] = (chosen > 0 and not off, NO_LETTERS if off else NO_PANEL)
+        lettered, movable, moved = tab.letter_states if tab is not None else (0, False, False)
+        states["layout.letter_panels"] = (lettered > 0 and not off, NO_LETTERS if off else NO_PANEL)
+        states["layout.move_letter"] = (movable, NO_LETTERS if off else ONE_LETTER)
+        put_back = LETTER_IN_PLACE if lettered else NO_PANEL
+        states["layout.reset_letter"] = (moved and not off, NO_LETTERS if off else put_back)
         a("layout.letter_panels").setChecked(tab is not None and tab.panels_lettered)
         a("layout.letter_panels").setText(
-            "&Letter the panels" if chosen > 1 else "&Letter the panel"
+            "&Letter the panels" if lettered > 1 else "&Letter the panel"
         )
         if tab is not None and layout is not None:
             annotated = tab.selected_layout_annotations
