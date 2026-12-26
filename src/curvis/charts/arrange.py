@@ -187,6 +187,20 @@ def snap_move(
     return Snap(dx, dy, x_guides, y_guides)
 
 
+def snap_letter(
+    letter: tuple[float, float],
+    panel: Panel,
+    others: Iterable[tuple[float, float]],
+    reach: float,
+) -> Snap:
+    """How the letter of ``panel``, whose upper left corner is dragged to ``letter`` on the
+    page, snaps to the corner of its panel and in line with the ``others``."""
+    corners = [(panel.x, panel.y), *others]
+    dx, x_guides = _snap([(letter[0], x) for x, _y in corners], reach)
+    dy, y_guides = _snap([(letter[1], y) for _x, y in corners], reach)
+    return Snap(dx, dy, x_guides, y_guides)
+
+
 def snap_resize(
     resized: Place,
     handle: Handle,

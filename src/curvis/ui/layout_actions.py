@@ -22,7 +22,6 @@ from curvis.core import (
     add_layout,
     change_layout,
     import_images,
-    letter_panels,
     new_layout_name,
     remove_image,
     remove_layout,
@@ -146,6 +145,7 @@ class LayoutActions:
             page.hint.connect(self.message)
             page.state_changed.connect(self.state_changed)
             page.annotation_format_requested.connect(self.format_layout_text)
+            page.letter_format_requested.connect(lambda: self.format_layout_text())
             page.crop_requested.connect(lambda _panel_id: self.crop_image())
             page.delete_image_requested.connect(self.delete_image)
             page.delete_copy_requested.connect(self.delete_copied_graph)
@@ -273,18 +273,33 @@ class LayoutActions:
     def panels_lettered(self) -> bool:
         """Whether all the panels selected have a letter."""
         page = self.layout_page if self._layout_id is not None else None
-        chosen = page.selection if page is not None else ()
+        chosen = page.panels_for_letters if page is not None else ()
         return bool(chosen) and all(p.lettered for p in chosen)
 
     def toggle_letters(self) -> bool:
         """Give the panels selected a letter, or leave them out if they all have one."""
         page = self.layout_page
-        if self._layout_id is None or page is None or not page.selection:
+        if self._layout_id is None or page is None or not page.panels_for_letters:
             return False
-        ids = [p.id for p in page.selection]
-        return self._execute(
-            letter_panels(self.document, self._layout_id, ids, not self.panels_lettered)
-        )
+        return page.set_lettered([p.id for p in page.panels_for_letters], not self.panels_lettered)
+
+    @property
+    def letter_states(self) -> tuple[int, bool, bool]:
+        """How many panels the actions on letters are for, whether there is one letter to
+        move, and whether any was moved."""
+        page = self.layout_page if self._layout_id is not None else None
+        if page is None:
+            return 0, False, False
+        chosen = page.panels_for_letters
+        return len(chosen), bool(page.movable_letter), any(p.letter_moved for p in chosen)
+
+    def move_letter(self) -> bool:
+        """Select the letter of the panel selected, to move it with the arrow keys."""
+        return self.layout_page is not None and self.layout_page.move_letter()
+
+    def reset_letters(self) -> bool:
+        """Put the letters of the panels selected back in their corners."""
+        return self.layout_page is not None and self.layout_page.reset_letters()
 
     @property
     def selected_layout_annotations(self) -> int:

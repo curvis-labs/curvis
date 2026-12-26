@@ -95,6 +95,8 @@ NO_MATCH = "No graph or image has this name."
 IMAGES = "Images"
 """The heading over the images."""
 ONE_ANNOTATION = "Drag it or use the arrow keys to move it. Double-click it to change it."
+ONE_LETTER = "Drag it or use the arrow keys to move it."
+LETTER_MOVED = "To put it back in the corner of its panel, right-click it."
 ANNOTATIONS = "Drag them or use the arrow keys to move them. Right-click them to line them up."
 NOTHING_SELECTED = (
     "Click a panel to set its place and size. Shift+click, or drag over the empty page, "
@@ -701,6 +703,12 @@ class LayoutPanel(QWidget):
         one = len(names) == 1
         self.title.setText(names[0] if one else f"{len(names)} annotations selected")
         self.hint.setText(ONE_ANNOTATION if one else ANNOTATIONS)
+
+    def show_letter(self, name: str, moved: bool) -> None:
+        """Say that the letter of the panel called ``name`` is selected in place of panels."""
+        self.show_selection(())
+        self.title.setText(f"Letter of {name}")
+        self.hint.setText(f"{ONE_LETTER} {LETTER_MOVED}" if moved else ONE_LETTER)
 
     def show_note(self, text: str) -> None:
         """Say ``text`` under the panel ("": nothing)."""

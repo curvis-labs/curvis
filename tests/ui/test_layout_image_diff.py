@@ -10,10 +10,11 @@ import pytest
 from PIL import Image
 from PySide6.QtWidgets import QApplication
 
+from curvis.charts.images import MM_PER_INCH
 from curvis.charts.layout import LetterStyle, Panel
 from curvis.charts.render_mpl.layout_export import LayoutContent
 from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
-from tests.ui.layout_diff import IMAGE_COLORS, exported, layout_content, screen
+from tests.ui.layout_diff import DPI, IMAGE_COLORS, exported, layout_content, screen
 from tests.ui.test_image_diff import FAILED, PLOT_THRESHOLD
 
 GRAPHS_THRESHOLD = 0.05
@@ -99,6 +100,25 @@ def test_an_exported_layout_matches_the_screen(
         shown.save(FAILED / f"layout-{name}-screen.png")
         export.save(FAILED / f"layout-{name}-{fmt}.png")
         pytest.fail(report)
+
+
+@pytest.mark.parametrize("fmt", ["png", "svg", "pdf"])
+def test_a_moved_letter_is_exported_where_the_screen_shows_it(
+    fmt: str, qapp: QApplication, tmp_path: Path
+) -> None:
+    content = layout_content()
+    *others, gel = content.layout.panels
+    moved = replace(gel, letter_x=150.0, letter_y=20.0)  # where the page is empty
+    content = replace(content, layout=replace(content.layout, panels=(*others, moved)))
+    scale = DPI / MM_PER_INCH
+    area = tuple(round(v * scale) for v in (155, 143, 175, 155))
+    boxes = []
+    for picture in (screen(content), exported(content, fmt, tmp_path)):
+        dark = picture.crop(area).convert("L").point(lambda v: 255 if v < 128 else 0)
+        box = dark.getbbox()
+        assert box is not None
+        boxes.append(box)
+    assert boxes[0] == pytest.approx(boxes[1], abs=2)
 
 
 def test_a_tiff_has_the_pixels_of_a_png(tmp_path: Path) -> None:
