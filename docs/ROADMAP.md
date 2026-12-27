@@ -10,7 +10,12 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 8 Statistics catch-up | 1.5.0 | 8.1–8.8 | New tests match R; excluded values work everywhere |
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
 | 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
-| Later | — | backlog | Not scheduled yet |
+| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6 | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
+| 12 Counts, outliers and many comparisons | 1.9.0 | 12.1–12.5 | New tests match R; outliers can be found, excluded and traced |
+| 13 Mixed models and nested designs | 1.10.0 | 13.1–13.4 | Missing repeated measures and nested designs match R |
+| 14 Signals, reports and scripting | 1.11.0 | 14.1–14.7 | A usable methods paragraph and report; a script reproduces a figure |
+
+Phases 7–10 are released, as 1.4.0 to 1.7.0. Phases 11–14 were planned on Dec 27, 2026 from the backlog, with the exports of steps 11.1 and 14.4 added the same day. Phases 11 and 12 do not depend on each other and can be swapped; phase 13 stands alone; the methods text and report in phase 14 are best written after 12 and 13.
 
 ## Rules for every phase
 
@@ -493,16 +498,350 @@ A new document type that puts several graphs on one page for a figure.
 
 ---
 
+## Phase 11 — Data export, repeat experiments and plates (1.8.0)
+
+Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now take one experiment from raw data to a finished figure; this phase makes the second one quick, and lets plate assays start from the reader's file. It starts with getting tables and results out of Curvis, which until now can only be copied.
+
+### Step 11.1 — Export to Excel and CSV
+
+- **Excel workbook (.xlsx)** of a project: a sheet per table, a sheet per analysis with its settings and results, and the graphs as pictures. Checkboxes leave out tables, results or graphs.
+- **CSV**: one file per table.
+- Numbers are written at full precision, headers use the full column names, and calculated columns are written as their values.
+- These are exports. `.cvp` stays the only format a project is saved in, since the other files cannot hold live analyses and graph formatting. There is no export to Prism.
+
+**Done when**
+- [ ] Exported tables import into Curvis again with the same values (hypothesis test), including missing values, text and names with special characters.
+- [ ] Every number in an analysis sheet equals the one in the Results panel, for every analysis.
+- [ ] Sheet names that Excel does not allow, or that occur twice, are changed safely; text that starts with "=" stays text.
+- [ ] A speed target for exporting 100,000 rows is agreed and added to `tests/bench`; the window does not freeze.
+
+**Decided (Dec 27, 2026)**
+- Excel and CSV come first in this phase. The workbook holds tables, results and graphs, each of which can be left out.
+
+**Decisions to confirm**
+- A library that writes .xlsx is a new dependency and needs your approval (recommendation: `XlsxWriter`, BSD license, no dependencies of its own). `fastexcel`, which Curvis has, is used only for import.
+- How are excluded values shown: kept and marked in Excel, and left empty in CSV (recommended)?
+- CSV with a decimal comma and semicolons as an option?
+
+### Step 11.2 — Reuse an analysis chain *(format change)*
+
+- *Duplicate table* with its calculated columns, analyses and graphs, either with its data or empty, ready for new data.
+- *Apply to another table*: put a table's calculated columns, analyses and graphs on an existing table. Columns are matched by name, then by role and place, and the match is shown before anything is added.
+- Everything that points inside the chain points to the new table: comparisons on graphs, calculated values in annotations (step 10.4b), constants from results (step 10.4c) and user-defined fits.
+
+**Done when**
+- [ ] For every analysis and graph type, a duplicated chain gives the same results as one built by hand on the same data.
+- [ ] A column without a match is reported by name; nothing is silently matched to another column.
+- [ ] The whole action is one undo step.
+
+**Decisions to confirm**
+- Does a chain stay independent after it is copied (recommended), or follow later changes to the original?
+- Is a copy between projects needed now, or a template file that starts a new project?
+- What happens to a project constant that takes its value from the copied analysis: a second constant (recommended), or the same one?
+
+### Step 11.3 — Heat maps *(format change)*
+
+Comes before plates, which are shown as heat maps.
+
+- A new chart variant: rows by columns of a table, or the matrix of a correlation analysis (left open in step 8.4).
+- Sequential and diverging color scales that remain readable with color blindness, a range that is automatic or typed, a color bar with its own title and number format, and optional values in the cells.
+- Empty and excluded cells look different from low values.
+
+**Done when**
+- [ ] Heat maps draw and export the same in both renderers (image-diff test), also on layouts and with Match style.
+- [ ] A 384-cell heat map redraws within the graph redraw target; a target for large ones is agreed and added to `tests/bench`.
+
+**Decisions to confirm**
+- Clustering of rows and columns with dendrograms: leave out for now (recommended)?
+- Scaling per row or column (z-scores): in the graph, or as calculated columns?
+
+### Step 11.4 — Plate layouts *(format change)*
+
+- A 96- or 384-well plate view of a table: each well is a sample, standard, blank or control, or is left out, with a name, a concentration and its replicates.
+- Quick filling: select wells and name them, number replicates, fill a dilution series from a top concentration and a factor.
+- Readings pasted as an 8 × 12 or 16 × 24 grid. The plate gives a normal Curvis table in the shape the curve fits expect, with standards as X and Y and samples as unknowns (step 9.5).
+- Optional subtraction of the mean blank. The raw readings are kept.
+- A layout can be saved and used for the next plate.
+
+**Done when**
+- [ ] An ELISA plate goes from pasted readings to interpolated concentrations, with the same results as the same data typed in a table.
+- [ ] Changing a well's role, or excluding a well, updates the table, the fits and the graphs.
+- [ ] Every action in the plate view can be done from the keyboard.
+
+**Decisions to confirm**
+- Is the plate a document of its own that feeds a table (recommended), or another view of one?
+- 6-, 24- and 48-well plates too?
+- Percent of control and Z′ on the plate, or later?
+
+### Step 11.5 — Plate-reader import
+
+- Read plate data from the CSV and Excel files of plate readers: a grid, or a list with one row per well.
+- Several plates or wavelengths in one file are listed, and the user picks.
+- The layout of step 11.4 is applied to the imported readings.
+
+**Done when**
+- [ ] Real files from each supported reader import correctly and are in the test suite (with your permission, without personal data).
+- [ ] A file in an unknown format opens in the normal import dialog, with a clear message.
+
+**Needs from you:** example files from the readers in your lab. They decide which formats are supported first.
+
+**Decisions to confirm**
+- Kinetic reads (one plate at many times): now, or later?
+
+### Step 11.6 — Release 1.8.0
+
+**Done when**
+- [ ] The user guide covers exports, reusing a table, heat maps and plates; a sample project shows an ELISA plate.
+- [ ] The validation report is regenerated and all benchmarks meet their targets; 1.8.0 is released and offered by the updater.
+
+**Gate for phase 11:** a co-author can open a project's data and results in Excel, and you analyze a second plate from your lab, from the reader's file to the finished graph, without setting anything up again.
+
+---
+
+## Phase 12 — Counts, outliers and many comparisons (1.9.0)
+
+The common tests that Curvis still lacks. Each step stands on its own, so the order within the phase can change.
+
+### Step 12.1 — Contingency tables *(format change)*
+
+- A new kind of table: rows are groups, columns are outcomes, cells are counts. It can also be counted from two Text columns.
+- Chi-square test (with or without Yates' correction), Fisher's exact test, and the chi-square test for trend.
+- For 2 × 2 tables: odds ratio, relative risk and difference between proportions, each with its 95% CI.
+- Bars of counts or of percentages per group. Prism's contingency tables, skipped until now, are imported.
+
+R references: `stats::chisq.test`, `stats::fisher.test`, `stats::prop.trend.test`; for the confidence intervals, candidates are the `contingencytables` package and `DescTools`.
+
+**Done when**
+- [ ] All tests and intervals match R fixtures, including zero cells, empty rows and small expected counts.
+- [ ] Small expected counts give a warning that suggests Fisher's test.
+- [ ] Negative numbers and fractions are refused with a clear message.
+
+**Decisions to confirm**
+- Interval methods. Prism recommends Baptista-Pike for the odds ratio, Koopman for relative risk and Newcombe/Wilson for the difference (recommendation: the same). `fisher.test` gives a different (conditional) odds ratio, so the report must say which one is shown.
+- Fisher's exact test above 2 × 2: exact up to a size limit, or 2 × 2 only?
+- McNemar's test for paired counts: include it?
+
+### Step 12.2 — Outlier detection
+
+- Grubbs' test (one outlier) and ROUT (any number) on columns, and ROUT on the residuals of a curve fit.
+- Outliers are listed, never removed automatically. *Exclude these values* excludes them with the exclusions of step 8.1, in one undo step.
+- The change log records the test, its setting and the values that were excluded.
+
+R references: `outliers::grubbs.test`; for ROUT, `OptimModel::rout_outlier_test` is a candidate, checked against the published method (Motulsky and Brown, 2006) before it is used.
+
+**Done when**
+- [ ] Grubbs matches R fixtures. ROUT matches a reference you have approved, on columns and on 4PL fits.
+- [ ] Too few values, equal values and an outlier in every replicate group are handled with a clear message.
+
+**Decisions to confirm**
+- Default Q for ROUT (recommendation: 1%).
+- If the R package differs from the published method, is a reference script written from the paper enough?
+
+### Step 12.3 — Multiple t tests
+
+- One test per row between two groups: unpaired (Welch by default, or equal variances), paired, or Mann-Whitney.
+- Corrections: false discovery rate (Benjamini-Hochberg; two-stage Benjamini, Krieger and Yekutieli) or family-wise (Holm-Šídák, Bonferroni).
+- A result table with the difference, P value, adjusted P or q value and a mark for discoveries, which can be sorted.
+
+R references: `stats::t.test` and `stats::wilcox.test` per row; `stats::p.adjust` for Benjamini-Hochberg and Bonferroni; `multtest::mt.rawp2adjp` for the two-stage method and Šídák step-down.
+
+**Done when**
+- [ ] Every test and correction matches R fixtures, including rows with missing values, constant rows and n = 2.
+- [ ] A speed target for 10,000 rows is agreed and met in `tests/bench`.
+
+**Decisions to confirm**
+- Default correction (recommendation: two-stage FDR at Q = 1%)?
+
+### Step 12.4 — Volcano plots *(format change)*
+
+- A graph of step 12.3: difference, or log2 ratio, against −log10 P, with threshold lines and colors for up, down and not significant.
+- Row names as labels for chosen points or for the top hits, placed so that they do not overlap.
+
+**Done when**
+- [ ] It draws and exports the same in both renderers (image-diff test) and updates when the analysis reruns.
+- [ ] 10,000 points stay smooth to zoom and pan.
+
+**Decisions to confirm**
+- Are the data already on a log scale? The dialog must ask, since it changes what the X axis means.
+
+### Step 12.5 — Release 1.9.0
+
+**Done when**
+- [ ] The validation report and user guide cover every analysis of this phase; a sample project shows a contingency table and a volcano plot.
+- [ ] All benchmarks meet their targets; 1.9.0 is released and offered by the updater.
+
+**Gate for phase 12:** every new test matches R, and an outlier can be found, excluded and traced in the change log.
+
+---
+
+## Phase 13 — Mixed models and nested designs (1.10.0)
+
+The hardest statistics on this roadmap, so it is a phase of its own. Missing repeated measures and nested designs need the same thing: a linear mixed model fitted by REML with correct degrees of freedom. statsmodels fits mixed models, but does not give Satterthwaite or Kenward-Roger degrees of freedom, so Curvis needs its own.
+
+### Step 13.1 — Mixed-model engine
+
+- REML fits of the designs that steps 13.2 and 13.3 need, not of any model a user can think of.
+- F tests, estimates and comparisons with Kenward-Roger degrees of freedom, and Satterthwaite as an option.
+- No user interface yet.
+
+R references: `lme4::lmer` with `pbkrtest` (Kenward-Roger) and `lmerTest` (Satterthwaite), and `emmeans` for the comparisons. `lmerTest` still has to be added to `renv.lock`.
+
+**Done when**
+- [ ] Estimates, variance components, F, df and P values match R fixtures, balanced and unbalanced.
+- [ ] On complete, balanced data with positive variance components, the results equal the repeated-measures ANOVAs that Curvis already has.
+- [ ] A variance component of zero (a singular fit) is handled and reported.
+
+**Decisions to confirm**
+- Default degrees of freedom (recommendation: Kenward-Roger, Prism's default).
+- REML is iterative, so 1e-8 for P values may not be reachable in both programs. If so, an exception goes through `TOLERANCES.md` with your approval; tolerances are not loosened otherwise.
+
+### Step 13.2 — Repeated measures with missing values *(format change)*
+
+- Repeated-measures one-way and two-way ANOVA offer a mixed model when values are missing, instead of leaving out the whole subject.
+- The comparisons of steps 8.6 and 8.7 work with it.
+- The results name the model that was used, and say what is assumed about the missing values (missing at random).
+
+**Done when**
+- [ ] Both designs match R fixtures with missing values at random places, a missing cell and a subject with one value.
+- [ ] Saved projects keep the results they had; nothing changes to a mixed model by itself.
+
+**Decisions to confirm**
+- With missing values, is the mixed model the default for new analyses (recommended), or only offered?
+- Is a Greenhouse-Geisser type correction needed, as Prism has, and which R reference gives it?
+
+### Step 13.3 — Nested t test and nested one-way ANOVA *(format change)*
+
+For example, several cells measured in each of several animals per treatment: the animals are the sample, not the cells.
+
+- Category groups are the treatments, and the Y columns in them are the subgroups (animals, dishes), so existing tables can be used.
+- The difference between treatments with its 95% CI, comparisons after nested ANOVA, and the variation within and between subgroups.
+- A graph with every value, the mean of each subgroup and the mean of each treatment.
+- Prism's nested tables, skipped until now, are imported.
+- The t test and one-way ANOVA point to the nested test when the table looks nested.
+
+R references: `lme4::lmer` with subgroup as random effect, with `pbkrtest` and `emmeans`; balanced designs are checked against `stats::aov` with an `Error()` term.
+
+**Done when**
+- [ ] Both match R fixtures, with equal and unequal numbers of subgroups and values, and with one value per subgroup.
+- [ ] *About this analysis* explains the table's layout and why pooling all the values is wrong.
+
+### Step 13.4 — Release 1.10.0
+
+**Done when**
+- [ ] The validation report and user guide cover this phase; a sample project shows a nested design.
+- [ ] All benchmarks meet their targets; 1.10.0 is released and offered by the updater.
+
+**Gate for phase 13:** a repeated-measures experiment with missing values and a nested experiment give the same conclusions and numbers as R.
+
+---
+
+## Phase 14 — Signals, reports and scripting (1.11.0)
+
+Three separate topics. The methods text and report come after phases 12 and 13 so that they cover every analysis; scripting comes last so that it opens up a stable set of features.
+
+### Step 14.1 — Smoothing and derivatives *(format change)*
+
+- Smoothing (Savitzky-Golay, moving average) and first and second derivatives of XY data, as an analysis with its curve on the graph.
+- The results can be written to new columns.
+
+R references: `signal::sgolayfilt`; moving averages and derivatives computed in the fixture script.
+
+**Done when**
+- [ ] All methods match R fixtures, including the ends of the curve, missing values and too few points.
+- [ ] Uneven X spacing is handled correctly or refused; it is never treated as even.
+
+### Step 14.2 — Baseline correction and peaks *(format change)*
+
+- Baseline from chosen regions (a line or polynomial), and an automatic baseline.
+- Peak finding with a minimum height, width and prominence: position, height, width at half height and area. It shares its area rules with area under the curve (step 6.2).
+- Peaks can be labelled on the graph.
+
+R references: the `baseline` package for automatic baselines; for peaks, a script of ours, reviewed by you.
+
+**Done when**
+- [ ] Baselines and peaks match the fixtures on clean, noisy and overlapping signals.
+- [ ] The baseline is shown over the raw data before it is subtracted.
+
+**Decisions to confirm**
+- Which signals do you use most (chromatograms, spectra, traces)? They decide the defaults and the automatic baseline method.
+- Is fitting overlapping peaks (several Gaussians) part of this, or later?
+
+### Step 14.3 — Methods paragraph
+
+- *Copy methods text*: a paragraph for a paper, for one analysis, one graph or a whole layout.
+- Built from fixed sentences per analysis and its stored settings: the test and its options, correction, n, excluded values and why, error bars, star thresholds, and the Curvis version. No AI, no network.
+
+**Done when**
+- [ ] Every analysis has a reviewed text, and a test fails when a new analysis has none.
+- [ ] A test changes every option of every analysis and checks that the text says so or that the option is listed as not reported.
+
+**Decisions to confirm**
+- You review the sentences, as you did for *About this analysis*.
+
+### Step 14.4 — PDF and Word report
+
+- *Export report…*: one readable document with the tables, results and graphs of a project, for a supervisor or a lab notebook. Parts can be left out.
+- It includes the calculations, when the project has any: each calculated column with its formula and the constants it uses, and the calculated values in its table.
+- It can include the methods text of step 14.3.
+- Like the exports of step 11.1, it is not a format to save a project in.
+
+**Done when**
+- [ ] The PDF and the Word file have the same content, and every number equals the one in the app.
+- [ ] Every calculated column appears with its formula and the constants it uses; a project without calculations has no empty section.
+- [ ] Long and wide tables break over pages with their headers repeated.
+
+**Decided (Dec 27, 2026)**
+- The report includes the calculations: the formulas of the calculated columns and the constants they use.
+
+**Decisions to confirm**
+- Writing Word files needs a new dependency and your approval (candidate: `python-docx`, MIT license, which brings in `lxml`). PDF should be possible with Qt.
+- Long tables: every row, or the first rows with a note (recommended above a chosen length)?
+
+### Step 14.5 — Python API without the window
+
+- `import curvis`: open a project, change data, run analyses, read results, export graphs and layouts, save.
+- Every change goes through the same commands as the app, so the change log and undo rules hold.
+- A documented, versioned set of functions; the rest stays internal.
+
+**Done when**
+- [ ] A script opens a project, replaces the data, exports the figure and saves, without starting Qt's window, on all three platforms.
+- [ ] Results are identical to those of the app.
+
+**Decisions to confirm**
+- Published on PyPI, or from the repository only?
+
+### Step 14.6 — Python console
+
+- A console panel in the app that uses the API of step 14.5 on the open project. What it changes can be undone.
+- Only what the user types or opens runs. A project file never contains or starts code, and formulas are still parsed, never run as Python.
+
+**Done when**
+- [ ] Long commands do not freeze the window and can be stopped.
+- [ ] A test confirms that opening a project cannot run code.
+
+**Decisions to confirm**
+- Is the console still needed once the API exists? It is the least certain item here: it runs Python inside the app, and CLAUDE.md's rule against `eval` and `exec` needs a written exception.
+- A simple console of our own, or `qtconsole` (a new dependency that also brings in Jupyter packages)?
+
+### Step 14.7 — Release 1.11.0
+
+**Done when**
+- [ ] The validation report and user guide cover this phase, with a page on the Python API.
+- [ ] All benchmarks meet their targets, start-up included; 1.11.0 is released and offered by the updater.
+
+**Gate for phase 14:** a methods paragraph can go into a paper after light editing, and a report shows a project's data, calculations, results and graphs, and a script reproduces a figure of yours from its project file.
+
+---
+
+## Still open from phases 7–10
+
+Small points that are not a phase. They fit in any release.
+
+- **Installer signing** (step 7.2): on hold until people start using Curvis.
+- **Pasting a copied graph** (step 10.1): still to check in LibreOffice on Windows, and on macOS.
+- **Redrawing four large graphs of one table on a layout** (step 10.5): 66–79 ms, over the 50 ms target; accepted for 1.7.0.
+- **AUR package**: waits for an AUR account.
+
 ## Later (backlog, not scheduled)
 
-- **Contingency tables:** chi-square, Fisher's exact test, odds ratio and relative risk (a new kind of table).
-- **Reuse an analysis chain:** apply a table's analyses and graphs to a new table of the same shape (like Prism's Clone).
-- **Mixed-effects models** for repeated measures with missing values.
-- **Nested t test and nested one-way ANOVA.**
-- **Multiple t tests** with FDR correction, and volcano plots.
-- **Outlier detection:** ROUT and Grubbs.
-- **Plate-reader import** with a 96- and 384-well layout editor.
-- **Heat maps.**
-- **Python console** and a headless API for scripting.
-- **Generated methods paragraph** for papers, built from the analyses, the change log and the validation report.
-- **Signal processing** (as in Origin): smoothing, derivatives, baseline correction and peak finding.
+Empty: every item of the backlog of Dec 9, 2026 is now in phases 11–14. New ideas go here first.
