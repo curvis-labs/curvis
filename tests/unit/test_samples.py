@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 from curvis import samples
+from curvis.analysis.anchored import Names, find
 from curvis.analysis.base import Analysis
+from curvis.charts.arrange import letters
 from curvis.charts.spec import ChartFamily, ChartVariant, ErrorBars, PLabel, Scale
 from curvis.core.document import Document
 from curvis.io import project
@@ -15,8 +17,8 @@ from curvis.ui.launcher import SAMPLE_NAMES, SAMPLE_PICTURES
 KEYS = [s.key for s in samples.SAMPLES]
 
 
-def run(document: Document) -> object:
-    analysis: Analysis = document.analyses[0]
+def run(document: Document, index: int = 0) -> object:
+    analysis: Analysis = document.analyses[index]
     analysis_type = analysis.analysis_type
     table = document.table(analysis.table_id)
     return type(analysis_type).run(analysis_type.gather(table, analysis), analysis.params)
@@ -36,16 +38,19 @@ def test_sample_is_a_new_untitled_copy(key: str) -> None:
     assert first.name == sample.name
     assert first.undo_stack.is_clean
     assert not first.undo_stack.can_undo
-    assert len(first.tables) == len(first.analyses) == len(first.graphs) == 1
+    if key != samples.FIGURE:
+        assert len(first.tables) == len(first.analyses) == len(first.graphs) == 1
     assert first.id != second.id
-    assert first.tables[0].id != second.tables[0].id
-    first.tables[0].check()
+    for table, other in zip(first.tables, second.tables, strict=True):
+        assert table.id != other.id
+        table.check()
 
 
 @pytest.mark.parametrize("key", KEYS)
 def test_analysis_runs_without_warnings(key: str) -> None:
-    result = run(samples.sample(key).build())
-    assert result.warnings == ()  # type: ignore[attr-defined]
+    document = samples.sample(key).build()
+    for index in range(len(document.analyses)):
+        assert run(document, index).warnings == ()  # type: ignore[attr-defined]
 
 
 def test_group_comparison_is_anova_with_dunnett_against_control() -> None:
@@ -87,8 +92,9 @@ def test_sample_saves_and_opens_unchanged(key: str, tmp_path: Path) -> None:
     loaded = project.load(path)
     assert loaded.analyses == document.analyses
     assert loaded.graphs == document.graphs
-    assert [c.name for c in loaded.tables[0].columns] == [
-        c.name for c in document.tables[0].columns
+    assert loaded.layouts == document.layouts
+    assert [[c.name for c in t.columns] for t in loaded.tables] == [
+        [c.name for c in t.columns] for t in document.tables
     ]
 
 
@@ -122,3 +128,28 @@ def test_survival_comparison_is_a_log_rank_test_shown_on_the_curves() -> None:
     assert graph.comparisons.analysis_id == document.analyses[0].id
     assert graph.comparisons.label is PLabel.P_VALUE
     assert graph.x_axis.title == "Days"
+
+
+def test_multi_panel_figure_has_four_lettered_graphs_of_four_tables() -> None:
+    document = samples.figure()
+    (layout,) = document.layouts
+    assert list(letters(layout).values()) == ["A", "B", "C", "D"]
+    assert set(layout.graph_ids) == {g.id for g in document.graphs}
+    assert {g.table_id for g in document.graphs} == {t.id for t in document.tables}
+    assert len(document.tables) == 4
+    assert {g.text_size for g in document.graphs} == {samples.FIGURE_TEXT_PT}
+    assert all(p.right <= layout.width and p.bottom <= layout.height for p in layout.panels)
+    assert [g.has_right_axis for g in document.graphs] == [False, False, True, False]
+
+
+def test_multi_panel_figure_shows_the_ec50_of_its_fit() -> None:
+    """The line and the text follow a number that is in the results."""
+    document = samples.figure()
+    fit = document.analyses[0]
+    result = run(document)
+    names = Names.of(document.table(fit.table_id), fit)
+    line, text = document.graphs[0].annotations
+    assert line.refs == text.refs
+    found = find(line.refs[0], result, names)  # type: ignore[arg-type]
+    assert found is not None
+    assert found.value == pytest.approx(1.3866, abs=1e-4)

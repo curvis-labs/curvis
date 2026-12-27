@@ -30,7 +30,7 @@ def sample_entries(window: MainWindow) -> list[object]:
     return [e for e in window.registry.entries() if e.category == "New from sample"]
 
 
-@pytest.mark.parametrize("index", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("index", [1, 2, 3, 4, 5, 6])
 def test_a_sample_tile_opens_a_new_untitled_copy(
     window: MainWindow, qtbot: QtBot, index: int
 ) -> None:
@@ -44,6 +44,15 @@ def test_a_sample_tile_opens_a_new_untitled_copy(
     assert window.settings.recent_projects == []
     settle(qtbot, tab)
     assert not tab.analysis_engine.errors  # type: ignore[union-attr]
+
+
+def test_the_multi_panel_figure_opens_on_its_layout(window: MainWindow, qtbot: QtBot) -> None:
+    tab = window.new_from_sample("figure")
+    assert tab.current_layout_id == tab.document.layouts[0].id
+    assert not tab.is_modified
+    settle(qtbot, tab)
+    assert tab.graph_engine is not None
+    assert not tab.graph_engine.errors
 
 
 def test_a_sample_opens_by_keyboard_from_the_tiles(window: MainWindow, qtbot: QtBot) -> None:
@@ -133,7 +142,7 @@ def test_sample_menu_works_while_a_project_is_open(window: MainWindow) -> None:
     assert [t.title for t in window.document_tabs()] == ["Untitled", "Group comparison"]
 
 
-@pytest.mark.parametrize("index", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("index", [1, 2, 3, 4, 5, 6])
 def test_sample_pictures_draw_with_the_link_colour(window: MainWindow, index: int) -> None:
     tile = window.launcher.tiles[index]
     image = QImage(tile.size(), QImage.Format.Format_ARGB32)

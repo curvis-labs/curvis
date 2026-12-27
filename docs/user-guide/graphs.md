@@ -277,6 +277,12 @@ file to share, and imported again (**Graph › Styles**).
 or slides: it has the graph's page size, and arrives as a drawing or as a 300 dpi image,
 whichever the program prefers. *Paste special*, where a program has it, lets you choose.
 
+On Windows, **Copy with data** pastes a graph into Word or PowerPoint that opens in Curvis with
+a double-click. The document then holds the graph's data (see
+[Figures you can edit in Word and PowerPoint](layouts.md#figures-you-can-edit-in-word-and-powerpoint)).
+
+To put several graphs on one page, see [Layouts and figures](layouts.md).
+
 **Export graph…** (Ctrl+Shift+X) saves the graph shown at its page size:
 
 - **PNG** for slides and documents, at the resolution you choose (300 dpi by default).

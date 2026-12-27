@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import re
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -133,7 +134,8 @@ def plain(value: Any, ids: dict[str, str]) -> Any:
     if isinstance(value, np.ndarray):
         return [plain(v, ids) for v in value.tolist()]
     if isinstance(value, dict):
-        return {plain(k, ids): plain(v, ids) for k, v in value.items()}
+        # Pairs: a key can be a link to a calculated value, which becomes a dict.
+        return sorted(([plain(k, ids), plain(v, ids)] for k, v in value.items()), key=str)
     if isinstance(value, list | tuple):
         return [plain(v, ids) for v in value]
     if isinstance(value, frozenset | set):
@@ -141,7 +143,10 @@ def plain(value: Any, ids: dict[str, str]) -> Any:
     if isinstance(value, float) and math.isnan(value):
         return "nan"
     if isinstance(value, str):
-        return ids.get(value, value)
+        # The label of a calculated value has the ids of the names in it.
+        return re.sub(
+            "(?<=\ue000).*?(?=\ue001)", lambda m: ids.get(m[0], m[0]), ids.get(value, value)
+        )
     return value
 
 

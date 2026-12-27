@@ -10,10 +10,30 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from curvis.analysis.anchored import (
+    AnchoredValue,
+    Names,
+    NumberStyle,
+    ValueFormat,
+    ValueRef,
+    keyed,
+)
 from curvis.analysis.base import Analysis, get, load_builtin
 from curvis.analysis.compare.anova_analysis import DUNNETT
-from curvis.charts.builder import default_spec, new_comparisons
-from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, ErrorBars
+from curvis.charts.builder import default_spec, new_comparisons, with_y_axis
+from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.spec import (
+    VALUE_MARK,
+    Annotation,
+    AnnotationKind,
+    ChartFamily,
+    ChartSpec,
+    ChartVariant,
+    ErrorBars,
+    LegendPosition,
+    YAxis,
+    default_annotation_style,
+)
 from curvis.core.document import Document
 from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 
@@ -22,6 +42,7 @@ DOSE_RESPONSE = "dose_response"
 XY_REPLICATES = "xy_replicates"
 PAIRED = "paired"
 SURVIVAL = "survival"
+FIGURE = "figure"
 
 
 @dataclass(frozen=True)
@@ -187,12 +208,121 @@ def survival() -> Document:
     return document
 
 
+TIMES_H = [0, 12, 24, 36, 48, 60, 72, 84, 96]
+CULTURE = {
+    # name: (unit, replicates)
+    "Cell density": (
+        "10⁶/mL",
+        [
+            [0.21, 0.34, 0.62, 1.08, 1.83, 2.71, 3.42, 3.77, 3.86],
+            [0.19, 0.31, 0.55, 1.01, 1.69, 2.58, 3.29, 3.70, 3.81],
+            [0.22, 0.38, 0.66, 1.19, 1.95, 2.86, 3.55, 3.92, 3.98],
+        ],
+    ),
+    "Glucose": (
+        "mM",
+        [
+            [25.1, 24.3, 22.9, 20.2, 16.1, 10.8, 6.2, 3.1, 1.4],
+            [24.8, 24.4, 23.2, 20.8, 16.9, 11.7, 6.9, 3.6, 1.8],
+            [25.3, 24.0, 22.4, 19.6, 15.2, 9.9, 5.4, 2.6, 1.1],
+        ],
+    ),
+}
+
+FIGURE_TEXT_PT = 8.0
+"""The text size of every graph on the sample figure."""
+
+
+def _culture() -> tuple[Table, ChartSpec]:
+    """Cells growing in a culture and the glucose they use, in triplicate: a line graph with
+    glucose on the right-hand Y axis."""
+    columns = [Column.new("Time", ColumnRole.X, TIMES_H, unit="h")]
+    groups = []
+    for name, (unit, replicates) in CULTURE.items():
+        group = ReplicateGroup(name)
+        groups.append(group)
+        columns += [
+            Column.new(f"{name} {i + 1}", ColumnRole.Y, v, unit=unit, group_id=group.id)
+            for i, v in enumerate(replicates)
+        ]
+    table = Table("Culture", columns, groups)
+    graph = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE)
+    graph = with_y_axis(graph, [groups[1].id], YAxis.RIGHT, table)
+    # Room above the lines for the legend.
+    return table, replace(
+        graph,
+        y_axis=replace(graph.y_axis, minimum=0.0, maximum=6.0),
+        y2_axis=replace(graph.y2_axis, minimum=0.0, maximum=40.0),
+    )
+
+
+def _with_ec50(graph: ChartSpec, table: Table, fit: Analysis) -> ChartSpec:
+    """``graph`` with a line at the EC50 of ``fit`` and a text that gives it. Both follow the
+    result."""
+    key = keyed(Names.of(table, fit))
+    ref = ValueRef(fit.id, "Best-fit values", ("EC50",), key(table.replicate_groups[0].name))
+    line, text = AnnotationKind.X_LINE, AnnotationKind.TEXT
+    return replace(
+        graph,
+        annotations=(
+            Annotation(
+                line,
+                1.0,
+                0.0,
+                style=default_annotation_style(line),
+                links=(AnchoredValue(ref),),
+            ),
+            Annotation(
+                text,
+                0.012,
+                92.0,
+                text=f"EC50 = {VALUE_MARK} µM",
+                inserted=(AnchoredValue(ref, ValueFormat(NumberStyle.SIGNIFICANT, 3)),),
+            ),
+        ),
+    )
+
+
+def figure() -> Document:
+    """A figure for a paper, 180 mm wide: a layout with four lettered graphs of four tables.
+    A dose-response curve with its EC50, bars with the comparisons of an ANOVA, a line graph
+    with two Y axes and survival curves with their P value."""
+    curve, bars, curves = dose_response(), group_comparison(), survival()
+    culture, growth = _culture()
+    inhibition, viability = curve.tables[0], bars.tables[0]
+    fit, anova = curve.analyses[0], bars.analyses[0]
+    dose = _with_ec50(curve.graphs[0], inhibition, fit)
+    dose = replace(dose, y_axis=replace(dose.y_axis, title="Inhibition (%)"), show_legend=False)
+    bar = bars.graphs[0]
+    bar = replace(
+        bar,
+        x_axis=replace(bar.x_axis, title="Treatment"),
+        y_axis=replace(bar.y_axis, title="Viability (%)"),
+        comparisons=new_comparisons(bar, anova.id),
+    )
+    graphs = [
+        # The panels have letters in place of titles, and one text size.
+        replace(g, title="", text_size=FIGURE_TEXT_PT, legend_position=LegendPosition.INSIDE)
+        for g in (dose, bar, growth, curves.graphs[0])
+    ]
+    places = ((0.0, 0.0), (92.0, 0.0), (0.0, 62.0), (92.0, 62.0))
+    panels = [Panel(g.id, x, y, 88.0, 58.0) for g, (x, y) in zip(graphs, places, strict=True)]
+    return Document(
+        name="Multi-panel figure",
+        tables=[inhibition, viability, culture, curves.tables[0]],
+        analyses=[fit, anova, curves.analyses[0]],
+        graphs=graphs,
+        layouts=[LayoutSpec("Figure 1", panels=tuple(panels))],
+    )
+
+
 SAMPLES: tuple[Sample, ...] = (
     Sample(GROUP_COMPARISON, "Group comparison", group_comparison),
     Sample(DOSE_RESPONSE, "Dose-response", dose_response),
     Sample(XY_REPLICATES, "XY with replicates", xy_replicates),
     Sample(PAIRED, "Paired comparison", paired),
     Sample(SURVIVAL, "Survival comparison", survival),
+    Sample(FIGURE, "Multi-panel figure", figure),
 )
 
 

@@ -17,6 +17,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_SCALE_FACTOR", "2")
@@ -127,6 +128,16 @@ def annotated_graph(window: MainWindow) -> None:
         doc.execute(set_annotation(doc, doc.graphs[0].id, annotation))
 
 
+def multi_panel_figure(window: MainWindow) -> None:
+    tab = window.new_from_sample("figure")
+    end = monotonic() + 5  # its graphs, then (on a timer) their pictures in the side panel
+    while monotonic() < end:
+        pump(QApplication.instance(), window)  # type: ignore[arg-type]
+    page = tab.layout_page
+    assert page is not None
+    assert page.view.is_drawn
+
+
 def group_comparison_results(window: MainWindow) -> None:
     tab = window.new_from_sample("group_comparison")
     tab.show_results()
@@ -182,6 +193,7 @@ def main() -> None:
             window_shot(settings, app, "main-window", dose_response_results)
             window_shot(settings, app, "graph-panel", dose_response_graph)
             window_shot(settings, app, "graph-annotations", annotated_graph)
+            window_shot(settings, app, "layout", multi_panel_figure, (1200, 760))
             window_shot(settings, app, "results-panel", group_comparison_results)
             window_shot(settings, app, "graph-comparisons", group_comparison_brackets)
             window_shot(settings, app, "categories", categories, (1400, 620))
