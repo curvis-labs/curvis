@@ -787,11 +787,11 @@ R references: the `baseline` package for automatic baselines; for peaks, a scrip
 
 **Done when**
 - [ ] The PDF and the Word file have the same content, and every number equals the one in the app.
-- [ ] Every calculated column appears with its formula; a project without calculations has no empty section.
+- [ ] Every calculated column appears with its formula and the constants it uses; a project without calculations has no empty section.
 - [ ] Long and wide tables break over pages with their headers repeated.
 
 **Decided (Dec 27, 2026)**
-- The report includes the calculations, read here as calculated columns with their formulas, next to the results of the analyses.
+- The report includes the calculations: the formulas of the calculated columns and the constants they use.
 
 **Decisions to confirm**
 - Writing Word files needs a new dependency and your approval (candidate: `python-docx`, MIT license, which brings in `lxml`). PDF should be possible with Qt.
