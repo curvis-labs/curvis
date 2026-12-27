@@ -10,12 +10,12 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 8 Statistics catch-up | 1.5.0 | 8.1–8.8 | New tests match R; excluded values work everywhere |
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
 | 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
-| 11 Repeat experiments and plates | 1.8.0 | 11.1–11.5 | A second plate goes from the reader's file to the finished graph without new setup |
+| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6 | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
 | 12 Counts, outliers and many comparisons | 1.9.0 | 12.1–12.5 | New tests match R; outliers can be found, excluded and traced |
 | 13 Mixed models and nested designs | 1.10.0 | 13.1–13.4 | Missing repeated measures and nested designs match R |
-| 14 Signals, methods text and scripting | 1.11.0 | 14.1–14.6 | A usable methods paragraph; a script reproduces a figure |
+| 14 Signals, reports and scripting | 1.11.0 | 14.1–14.7 | A usable methods paragraph and report; a script reproduces a figure |
 
-Phases 7–10 are released, as 1.4.0 to 1.7.0. Phases 11–14 were planned on Dec 27, 2026 from the backlog. Phases 11 and 12 do not depend on each other and can be swapped; phase 13 stands alone; the methods text in phase 14 is best written after 12 and 13.
+Phases 7–10 are released, as 1.4.0 to 1.7.0. Phases 11–14 were planned on Dec 27, 2026 from the backlog, with the exports of steps 11.1 and 14.4 added the same day. Phases 11 and 12 do not depend on each other and can be swapped; phase 13 stands alone; the methods text and report in phase 14 are best written after 12 and 13.
 
 ## Rules for every phase
 
@@ -498,11 +498,32 @@ A new document type that puts several graphs on one page for a figure.
 
 ---
 
-## Phase 11 — Repeat experiments and plates (1.8.0)
+## Phase 11 — Data export, repeat experiments and plates (1.8.0)
 
-Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now take one experiment from raw data to a finished figure; this phase makes the second one quick, and lets plate assays start from the reader's file.
+Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now take one experiment from raw data to a finished figure; this phase makes the second one quick, and lets plate assays start from the reader's file. It starts with getting tables and results out of Curvis, which until now can only be copied.
 
-### Step 11.1 — Reuse an analysis chain *(format change)*
+### Step 11.1 — Export to Excel and CSV
+
+- **Excel workbook (.xlsx)** of a project: a sheet per table, a sheet per analysis with its settings and results, and the graphs as pictures. Checkboxes leave out tables, results or graphs.
+- **CSV**: one file per table.
+- Numbers are written at full precision, headers use the full column names, and calculated columns are written as their values.
+- These are exports. `.cvp` stays the only format a project is saved in, since the other files cannot hold live analyses and graph formatting. There is no export to Prism.
+
+**Done when**
+- [ ] Exported tables import into Curvis again with the same values (hypothesis test), including missing values, text and names with special characters.
+- [ ] Every number in an analysis sheet equals the one in the Results panel, for every analysis.
+- [ ] Sheet names that Excel does not allow, or that occur twice, are changed safely; text that starts with "=" stays text.
+- [ ] A speed target for exporting 100,000 rows is agreed and added to `tests/bench`; the window does not freeze.
+
+**Decided (Dec 27, 2026)**
+- Excel and CSV come first in this phase. The workbook holds tables, results and graphs, each of which can be left out.
+
+**Decisions to confirm**
+- A library that writes .xlsx is a new dependency and needs your approval (recommendation: `XlsxWriter`, BSD license, no dependencies of its own). `fastexcel`, which Curvis has, is used only for import.
+- How are excluded values shown: kept and marked in Excel, and left empty in CSV (recommended)?
+- CSV with a decimal comma and semicolons as an option?
+
+### Step 11.2 — Reuse an analysis chain *(format change)*
 
 - *Duplicate table* with its calculated columns, analyses and graphs, either with its data or empty, ready for new data.
 - *Apply to another table*: put a table's calculated columns, analyses and graphs on an existing table. Columns are matched by name, then by role and place, and the match is shown before anything is added.
@@ -518,7 +539,7 @@ Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now 
 - Is a copy between projects needed now, or a template file that starts a new project?
 - What happens to a project constant that takes its value from the copied analysis: a second constant (recommended), or the same one?
 
-### Step 11.2 — Heat maps *(format change)*
+### Step 11.3 — Heat maps *(format change)*
 
 Comes before plates, which are shown as heat maps.
 
@@ -534,7 +555,7 @@ Comes before plates, which are shown as heat maps.
 - Clustering of rows and columns with dendrograms: leave out for now (recommended)?
 - Scaling per row or column (z-scores): in the graph, or as calculated columns?
 
-### Step 11.3 — Plate layouts *(format change)*
+### Step 11.4 — Plate layouts *(format change)*
 
 - A 96- or 384-well plate view of a table: each well is a sample, standard, blank or control, or is left out, with a name, a concentration and its replicates.
 - Quick filling: select wells and name them, number replicates, fill a dilution series from a top concentration and a factor.
@@ -552,11 +573,11 @@ Comes before plates, which are shown as heat maps.
 - 6-, 24- and 48-well plates too?
 - Percent of control and Z′ on the plate, or later?
 
-### Step 11.4 — Plate-reader import
+### Step 11.5 — Plate-reader import
 
 - Read plate data from the CSV and Excel files of plate readers: a grid, or a list with one row per well.
 - Several plates or wavelengths in one file are listed, and the user picks.
-- The layout of step 11.3 is applied to the imported readings.
+- The layout of step 11.4 is applied to the imported readings.
 
 **Done when**
 - [ ] Real files from each supported reader import correctly and are in the test suite (with your permission, without personal data).
@@ -567,13 +588,13 @@ Comes before plates, which are shown as heat maps.
 **Decisions to confirm**
 - Kinetic reads (one plate at many times): now, or later?
 
-### Step 11.5 — Release 1.8.0
+### Step 11.6 — Release 1.8.0
 
 **Done when**
-- [ ] The user guide covers reusing a table, heat maps and plates; a sample project shows an ELISA plate.
+- [ ] The user guide covers exports, reusing a table, heat maps and plates; a sample project shows an ELISA plate.
 - [ ] The validation report is regenerated and all benchmarks meet their targets; 1.8.0 is released and offered by the updater.
 
-**Gate for phase 11:** you analyze a second plate from your lab, from the reader's file to the finished graph, without setting anything up again.
+**Gate for phase 11:** a co-author can open a project's data and results in Excel, and you analyze a second plate from your lab, from the reader's file to the finished graph, without setting anything up again.
 
 ---
 
@@ -714,9 +735,9 @@ R references: `lme4::lmer` with subgroup as random effect, with `pbkrtest` and `
 
 ---
 
-## Phase 14 — Signals, methods text and scripting (1.11.0)
+## Phase 14 — Signals, reports and scripting (1.11.0)
 
-Three separate topics. Methods text comes after phases 12 and 13 so that it covers every analysis; scripting comes last so that it opens up a stable set of features.
+Three separate topics. The methods text and report come after phases 12 and 13 so that they cover every analysis; scripting comes last so that it opens up a stable set of features.
 
 ### Step 14.1 — Smoothing and derivatives *(format change)*
 
@@ -757,7 +778,26 @@ R references: the `baseline` package for automatic baselines; for peaks, a scrip
 **Decisions to confirm**
 - You review the sentences, as you did for *About this analysis*.
 
-### Step 14.4 — Python API without the window
+### Step 14.4 — PDF and Word report
+
+- *Export report…*: one readable document with the tables, results and graphs of a project, for a supervisor or a lab notebook. Parts can be left out.
+- It includes the calculations, when the project has any: each calculated column with its formula and the constants it uses, and the calculated values in its table.
+- It can include the methods text of step 14.3.
+- Like the exports of step 11.1, it is not a format to save a project in.
+
+**Done when**
+- [ ] The PDF and the Word file have the same content, and every number equals the one in the app.
+- [ ] Every calculated column appears with its formula; a project without calculations has no empty section.
+- [ ] Long and wide tables break over pages with their headers repeated.
+
+**Decided (Dec 27, 2026)**
+- The report includes the calculations, read here as calculated columns with their formulas, next to the results of the analyses.
+
+**Decisions to confirm**
+- Writing Word files needs a new dependency and your approval (candidate: `python-docx`, MIT license, which brings in `lxml`). PDF should be possible with Qt.
+- Long tables: every row, or the first rows with a note (recommended above a chosen length)?
+
+### Step 14.5 — Python API without the window
 
 - `import curvis`: open a project, change data, run analyses, read results, export graphs and layouts, save.
 - Every change goes through the same commands as the app, so the change log and undo rules hold.
@@ -770,9 +810,9 @@ R references: the `baseline` package for automatic baselines; for peaks, a scrip
 **Decisions to confirm**
 - Published on PyPI, or from the repository only?
 
-### Step 14.5 — Python console
+### Step 14.6 — Python console
 
-- A console panel in the app that uses the API of step 14.4 on the open project. What it changes can be undone.
+- A console panel in the app that uses the API of step 14.5 on the open project. What it changes can be undone.
 - Only what the user types or opens runs. A project file never contains or starts code, and formulas are still parsed, never run as Python.
 
 **Done when**
@@ -783,13 +823,13 @@ R references: the `baseline` package for automatic baselines; for peaks, a scrip
 - Is the console still needed once the API exists? It is the least certain item here: it runs Python inside the app, and CLAUDE.md's rule against `eval` and `exec` needs a written exception.
 - A simple console of our own, or `qtconsole` (a new dependency that also brings in Jupyter packages)?
 
-### Step 14.6 — Release 1.11.0
+### Step 14.7 — Release 1.11.0
 
 **Done when**
 - [ ] The validation report and user guide cover this phase, with a page on the Python API.
 - [ ] All benchmarks meet their targets, start-up included; 1.11.0 is released and offered by the updater.
 
-**Gate for phase 14:** a methods paragraph can go into a paper after light editing, and a script reproduces a figure of yours from its project file.
+**Gate for phase 14:** a methods paragraph can go into a paper after light editing, and a report shows a project's data, calculations, results and graphs, and a script reproduces a figure of yours from its project file.
 
 ---
 
