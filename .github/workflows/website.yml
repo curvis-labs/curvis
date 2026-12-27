@@ -10,13 +10,17 @@ on:
   push:
     branches: [main]
     paths: ["website/**", ".github/workflows/website.yml"]
-  # Rebuild after each release, also when a step after publishing failed (the AUR upload):
-  # the build takes the latest published release. (Not `release: published`: release.yml publishes with
+  # Rebuild after each release. (Not `release: published`: release.yml publishes with
   # GITHUB_TOKEN, which triggers no other workflow, and a run from a tag would be
   # refused by the github-pages environment, which deploys from main only.)
+  # Runs however the Release workflow ends: a later step can fail after the release is
+  # already published (as with 1.6.0), and rebuilding when nothing changed does no harm.
   workflow_run:
     workflows: [Release]
     types: [completed]
+  # Every night as well, so the site catches up with any release the runs above missed.
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
 
 permissions:

@@ -35,6 +35,7 @@ GITHUB = f"https://github.com/{REPO_SLUG}"
 # Screenshot -> crop box (left, top, right, bottom) in the PNG's own pixels, or None.
 # Crops keep the app's text readable at web size. Check them when the screenshots change.
 SHOTS = {
+    "layout": None,  # the hero: a finished multi-panel figure
     "graph-panel": (0, 0, 2200, 1100),  # hero: table and fitted curve, no empty rows
     "categories": (0, 0, 1480, 560),  # the two-level header of a category table
     "analyze-fit": None,
@@ -59,6 +60,11 @@ DOC_PAGES = {
     "CHANGELOG.md": "changelog.md",
 }
 SITE = "https://curvis.org"
+
+# The home page's hero shows "New in X.Y" for its featured section while X.Y is the
+# current release. When a later release has its own star feature, point this at it
+# (and change the section in static/index.html); until then the badge just goes away.
+FEATURED = {"since": "1.7", "text": "Multi-panel figures with layouts", "href": "#layouts"}
 
 # Search-result titles for the docs (the page's own heading stays as written in the
 # guide). " · Curvis" is added; keep each under about 60 characters in total.
@@ -174,11 +180,15 @@ def validation_numbers(repo: Path) -> dict:
     t = re.search(r"`pytest tests/validation`: (\d[\d,]*) passed", text)
     if not m:
         sys.exit("could not read the summary line of docs/validation-report.md")
+
+    def num(s: str) -> str:  # 1433 -> 1,433, as the report writes some numbers bare
+        return f"{int(s.replace(',', '')):,}"
+
     return {
-        "N_ANALYSES": m[1],
-        "N_FIXTURES": m[2],
-        "N_VALUES": m[3],
-        "N_TESTS": f"{int(t[1].replace(',', '')):,}" if t else "All",
+        "N_ANALYSES": num(m[1]),
+        "N_FIXTURES": num(m[2]),
+        "N_VALUES": num(m[3]),
+        "N_TESTS": num(t[1]) if t else "All",
     }
 
 
@@ -339,6 +349,16 @@ def pretty_date(iso: str) -> str:
     return f"{months[m - 1]} {d}, {y}"
 
 
+def new_badge(rel: dict) -> str:
+    """'New in 1.7' above the hero's title, while the featured release is current."""
+    if not rel["version"].startswith(FEATURED["since"] + "."):
+        return ""
+    return (
+        f'<a class="badge" href="{FEATURED["href"]}"><b>New in {FEATURED["since"]}</b>'
+        f"{html.escape(FEATURED['text'])} →</a>"
+    )
+
+
 def json_ld(rel: dict) -> str:
     """schema.org data for the home and download pages. Google shows its software
     rich result only with real ratings or reviews; never add made-up ones."""
@@ -355,8 +375,9 @@ def json_ld(rel: dict) -> str:
         "@id": f"{SITE}/#app",
         "name": "Curvis",
         "description": "Free, open-source desktop app for analyzing and plotting scientific data: "
-        "t tests, ANOVA, dose-response and other curve fits, survival analysis and "
-        "publication-ready graphs, with every analysis validated against R.",
+        "t tests, ANOVA, dose-response and other curve fits, survival analysis, "
+        "publication-ready graphs and multi-panel figures, with every analysis validated "
+        "against R.",
         "url": f"{SITE}/",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Windows 10, Windows 11, macOS 12 or later (Apple silicon), Linux",
@@ -364,7 +385,7 @@ def json_ld(rel: dict) -> str:
         "dateModified": rel["date"],
         "downloadUrl": f"{SITE}/download/",
         "releaseNotes": rel["url"],
-        "screenshot": f"{SITE}/assets/shots/graph-panel.webp",
+        "screenshot": f"{SITE}/assets/shots/layout.webp",
         "image": f"{SITE}/assets/og.png",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
         "isAccessibleForFree": True,
@@ -412,6 +433,7 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
         "RELEASE_JSON": json.dumps(rel).replace("</", "<\\/"),
         "ASSET_CARDS": asset_cards(rel),
         "JSON_LD": json_ld(rel),
+        "NEW_BADGE": new_badge(rel),
         "ANALYSES_HTML": analyses_html(repo),
         **validation_numbers(repo),
     }
@@ -447,10 +469,10 @@ def build_static(repo: Path, dist: Path, rel: dict) -> None:
 
 
 def og_image(repo: Path, out: Path, version: str) -> None:
-    """1200 x 630 link preview: the main window on the brand navy, with the name."""
+    """1200 x 630 link preview: a layout in the main window on the brand navy, with the name."""
     width, height = 1200, 630
     img = Image.new("RGB", (width, height), "#1d3557")
-    shot = Image.open(repo / "docs/user-guide/images/graph-panel.png").convert("RGB")
+    shot = Image.open(repo / "docs/user-guide/images/layout.png").convert("RGB")
     shot = shot.resize((760, round(shot.height * 760 / shot.width)), Image.LANCZOS)
     img.paste(shot, (width - 760 + 40, height - shot.height + 60))
     d = ImageDraw.Draw(img)
