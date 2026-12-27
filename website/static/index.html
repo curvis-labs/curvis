@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Curvis — statistics and graphs for lab data</title>
-<meta name="claude:search" content="The home page of Curvis, a free open-source desktop app for analyzing and plotting scientific data, similar to GraphPad Prism. It shows screenshots of the app, lists its statistical tests and curve fits, explains how every result is validated against R, and links to the download and the documentation. Navy and teal product landing page.">
-<meta name="description" content="Free, open-source desktop app for lab statistics and graphs: t tests, ANOVA, dose-response fits and survival analysis, all validated against R. Windows, macOS, Linux.">
+<meta name="claude:search" content="The home page of Curvis, a free open-source desktop app for analyzing and plotting scientific data, similar to GraphPad Prism. It shows screenshots of the app, features its multi-panel figure layouts, lists its statistical tests and curve fits, explains how every result is validated against R, and links to the download and the documentation. Navy and teal product landing page.">
+<meta name="description" content="Free, open-source desktop app for lab statistics and graphs: t tests, ANOVA, curve fits, survival analysis and multi-panel figures, validated against R.">
 <meta property="og:title" content="Curvis — statistics and graphs for lab data">
 <meta property="og:description" content="Free, open-source data analysis and plotting for lab scientists. Every analysis validated against R.">
 <meta property="og:image" content="https://curvis.org/assets/og.png">
@@ -44,6 +44,10 @@
 .hero .lede { font-size: 19px; color: #d9e2ec; margin-bottom: 28px }
 .hero .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px }
 .hero .facts { font-size: 15px; color: #9aa8bc; margin: 0 }
+.badge { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 18px; padding: 6px 14px 6px 6px; border-radius: 999px; background: #ffffff14; color: #fff; text-decoration: none; font-size: 15px; font-weight: 600 }
+.badge b { background: var(--mint); color: #0f1f33; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 800; white-space: nowrap; flex: none }
+@media (max-width: 520px) { .badge { font-size: 14px; line-height: 1.3 } }
+.badge:hover { background: #ffffff24 }
 .hero .facts b { color: #d9e2ec; font-weight: 600 }
 .hero .pic { align-self: end; margin-bottom: -2px; margin-right: calc(-1 * clamp(16px, 4vw, 32px)) }
 .hero .shot { border-radius: 12px 12px 0 0 }
@@ -53,6 +57,7 @@
 <section class="hero">
   <div class="wrap">
     <div class="pitch">
+      {{NEW_BADGE}}
       <h1>Statistics and graphs for your lab data, <span>checked against R</span></h1>
       <p class="lede">Curvis is a free desktop app for lab scientists. Put your measurements in a table, run a t test, an ANOVA, a dose-response fit or a survival analysis, and export the graph for your paper. No code, no licence fees.</p>
       <div class="acts">
@@ -62,7 +67,47 @@
       <p class="facts"><b>Windows, macOS and Linux</b> · open source (GPL-3.0) · no account · <a href="download/" style="color:inherit">all downloads</a></p>
     </div>
     <div class="pic">
-      <div class="shot"><img src="assets/shots/graph-panel.webp" width="1800" height="900" alt="Curvis main window: a dose-response table on the left and its fitted sigmoidal curve on the right"></div>
+      <div class="shot"><img src="assets/shots/layout.webp" width="1800" height="1140" alt="Curvis with a layout open: a double-column figure with four lettered graphs (a dose-response curve with its EC50, a bar graph with comparison brackets, a graph with two Y axes and survival curves) and the project's graphs in a side panel"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.star { background: var(--soft); padding: clamp(56px, 8vw, 104px) 0; border-bottom: 1px solid var(--line) }
+.star .head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(24px, 4vw, 56px); align-items: end; margin-bottom: 32px }
+.star .head p { font-size: 19px; color: var(--muted); margin: 0 }
+.star .k { display: inline-block; font-size: 14px; font-weight: 700; color: var(--link); margin-bottom: 10px }
+.star .shot { border-radius: 14px }
+.star .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; margin: 8px 0 32px; padding: 0; list-style: none }
+.star .points li { border-top: 3px solid var(--teal); padding-top: 14px }
+.star .points b { display: block; font-size: 18px; margin-bottom: 4px }
+.star .points span { color: var(--muted); font-size: 16px }
+.star .acts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center }
+.star .acts .btn.ghost { color: var(--ink) }
+.star .acts small { color: var(--muted); font-size: 15px }
+@media (max-width: 900px) { .star .head, .star .points { grid-template-columns: minmax(0, 1fr) } }
+@media (min-width: 600px) and (max-width: 900px) { .star .points { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+</style>
+<section class="star" id="layouts">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <span class="k">Layouts</span>
+        <h2>The whole figure, finished in Curvis</h2>
+      </div>
+      <p>Put several graphs on one page, lettered A, B, C, as in the figure above, and export it for the journal. Every panel stays linked to its data: change a value or an analysis, and the figure follows.</p>
+    </div>
+    <ul class="points">
+      <li><b>Journal page sizes</b><span>85 or 180 mm column widths, A4, Letter or your own size. Move, resize, align and distribute panels in millimeters.</span></li>
+      <li><b>Text that keeps its size</b><span>Each graph is redrawn at the size of its panel, never stretched, so every panel's text matches.</span></li>
+      <li><b>Letters, images and annotations</b><span>Panels lettered A, a or (a) by their place. Add gels and schemes, texts, arrows, lines and rectangles.</span></li>
+      <li><b>Numbers that update</b><span>Put a result such as an EC50 or Km in a text, and it changes with the data.</span></li>
+      <li><b>Export at the exact size</b><span>PDF, SVG, PNG or TIFF (also CMYK for print), with a warning about cut-off panels and coarse images.</span></li>
+      <li><b>Into Word and PowerPoint</b><span>Copy the figure and paste it. On Windows, double-click it there to change it in Curvis.</span></li>
+    </ul>
+    <div class="acts">
+      <a class="btn primary" href="docs/layouts.html">Read the layouts guide</a>
+      <small>Or open the sample <b>Multi-panel figure</b> on the start screen.</small>
     </div>
   </div>
 </section>
@@ -138,7 +183,7 @@
         <span class="k">Graphs</span>
         <h2>Graphs ready for the journal</h2>
         <p>XY plots with fitted curves, bar, box, violin, column scatter, histograms, QQ plots, Kaplan-Meier curves and interaction plots, with comparison brackets drawn from your results.</p>
-        <p>Set axes, symbols, colors and size in the Format dialog, copy one graph's look to others with <b>Match style</b>, and export PNG at any dpi, PDF with embedded fonts, or SVG.</p>
+        <p>Set axes, symbols, colors and size in the Format dialog, with a second Y axis and legend labels you can edit. Copy one graph's look to others with <b>Match style</b>, and export PNG or TIFF at any dpi, PDF with embedded fonts, or SVG.</p>
       </div>
       <div class="shot"><img src="assets/shots/graph-comparisons.webp" width="1040" height="700" loading="lazy" alt="A bar graph of viability for a control and three drugs, with comparison brackets and significance stars"></div>
     </div>

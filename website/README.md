@@ -74,6 +74,10 @@ python -m http.server -d dist 8000   # open http://localhost:8000
 
 ## When something changes
 
+- **A release with a star feature:** the home page's hero shows the newest feature's
+  screenshot (`layout` in `SHOTS`), a "New in 1.7" badge and a section about it
+  (`id="layouts"` in `static/index.html`). The badge shows only while 1.7.x is the latest
+  release; for the next star feature, change `FEATURED` in `build.py` and the section.
 - **A release adds an analysis:** it appears on the home page by itself, with the first
   sentence of its text in the guide. The build log says "no short text in SHORT" for it;
   add a shorter text to `SHORT` in `build.py` if that sentence reads badly.
