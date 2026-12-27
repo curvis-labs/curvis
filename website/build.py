@@ -582,6 +582,9 @@ def build_docs(repo: Path, dist: Path) -> None:
     staged = {"docs/validation-report.pdf"}
 
     for src, dst in DOC_PAGES.items():
+        if not (repo / src).exists():  # new on main, not in the latest release yet
+            print(f"note: {src} is not in this release; left out")
+            continue
         text = (repo / src).read_text()
         text = rewrite_links(text, src, staged)
         if dst == "index.md":

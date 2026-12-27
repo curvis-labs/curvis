@@ -60,7 +60,8 @@ Google's Rich Results Test or validator.schema.org.
    Pages › Add a domain**), so no other GitHub account can point curvis.org at its site.
 
 After that the site rebuilds by itself when the Release workflow finishes (whether or not
-all its steps passed), when `website/` changes on main, and every night at 04:23 UTC.
+all its steps passed) and when `website/` changes on main. A new docs page is left out until the
+release that has it.
 
 ## Build locally
 

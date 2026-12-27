@@ -10,7 +10,8 @@ on:
   push:
     branches: [main]
     paths: ["website/**", ".github/workflows/website.yml"]
-  # Rebuild after each release. (Not `release: published`: release.yml publishes with
+  # Rebuild after each release, also when a step after publishing failed (the AUR upload):
+  # the build takes the latest published release. (Not `release: published`: release.yml publishes with
   # GITHUB_TOKEN, which triggers no other workflow, and a run from a tag would be
   # refused by the github-pages environment, which deploys from main only.)
   workflow_run:
@@ -29,7 +30,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the website
