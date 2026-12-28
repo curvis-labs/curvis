@@ -19,16 +19,16 @@ in the lists of the document, with those of the project itself.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from curvis.analysis.base import Analysis, params_from_json, params_to_json
+from curvis.analysis.base import Analysis
 from curvis.charts.spec import ChartSpec, spec_from_json, spec_problem, spec_to_json
 from curvis.core.commands import Command, CommandError, CommandGroup
+from curvis.core.copying import copied_analysis, copied_table, renamed
 from curvis.core.graph_commands import graph_names
-from curvis.data import CategoryGroup, Column, ReplicateGroup, Table, new_id
+from curvis.data import Table, new_id
 
 if TYPE_CHECKING:
     from curvis.charts.layout import LayoutSpec, Panel
@@ -66,91 +66,6 @@ class LinkedProject:
 
 
 # --- copying -----------------------------------------------------------------------------
-
-_HEX_ID = re.compile(r"[0-9a-f]{32}")
-_LABEL_ID = re.compile("\ue000(.+?)\ue001")
-"""An id in the stored label of an anchored value (:mod:`curvis.analysis.anchored`)."""
-_ID_KEYS = frozenset(
-    [
-        "id",
-        "table_id",
-        "source",
-        "sources",
-        "error_column",
-        "analysis_id",
-        "inputs",
-        "control",
-        "a_columns",
-        "b_columns",
-    ]
-)
-
-
-def _renamed(value: Any, ids: Mapping[str, str], key: str = "") -> Any:
-    """``value`` (JSON) with every id in ``ids`` replaced. Ids Curvis made are found wherever
-    they are; a readable one only where an id belongs, as it can look like an option."""
-    if isinstance(value, dict):
-        return {k: _renamed(v, ids, k) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_renamed(v, ids, key) for v in value]
-    if not isinstance(value, str):
-        return value
-    if key in _ID_KEYS and value in ids:
-        return ids[value]
-    value = _LABEL_ID.sub(lambda m: f"\ue000{ids.get(m[1], m[1])}\ue001", value)
-    return _HEX_ID.sub(lambda m: ids.get(m[0], m[0]), value)
-
-
-def _copied_table(table: Table, ids: dict[str, str]) -> Table:
-    def of(old: str) -> str:
-        return ids.setdefault(old, new_id())
-
-    def maybe(old: str | None) -> str | None:
-        return of(old) if old is not None else None
-
-    columns = []
-    for column in table.columns:
-        copy = Column(
-            name=column.name,
-            role=column.role,
-            values=column.values.copy(),
-            unit=column.unit,
-            group_id=maybe(column.group_id),
-            category_id=maybe(column.category_id),
-            id=of(column.id),
-        )
-        copy.values.flags.writeable = False
-        copy.excluded = column.excluded
-        columns.append(copy)
-    return Table(
-        name=table.name,
-        columns=columns,
-        replicate_groups=[
-            ReplicateGroup(g.name, maybe(g.category_id), of(g.id)) for g in table.replicate_groups
-        ],
-        category_groups=[CategoryGroup(g.name, of(g.id)) for g in table.category_groups],
-        id=of(table.id),
-        category_factor=table.category_factor,
-    )
-
-
-def _copied_analysis(analysis: Analysis, ids: Mapping[str, str]) -> Analysis:
-    params = _renamed(params_to_json(analysis.params), ids)
-    pairing = analysis.pairing
-    if pairing is not None:
-        pairing = replace(
-            pairing,
-            a_columns=tuple(ids.get(c, c) for c in pairing.a_columns),
-            b_columns=tuple(ids.get(c, c) for c in pairing.b_columns),
-        )
-    return Analysis(
-        type=analysis.type,
-        table_id=ids[analysis.table_id],
-        inputs=tuple(ids.get(i, i) for i in analysis.inputs),
-        params=params_from_json(type(analysis.params), params),
-        pairing=pairing,
-        id=ids[analysis.id],
-    )
 
 
 def analyses_shown(graph: ChartSpec) -> frozenset[str]:
@@ -248,14 +163,14 @@ def plan_copy(
     analyses = [a for a in source.analyses if a.id in needed]
     table_ids = {there_graphs[g].table_id for g in (*follow.values(), *fresh)}
     table_ids |= {a.table_id for a in analyses}
-    tables = [_copied_table(source.table(t), ids) for t in _in_order(source, table_ids)]
+    tables = [copied_table(source.table(t), ids) for t in _in_order(source, table_ids)]
     for item_id in (*(a.id for a in analyses), *fresh):
         ids.setdefault(item_id, new_id())
-    copied = [_copied_analysis(a, ids) for a in analyses]
+    copied = [copied_analysis(a, ids) for a in analyses]
     values = {ids[a.id]: dict(constants(a)) for a in analyses}
 
     def spec(graph_id: str) -> ChartSpec:
-        return spec_from_json(_renamed(spec_to_json(there_graphs[graph_id]), ids))
+        return spec_from_json(renamed(spec_to_json(there_graphs[graph_id]), ids))
 
     graphs = [_updated(g, spec(follow[g.id]), known, lost) if g.id in follow else g for g in here]
     for graph_id in fresh:
