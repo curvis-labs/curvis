@@ -100,7 +100,11 @@ def settle(qtbot: QtBot, tab: DocumentTab) -> None:
     engine = tab.analysis_engine
     assert engine is not None and tab.engine is not None
     scheduler = tab.engine.recalculator.scheduler
-    qtbot.waitUntil(lambda: not tab.engine.busy and not scheduler.busy)  # type: ignore[union-attr]
+    # Fits run in the background, and a busy machine can take several seconds for one.
+    qtbot.waitUntil(
+        lambda: not tab.engine.busy and not scheduler.busy,  # type: ignore[union-attr]
+        timeout=30_000,
+    )
 
 
 def means(tab: DocumentTab) -> list[str]:
