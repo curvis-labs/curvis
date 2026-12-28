@@ -11,6 +11,7 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
 | 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
 | 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6, 11.2b, 11.2c, 11.2e | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
+| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6, 11.2b–11.2d | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
 | 12 Counts, outliers and many comparisons | 1.9.0 | 12.1–12.5 | New tests match R; outliers can be found, excluded and traced |
 | 13 Mixed models and nested designs | 1.10.0 | 13.1–13.4 | Missing repeated measures and nested designs match R |
 | 14 Signals, reports and scripting | 1.11.0 | 14.1–14.7 | A usable methods paragraph and report; a script reproduces a figure |
@@ -591,6 +592,18 @@ Added Dec 28, 2026. *Align* and snapping line up panels, but the plots inside th
 
 **Decisions to confirm**
 - One graph with long labels can take much of the plot of its neighbors. Is leaving out a panel by hand enough (recommended), or should there be a limit on how much a plot can shrink?
+### Step 11.2d — Zoom
+
+Added Dec 28, 2026. Graphs and layouts are always fitted to the window, which makes it hard to place letters, annotations and panels precisely. The view can be zoomed; the graph, its axes and its export stay as they are (SPEC.md, Graphs, Zoom).
+
+- *Fit* (the default) and 25% to 400%, with the mouse, a trackpad, a control under the graph or page, and the keyboard.
+- Scrolling and moving a page that is larger than its space.
+
+**Done when**
+- [ ] Zooming changes neither the project nor the export, and adds no undo step.
+- [ ] Selecting, dragging, snapping, tooltips and typing on the graph or page work at every zoom, also after scrolling.
+- [ ] Text and lines are sharp at every zoom once it has settled, and zooming a four-panel layout stays smooth at 400% on a high-resolution screen.
+- [ ] Ctrl+- never deletes a column while a layout is shown or the graph is active.
 
 ### Step 11.3 — Heat maps *(format change)*
 
