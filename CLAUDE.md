@@ -15,6 +15,7 @@ Priorities, in order: **correct statistics**, **an easy UI**, **fast processing*
 | UI | PySide6 (Qt 6). Qt model/view for tables |
 | Data | NumPy arrays per column; Polars for import and bulk operations; Apache Arrow (pyarrow) on disk |
 | Excel import | `fastexcel` (.xlsx), `xlrd` (.xls) |
+| Excel export | XlsxWriter |
 | Statistics | SciPy, statsmodels; scikit-posthocs only in tests (cross-check of Dunn) |
 | Curve fitting | lmfit |
 | Survival | NumPy (Kaplan-Meier, validated against R); lifelines only in tests (cross-check) |
@@ -97,6 +98,8 @@ docs/                    SPEC.md, PHASES.md
 | 4PL fit, 12 points × 20 series | < 200 ms |
 | Graph redraw after a data edit | < 50 ms |
 | Export a 300 dpi PDF/PNG | < 1 s |
+| Export a table to CSV, 100,000 rows × 5 columns | < 1 s |
+| Export a table to Excel, 100,000 rows × 5 columns | < 5 s |
 
 A change that makes a benchmark more than 15% slower is a failure.
 

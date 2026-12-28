@@ -50,8 +50,13 @@ Format, Import).
 
 Use one column (a form, then the feedback line, then the buttons) when there is **no kind to
 choose and no result to preview**, and at most about eight fields: Settings, the constant
-editor, Export. A **list manager** (Constants) is one column too: scope tabs on top, a list,
+editor, Export, Export data. A **list manager** (Constants) is one column too: scope tabs on top, a list,
 then a row of *Add… / Edit… / Delete* buttons under the list, and *Close*.
+
+**Export data**: *Format* on top decides what is under it: check boxes for a workbook, *Tables* and
+*Numbers* for CSV. A check box for a part the project has nothing of is disabled and not ticked.
+*Export…* is disabled, with the reason in the feedback line, while results are being calculated,
+when nothing is ticked, and when a table does not fit in an Excel sheet.
 
 Do not use group boxes in a simple dialog. A form needs no frame.
 
@@ -205,7 +210,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
-  | — | Edit legend labels, Add text, arrow, line or rectangle, Include values, Rename column, Constants, Edit analysis, Delete analysis, Make constant from result, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
+  | — | Export data, Edit legend labels, Add text, arrow, line or rectangle, Include values, Rename column, Constants, Edit analysis, Delete analysis, Make constant from result, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
 - **Accessible names**: every control has a buddy label, visible text or `setAccessibleName`.

@@ -12,6 +12,7 @@ feature, one area per page:
 | --- | --- |
 | [Data tables](tables.md) | Column roles, typing and pasting, replicate groups, categories, renaming, moving columns |
 | [Importing data](import.md) | CSV, TSV and text files, Excel workbooks, GraphPad Prism files |
+| [Exporting data](export.md) | Tables, results and graphs in an Excel workbook, tables as CSV files |
 | [Calculations and formulas](calculations.md) | The Calculate dialog, formulas, pairing columns, constants |
 | [Analyses](analyses.md) | The Analyze dialog, all analyses, the Results panel |
 | [Graphs](graphs.md) | Chart families, the Graph panel, the Format dialog, exporting |

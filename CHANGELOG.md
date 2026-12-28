@@ -8,6 +8,12 @@ version opens in every later version.
 **Sharing projects:** projects and style files saved by this version do not open in 1.7.0
 or earlier.
 
+### New
+
+- **Export data…** (File menu) writes tables, results and graphs to an Excel workbook, with a
+  sheet for each table and each analysis, or the tables to CSV files. Numbers keep all their
+  digits. In a workbook, excluded values are struck through; in CSV they are empty.
+
 ### Changed
 
 - **Scatter and line graphs are the same graph in two formats.** Changing the type sets the
@@ -16,6 +22,8 @@ or earlier.
 
 ### Fixed
 
+- Exported graphs and layouts can be read by the others who use a shared folder (macOS and
+  Linux); only you could open them.
 - The line style **None** now removes the line on line graphs and interaction graphs, where
   a solid line was still drawn. Graphs and styles saved before look as they did.
 

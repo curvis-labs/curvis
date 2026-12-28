@@ -510,18 +510,19 @@ Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now 
 - These are exports. `.cvp` stays the only format a project is saved in, since the other files cannot hold live analyses and graph formatting. There is no export to Prism.
 
 **Done when**
-- [ ] Exported tables import into Curvis again with the same values (hypothesis test), including missing values, text and names with special characters.
-- [ ] Every number in an analysis sheet equals the one in the Results panel, for every analysis.
-- [ ] Sheet names that Excel does not allow, or that occur twice, are changed safely; text that starts with "=" stays text.
-- [ ] A speed target for exporting 100,000 rows is agreed and added to `tests/bench`; the window does not freeze.
+- [x] Exported tables import into Curvis again with the same values (hypothesis test), including missing values, text and names with special characters.
+- [x] Every number in an analysis sheet equals the one in the Results panel, for every analysis.
+- [x] Sheet names that Excel does not allow, or that occur twice, are changed safely; text that starts with "=" stays text.
+- [x] A speed target for exporting 100,000 rows is agreed and added to `tests/bench`; the window does not freeze.
 
 **Decided (Dec 27, 2026)**
 - Excel and CSV come first in this phase. The workbook holds tables, results and graphs, each of which can be left out.
 
-**Decisions to confirm**
-- A library that writes .xlsx is a new dependency and needs your approval (recommendation: `XlsxWriter`, BSD license, no dependencies of its own). `fastexcel`, which Curvis has, is used only for import.
-- How are excluded values shown: kept and marked in Excel, and left empty in CSV (recommended)?
-- CSV with a decimal comma and semicolons as an option?
+**Decided (Dec 28, 2026)**
+- `XlsxWriter` writes the workbook. By itself it rounds numbers to 16 digits; Curvis writes all of them.
+- Excluded values are kept in Excel, grey and struck through with a comment, and left empty in CSV.
+- CSV has a choice between 1.5 with commas and 1,5 with semicolons, which starts on the decimal mark in Settings.
+- Speed targets for 100,000 rows × 5 columns: CSV < 1 s, Excel < 5 s, both in a worker process.
 
 ### Step 11.2 — Reuse an analysis chain *(format change)*
 
