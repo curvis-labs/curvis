@@ -265,7 +265,8 @@ Mockup: `docs/mockups/toolbars.html`.
   disabled with the reason: “There is no graph to format”). *Change graph type* opens a
   menu of Scatter, Line, Bar and Box with a check at the current type (Line while a series
   has a line, Scatter otherwise); a type the table
-  cannot draw is disabled with its reason, as in the Plot menu. *Show comparisons* opens a
+  cannot draw is disabled with its reason, as in the Plot menu. From 1.8 the button opens
+  the Plot window for the graph shown instead (SPEC.md, Plot window). *Show comparisons* opens a
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on
   graphs that cannot show brackets. Double-clicking the title, an axis or the graph opens
