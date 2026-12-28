@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageCms
 
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import compute, gather
 from curvis.charts.render_mpl.export import (
     CMYK_PROFILE,
@@ -20,7 +20,7 @@ from curvis.charts.render_mpl.export import (
     render_image,
 )
 from curvis.charts.richtext import Script, TextSpan
-from curvis.charts.spec import ChartFamily, ChartVariant
+from curvis.charts.spec import ChartFamily, ChartVariant, LineStyle
 from tests.unit.charts_tables import column_table, replicate_table
 
 
@@ -39,10 +39,20 @@ def bars(variant: ChartVariant):  # type: ignore[no-untyped-def]
 @pytest.mark.parametrize("variant", [ChartVariant.SCATTER, ChartVariant.LINE])
 def test_xy_variants_render(variant: ChartVariant) -> None:
     spec, data = xy()
-    image, box = render_image(replace(spec, variant=variant), data, 96)
+    image, box = render_image(with_variant(spec, variant, replicate_table()), data, 96)
     assert image.shape == (226, 340, 4)
     left, top, width, height = box
     assert 0 < left < left + width < 340 and 0 < top < top + height < 226
+
+
+def test_a_line_graph_without_lines_is_drawn_as_a_scatter() -> None:
+    """The line style of the series decides, not the graph type."""
+    spec, data = xy()
+    line = with_variant(spec, ChartVariant.LINE, replicate_table())
+    none = replace(line, series=tuple(replace(s, line_style=LineStyle.NONE) for s in line.series))
+    scatter, _ = render_image(spec, data, 96)
+    assert not np.array_equal(render_image(line, data, 96)[0], scatter)
+    assert np.array_equal(render_image(none, data, 96)[0], scatter)
 
 
 BAR_FAMILY = [v for v in ChartVariant if v.family is ChartFamily.BAR]

@@ -892,7 +892,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         if graph_id is None:
             return False
         spec = self.document.graph(graph_id)
-        if spec.variant is variant:
+        if spec.shown_variant is variant:
             return False
         try:
             changed = with_variant(spec, variant, self.document.table(spec.table_id))

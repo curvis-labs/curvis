@@ -819,7 +819,7 @@ class FormatDialog(QDialog):
 
     def _on_type_chosen(self) -> None:
         variant = ChartVariant(self.type_combo.currentData())
-        if variant is self.spec.variant:
+        if variant is self.spec.shown_variant:
             return
         try:
             spec = with_variant(self.spec, variant, self.table)
@@ -2074,8 +2074,7 @@ class FormatDialog(QDialog):
             self.show_bands.setChecked(spec.show_bands)
         with QSignalBlocker(self.anova_combo):
             self.anova_combo.setCurrentIndex(self.anova_combo.findData(spec.analysis_id))
-        with QSignalBlocker(self.type_combo):
-            self.type_combo.setCurrentIndex(max(0, self.type_combo.findData(spec.variant)))
+        self._show_type()
         self._show_variant_options()
         self._fill_schemes()
         with QSignalBlocker(self.font_combo):
@@ -2610,8 +2609,15 @@ class FormatDialog(QDialog):
 
     def _apply(self, spec: ChartSpec) -> None:
         self.spec = spec
+        self._show_type()
         self._refresh_preview()
         self._show_problem()
+
+    def _show_type(self) -> None:
+        """The graph type follows the line style of the series (scatter or line)."""
+        with QSignalBlocker(self.type_combo):
+            index = self.type_combo.findData(self.spec.shown_variant)
+            self.type_combo.setCurrentIndex(max(0, index))
 
     def _on_show_legend(self, on: bool) -> None:
         self.legend_position.setEnabled(on)

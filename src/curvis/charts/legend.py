@@ -64,7 +64,6 @@ from curvis.charts.legend_labels import LegendItem, label_runs
 from curvis.charts.marks import Marks, Polygon, Rect, bar_marks
 from curvis.charts.richtext import ELLIPSIS, Run, merge, plain_text, runs_of, slice_runs
 from curvis.charts.spec import (
-    LINE_VARIANTS,
     XY_VARIANTS,
     ChartFamily,
     ChartSpec,
@@ -616,7 +615,7 @@ def occupancy(
                 continue
             found.points(series.px, series.py)
             biggest = max(biggest, style.size)
-            if spec.variant in LINE_VARIANTS or style.line_style is not LineStyle.NONE:
+            if style.line_style is not LineStyle.NONE:
                 found.polyline(series.px, series.py)
             if shows_fill(spec, style):
                 base = fill_baseline(spec, style, layout)

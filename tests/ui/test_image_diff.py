@@ -121,7 +121,7 @@ def _line_with_fit() -> tuple[ChartSpec, ChartData]:
     styled = tuple(
         replace(s, line_style=LineStyle.DASH, symbol=Symbol.TRIANGLE, size=8.0, line_width=1.0)
         if i == 0
-        else replace(s, symbol=Symbol.DIAMOND, error_bars=ErrorBars.SEM)
+        else replace(s, line_style=LineStyle.SOLID, symbol=Symbol.DIAMOND, error_bars=ErrorBars.SEM)
         for i, s in enumerate(spec.series)
     )
     spec = replace(
@@ -262,7 +262,8 @@ def _spectra(names: tuple[str, ...], **changes: object) -> tuple[ChartSpec, Char
     """Absorbance spectra drawn as lines, one series per sample (the bug report of a
     legend that squashed the plot)."""
     table = spectra_table(names)
-    spec = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE, title="Data 1")
+    spec = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
+    spec = replace(spec, title="Data 1")
     spec = replace(spec, series=tuple(replace(s, symbol=Symbol.NONE) for s in spec.series))
     spec = replace(spec, **changes)  # type: ignore[arg-type]
     return spec, compute(gather(table, spec, {}))

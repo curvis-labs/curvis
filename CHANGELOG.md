@@ -3,6 +3,22 @@
 Curvis follows [semantic versioning](https://semver.org/). A project saved by one
 version opens in every later version.
 
+## Unreleased
+
+**Sharing projects:** projects and style files saved by this version do not open in 1.7.0
+or earlier.
+
+### Changed
+
+- **Scatter and line graphs are the same graph in two formats.** Changing the type sets the
+  symbols and lines of the series, and the type shown follows their format. Changing a line
+  graph to a scatter now also removes its lines.
+
+### Fixed
+
+- The line style **None** now removes the line on line graphs and interaction graphs, where
+  a solid line was still drawn. Graphs and styles saved before look as they did.
+
 ## 1.7.0 — 2026-12-27
 
 This release is about finished figures: several graphs on one page, with annotations, a second

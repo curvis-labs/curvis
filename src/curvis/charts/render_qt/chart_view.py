@@ -122,7 +122,6 @@ from curvis.charts.richtext import (
     wrap_runs,
 )
 from curvis.charts.spec import (
-    LINE_VARIANTS,
     XY_VARIANTS,
     Annotation,
     AxisSpec,
@@ -1982,8 +1981,6 @@ class ChartView(QWidget):
     def _point_style(self, spec: ChartSpec, style: SeriesSpec) -> dict[str, Any]:
         color = QColor(style.color)
         line_style = style.line_style
-        if spec.variant in LINE_VARIANTS and line_style is LineStyle.NONE:
-            line_style = LineStyle.SOLID
         pen: Any = None
         if line_style is not LineStyle.NONE:
             pen = pg.mkPen(color, width=self._px(style.line_width), style=_PEN_STYLES[line_style])

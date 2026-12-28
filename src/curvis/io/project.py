@@ -67,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -634,6 +634,22 @@ def _moved_letters(data: dict[str, Any]) -> dict[str, Any]:
             if isinstance(panel, dict):
                 panel.setdefault("letter_x", 0.0)
                 panel.setdefault("letter_y", 0.0)
+    return data
+
+
+@register_migration(37)
+def _line_style_none(data: dict[str, Any]) -> dict[str, Any]:
+    """From format 38, a series with the line style None has no line on any graph. Line and
+    interaction graphs drew a solid one until format 37, so theirs becomes Solid."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if not isinstance(graph, dict) or graph.get("variant") not in ("line", "interaction"):
+            continue
+        series = graph.get("series")
+        for s in series if isinstance(series, list) else []:
+            if isinstance(s, dict) and s.get("line_style") == "none":
+                s["line_style"] = "solid"
     return data
 
 

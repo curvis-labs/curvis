@@ -211,6 +211,32 @@ def test_graph_type_across_families_keeps_series_and_style() -> None:
     assert back.x_axis.title == "X"
 
 
+def test_scatter_and_line_differ_only_in_the_format_of_the_series() -> None:
+    from dataclasses import replace
+
+    from curvis.charts.builder import with_variant
+    from curvis.charts.spec import ChartSpec, LineStyle, Symbol
+
+    table = replicate_table()
+    scatter = default_spec(table, ChartFamily.XY)
+    assert scatter.shown_variant is ChartVariant.SCATTER
+    line = with_variant(scatter, ChartVariant.LINE, table)
+    assert {s.line_style for s in line.series} == {LineStyle.SOLID}
+    assert with_variant(line, ChartVariant.SCATTER, table) == scatter
+
+    def styled(spec: ChartSpec, **changes: object) -> ChartSpec:
+        return replace(spec, series=tuple(replace(s, **changes) for s in spec.series))  # type: ignore[arg-type]
+
+    # the type follows the line style, whichever type was chosen first
+    assert styled(line, line_style=LineStyle.NONE).shown_variant is ChartVariant.SCATTER
+    dashed = styled(scatter, line_style=LineStyle.DASH)
+    assert dashed.shown_variant is ChartVariant.LINE
+    assert with_variant(dashed, ChartVariant.LINE, table).series == dashed.series
+    # a line without symbols gets them back as a scatter, which would be empty otherwise
+    bare = styled(line, symbol=Symbol.NONE)
+    assert with_variant(bare, ChartVariant.SCATTER, table) == scatter
+
+
 def test_graph_type_needs_what_the_family_needs() -> None:
     from curvis.charts.builder import variant_problem, with_variant
 

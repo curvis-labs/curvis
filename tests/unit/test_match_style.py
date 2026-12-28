@@ -503,3 +503,16 @@ def test_style_files_round_trip_and_refuse_others() -> None:
     bad["style"]["text_size"] = 500
     with pytest.raises(ValueError):
         style_from_file_json(bad)
+
+
+def test_a_line_style_saved_before_version_2_keeps_its_lines() -> None:
+    """Line graphs drew a solid line for None then; a scatter had none."""
+    series = [{"name": "A", "color": "#1d3557", "line_style": "none"}]
+    for version, variant, expected in (
+        (1, "line", LineStyle.SOLID),
+        (1, "interaction", LineStyle.SOLID),
+        (1, "scatter", LineStyle.NONE),
+        (2, "line", LineStyle.NONE),
+    ):
+        style = style_from_json({"version": version, "variant": variant, "series": series})
+        assert style.series[0].line_style is expected

@@ -158,6 +158,22 @@ Graphs are drawn directly from a data table. You pick a chart family from the to
 | Survival | Kaplan-Meier step curves with confidence bands |
 | Interaction | Plot of two-way ANOVA results |
 
+Scatter and line are one kind of graph in two formats, not two kinds. Choosing a type only sets the symbols and the line style of its series, all of which can be changed afterwards: a line style of None removes the line on every XY graph and interaction graph. The type shown (*Change graph type*, the Format dialog) follows the format: Line while a series has a line, Scatter otherwise.
+
+### Plot window (planned for 1.8)
+
+*Plot* opens a window to choose the graph, in place of the menu of chart families.
+
+- **Graph types.** Every type is shown with a small picture and its name, in sections: X and Y (Scatter, Points and line, Line only), Groups (Bar, Horizontal bar, Stacked bar, Column scatter, Before-after, Box, Violin), Distribution (Histogram, QQ plot), Survival (Kaplan-Meier) and Results of an analysis (Interaction, Residual plot). A type the table cannot draw is grayed out, with the reason. A type that suits the table is chosen at the start, so OK alone makes a sensible graph.
+- **Preview.** A preview of the graph follows every choice.
+- **Series.** One line says which series are drawn ("All 8 series", or "6 of 8: Control, 3 nM, …"). It opens a scrolling list of the series with a checkbox and their color, with *All* and *None*, and a search field when there are more than 6. When whole columns are selected in the table, only their series are ticked at the start.
+- **Options** of the chosen type: error bars, the mean or every value, individual values, and clusters for tables with categories. Everything else is set in the Format dialog.
+- **Scatter, Points and line, and Line only** are three formats of the same XY graph: symbols alone, symbols with a line, and a line alone, with its error bars as a band. They replace Scatter and Line wherever a type is chosen or shown.
+- **New graph types:** *Stacked bar* (the values, or each bar as 100%) and *Before-after* (paired values joined by lines, optionally with the mean).
+- **New options:** every replicate as its own point on XY graphs, column scatter grouped by category, histograms in percent or cumulative, and survival in percent.
+
+### Format dialog
+
 The Format dialog controls:
 
 - Graph title, graph type (the types of its family: XY and Bar graphs can change between theirs; survival and interaction graphs keep theirs), size (Tall 4 × 6 cm, Wide 9 × 6 cm, Square 6 × 6 cm, or a custom width and height), whether the graph shows a legend, and where: outside the plot (the default) or inside it
@@ -244,7 +260,7 @@ A layout (since 1.7) is a page with several graphs of the project, for a figure 
 
 - **Projects.** All of a project's tables, graphs and analyses, plus its own constants, are saved together in one `.cvp` file. Each document opens as a tab in the main window.
 - **Tables in a project.** A project holds one or more tables, shown as tabs along the bottom of the project's tab, like the sheets of a spreadsheet. The Results and Graph panels show the analyses and graphs of the selected table, and Import data and the table toolbar act on it. Each table remembers, while the project is open, the graph and the analysis last shown for it and where it was: the selected cells and the scroll position. Switching back to a table brings them back (a table not shown before starts at its top left, on its first graph and analysis). This is not saved in the project file. *New table* (File menu, the button after the last tab, Ctrl+Shift+N) adds a blank table after the selected one. Table tabs can be renamed (double-click) and reordered (drag). Closing a table deletes it, with its calculated columns, analyses and graphs, after a warning that lists them; Undo brings it back. A project always keeps at least one table, so the last table cannot be closed.
-- **Toolbars.** A main toolbar with New project, Open project, Save project, Undo and Redo, and a table toolbar with Import data, Add column, Group as replicates, Set category, Calculate, Plot and Analyze. Plot opens the chart families to pick from. When whole columns are selected, the new graph draws only the series (or Time + Event pairs) with a selected column; with no whole column selected it draws every series of the table. An interaction graph always draws its two-way ANOVA. Every toolbar button is also in the menus and the command palette.
+- **Toolbars.** A main toolbar with New project, Open project, Save project, Undo and Redo, and a table toolbar with Import data, Add column, Group as replicates, Set category, Calculate, Plot and Analyze. Plot opens the chart families to pick from (from 1.8, the Plot window). When whole columns are selected, the new graph draws only the series (or Time + Event pairs) with a selected column; with no whole column selected it draws every series of the table. An interaction graph always draws its two-way ANOVA. Every toolbar button is also in the menus and the command palette.
 - **Main window.** Curvis always starts with its main window maximised, on every platform. Un-maximising gives a 1200 × 800 window.
 - **Launcher.** On start-up, and whenever no project is open, a launcher screen shows a row of tiles to start from (a blank project and the sample projects, each sample with a small picture of its graph or, for *Multi-panel figure* (since 1.7), of its layout, on which it opens), an Open button, and a list of recent projects with their folder and a relative timestamp (e.g. "2 days ago"). A recent project opens with one click; right-clicking it offers to remove it from the list (the file is kept). A missing file is shown as "File not found".
 - **Undo and redo.** Each document keeps up to 50 undo steps.

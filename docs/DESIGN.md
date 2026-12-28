@@ -228,7 +228,8 @@ Mockup: `docs/mockups/toolbars.html`.
   ellipsis and mnemonic (“Group as replicates”).
 - **Plot** has a menu arrow and opens the chart families (XY, Bar, Survival, Interaction).
   This is SPEC.md's toolbar for picking a chart family. A family the table cannot draw is
-  disabled, and its tooltip says why (“Needs a Time + Event pair”).
+  disabled, and its tooltip says why (“Needs a Time + Event pair”). From 1.8 it opens the
+  Plot window instead (SPEC.md, Plot window).
 - **Disabled buttons** use the disabled text colour. Their tooltip says why (“Nothing to
   undo”, “Select columns to group”), like a disabled OK button.
 - **Narrow windows.** The toolbars keep one row. Buttons that do not fit move into the overflow
@@ -262,7 +263,8 @@ Mockup: `docs/mockups/toolbars.html`.
   *Copy graph* (since 1.7), *Export graph…*. Same buttons, states and icon
   rules as the main toolbar (28 px, 4 px apart, two tones, tooltip with name and shortcut,
   disabled with the reason: “There is no graph to format”). *Change graph type* opens a
-  menu of Scatter, Line, Bar and Box with a check at the current type; a type the table
+  menu of Scatter, Line, Bar and Box with a check at the current type (Line while a series
+  has a line, Scatter otherwise); a type the table
   cannot draw is disabled with its reason, as in the Plot menu. *Show comparisons* opens a
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on

@@ -16,7 +16,7 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.images import MM_PER_INCH, ImageFormat, ProjectImage
 from curvis.charts.layout import LayoutSpec, Panel
@@ -49,7 +49,8 @@ def four_graphs() -> dict[str, tuple[ChartSpec, ChartData]]:
         table = replicate_table() if xy else column_table()
         spec = default_spec(table, ChartFamily.XY if xy else ChartFamily.BAR)
         y_axis = replace(spec.y_axis, title=f"Response {i}")
-        spec = replace(spec, id=f"g{i}", variant=variant, font=FONT_IDS[i], y_axis=y_axis)
+        spec = with_variant(spec, variant, table)
+        spec = replace(spec, id=f"g{i}", font=FONT_IDS[i], y_axis=y_axis)
         found[spec.id] = spec, compute(gather(table, spec, {}))
     return found
 

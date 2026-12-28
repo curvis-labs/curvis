@@ -328,7 +328,7 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
     }
     comparisons = spec.comparisons
     return GraphStyle(
-        variant=spec.variant,
+        variant=spec.shown_variant,
         aspect_ratio=spec.aspect_ratio,
         custom_size=spec.custom_size,
         show_legend=spec.show_legend,
@@ -815,8 +815,9 @@ def find_style(styles: Sequence[SavedStyle], name: str) -> SavedStyle | None:
 STYLE_FILE_FORMAT = "curvis-style"
 STYLE_FILE_VERSION = 1
 STYLE_FILE_SUFFIX = ".cvstyle"
-STYLE_VERSION = 1
-"""Version of a style's JSON (in project.json, the Settings and .cvstyle files)."""
+STYLE_VERSION = 2
+"""Version of a style's JSON (in project.json, the Settings and .cvstyle files).
+Version 2: a line style of None is drawn as none on every graph."""
 
 
 def _series_style_to_json(s: SeriesStyle) -> dict[str, Any]:
@@ -893,7 +894,7 @@ def style_from_json(data: Any) -> GraphStyle:
     """A style from a JSON object. Raises ``ValueError`` saying what is wrong. Missing
     keys keep their defaults, so later versions can add keys."""
     obj = _obj(data, "style")
-    version = obj.get("version", STYLE_VERSION)
+    version = obj.get("version", 1)
     if isinstance(version, bool) or not isinstance(version, int) or version > STYLE_VERSION:
         raise ValueError("this style was saved by a newer version of Curvis")
     default = GraphStyle()
@@ -913,8 +914,16 @@ def style_from_json(data: Any) -> GraphStyle:
     if obj.get("y2_axis") is not None:
         roles |= {Y2}
         y2_axis = _axis_style(_axis_from_json(obj["y2_axis"], "y2_axis"))
+    variant = _enum(ChartVariant, obj.get("variant", default.variant), "variant")
+    series = tuple(_series_style_from_json(s) for s in _list(obj.get("series", []), "series"))
+    if version < 2 and variant in (ChartVariant.LINE, ChartVariant.INTERACTION):
+        # These graphs drew a solid line for None until format 38.
+        series = tuple(
+            replace(s, line_style=LineStyle.SOLID) if s.line_style is LineStyle.NONE else s
+            for s in series
+        )
     style = GraphStyle(
-        variant=_enum(ChartVariant, obj.get("variant", default.variant), "variant"),
+        variant=variant,
         aspect_ratio=_str(obj.get("aspect_ratio", DEFAULT_ASPECT), "aspect_ratio"),
         custom_size=custom_size,
         show_legend=_bool(obj.get("show_legend", True), "show_legend"),
@@ -936,7 +945,7 @@ def style_from_json(data: Any) -> GraphStyle:
         text_size=_num(obj.get("text_size", DEFAULT_TEXT_SIZE), "text_size"),
         text_styles=_text_styles_from_json(obj.get("text_styles", {})),
         palette=palette_from_json(obj["palette"]) if "palette" in obj else CURVIS,
-        series=tuple(_series_style_from_json(s) for s in _list(obj.get("series", []), "series")),
+        series=series,
         p_label=_enum(PLabel, obj.get("p_label", PLabel.STARS), "p_label"),
         show_ns=_bool(obj.get("show_ns", False), "show_ns"),
         has_comparisons=_bool(obj.get("has_comparisons", False), "has_comparisons"),
