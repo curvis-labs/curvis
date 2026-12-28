@@ -23,7 +23,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-import tempfile
+import secrets
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -123,10 +123,10 @@ def replacing(path: str) -> Iterator[str]:
     """A temporary file next to ``path`` to write to. It takes the place of ``path`` at the
     end, or is deleted if something goes wrong."""
     target = Path(path)
-    handle, temporary = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-    )
-    os.close(handle)
+    temporary = str(target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp"))
+    # 0o666 applies the user's umask; tempfile's 0o600 would keep others in a shared folder
+    # from reading the file.
+    os.close(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
     try:
         yield temporary
         os.replace(temporary, target)

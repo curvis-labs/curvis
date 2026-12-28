@@ -19,6 +19,7 @@ dependencies = [
     "pyside6>=6.8",
     "scipy>=1.14",
     "xlrd>=2.0.2",
+    "xlsxwriter>=3.3.7",
 ]
 
 [project.scripts]
@@ -89,7 +90,7 @@ module = [
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "scipy", "scipy.*", "lmfit", "pyqtgraph", "pyqtgraph.*", "xlrd"]
+module = ["pyarrow", "scipy", "scipy.*", "lmfit", "pyqtgraph", "pyqtgraph.*", "xlrd", "xlsxwriter", "xlsxwriter.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

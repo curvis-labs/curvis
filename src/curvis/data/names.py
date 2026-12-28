@@ -42,3 +42,16 @@ def next_column_names(taken: Iterable[str], count: int = 1) -> list[str]:
             used.add(name_key(candidate))
         index += 1
     return names
+
+
+_NOT_IN_FILE_NAMES = '<>:"/\\|?*'
+_DEVICES = {"con", "prn", "aux", "nul"} | {f"{d}{n}" for d in ("com", "lpt") for n in range(1, 10)}
+"""Names that Windows keeps for devices, whatever the extension."""
+
+
+def file_name(name: str, fallback: str) -> str:
+    """``name`` as a file name without extension, on any system: characters that a file name
+    cannot hold become "_". ``fallback`` when nothing is left."""
+    cleaned = "".join("_" if c in _NOT_IN_FILE_NAMES or ord(c) < 32 else c for c in name)
+    cleaned = cleaned.strip(" .") or fallback
+    return f"{cleaned}_" if cleaned.split(".")[0].strip().casefold() in _DEVICES else cleaned
