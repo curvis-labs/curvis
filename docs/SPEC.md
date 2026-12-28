@@ -41,6 +41,16 @@ Columns and column groups are movable by drag and drop.
 
 **Prism import.** The data tables of GraphPad Prism files (.pzfx and .prism) import through a dialog that lists them, each ticked, with its kind and size; each imported table becomes a new table in the project (a blank selected table is replaced). XY tables give an X column and a Y column or replicate group per data set; column tables a Y column per data set; survival tables a Time column and an Event column per group; row titles a Text column. Grouped tables of raw values put each Prism column in a category, with one column per row (named by its row title) holding that row's replicates, ready for two-way ANOVA. Means entered with SD or SEM become a Y column with its Error column, and N a Text column (these are not put in categories); %CV, ± errors and upper/lower limits are kept as Text columns. Values Prism marks as excluded import as excluded values (since 1.5; see *Excluding values*), with a note; one in a column that imports as Text is left empty. Contingency, parts-of-whole, multiple-variables and nested tables, analyses, graphs and their styling are not imported; the dialog says so.
 
+**Export of data (since 1.8).** *Export data…* (File menu, command palette) writes the project's data to other files. These are exports: `.cvp` stays the only format a project is saved in, since the other files cannot hold live analyses and graph formatting. There is no export to Prism.
+
+- *Excel workbook (.xlsx).* One sheet per table, one per analysis and one, *Graphs*, with every graph as a 300 dpi picture under its name (not the layouts). Check boxes leave out the tables, results or graphs.
+  - A table's sheet has the full column names in its first row; calculated columns are written as their values. An excluded value stays, grey and struck through, with the comment "Excluded in Curvis".
+  - An analysis's sheet has its name, table, data and settings, the plain-language reading, the warnings, and every result table with its stars and notes. An analysis that failed has its error instead.
+  - Sheet names are cut to 31 characters, cleaned of what Excel does not allow, and numbered where they would occur twice. Text is always text, also when it starts with "=". A table with more rows or columns than an Excel sheet holds (1,048,576 and 16,384, with the header) is refused with the reason.
+- *CSV.* One file per table (all tables, or only the one shown), named after the table: one table asks for a file, several for a folder. Numbers are written as 1.5 with commas between columns, or as 1,5 with semicolons; the choice starts on the decimal mark in Settings. Excluded values are empty.
+- Numbers are written with all their digits, not as rounded on screen, so importing an exported table gives the same values. Not in these files: column roles, units and groups. The import decides again what is a number, so a Text column that holds only numbers comes back as numbers, and an excluded value from a workbook as an ordinary one.
+- Export waits while results are being calculated, and the dialog says so. The files are written in the background; the status bar says when they are done. It asks before replacing files.
+
 **Calculated columns.** The Calculate dialog adds derived columns from four ready-made calculations or a custom formula:
 
 - Baseline subtraction
@@ -279,7 +289,7 @@ A layout (since 1.7) is a page with several graphs of the project, for a figure 
 - **Settings.**
   - Appearance: theme (light, dark or follow the system).
   - New graphs: default color palette for new columns and series (with a palette editor), default graph size (one of the Format dialog's sizes or a custom width and height), chart font and chart text size, and a style for new graphs (None, the default, or a saved style kept in all projects), which new graphs take on top of these.
-  - Tables: the number of decimal places shown in calculated columns, and the default decimal mark for import (point or comma).
+  - Tables: the number of decimal places shown in calculated columns, and the default decimal mark for import (point or comma), on which the CSV export starts too.
   - Results: how P values are shown: "P < 0.001" (the default), "P < 0.0001", or exact (e.g. 2.3 × 10⁻⁷). This changes only the display; stored results keep full precision, and the significance stars do not change.
   - Export: default file format and image resolution (PNG and TIFF), filled in by the Export dialog.
   - Projects: how often to autosave a recovery copy (1–30 minutes, default 3; autosave is always on), and *Clear recent projects*, which asks first and keeps the files.

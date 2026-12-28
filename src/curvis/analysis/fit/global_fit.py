@@ -75,6 +75,13 @@ class CompareMethod(StrEnum):
 
 ALL_PARAMETERS = "all"
 """The comparison "does one curve fit all the series?"."""
+ONE_CURVE_QUESTION = "Does one curve fit all the series?"
+"""What a comparison with :data:`ALL_PARAMETERS` asks."""
+
+
+def question(label: str) -> str:
+    """What a comparison of the parameter shown as ``label`` asks."""
+    return f"Is {label} different between the series?"
 
 
 class GlobalModel(FitModel):

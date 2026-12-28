@@ -29,6 +29,7 @@ LIBRARIES = (
     "PIL.ImageCms",  # CMYK TIFF export
     "scipy.optimize",
     "polars",
+    "xlsxwriter",  # Excel export
 )
 """Imported inside functions (CLAUDE.md rule 9) or by name; the app needs them all."""
 

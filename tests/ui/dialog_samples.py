@@ -756,6 +756,17 @@ def _export_layout(_ctx: Context) -> QDialog:
     return ExportDialog(layout, warnings=[cut_note(layout)])
 
 
+def _export_data(csv: bool = False, busy: bool = False) -> Callable[[Context], QDialog]:
+    def make(_ctx: Context) -> QDialog:
+        from curvis.ui.export_data_dialog import DataExportChoice, DataFormat, ExportDataDialog
+
+        choice = DataExportChoice(DataFormat.CSV if csv else DataFormat.EXCEL, decimal_comma=csv)
+        counts = {"n_tables": 3, "n_analyses": 2, "n_graphs": 0 if busy else 4}
+        return ExportDataDialog(choice, shown_table="Viability", busy=lambda: busy, **counts)
+
+    return make
+
+
 CRASH_REPORT = """Curvis 0.1.0b1
 Python 3.12.3 (CPython)
 Qt 6.9.0 (PySide6 6.9.0)
@@ -1048,6 +1059,9 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "format_bad_range": _format_bad_range,
     "export_graph": _export,
     "export_layout": _export_layout,
+    "export_data": _export_data(),
+    "export_data_csv": _export_data(csv=True),
+    "export_data_waiting": _export_data(busy=True),
     "crash": _crash,
     "about": _about,
     "update_checking": _update("checking"),

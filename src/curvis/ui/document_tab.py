@@ -50,7 +50,9 @@ from curvis.core import (
 )
 from curvis.core.constants import ProjectConstant
 from curvis.data import Table
+from curvis.data.names import file_name
 from curvis.settings.store import DECIMAL_PLACES_DEFAULT
+from curvis.ui.data_export import DataExportActions
 from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.layout_actions import LayoutActions, on_layouts
 from curvis.ui.layout_export import LayoutExportActions
@@ -105,7 +107,9 @@ def interpolation_problem(analysis: Analysis | None) -> str | None:
     return None if on else NOT_INTERPOLATED
 
 
-class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, LinkedActions):
+class DocumentTab(
+    QWidget, StyleActions, LayoutActions, LayoutExportActions, DataExportActions, LinkedActions
+):
     """The tab of one document: the view of its selected table, or a placeholder.
 
     The table tabs along the bottom select the table. The table view, the Results and
@@ -144,6 +148,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         equations: Callable[[], list[UserEquation]] = list,
         set_equations: Callable[[list[UserEquation]], None] | None = None,
         export_defaults: Callable[[], tuple[str, int]] = lambda: ("png", 300),
+        decimal_comma: Callable[[], bool] = lambda: False,
         p_display: PDisplay = DEFAULT_P_DISPLAY,
         other_projects: Callable[[], Sequence[OtherProject]] = list,
     ) -> None:
@@ -166,6 +171,10 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         """The source of this tab's last Match style (picked first next time)."""
         self._style_folder: Path | None = path.parent if path is not None else None
         self._export_defaults = export_defaults
+        self._decimal_comma = decimal_comma
+        """Whether the Settings write decimals with a comma."""
+        self._data_exports = {}
+        self._data_choice = None
         self.path = path
         self.file_mtime_ns: int | None = None
         """The modification time of ``path`` when the project was last opened or saved."""
@@ -1161,7 +1170,7 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
         if node == self._copy_node:
             self._put_on_clipboard(cast("CopiedGraph", result))
             return
-        if self._on_images_read(node, result):
+        if self._on_images_read(node, result) or self._on_data_exported(node):
             return
         path = self._pending_exports.pop(node, None)
         if path is not None:
@@ -1176,6 +1185,8 @@ class DocumentTab(QWidget, StyleActions, LayoutActions, LayoutExportActions, Lin
             return
         if self._pending_images.pop(node, None) is not None:
             self.message.emit(f"Could not import: {getattr(error, 'message', error)}")
+            return
+        if self._on_data_export_failed(node, error):
             return
         path = self._pending_exports.pop(node, None)
         if path is not None:
@@ -1537,12 +1548,6 @@ def export_file_name(document: Document, spec: ChartSpec | LayoutSpec) -> str:
     its table's name, then its own ("Tumour volume_Bar graph 2"), without the characters
     a file name cannot hold. For a layout, the name on its tab ("Figure 1")."""
     if not isinstance(spec, ChartSpec):
-        return _file_name(spec.name, "Figure")
+        return file_name(spec.name, "Figure")
     parts = (document.table(spec.table_id).name, graph_name(document, spec.id))
-    return _file_name("_".join(p for p in (_file_name(n, "") for n in parts) if p))
-
-
-def _file_name(name: str, fallback: str = "Graph") -> str:
-    """``name`` without the characters a file name cannot hold."""
-    cleaned = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in name).strip(" .")
-    return cleaned or fallback
+    return file_name("_".join(p for p in (file_name(n, "") for n in parts) if p), "Graph")

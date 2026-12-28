@@ -446,7 +446,7 @@ class ParamsForm(QWidget):
         """The questions of *Compare fits*, as (stored value, text): none, whether each
         parameter that can be shared differs between the series, and whether one curve
         fits them all."""
-        from curvis.analysis.fit.global_fit import ALL_PARAMETERS
+        from curvis.analysis.fit.global_fit import ALL_PARAMETERS, ONE_CURVE_QUESTION, question
 
         choices = [("", "None")]
         fit = _curve_fit(self.analysis_type)
@@ -455,8 +455,8 @@ class ParamsForm(QWidget):
                 pairs = fit.shareable(self._current_params())
             except (ValueError, AnalysisError):
                 pairs = []
-            choices += [(n, f"Is {label} different between the series?") for n, label in pairs]
-        choices.append((ALL_PARAMETERS, "Does one curve fit all the series?"))
+            choices += [(n, question(label)) for n, label in pairs]
+        choices.append((ALL_PARAMETERS, ONE_CURVE_QUESTION))
         return choices
 
     def _current_params(self) -> Params:

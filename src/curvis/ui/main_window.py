@@ -399,6 +399,12 @@ class MainWindow(QMainWindow):
             category="File",
             shortcut="Ctrl+Shift+I",
         )
+        r.register(
+            "file.export_data",
+            "&Export data…",
+            self._tab_call(DocumentTab.export_data),
+            category="File",
+        )
         r.register("file.save", "&Save", self.save_current, category="File", shortcut=k.Save)
         r.register(
             "file.save_as",
@@ -463,7 +469,7 @@ class MainWindow(QMainWindow):
         # The samples' menu and actions are made when first needed (start-up time).
         file_menu.aboutToShow.connect(self.ensure_sample_actions)
         file_menu.addSeparator()
-        file_menu.addActions([a("file.save"), a("file.save_as")])
+        file_menu.addActions([a("file.save"), a("file.save_as"), a("file.export_data")])
         file_menu.addSeparator()
         file_menu.addActions([a("file.close"), a("file.quit")])
         self._file_menu = file_menu
@@ -1265,6 +1271,7 @@ class MainWindow(QMainWindow):
             equations=lambda: self.settings.equations,
             set_equations=self._set_settings_equations,
             export_defaults=lambda: (self.settings.export_format, self.settings.png_dpi),
+            decimal_comma=lambda: self.settings.import_decimal_comma,
             p_display=self.settings.p_display,
             other_projects=self._other_projects,
         )
@@ -1877,7 +1884,7 @@ class MainWindow(QMainWindow):
         a = self.registry.action
         tab = self.current_tab
         reasons: dict[str, str] = {}
-        for action_id in ("file.save", "file.save_as", "file.close"):
+        for action_id in ("file.save", "file.save_as", "file.close", "file.export_data"):
             a(action_id).setEnabled(tab is not None)
             reasons[action_id] = NO_PROJECT
         has_table = tab is not None and tab.shown_table_view is not None

@@ -1640,6 +1640,48 @@
       ]
     },
     {
+      "name": "test_export_csv",
+      "fullname": "tests/bench/test_export_data.py::test_export_csv",
+      "stats": {
+        "min": 0.011374074999935146
+      },
+      "runs": [
+        {
+          "min": 0.011838800999981913,
+          "median": 0.012291073999989521
+        },
+        {
+          "min": 0.011374074999935146,
+          "median": 0.012188967000042794
+        },
+        {
+          "min": 0.011338988000034078,
+          "median": 0.012942204999944806
+        }
+      ]
+    },
+    {
+      "name": "test_export_excel",
+      "fullname": "tests/bench/test_export_data.py::test_export_excel",
+      "stats": {
+        "min": 3.335278938999977
+      },
+      "runs": [
+        {
+          "min": 3.3818816560000187,
+          "median": 3.572442288000019
+        },
+        {
+          "min": 3.2256469010000046,
+          "median": 3.5157190749999927
+        },
+        {
+          "min": 3.335278938999977,
+          "median": 3.364160691000052
+        }
+      ]
+    },
+    {
       "name": "test_kruskal_wallis_with_dunn_10k_points",
       "fullname": "tests/bench/test_stats.py::test_kruskal_wallis_with_dunn_10k_points",
       "stats": {
