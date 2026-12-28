@@ -54,6 +54,7 @@ DIALOGS = {
     "format-series": "format_series",
     "format-colors": "format_colors",
     "format-annotations": "format_annotations_rectangle",
+    "apply-chain": "apply_chain",
     "export-data": "export_data",
     "export-graph": "export_graph",
     "settings": "settings",

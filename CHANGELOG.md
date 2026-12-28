@@ -10,6 +10,11 @@ or earlier.
 
 ### New
 
+- **Repeat an experiment without setting it up again.** **Duplicate table** copies a table with
+  its calculated columns, analyses and graphs, and **Duplicate table without data** does so with
+  empty columns. **Apply to another table…** puts them on a table you already have, after showing
+  which columns were matched and what is left out. They are in the File menu and the menu of a
+  table's tab.
 - **Export data…** (File menu) writes tables, results and graphs to an Excel workbook, with a
   sheet for each table and each analysis, or the tables to CSV files. Numbers keep all their
   digits. In a workbook, excluded values are struck through; in CSV they are empty.
