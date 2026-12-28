@@ -12,7 +12,7 @@ from collections.abc import Collection
 from functools import partial
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QIcon, QPalette
+from PySide6.QtGui import QIcon, QPalette, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -62,6 +62,13 @@ def summary(plan: PlannedChain) -> str:
         if names
     ]
     return " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+
+
+class MatchBox(QComboBox):
+    """A choice in the list, which scrolls under the mouse: the wheel does not change it."""
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802 (Qt API)
+        event.ignore()
 
 
 class ApplyChainDialog(QDialog):
@@ -175,7 +182,7 @@ class ApplyChainDialog(QDialog):
             replicates = f" ({n} replicates)" if n > 1 and match.item.kind.value == "Y" else ""
             label = f"{match.item.name}{replicates} · {match.item.kind.value}"
             self.list.setItem(row, 0, QTableWidgetItem(label))
-            box = QComboBox(self.list)
+            box = MatchBox(self.list)
             box.setAccessibleName(f"Match of {match.item.name}")
             box.addItem(NO_MATCH, "")
             for item in items:
@@ -186,7 +193,10 @@ class ApplyChainDialog(QDialog):
             self.list.setItem(row, 2, QTableWidgetItem())
             self.boxes.append(box)
             self._show_match(row)
-        self.list.resizeRowsToContents()
+        if self.boxes:
+            height = max(b.sizeHint().height() for b in self.boxes)
+            for row in range(len(self.boxes)):
+                self.list.setRowHeight(row, height)
 
     def _show_match(self, row: int) -> None:
         match = self.matches[row]

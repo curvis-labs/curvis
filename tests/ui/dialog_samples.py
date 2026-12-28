@@ -366,7 +366,7 @@ def _apply_chain(_ctx: Context) -> QDialog:
     from curvis.analysis.base import Analysis, get, load_builtin
     from curvis.charts.builder import default_spec
     from curvis.charts.spec import ChartFamily
-    from curvis.core import add_analysis
+    from curvis.core import AddColumn, add_analysis
     from curvis.ui.apply_chain_dialog import ApplyChainDialog
 
     load_builtin()
@@ -377,6 +377,10 @@ def _apply_chain(_ctx: Context) -> QDialog:
         inputs = tuple(g.id for g in table.replicate_groups[:2])
         doc.execute(add_analysis(doc, Analysis(type_id, "t", inputs, kind.default_params())))
     doc.execute(add_graph(doc, default_spec(table, ChartFamily.XY)))
+    standard = Column.new("Standard", ColumnRole.Y, [float(i) for i in range(8)], id="standard")
+    doc.execute(AddColumn("t", standard))
+    line = get("linear_regression")
+    doc.execute(add_analysis(doc, Analysis(line.id, "t", ("standard",), line.default_params())))
     columns = [Column.new("Dose", ColumnRole.X, [1.0, 2.0])]
     columns += [Column.new(n, ColumnRole.Y, [1.0, 2.0]) for n in ("Control", "Compound 7")]
     columns.append(Column.new("Notes", ColumnRole.TEXT, ["a", "b"]))

@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtWidgets import QApplication, QDialog
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.layout import LayoutSpec
@@ -215,3 +216,21 @@ def test_a_column_that_was_taken_is_swapped(project: DocumentTab, qtbot: QtBot) 
     dialog.choose(0, None)
     dialog.choose(0, "twoA")
     assert [m.target and m.target.id for m in dialog.matches] == ["twoA", None]
+
+
+def test_the_wheel_does_not_change_a_match(dialog: ApplyChainDialog) -> None:
+    dialog.set_target("p2")
+    box = dialog.boxes[1]
+    at = QPointF(box.rect().center())
+    wheel = QWheelEvent(
+        at,
+        QPointF(box.mapToGlobal(at.toPoint())),
+        QPoint(),
+        QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QApplication.sendEvent(box, wheel)
+    assert box.currentText() == "Alpha" and dialog.matches[1].how is How.PLACE
