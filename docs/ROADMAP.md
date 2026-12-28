@@ -10,7 +10,7 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 8 Statistics catch-up | 1.5.0 | 8.1–8.8 | New tests match R; excluded values work everywhere |
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
 | 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
-| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6, 11.2b, 11.2c | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
+| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6, 11.2b, 11.2c, 11.2e | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
 | 12 Counts, outliers and many comparisons | 1.9.0 | 12.1–12.5 | New tests match R; outliers can be found, excluded and traced |
 | 13 Mixed models and nested designs | 1.10.0 | 13.1–13.4 | Missing repeated measures and nested designs match R |
 | 14 Signals, reports and scripting | 1.11.0 | 14.1–14.7 | A usable methods paragraph and report; a script reproduces a figure |
@@ -571,6 +571,26 @@ Added Dec 28, 2026. *Plot* offers four chart families, and the other graph types
 
 **Decisions to confirm**
 - What a stacked bar does with negative values, and which error bars it shows.
+
+### Step 11.2e — Lining up the plots of a layout *(format change)*
+
+Added Dec 28, 2026. *Align* and snapping line up panels, but the plots inside them start at different places when their tick labels differ in width, and move when the data change. Now the plots, axis lines and axis titles of graphs in line on the page line up, and stay so (SPEC.md, Layouts, Lined-up plots).
+
+- Each side of the plot gets the same room in all graphs whose panels share that edge; the graph that needs the most sets it. Axis titles share a line, too.
+- *Line up plots* turns it on or off for a layout, and *Line up with others* leaves out one panel.
+
+**Done when**
+- [ ] In a layout of four graphs with different tick labels, axis titles and legends, one of them with a right Y axis, the plot edges and axis titles that should line up are within 0.1 mm on screen and in every export format (image-diff test).
+- [ ] They still line up after an edit that makes the tick labels of one graph wider. Only the graphs whose room changed are drawn again, and the layout benchmark stays within its target.
+- [ ] A project from an older version opens with *Line up plots* off and looks as before; a new layout has it on.
+- [ ] Turning it on or off, for a layout or a panel, is one undo step and can be done from the keyboard.
+
+**Decided (Dec 28, 2026)**
+- It is automatic and can be turned off: on for new layouts, off for existing ones. A command that lines the plots up once was not chosen, because they would drift apart when the data change.
+- Axis ranges are not changed.
+
+**Decisions to confirm**
+- One graph with long labels can take much of the plot of its neighbors. Is leaving out a panel by hand enough (recommended), or should there be a limit on how much a plot can shrink?
 
 ### Step 11.3 — Heat maps *(format change)*
 
