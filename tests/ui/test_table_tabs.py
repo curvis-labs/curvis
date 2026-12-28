@@ -347,7 +347,15 @@ def test_a_taken_tab_name_keeps_the_old_name(
 def test_tab_context_menu(project: DocumentTab) -> None:
     menu = project.table_tabs.context_menu(1)
     texts = [a.text() for a in menu.actions() if not a.isSeparator()]
-    assert texts == ["&Rename", "&Close table…", "&New table", "New &layout"]
+    assert texts == [
+        "&Rename",
+        "D&uplicate table",
+        "Duplicate table &without data",
+        "&Apply to another table…",
+        "&Close table…",
+        "&New table",
+        "New &layout",
+    ]
     rename = menu.actions()[0]
     rename.trigger()
     assert project.table_tabs.editor is not None
