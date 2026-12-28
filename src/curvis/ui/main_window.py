@@ -2119,7 +2119,7 @@ class MainWindow(QMainWindow):
             if spec is not None and tab is not None:
                 table = tab.document.table(spec.table_id)
                 problem = variant_problem(table, variant, spec) or ""
-            action.setChecked(spec is not None and spec.variant is variant)
+            action.setChecked(spec is not None and spec.shown_variant is variant)
             action.setEnabled(not problem)
             action.setText(text if not problem else f"{text}\t{problem}")
             reasons[action_id] = problem

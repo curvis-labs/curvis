@@ -80,7 +80,6 @@ from curvis.charts.richtext import (
     wrap_runs,
 )
 from curvis.charts.spec import (
-    LINE_VARIANTS,
     XY_VARIANTS,
     AxisSpec,
     ChartFamily,
@@ -692,8 +691,6 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             continue
         on = layout.of(series.source)
         line = style.line_style
-        if spec.variant in LINE_VARIANTS and line is LineStyle.NONE:
-            line = LineStyle.SOLID
         if broken:
             # The line is cut at the gap, which adds points: the symbols go on their own.
             lx, ly = cut(series.px, series.py, on)
@@ -944,8 +941,6 @@ def _legend(
             if not (style.visible and style.in_legend):
                 continue
             line = style.line_style
-            if spec.variant in LINE_VARIANTS and line is LineStyle.NONE:
-                line = LineStyle.SOLID
             handle = Line2D(
                 [],
                 [],

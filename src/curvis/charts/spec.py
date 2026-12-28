@@ -133,8 +133,9 @@ XY_VARIANTS = frozenset(
 ANALYSIS_VARIANTS = frozenset({ChartVariant.INTERACTION, ChartVariant.RESIDUALS})
 """Variants that draw the results of an analysis (:attr:`ChartSpec.analysis_id`) rather
 than the table's columns."""
-LINE_VARIANTS = frozenset({ChartVariant.LINE, ChartVariant.INTERACTION})
-"""Variants that always join their points with a line."""
+POINT_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE})
+"""One kind of graph in two formats: only the line style of the series tells them apart
+(:attr:`ChartSpec.shown_variant`)."""
 GROUPABLE_VARIANTS = frozenset(
     {ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.BOX, ChartVariant.VIOLIN}
 )
@@ -1041,6 +1042,15 @@ class ChartSpec:
     @property
     def legend_pt(self) -> float:
         return self.text_pt(TextElement.LEGEND)
+
+    @property
+    def shown_variant(self) -> ChartVariant:
+        """The type to name the graph by. A scatter and a line graph differ only in the
+        format of their series: it is a line graph while a series has a line."""
+        if self.variant not in POINT_VARIANTS or not self.series:
+            return self.variant
+        lines = any(s.line_style is not LineStyle.NONE for s in self.series)
+        return ChartVariant.LINE if lines else ChartVariant.SCATTER
 
     @property
     def has_right_axis(self) -> bool:

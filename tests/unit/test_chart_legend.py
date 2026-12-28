@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from curvis.charts.axes import CM_PER_INCH, LEGEND_ROW_EM, legend_entry_width
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.legend import (
     LEGEND_BELOW_SHARE,
@@ -49,7 +49,8 @@ SHORT = ("BL21 80", "BL21 250", "BL21 800", "C41 80", "C41 800", "C43 80", "C43 
 def spectra(names: tuple[str, ...] = SPECTRA_NAMES, **changes: Any) -> tuple[ChartSpec, ChartData]:
     """The graph of the bug report: absorbance spectra as lines, one per sample."""
     table = spectra_table(names)
-    spec = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE, title="Data 1")
+    spec = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
+    spec = replace(spec, title="Data 1")
     spec = replace(spec, series=tuple(replace(s, symbol=Symbol.NONE) for s in spec.series))
     spec = replace(spec, **changes)
     return spec, compute(gather(table, spec, {}))

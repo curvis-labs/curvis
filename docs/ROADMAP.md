@@ -10,7 +10,7 @@ Curvis 1.0–1.3 brought the graphs close to Prism. Since 1.0, the only new anal
 | 8 Statistics catch-up | 1.5.0 | 8.1–8.8 | New tests match R; excluded values work everywhere |
 | 9 Curve-fitting depth | 1.6.0 | 9.1–9.6 | User-defined fits, comparing fits and interpolation match R |
 | 10 Finished figures | 1.7.0 | 10.1–10.7, 10.3b | A multi-panel figure can be built and exported for a journal in Curvis alone |
-| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6 | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
+| 11 Data export, repeat experiments and plates | 1.8.0 | 11.1–11.6, 11.2b, 11.2c | Tables and results can be exported; a second plate goes from the reader's file to the finished graph without new setup |
 | 12 Counts, outliers and many comparisons | 1.9.0 | 12.1–12.5 | New tests match R; outliers can be found, excluded and traced |
 | 13 Mixed models and nested designs | 1.10.0 | 13.1–13.4 | Missing repeated measures and nested designs match R |
 | 14 Signals, reports and scripting | 1.11.0 | 14.1–14.7 | A usable methods paragraph and report; a script reproduces a figure |
@@ -538,6 +538,39 @@ Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now 
 - Does a chain stay independent after it is copied (recommended), or follow later changes to the original?
 - Is a copy between projects needed now, or a template file that starts a new project?
 - What happens to a project constant that takes its value from the copied analysis: a second constant (recommended), or the same one?
+
+### Step 11.2b — Plot window
+
+Added Dec 28, 2026. *Plot* offers four chart families, and the other graph types are found only after the graph is made. This step replaces the menu with a window (SPEC.md, Plot window). It comes before heat maps, so that they go straight into the window.
+
+- The graph types that Curvis has, with a picture of each, the reason for those that the table cannot draw, a preview, the series picker, and the options for error bars, individual values and clusters.
+- *Line only* next to *Scatter* and *Points and line*: three formats of one XY graph. The first part, that the line style of the series decides whether there is a line, was done on Dec 28, 2026 (projects are saved in format 38).
+- *Change graph type* (Graph panel toolbar and Graph menu) opens the same window for the graph shown.
+
+**Done when**
+- [ ] For every table type, OK without any other choice makes the graph that Plot makes in 1.7.
+- [ ] Every type and option can be chosen from the keyboard, and the window follows `docs/DESIGN.md` in both themes.
+- [ ] A table with 50 series is as easy to plot as one with 2, and the window stays responsive on a 100,000-row table.
+- [ ] *Change graph type* opens with the graph's own type, series and options; OK without a change leaves the graph as it is, and a change is one undo step that keeps the rest of its formatting.
+- [ ] Changing between the three XY formats and back in the Format dialog gives the same graph as choosing them in the window.
+
+**Decided (Dec 28, 2026)**
+- One picker line for the series, not a row of checkboxes.
+- The XY types are only formatting differences.
+- *Change graph type* opens the Plot window too, instead of a menu.
+
+### Step 11.2c — More graph types and options *(format change)*
+
+- **Stacked bar**, as values or as 100%.
+- **Before-after**: paired values joined by lines, for the paired t-test and the Wilcoxon signed-rank test.
+- Every replicate as its own point on XY graphs; column scatter grouped by category; histograms in percent or cumulative; survival in percent.
+
+**Done when**
+- [ ] Each of them draws and exports the same in both renderers (image-diff test), also on layouts and with Match style.
+- [ ] Before-after joins the same pairs as the paired tests use, and a value without a partner is reported.
+
+**Decisions to confirm**
+- What a stacked bar does with negative values, and which error bars it shows.
 
 ### Step 11.3 — Heat maps *(format change)*
 

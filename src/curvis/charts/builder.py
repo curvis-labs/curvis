@@ -568,6 +568,9 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
     uses the Error column of a Y column that has one. Fit overlays are kept, so they come
     back when the graph is XY again.
 
+    Scatter and line are the same graph with another format: choosing one sets the line
+    style (and shows the symbols) of the series, which can then be changed freely.
+
     Annotations anchored to the data keep their values, so they turn with bars that are
     turned on their side.
 
@@ -592,7 +595,7 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
         category, value = _bar_axes(spec)
         spec = replace(spec, variant=ChartVariant.BAR, x_axis=category, y_axis=value)
     if family is spec.family:
-        return replace(spec, variant=variant)
+        return _with_points(replace(spec, variant=variant))
     if family is ChartFamily.BAR:
         series = tuple(
             replace(s, error_bars=ErrorBars.SD, error_column=None)
@@ -613,7 +616,32 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
             s = replace(s, error_bars=ErrorBars.ERROR_COLUMN, error_column=error.id)
         styled.append(s)
     x_axis = AxisSpec(title=column_title(table.column(x_id)))
-    return replace(spec, family=family, variant=variant, series=tuple(styled), x_axis=x_axis)
+    return _with_points(
+        replace(spec, family=family, variant=variant, series=tuple(styled), x_axis=x_axis)
+    )
+
+
+def _with_points(spec: ChartSpec) -> ChartSpec:
+    """The series of an XY graph formatted as its variant says: symbols alone for a
+    scatter, and a line through the points for a line graph. A line that is there keeps
+    its style."""
+    if spec.variant is ChartVariant.SCATTER:
+        series = tuple(
+            replace(
+                s,
+                line_style=LineStyle.NONE,
+                symbol=SYMBOL_CYCLE[i % len(SYMBOL_CYCLE)] if s.symbol is Symbol.NONE else s.symbol,
+            )
+            for i, s in enumerate(spec.series)
+        )
+    elif spec.variant is ChartVariant.LINE:
+        series = tuple(
+            replace(s, line_style=LineStyle.SOLID) if s.line_style is LineStyle.NONE else s
+            for s in spec.series
+        )
+    else:
+        return spec
+    return replace(spec, series=series)
 
 
 def y_axis_title(spec: ChartSpec, axis: YAxis, table: Table) -> str:

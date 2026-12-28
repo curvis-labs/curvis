@@ -10,7 +10,7 @@ from PySide6.QtCore import QRectF, Qt
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.axes import page_px
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.legend import Corner, LegendPlace
 from curvis.charts.render_qt.chart_view import ChartView
@@ -23,7 +23,8 @@ SHORT = ("BL21 80", "BL21 250", "BL21 800", "C41 80", "C41 800", "C43 80", "C43 
 
 def spectra(names: tuple[str, ...] = SPECTRA_NAMES, **changes: object) -> tuple[Table, ChartSpec]:
     table = spectra_table(names)
-    spec = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE, title="Data 1")
+    spec = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
+    spec = replace(spec, title="Data 1")
     spec = replace(spec, series=tuple(replace(s, symbol=Symbol.NONE) for s in spec.series))
     return table, replace(spec, **changes)  # type: ignore[arg-type]
 

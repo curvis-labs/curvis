@@ -189,7 +189,8 @@ value, choose **Left Y** or **Right Y** in the field where you type the value, o
 **Series**: for each series, whether it is shown on the graph (the eye in the list, on XY
 and survival graphs), its symbol, symbol size, line style, line width, color,
 error bars, whether it is listed in the legend and its
-[label](#legend-labels) there. Select several series to change them
+[label](#legend-labels) there. Scatter and line graphs differ only here: choose the line
+style **None** to remove a line, or any other to add one, and the graph type follows. Select several series to change them
 together. Series can be added, removed and reordered; fitted curves are listed with the
 series and can be removed. On bar-family graphs, **Add** also adds the comparisons of a
 test (see [Comparisons](#comparisons)).

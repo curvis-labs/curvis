@@ -20,7 +20,7 @@ from curvis.analysis.anchored import (
 )
 from curvis.analysis.base import Analysis, get, load_builtin
 from curvis.analysis.compare.anova_analysis import DUNNETT
-from curvis.charts.builder import default_spec, new_comparisons, with_y_axis
+from curvis.charts.builder import default_spec, new_comparisons, with_variant, with_y_axis
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.spec import (
     VALUE_MARK,
@@ -246,7 +246,7 @@ def _culture() -> tuple[Table, ChartSpec]:
             for i, v in enumerate(replicates)
         ]
     table = Table("Culture", columns, groups)
-    graph = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE)
+    graph = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
     graph = with_y_axis(graph, [groups[1].id], YAxis.RIGHT, table)
     # Room above the lines for the legend.
     return table, replace(

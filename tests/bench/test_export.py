@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 
 from curvis.analysis.result import FittedCurve, Result
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.data import ChartData, compute, gather
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.render_mpl.export import ExportFormat, export_graph
@@ -112,7 +112,7 @@ def test_export_bar_pdf_300_dpi(benchmark: Any, tmp_path: Path) -> None:
 
 def four_panels() -> LayoutContent:
     table = big_table()
-    line = replace(default_spec(table, ChartFamily.XY), variant=ChartVariant.LINE)
+    line = with_variant(default_spec(table, ChartFamily.XY), ChartVariant.LINE, table)
     box = replace(default_spec(table, ChartFamily.BAR), variant=ChartVariant.BOX)
     others = [(spec, compute(gather(table, spec, {}))) for spec in (line, box)]
     fonts = ("dejavu_sans", "liberation_sans", "liberation_serif", "inter")

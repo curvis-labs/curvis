@@ -111,6 +111,29 @@ def test_graph_tab_title_size_and_legend(qtbot: QtBot, context: Context) -> None
     assert dialog.preview.spec == dialog.spec  # the preview follows at once
 
 
+def test_line_style_none_removes_the_line_of_a_line_graph(qtbot: QtBot, context: Context) -> None:
+    dialog, _doc = open_dialog(qtbot, context)
+    dialog.type_combo.setCurrentIndex(dialog.type_combo.findData(ChartVariant.LINE))
+    dialog.type_combo.activated.emit(dialog.type_combo.currentIndex())
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+
+    def pens() -> list[object]:
+        parts = dialog.preview._xy_parts
+        assert parts is not None
+        return [item.opts["pen"] for item, _bars in parts.series]
+
+    assert all(pen is not None for pen in pens())
+    dialog.set_section(SERIES)
+    dialog.select_series([s.source for s in dialog.spec.series])
+    dialog.line_style.setCurrentIndex(dialog.line_style.index_of(LineStyle.NONE))
+    dialog.line_style.activated.emit(dialog.line_style.currentIndex())
+    assert all(pen is None for pen in pens())
+    assert dialog.type_combo.currentData() == ChartVariant.SCATTER  # the type follows
+    dialog.line_style.setCurrentIndex(dialog.line_style.index_of(LineStyle.DOT))
+    dialog.line_style.activated.emit(dialog.line_style.currentIndex())
+    assert dialog.type_combo.currentData() == ChartVariant.LINE
+
+
 def test_series_tab_legend_label(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
     dialog.set_section(SERIES)

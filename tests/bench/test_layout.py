@@ -10,7 +10,6 @@ again, drawn at the size of its panel and painted on the page. The debounce is 0
 """
 
 from collections.abc import Iterator
-from dataclasses import replace
 from itertools import count
 from time import perf_counter
 from typing import Any
@@ -19,7 +18,7 @@ import pytest
 from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import QApplication
 
-from curvis.charts.builder import default_spec
+from curvis.charts.builder import default_spec, with_variant
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.spec import ChartFamily, ChartVariant
 from curvis.compute import Scheduler
@@ -57,7 +56,7 @@ class LayoutBench:
         panels = []
         for i, (family, variant) in enumerate(KINDS):
             table = self.tables[i % tables]
-            spec = replace(default_spec(table, family), variant=variant)
+            spec = with_variant(default_spec(table, family), variant, table)
             self.doc.execute(add_graph(self.doc, spec))
             panels.append(Panel(spec.id, *PLACES[i], 88, 58))
         layout = LayoutSpec("Figure 1", panels=tuple(panels))
