@@ -560,6 +560,12 @@ are disabled with a reason.
   by 8 %. An empty page says how to start. A selected panel has a 1.5 px `Highlight` outline, and
   handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
   thin lines show what it snapped to (6 px reach).
+- **Lined-up plots.** *Line up plots* comes after the six *Align* buttons, and last in the *Align*
+  submenu of the right-click menu. It lines up the plots of the graphs selected, and is pressed
+  when exactly the graphs lined up with each other are selected; then it lines them up no more.
+  It is disabled with a reason for fewer than two graphs, and when their panels share no edge.
+  While a panel is dragged or resized, the plots of the others stay still, and line up when it is
+  let go.
 - **Letters** are drawn in the upper left corner of the panels, over them. *Letter the panel*
   (side panel and right-click menu) leaves a panel out, and the next one gets its letter.
   The Y axis of a graph stays 2 pt away from its letter: the plot shrinks at its top, only as

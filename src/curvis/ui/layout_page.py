@@ -31,6 +31,7 @@ from curvis.core import (
     add_panels,
     delete_layout_annotations,
     letter_panels,
+    line_up_panels,
     panel_name,
     remove_panels,
     reset_letters,
@@ -432,6 +433,10 @@ class LayoutPage(AnnotationTools, QWidget):
         """Give panels a letter, or leave them out."""
         return self._run(lambda i: letter_panels(self.document, i, panel_ids, lettered))
 
+    def set_lined_up(self, panel_ids: Sequence[str], on: bool) -> bool:
+        """Line up the plots of panels with each other, or leave them out."""
+        return self._run(lambda i: line_up_panels(self.document, i, panel_ids, on))
+
     def move_letter(self) -> bool:
         """Select the letter of the panel selected, to move it with the arrow keys."""
         if not self.view.select_letter(self.movable_letter):
@@ -534,6 +539,8 @@ class LayoutPage(AnnotationTools, QWidget):
         elif chosen:
             align = menu.addMenu("&Align")
             align.addActions([a[i] for i in ALIGN_IDS])
+            align.addSeparator()
+            align.addAction(a["layout.line_up"])
             distribute = menu.addMenu("&Distribute")
             distribute.addActions([a[i] for i in DISTRIBUTE_IDS])
         else:

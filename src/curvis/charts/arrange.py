@@ -289,3 +289,52 @@ def _snap(lines: Sequence[_Line], reach: float) -> tuple[float, tuple[float, ...
 
 def _shifted(box: Box, dx: float, dy: float) -> Box:
     return Box(box.left + dx, box.top + dy, box.right + dx, box.bottom + dy)
+
+
+# --- panels whose plots line up (curvis.charts.line_up) --------------------------------------
+
+SIDES = ("left", "top", "right", "bottom")
+SAME_EDGE_MM = 0.05
+"""Panels whose edges are this close share them (they are typed in tenths of a millimetre)."""
+
+
+def _edge(panel: Panel, side: str) -> float:
+    return {"left": panel.x, "top": panel.y, "right": panel.right, "bottom": panel.bottom}[side]
+
+
+def in_line(panels: Iterable[Panel], side: str) -> list[list[Panel]]:
+    """The panels lined up with each other that share their edge at ``side``, two or more in
+    each list."""
+    groups: list[list[Panel]] = []
+    for panel in sorted(panels, key=lambda p: (p.line_up, _edge(p, side))):
+        first = groups[-1][0] if groups else None
+        if (
+            first is not None
+            and first.line_up == panel.line_up
+            and _edge(panel, side) - _edge(first, side) <= SAME_EDGE_MM
+        ):
+            groups[-1].append(panel)
+        else:
+            groups.append([panel])
+    return [g for g in groups if len(g) > 1]
+
+
+def can_line_up(panels: Iterable[Panel]) -> bool:
+    """Whether the plots in ``panels`` have a side to line up: two of them share an edge."""
+    return bool(beside([replace(p, line_up="") for p in panels if p.graph_id]))
+
+
+def lined_up_together(layout: LayoutSpec, panel_ids: Iterable[str]) -> bool:
+    """Whether the graphs in the panels ``panel_ids`` are lined up with each other, and with no
+    others."""
+    wanted = set(panel_ids)
+    chosen = {p.id: p.line_up for p in layout.panels if p.id in wanted and p.graph_id}
+    group = next(iter(chosen.values()), "")
+    members = {p.id for p in layout.panels if p.graph_id and p.line_up == group}
+    return bool(group) and len(chosen) > 1 and members == chosen.keys()
+
+
+def beside(panels: Sequence[Panel]) -> tuple[Panel, ...]:
+    """Those of ``panels`` that share an edge with another."""
+    found = {p.id for side in SIDES for group in in_line(panels, side) for p in group}
+    return tuple(p for p in panels if p.id in found)

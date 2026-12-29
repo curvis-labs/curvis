@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from curvis.charts.annotations import Box
 from curvis.charts.axes import LetterCorner
 from curvis.charts.data import ChartData
+from curvis.charts.line_up import PlotRoom
 from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.chart_view import ChartView
 from curvis.charts.spec import ChartSpec
@@ -65,23 +66,34 @@ class GraphImage(QObject):
         size: QSize,
         hold: bool = False,
         corner: LetterCorner | None = None,
+        least: PlotRoom | None = None,
+        taken: tuple[float, float] = (0.0, 0.0),
         area: QRect | None = None,
     ) -> None:
         """Draw ``spec`` with ``data`` on ``size`` pixels, which must have the aspect of its
         page. With ``hold`` it is painted once, and again only after :meth:`settle`.
-        The graph stays out of ``corner`` (points). With an ``area`` only that part of it is
-        painted, so that a very large graph does not take much memory."""
+        The graph stays out of ``corner`` (points), and leaves the room ``least`` in a plot
+        that gives up the shares ``taken`` of the page (:mod:`curvis.charts.line_up`). With an
+        ``area`` only that part of it is painted, so that a very large graph does not take much
+        memory."""
         chart = self.chart
         if chart.size() != size:
             chart.forget()  # drawn once, at its new size
             chart.resize(size)
         if not chart.isVisible():
             chart.show()
-        chart.render_chart(spec, data, corner)
+        chart.render_chart(spec, data, corner, least, taken)
         self.area = area
         self._rounds = 0
         self._held = hold
         self._timer.stop()
+        self._paint()
+
+    def make_room(self, least: PlotRoom | None) -> None:
+        """Leave the room ``least`` round the plot of the graph drawn, and paint it again."""
+        self.chart.make_room(least)
+        self._rounds = 0
+        self._held = False
         self._paint()
 
     def move(self, area: QRect) -> None:
@@ -129,12 +141,7 @@ class GraphImage(QObject):
         painter.end()
         self._rounds += 1
         self._moved = False
-        frame = self.chart.page_frame()
-        if frame is not None:
-            (width, height), plot = frame.page, frame.plot
-            self.plot = Box(
-                plot.left / width, plot.top / height, plot.right / width, plot.bottom / height
-            )
+        self.plot = self._plot_now() or self.plot
         before, self._painted = self._painted, self.area
         if self.area is None:
             self.whole = None
@@ -146,8 +153,16 @@ class GraphImage(QObject):
         if not self._held:
             self._timer.start()
 
+    def _plot_now(self) -> Box | None:
+        frame = self.chart.page_frame()
+        if frame is None:
+            return None
+        (width, height), plot = frame.page, frame.plot
+        return Box(plot.left / width, plot.top / height, plot.right / width, plot.bottom / height)
+
     def _next_round(self) -> None:
-        if self._moved and self._rounds < MAX_ROUNDS:
+        # The scene can tell later that it changed: the plot is compared too.
+        if (self._moved or self._plot_now() != self.plot) and self._rounds < MAX_ROUNDS:
             self._paint()
         else:
             self._rounds = 0

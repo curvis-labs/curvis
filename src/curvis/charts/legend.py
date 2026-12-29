@@ -226,20 +226,24 @@ def legend_names(
 
 
 def graph_layout(
-    spec: ChartSpec, data: ChartData | None, names: Sequence[LegendName]
+    spec: ChartSpec,
+    data: ChartData | None,
+    names: Sequence[LegendName],
+    taken: tuple[float, float] = (0.0, 0.0),
 ) -> tuple[AxesLayout, LegendLayout | None]:
     """The axes and the legend of ``spec`` drawing ``data`` with a legend listing
-    ``names`` (none: no legend)."""
+    ``names`` (none: no legend). ``taken`` is the shares of the page width and height the
+    plot gives up to line up with others on a layout."""
     if not spec.show_legend or not names:
-        return axes_layout(spec, data, (0.0, 0.0)), None
+        return axes_layout(spec, data, (0.0, 0.0), taken), None
     if spec.legend_position is LegendPosition.INSIDE and data is not None:
-        layout = axes_layout(spec, data, (0.0, 0.0))
+        layout = axes_layout(spec, data, (0.0, 0.0), taken)
         inside = inside_legend(spec, names, layout, occupancy(spec, data, layout))
         if inside is not None:
             return layout, inside
     room = axes_layout(spec, data, (0.0, 0.0)).right_room if spec.has_right_axis else 0.0
     legend = outside_legend(spec, names, room)
-    return axes_layout(spec, data, legend.room(spec)), legend
+    return axes_layout(spec, data, legend.room(spec), taken), legend
 
 
 def smallest_text(text_size: float) -> float:
@@ -432,6 +436,20 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
     """The plot area's width and height in points, estimated (on the small side) from
     the page minus the title, the tick labels and the axis titles."""
     width, height = _page_pt(spec)
+    left, top, right, bottom = plot_margins(spec, layout)
+    plot_w = (width - left - right) * PLOT_ESTIMATE_SHARE
+    plot_h = (height - top - bottom) * PLOT_ESTIMATE_SHARE
+    # What the plot gives up on a layout comes off the plot.
+    return (
+        min(plot_w, width * AXIS_SHARE) - layout.taken[0] * width,
+        min(plot_h, height * AXIS_SHARE) - layout.taken[1] * height,
+    )
+
+
+def plot_margins(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float, float, float]:
+    """The room left of, over, right of and under the plot for the title, the tick labels and
+    the axis titles, estimated in points. A legend beside the plot is left out."""
+    width = _page_pt(spec)[0]
     text = spec.tick_pt
     char = char_em(spec, TextElement.TICK_LABELS) * text
     axis_title = spec.axis_title_pt
@@ -456,9 +474,20 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
         title_char = char_em(spec, TextElement.TITLE) * title
         lines = math.ceil(len(spec.title) * title_char / max(width - left - right, 1.0))
         top = pad + TITLE_PAD_PT + 1.2 * title * max(lines, 1)
-    plot_w = (width - left - right) * PLOT_ESTIMATE_SHARE
-    plot_h = (height - top - bottom) * PLOT_ESTIMATE_SHARE
-    return min(plot_w, width * AXIS_SHARE), min(plot_h, height * AXIS_SHARE)
+    return left, top, right, bottom
+
+
+def legend_margin(legend: LegendLayout | None, spec: ChartSpec) -> tuple[float, float]:
+    """The room that a legend right of the plot takes in the width and one under it in the
+    height, estimated in points."""
+    if legend is None or legend.place is LegendPlace.INSIDE:
+        return 0.0, 0.0
+    size, pad = legend.text_size, 2 * PAGE_PAD_PT
+    if legend.place is LegendPlace.BELOW:
+        return 0.0, legend.rows * LEGEND_ROW_EM * size + pad
+    char = char_em(spec, TextElement.LEGEND)
+    entry = max(legend_entry_width(plain_text(e), size, char) for e in legend.entries)
+    return entry + 2 * LEGEND_BORDER_EM * size + pad, 0.0
 
 
 # --- what the data covers ------------------------------------------------------------
@@ -694,9 +723,11 @@ __all__ = (
     "drawn_items",
     "graph_layout",
     "inside_legend",
+    "legend_margin",
     "legend_names",
     "occupancy",
     "outside_legend",
+    "plot_margins",
     "plot_size",
     "smallest_text",
 )

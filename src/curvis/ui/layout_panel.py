@@ -542,7 +542,8 @@ class LayoutPanel(QWidget):
         self.several = QWidget(self)
         self._rows = QGridLayout(self.several)
         self._rows.setContentsMargins(0, 0, 0, 0)
-        self._rows.setSpacing(4)
+        self._rows.setHorizontalSpacing(1)  # seven buttons beside the longest label
+        self._rows.setVerticalSpacing(4)
         layout.addWidget(self.several)
         self.actions_row = QWidget(self)
         self._buttons = QGridLayout(self.actions_row)
@@ -572,7 +573,9 @@ class LayoutPanel(QWidget):
             for column, action_id in enumerate(ids, 1):
                 button = self._button(actions[action_id], self.several)
                 self._rows.addWidget(button, row, column)
-        self._rows.setColumnStretch(len(ALIGN_IDS) + 1, 1)
+        line_up = self._button(actions["layout.line_up"], self.several)
+        self._rows.addWidget(line_up, 0, len(ALIGN_IDS) + 1)
+        self._rows.setColumnStretch(len(ALIGN_IDS) + 2, 1)
         for action_id, place in ONE_IDS.items():
             button = self._button(actions[action_id], self.actions_row)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

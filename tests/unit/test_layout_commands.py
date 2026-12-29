@@ -24,6 +24,7 @@ from curvis.core import (
     delete_layout_annotations,
     layouts_anchored_on,
     letter_panels,
+    line_up_panels,
     new_layout_name,
     remove_graph,
     remove_layout,
@@ -202,6 +203,38 @@ def test_panels_are_left_out_of_the_letters() -> None:
     assert [p.lettered for p in doc.layouts[0].panels] == [False, False, True, True]
     with pytest.raises(CommandError):
         letter_panels(doc, layout.id, ids, False)
+
+
+def test_plots_of_graphs_are_lined_up_with_each_other() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    a, b, c, d = (p.id for p in layout.panels)
+
+    def groups() -> list[set[str]]:
+        by = [(p.line_up, p.id) for p in doc.layouts[0].panels if p.line_up]
+        return [{i for g, i in by if g == group} for group in sorted({g for g, _i in by})]
+
+    assert groups() == []  # nothing is lined up until it is asked for
+    first = line_up_panels(doc, layout.id, (a, b), True)
+    assert first.summary == "Line up the plots of 2 panels on 'Figure 1'"
+    check_undo(doc, first)
+    assert groups() == [{a, b}]
+    check_undo(doc, line_up_panels(doc, layout.id, (c, d), True))
+    assert len(groups()) == 2 and {c, d} in groups()  # each pair on its own
+    check_undo(doc, line_up_panels(doc, layout.id, (a, b, c), True))
+    assert groups() == [{a, b, c}]  # d is left alone
+    with pytest.raises(CommandError):
+        line_up_panels(doc, layout.id, (a, b, c), True)
+    stop = line_up_panels(doc, layout.id, (a,), False)
+    assert stop.summary.startswith("Stop lining up '")
+    check_undo(doc, stop)
+    assert groups() == [{b, c}]
+    check_undo(doc, line_up_panels(doc, layout.id, (b,), False))
+    assert doc.layouts[0] == layout
+    with pytest.raises(CommandError):
+        line_up_panels(doc, layout.id, (a, b), False)
+    with pytest.raises(CommandError, match="Two or more"):
+        line_up_panels(doc, layout.id, (a,), True)
 
 
 def test_a_moved_letter_goes_with_its_panel_and_back() -> None:

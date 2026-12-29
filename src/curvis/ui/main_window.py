@@ -181,6 +181,8 @@ ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
+TWO_GRAPHS = "Select two or more graphs to line up their plots"
+NO_SHARED_EDGE = "Align the panels first: none of them start or end at the same place"
 NOTHING_TO_ZOOM = "Show a graph or a layout first"
 ZOOM_KEYS = {"view.zoom_in": "Ctrl+=", "view.zoom_out": "Ctrl+-", "view.zoom_fit": "Ctrl+0"}
 """They are the keys of these actions only while a layout is shown or the graph is active."""
@@ -1022,6 +1024,13 @@ class MainWindow(QMainWindow):
             category="Layout",
         )
         letter.setCheckable(True)
+        line_up = r.register(
+            "layout.line_up",
+            "Line &up plots",
+            self._tab_call(DocumentTab.toggle_line_up),
+            category="Align",
+        )
+        line_up.setCheckable(True)
         r.register(
             "layout.move_letter",
             "Mo&ve letter",
@@ -1092,6 +1101,7 @@ class MainWindow(QMainWindow):
         menu.addActions([a("layout.add_from_project"), a("layout.update_linked")])
         menu.addActions([a("layout.import_image"), a("layout.crop_image")])
         menu.addSeparator()
+        menu.addAction(a("layout.line_up"))
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
         menu.addActions([a("layout.move_letter"), a("layout.reset_letter")])
@@ -2067,6 +2077,9 @@ class MainWindow(QMainWindow):
         states["layout.move_letter"] = (movable, NO_LETTERS if off else ONE_LETTER)
         put_back = LETTER_IN_PLACE if lettered else NO_PANEL
         states["layout.reset_letter"] = (moved and not off, NO_LETTERS if off else put_back)
+        graphs, can, lined_up = tab.line_up_state if tab is not None else (0, False, False)
+        states["layout.line_up"] = (can or lined_up, NO_SHARED_EDGE if graphs > 1 else TWO_GRAPHS)
+        a("layout.line_up").setChecked(lined_up)
         a("layout.letter_panels").setChecked(tab is not None and tab.panels_lettered)
         a("layout.letter_panels").setText(
             "&Letter the panels" if lettered > 1 else "&Letter the panel"

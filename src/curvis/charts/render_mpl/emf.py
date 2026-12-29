@@ -558,7 +558,7 @@ def layout_metafile(content: LayoutContent) -> bytes:
     layout = content.layout
     page = _Page(layout.width / MM_PER_INCH, layout.height / MM_PER_INCH)
     scale = page.dpi / MM_PER_INCH
-    for panel, figure in _figures(content, _canvas(page), {}):
+    for panel, figure in _figures(content, _canvas(page), {}, page.dpi):
         if panel is None:
             assert figure is not None
             page.draw(figure)

@@ -140,6 +140,9 @@ class Panel:
     """How far the letter was moved from the upper left corner of the panel, in mm. It goes
     where the panel goes."""
     letter_y: float = 0.0
+    line_up: str = ""
+    """The plots of the graphs on a layout that have the same text here line up with each
+    other where their panels share an edge (:mod:`curvis.charts.line_up`). "" for none."""
     id: str = field(default_factory=new_id)
 
     @property
@@ -331,6 +334,7 @@ def layout_to_json(layout: LayoutSpec) -> dict[str, Any]:
                 "lettered": p.lettered,
                 "letter_x": p.letter_x,
                 "letter_y": p.letter_y,
+                "line_up": p.line_up,
             }
             for p in layout.panels
         ],
@@ -379,5 +383,6 @@ def _panel_from_json(data: Any) -> Panel:
         crop=crop_from_json(obj.get("crop")),
         letter_x=_num(obj.get("letter_x"), "panel letter_x"),
         letter_y=_num(obj.get("letter_y"), "panel letter_y"),
+        line_up=_str(obj.get("line_up"), "panel line_up"),
         id=_str(obj.get("id"), "panel id"),
     )

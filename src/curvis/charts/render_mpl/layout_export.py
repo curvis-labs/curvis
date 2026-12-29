@@ -35,6 +35,7 @@ from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.images import MM_PER_INCH, ProjectImage
 from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.line_up import Estimates, LineUp, taking_part
 from curvis.charts.page import PT_PER_MM, letter_corners, page_spec
 from curvis.charts.render_mpl.annotations import add_page_annotations
 from curvis.charts.render_mpl.export import (
@@ -48,7 +49,7 @@ from curvis.charts.render_mpl.export import (
     replacing,
     save_tiff,
 )
-from curvis.charts.render_mpl.figure import RC_PARAMS, chart_rc, make_figure
+from curvis.charts.render_mpl.figure import RC_PARAMS, chart_rc, make_figure, make_room
 from curvis.charts.spec import ChartSpec
 
 if TYPE_CHECKING:
@@ -173,13 +174,67 @@ def _graphs(content: LayoutContent, panel: Panel) -> tuple[ChartSpec, ChartData]
     return found[0], found[1]
 
 
-def _panel_figure(
-    spec: ChartSpec, data: ChartData, width: float, height: float, corner: LetterCorner | None
-) -> Figure:
-    """The graph on a page of ``width`` × ``height`` mm (inside its ``chart_rc``), out of the
-    ``corner`` its letter covers."""
-    size = (width / 10, height / 10)
-    return make_figure(replace(spec, aspect_ratio="custom", custom_size=size), data, corner)
+@dataclass(frozen=True)
+class _Place:
+    """What a graph is drawn for: the size of its page in mm, the corner its letter covers, and
+    the shares of the page its plot gives up to line up with others."""
+
+    width: float
+    height: float
+    corner: LetterCorner | None
+    taken: tuple[float, float]
+
+
+def _panel_figure(spec: ChartSpec, data: ChartData, place: _Place) -> Figure:
+    """The graph on a page of its own (inside its ``chart_rc``)."""
+    size = (place.width / 10, place.height / 10)
+    spec = replace(spec, aspect_ratio="custom", custom_size=size)
+    return make_figure(spec, data, place.corner, place.taken)
+
+
+type _Draw = Callable[[Panel, ChartSpec, ChartData, _Place], Figure]
+"""Makes the figure of a panel, on the canvas it will be drawn on."""
+
+
+def _panel_figures(
+    content: LayoutContent, rc: Mapping[str, Any], draw: _Draw
+) -> Callable[[Panel], Figure | None]:
+    """The figure of each panel (None: it stays empty), laid out so that the plots line up.
+    Each is made when it is asked for, but those in line are made together."""
+    import matplotlib
+
+    layout = content.layout
+    corners = letter_corners(layout)
+    graphs = {p.graph_id: found for p in layout.panels if (found := _graphs(content, p))}
+    beside = [p for p in taking_part(layout) if p.graph_id in graphs]
+    taken = Estimates().shares_taken(beside, graphs)
+
+    def settings(panel: Panel) -> Any:
+        own = {**chart_rc(graphs[panel.graph_id][0]), **rc}
+        return matplotlib.rc_context(cast(Any, own))
+
+    def figure(panel: Panel) -> Figure:
+        place = _Place(
+            panel.width, panel.height, corners.get(panel.id), taken.get(panel.id, (0.0, 0.0))
+        )
+        with settings(panel):
+            return draw(panel, *graphs[panel.graph_id], place)
+
+    made = {p.id: figure(p) for p in beside} if len(beside) > 1 else {}
+    panels, needs = {p.id: p for p in beside}, {}
+    line_up, changed = LineUp(), set(made)
+    while changed:
+        for panel_id in changed:
+            with settings(panels[panel_id]):
+                needs[panel_id] = make_room(made[panel_id], line_up.of(panel_id))
+        changed = line_up.update(beside, needs)
+
+    def of(panel: Panel) -> Figure | None:
+        if panel.graph_id not in graphs:
+            return None
+        return made.pop(panel.id, None) or figure(panel)
+
+    return of
 
 
 def _picture(content: LayoutContent, panel: Panel, width: int, height: int) -> Pixels:
@@ -253,7 +308,17 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
     agg: Any = backend_agg  # untyped
     renderer = agg.RendererAgg(width, height, dpi)
     page = np.asarray(renderer.buffer_rgba())  # its own memory: the panels go under the letters
-    corners = letter_corners(content.layout)
+
+    def pixel_figure(panel: Panel, spec: ChartSpec, data: ChartData, place: _Place) -> Figure:
+        left, top, right, bottom = _pixel_box(panel, dpi)
+        # The size of whole pixels. The hair keeps Matplotlib from cutting one off.
+        across, down = ((v + 0.01) / dpi * MM_PER_INCH for v in (right - left, bottom - top))
+        figure = _panel_figure(spec, data, replace(place, width=across, height=down))
+        figure.set_dpi(dpi)
+        agg.FigureCanvasAgg(figure)
+        return figure
+
+    figure_of = _panel_figures(content, {}, pixel_figure)
     page[:] = [*(round(255 * v) for v in to_rgb(CURVIS.page)), 255]
     for panel in content.layout.panels:
         left, top, right, bottom = _pixel_box(panel, dpi)
@@ -263,10 +328,13 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
         if panel.image_id:
             pixels = _picture(content, panel, right - left, bottom - top)
         else:
-            found = _graphs(content, panel)
-            if found is None:
+            graph = figure_of(panel)
+            if graph is None:
                 continue
-            pixels = _graph_pixels(*found, right - left, bottom - top, dpi, corners.get(panel.id))
+            with matplotlib.rc_context(cast(Any, chart_rc(content.graphs[panel.graph_id][0]))):
+                canvas: Any = graph.canvas
+                canvas.draw()
+                pixels = np.asarray(canvas.buffer_rgba())
         part, under = pixels[y0 - top : y1 - top, x0 - left : x1 - left], page[y0:y1, x0:x1]
         if (part[..., 3] == 255).all():
             under[:] = part
@@ -278,27 +346,6 @@ def draw_pixels(content: LayoutContent, dpi: float) -> Any:
         figure.set_dpi(dpi)
         figure.draw(renderer)
     return Image.fromarray(page).convert("RGB")
-
-
-def _graph_pixels(
-    spec: ChartSpec,
-    data: ChartData,
-    width: int,
-    height: int,
-    dpi: float,
-    corner: LetterCorner | None,
-) -> Pixels:
-    import matplotlib
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-    with matplotlib.rc_context(cast(Any, chart_rc(spec))):
-        # The size of whole pixels. The hair keeps Matplotlib from cutting one off.
-        across, down = ((v + 0.01) / dpi * MM_PER_INCH for v in (width, height))
-        figure = _panel_figure(spec, data, across, down, corner)
-        figure.set_dpi(dpi)
-        canvas: Any = FigureCanvasAgg(figure)
-        canvas.draw()
-        return np.asarray(canvas.buffer_rgba())
 
 
 def _save_png(image: Any, target: str | io.BytesIO, dpi: float) -> None:
@@ -314,35 +361,43 @@ def _save_png(image: Any, target: str | io.BytesIO, dpi: float) -> None:
 
 
 def _figures(
-    content: LayoutContent, canvas: Callable[[Figure], object], rc: Mapping[str, Any]
+    content: LayoutContent,
+    canvas: Callable[[Figure], object],
+    rc: Mapping[str, Any],
+    dpi: float = 72,
 ) -> Iterator[tuple[Panel | None, Figure | None]]:
     """What a drawing is made of, from the bottom up: the clear page, each panel (no figure: an
     image) and the letters and annotations (no panel). Each is given while its settings are on,
-    so draw it before asking for the next."""
+    so draw it before asking for the next. ``dpi`` is what it will be drawn at."""
     import matplotlib
     from matplotlib.figure import Figure
 
     layout = content.layout
     size = (layout.width / MM_PER_INCH, layout.height / MM_PER_INCH)
     page = Figure(figsize=size, facecolor=CURVIS.page)
-    page.set_dpi(72)
+    page.set_dpi(dpi)
     yield None, page
-    corners = letter_corners(layout)
+
+    def draw(_panel: Panel, spec: ChartSpec, data: ChartData, place: _Place) -> Figure:
+        figure = _panel_figure(spec, data, place)
+        canvas(figure)  # it measures text as the renderer draws it
+        figure.set_dpi(dpi)
+        return figure
+
+    figure_of = _panel_figures(content, rc, draw)
     for panel in layout.panels:
         if panel.image_id:
             yield panel, None
             continue
-        found = _graphs(content, panel)
-        if found is None:
+        graph = figure_of(panel)
+        if graph is None:
             continue
-        with matplotlib.rc_context(cast(Any, {**chart_rc(found[0]), **rc})):
-            figure = _panel_figure(*found, panel.width, panel.height, corners.get(panel.id))
-            canvas(figure)  # it measures text as the renderer draws it
-            figure.set_dpi(72)
-            yield panel, figure
+        spec = content.graphs[panel.graph_id][0]
+        with matplotlib.rc_context(cast(Any, {**chart_rc(spec), **rc})):
+            yield panel, graph
     figure, own = _overlay(content)
     with matplotlib.rc_context(cast(Any, {**own, **rc})):
-        figure.set_dpi(72)
+        figure.set_dpi(dpi)
         yield None, figure
 
 

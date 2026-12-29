@@ -91,6 +91,7 @@ LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
     Button("layout.go_to_graph", "go_to_graph"),
     Button("layout.remove_panels", "remove_panel"),
     Button("layout.letter_panels", "letters", "Letter"),
+    Button("layout.line_up", "line_up_plots"),
     Button("layout.add_from_project", "add_from_project"),
     Button("layout.import_image", "import_image"),
     Button("layout.crop_image", "crop", "Crop image"),

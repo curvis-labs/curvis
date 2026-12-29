@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from curvis.charts.annotations import Align
-from curvis.charts.arrange import Direction, free_place
+from curvis.charts.arrange import Direction, can_line_up, free_place, lined_up_together
 from curvis.charts.images import ProjectImage
 from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize, Panel
 from curvis.charts.spec import AnnotationKind
@@ -268,6 +268,32 @@ class LayoutActions:
         new = replace(layout, letter_style=style)
         summary = f"Change the letters of '{layout.name}'"
         return self._execute(change_layout(self.document, new, summary))
+
+    # --- lining up the plots -------------------------------------------------------------
+
+    @property
+    def line_up_state(self) -> tuple[int, bool, bool]:
+        """How many graphs are selected, whether their plots can be lined up with each other,
+        and whether they are."""
+        layout, page = self.current_layout, self.layout_page
+        if layout is None or page is None:
+            return 0, False, False
+        chosen = [p for p in page.selection if p.graph_id]
+        return (
+            len(chosen),
+            can_line_up(chosen),
+            lined_up_together(layout, [p.id for p in chosen]),
+        )
+
+    def toggle_line_up(self) -> bool:
+        """Line up the plots of the graphs selected, or stop that if they are lined up."""
+        page = self.layout_page
+        if page is None:
+            return False
+        _count, can, lined_up = self.line_up_state
+        return (can or lined_up) and page.set_lined_up([p.id for p in page.selection], not lined_up)
+
+    # --- the letters of the panels -------------------------------------------------------
 
     @property
     def panels_lettered(self) -> bool:

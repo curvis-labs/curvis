@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 39
+    assert data["schema_version"] == SCHEMA_VERSION == 40
     assert set(data["document"]) == {
         "id",
         "name",
@@ -400,7 +400,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 39
+    assert SCHEMA_VERSION == 40
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -1599,3 +1599,26 @@ def test_moved_letters_round_trip_and_version_36_has_none(tmp_path: Path) -> Non
     _rewrite(path, to_v36)
     [layout] = load(path).layouts
     assert layout.panels == (dataclasses.replace(panel, letter_x=0.0, letter_y=0.0),)
+
+
+def test_lined_up_plots_round_trip_and_version_39_has_none(tmp_path: Path) -> None:
+    """Format 40 stores which graphs on a layout are lined up. None were before."""
+    from curvis.charts.layout import LayoutSpec, Panel
+
+    path = tmp_path / "v39.cvp"
+    document = _graph_document()
+    graph_id = document.graphs[0].id
+    places = ((10.0, "one"), (95.0, "one"), (180.0, ""))
+    panels = tuple(Panel(graph_id, x, 5.0, 80.0, 40.0, line_up=group) for x, group in places)
+    document.layouts = [LayoutSpec("Figure 1", panels=panels)]
+    save(document, path)
+    assert load(path).layouts == document.layouts
+
+    def to_v39(data: dict[str, Any]) -> None:
+        data["schema_version"] = 39
+        for panel in data["document"]["layouts"][0]["panels"]:
+            del panel["line_up"]
+
+    _rewrite(path, to_v39)
+    [layout] = load(path).layouts
+    assert layout.panels == tuple(dataclasses.replace(p, line_up="") for p in panels)
