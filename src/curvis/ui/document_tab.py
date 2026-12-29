@@ -57,6 +57,7 @@ from curvis.ui.graph_panel import GraphPanel
 from curvis.ui.layout_actions import LayoutActions, on_layouts
 from curvis.ui.layout_export import LayoutExportActions
 from curvis.ui.linked_actions import LinkedActions
+from curvis.ui.page_zoom import PageZoom
 from curvis.ui.results_panel import ResultsPanel
 from curvis.ui.style_actions import StyleActions
 from curvis.ui.table import TableModel, TableView, ViewPosition
@@ -667,6 +668,27 @@ class DocumentTab(
     @property
     def showing_graph(self) -> bool:
         return self.side_tabs.currentIndex() == GRAPH_TAB
+
+    @property
+    def page_zoom(self) -> PageZoom | None:
+        """The zoom of the layout or graph on screen (None: neither is)."""
+        if self.current_layout_id is not None:
+            return self.layout_page.zoom if self.layout_page is not None else None
+        if self.showing_graph and self.current_graph_id is not None:
+            return self.graph_panel.zoom
+        return None
+
+    def zoom_in(self) -> None:
+        if self.page_zoom is not None:
+            self.page_zoom.zoom_in()
+
+    def zoom_out(self) -> None:
+        if self.page_zoom is not None:
+            self.page_zoom.zoom_out()
+
+    def zoom_to_fit(self) -> None:
+        if self.page_zoom is not None:
+            self.page_zoom.fit()
 
     def plotter(self, graph_id: str | None = None) -> Plotter | None:
         """What makes a new graph of the shown table (of the whole columns selected in it, if

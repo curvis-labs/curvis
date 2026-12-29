@@ -128,6 +128,11 @@ class AxisValueEditor(QFrame):
         self.fields[0].setFocus(Qt.FocusReason.OtherFocusReason)
         self.fields[0].selectAll()
 
+    def move_to(self, at: QPoint) -> None:
+        """Put its middle at ``at``: the graph has another size on screen."""
+        self._at = at
+        self._place()
+
     @property
     def is_closed(self) -> bool:
         return self._closed

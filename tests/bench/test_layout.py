@@ -7,8 +7,12 @@ again, drawn at the size of its panel and painted on the page. The debounce is 0
 - **Four tables** with a graph each: an edit draws one panel again.
 - **One table** with four graphs: an edit draws all four, one after another. The first is on
   screen as soon as a single graph would be.
+- **Zoom**: one step of the zoom near 400% on a high-resolution screen. Target < 16 ms, so
+  that the page follows the slider at 60 fps.
 """
 
+import subprocess
+import sys
 from collections.abc import Iterator
 from itertools import count
 from time import perf_counter
@@ -29,6 +33,7 @@ from curvis.ui.layout_page import LayoutPage
 from tests.bench.test_graph import REDRAW_TARGET_S, ROWS, big_table
 
 GIVE_UP_S = 10.0
+ZOOM_TARGET_S = 0.016
 PLACES = ((0, 0), (92, 0), (0, 61), (92, 61))
 KINDS = (
     (ChartFamily.XY, ChartVariant.SCATTER),
@@ -141,3 +146,25 @@ def test_layout_one_table_all_graphs_after_data_edit(benchmark: Any, scheduler: 
     """Four graphs of one table: all are on the page again. Recorded without the target,
     which is for one graph: they are drawn one after another."""
     run_redraw(benchmark, scheduler, 1, 4, None)
+
+
+def test_layout_zoom_step(benchmark: Any) -> None:
+    """The page is stretched to the next zoom."""
+    with subprocess.Popen(
+        [sys.executable, "-m", "tests.bench.zoom_steps"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        assert process.stdin is not None and process.stdout is not None
+        steps, answers = process.stdin, process.stdout
+        assert answers.readline() == "ready\n"
+
+        def step() -> None:
+            steps.write("\n")
+            steps.flush()
+            assert answers.readline() == "done\n"
+
+        benchmark.pedantic(step, rounds=60, warmup_rounds=4)
+        steps.close()
+    assert benchmark.stats.stats.median < ZOOM_TARGET_S

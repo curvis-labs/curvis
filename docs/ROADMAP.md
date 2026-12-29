@@ -596,10 +596,18 @@ Added Dec 28, 2026. Graphs and layouts are always fitted to the window, which ma
 - Scrolling and moving a page that is larger than its space.
 
 **Done when**
-- [ ] Zooming changes neither the project nor the export, and adds no undo step.
-- [ ] Selecting, dragging, snapping, tooltips and typing on the graph or page work at every zoom, also after scrolling.
-- [ ] Text and lines are sharp at every zoom once it has settled, and zooming a four-panel layout stays smooth at 400% on a high-resolution screen.
-- [ ] Ctrl+- never deletes a column while a layout is shown or the graph is active.
+- [x] Zooming changes neither the project nor the export, and adds no undo step.
+- [x] Selecting, dragging, snapping, tooltips and typing on the graph or page work at every zoom, also after scrolling.
+- [x] Text and lines are sharp at every zoom once it has settled, and zooming a four-panel layout stays smooth at 400% on a high-resolution screen.
+- [x] Ctrl+- never deletes a column while a layout is shown or the graph is active.
+
+**Decided (Dec 29, 2026)**
+- A slider instead of − and + buttons. The keys and menu items go in steps.
+- 100% is 96 pixels per inch, and *Fit* shows its percentage.
+- Ctrl+- deletes columns only while the keyboard focus is in the table. In the Graph panel it zooms, and in the Results panel it does nothing.
+- What the keyboard selects or moves scrolls into view. The page does not scroll by itself when something is dragged to its edge.
+- While the zoom changes, the last picture is stretched; the page is drawn sharp 120 ms after. Of large panels only the part on screen is drawn.
+- Benchmark: one zoom step of a four-panel layout at 400% on a high-resolution screen, under 16 ms.
 
 ### Step 11.2e — Lining up the plots of a layout *(format change)*
 

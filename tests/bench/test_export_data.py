@@ -3,9 +3,11 @@ Excel < 5 s (CLAUDE.md, ROADMAP step 11.1).
 
 Each round writes one file with the function the scheduler runs in a worker process. The
 library is imported before the rounds start. Random numbers with all their digits are the
-slowest to write.
+slowest to write. Each CSV round writes a new file: replacing one makes some file systems write
+it to the disk at once, and the round then times the disk of the runner.
 """
 
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +30,13 @@ def big_table() -> Table:
 def test_export_csv(benchmark: Any, tmp_path: Path) -> None:
     table = big_table()
     head, values = table_head(table), tuple(c.values for c in table.columns)
-    path = tmp_path / "big.csv"
-    args = ((head,), (values,), (str(path),))
-    benchmark.pedantic(write_csv_files, args=args, rounds=5, warmup_rounds=1)
+    numbers = count()
+
+    def new_file() -> tuple[tuple[Any, ...], dict[str, Any]]:
+        return ((head,), (values,), (str(tmp_path / f"big-{next(numbers)}.csv"),)), {}
+
+    benchmark.pedantic(write_csv_files, setup=new_file, rounds=5, warmup_rounds=1)
+    path = tmp_path / "big-0.csv"
     assert path.stat().st_size > ROWS * COLUMNS * 10
     assert benchmark.stats.stats.min < CSV_TARGET_S
 

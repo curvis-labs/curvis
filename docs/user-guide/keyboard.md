@@ -41,7 +41,8 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Delete | Clear cells |
 | Ctrl+E | Exclude the selected values, or include them again |
 | Ctrl+Shift+= | Insert a column right of the selection |
-| Ctrl+- | Delete the selected columns |
+| Ctrl+- | In the table: delete the selected columns |
+| Ctrl+= / Ctrl+- / Ctrl+0 | On a graph or layout: zoom in / zoom out / fit |
 | Ctrl+G / Ctrl+Shift+G | Group as replicates / Ungroup |
 | Alt+Shift+Left / Right | Move the column or group left / right |
 | Ctrl+Shift+R | Bulk rename |

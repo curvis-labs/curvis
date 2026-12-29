@@ -82,6 +82,22 @@ Format dialog, the eye at the right end of each row of the series list does the 
 is open while the series is shown and closed while it is hidden. From the keyboard, select
 series in the list and press Space.
 
+### Zoom
+
+The whole graph fits the panel. To place an annotation precisely, enlarge it:
+
+- **Slider** under the graph: from 25% to 400%, with 100% (about the real size) in the middle.
+  Click the percentage beside it for **Fit**, **100%** and **200%**.
+- **Ctrl+wheel** (Cmd on a Mac) or a pinch on a trackpad zooms at the pointer.
+- **Ctrl+=** and **Ctrl+-** zoom in and out, and **Ctrl+0** fits the graph again. Click the
+  graph first: in the table, Ctrl+- deletes the selected columns.
+
+When the graph is larger than the panel, the wheel scrolls it. You can also drag it with the
+middle mouse button, or with Space held.
+
+Zooming only changes the view. The graph, its size and its export stay the same, and there is
+nothing to undo. Each graph keeps its zoom until you close the project.
+
 ### Legend labels
 
 The legend shows the names of your columns. To show something else, double-click a name in

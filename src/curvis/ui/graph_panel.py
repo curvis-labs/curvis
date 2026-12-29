@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, QPointF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
@@ -29,13 +29,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from curvis.charts.annotations import new_across
+from curvis.charts.annotations import PageFrame, new_across
 from curvis.charts.richtext import TextSpan
 from curvis.charts.spec import Annotation, AnnotationKind, ChartSpec
 from curvis.core import Document, default_graph_names
 from curvis.ui.annotation_tools import PLACE_HINTS, AnnotationTools
 from curvis.ui.dialogs import SPACING, secondary_label
 from curvis.ui.inline_edit import InlineEditor
+from curvis.ui.page_zoom import PageZoom
 from curvis.ui.title_field import InlineTitleEditor
 from curvis.ui.toolbar_icons import ICON_SIZE
 from curvis.ui.value_editor import AxisValueEditor
@@ -62,6 +63,14 @@ def combo_text(graph: ChartSpec, default_name: str) -> str:
     if graph.name:
         return graph.name
     return f"{default_name} · {graph.title}" if graph.title else default_name
+
+
+def _middle_of(annotation: Annotation, frame: PageFrame) -> tuple[float, float]:
+    """The middle of what a line or band across the plot covers of it, on the page."""
+    points, plot = frame.points(annotation), frame.plot
+    x = sum(min(max(p[0], plot.left), plot.right) for p in points) / 2
+    y = sum(min(max(p[1], plot.top), plot.bottom) for p in points) / 2
+    return x, y
 
 
 class GraphPanel(AnnotationTools, QWidget):
@@ -104,6 +113,8 @@ class GraphPanel(AnnotationTools, QWidget):
         self.engine = engine
         self.table_id: str | None = None
         self.chart: ChartView | None = None
+        self.zoom: PageZoom | None = None
+        """The chart is in it (made with it)."""
         self.annotations: AnnotationEditor | None = None
         """The annotations of the chart (made with it)."""
         self.text_editor: InlineTitleEditor | None = None
@@ -236,7 +247,26 @@ class GraphPanel(AnnotationTools, QWidget):
         )
         self._label_source = source
         self.label_editor.open(*label, name)
+        self._reveal_field(self.label_editor)
         return self.label_editor
+
+    def _reveal_field(self, field: QWidget) -> None:
+        """Scroll to a field that was opened over the graph."""
+        if self.zoom is not None:
+            self.zoom.reveal(QRectF(field.geometry()))
+
+    def _follow_fields(self) -> None:
+        """Keep the fields open over the graph on their places when it is drawn again."""
+        self._follow_label()
+        self._follow_text()
+        self._follow_values()
+
+    def _follow_values(self) -> None:
+        field, frame = self.value_editor, self.chart.page_frame() if self.chart else None
+        if field is None or field.is_closed or frame is None or self.chart is None:
+            return
+        at = _middle_of(field.annotation, frame)
+        field.move_to(self.chart.from_page(at).toPoint())
 
     def _follow_label(self) -> None:
         """Keep an open label field over its label when the graph is drawn again (the
@@ -359,16 +389,14 @@ class GraphPanel(AnnotationTools, QWidget):
                 editor.cancel()
             self.hint.emit("")
 
-        points = frame.points(annotation)
-        x = sum(min(max(p[0], frame.plot.left), frame.plot.right) for p in points) / 2
-        y = sum(min(max(p[1], frame.plot.top), frame.plot.bottom) for p in points) / 2
         field = AxisValueEditor(
             chart, spec, annotation, frame, commit, chart.plot_widget, self.value_source()
         )
         self.value_editor = field
         field.changed.connect(editor.preview)
         field.closed.connect(closed)
-        field.open(chart.from_page((x, y)).toPoint())
+        field.open(chart.from_page(_middle_of(annotation, frame)).toPoint())
+        self._reveal_field(field)
         self.hint.emit(VALUE_HINT)
 
     def _show_chart_menu(self, pos: QPoint) -> None:
@@ -439,7 +467,8 @@ class GraphPanel(AnnotationTools, QWidget):
             from curvis.charts.render_qt.annotation_editor import AnnotationEditor
             from curvis.charts.render_qt.chart_view import ChartView
 
-            self.chart = ChartView(self.stack)
+            self.chart = ChartView()
+            self.zoom = PageZoom(self.chart, self.stack)
             self.chart.series_toggled.connect(self._on_series_toggled)
             self.chart.double_clicked.connect(self._format_part_at)
             self.chart.labels_editable = True
@@ -448,7 +477,7 @@ class GraphPanel(AnnotationTools, QWidget):
             self.chart.plot_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             self.chart.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.chart.customContextMenuRequested.connect(self._show_chart_menu)
-            self.stack.addWidget(self.chart)
+            self.stack.addWidget(self.zoom)
             editor = self.annotations = AnnotationEditor(self.chart)
             editor.added.connect(lambda a: self.annotation_changed.emit((a,), "Add"))
             editor.changed.connect(self.annotation_changed)
@@ -457,6 +486,9 @@ class GraphPanel(AnnotationTools, QWidget):
             editor.edit_requested.connect(self.edit_annotation)
             editor.tool_changed.connect(self._on_tool_changed)
             editor.selection_changed.connect(self._on_annotation_selected)
+            editor.reached.connect(self.zoom.reveal)
+            # Fields that are open over the graph stay on their place.
+            self.chart.rendered.connect(self._follow_fields)
         return self.chart
 
     def _on_tool_changed(self) -> None:
@@ -478,13 +510,14 @@ class GraphPanel(AnnotationTools, QWidget):
         engine = self.engine
         self.badge.setVisible(engine is not None and engine.is_stale(graph_id))
         chart = self._ensure_chart()
-        self.stack.setCurrentWidget(chart)
+        assert self.zoom is not None
+        self.stack.setCurrentWidget(self.zoom)
         data = engine.data.get(graph_id) if engine is not None else None
         error = engine.errors.get(graph_id) if engine is not None else None
         stale = engine is not None and engine.is_stale(graph_id)
         if data is None or not stale or chart.spec is None or chart.spec.id != graph_id:
             chart.render_chart(spec, data)
-            self._follow_label()
+            self.zoom.show_page(graph_id)
         notes = [error] if error else list(data.notes if data is not None else ())
         if chart.message:
             notes.append(chart.message)

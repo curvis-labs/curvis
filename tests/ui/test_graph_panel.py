@@ -282,7 +282,7 @@ def test_delete_graph_and_switch_panels(
     assert not window.registry.action("graph.delete").isEnabled()
     tab.document.undo()
     settle(qtbot, tab)
-    assert tab.graph_panel.stack.currentWidget() is chart_of(tab)
+    assert tab.graph_panel.stack.currentWidget() is tab.graph_panel.zoom
 
 
 # --- renaming -------------------------------------------------------------------------------

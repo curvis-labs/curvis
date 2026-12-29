@@ -313,6 +313,8 @@ class AnnotationEditor(AnnotationPicker):
     edit_requested = Signal(str)
     """(id): double-clicked, or Enter."""
     tool_changed = Signal()
+    reached = Signal(QRectF)
+    """(where, in the host): the keyboard selected or moved something there."""
 
     def __init__(self, chart: AnnotationHost, *, takes_tab: bool = True) -> None:
         """``takes_tab``: Tab goes through the annotations (False: the host does that)."""
@@ -438,6 +440,7 @@ class AnnotationEditor(AnnotationPicker):
             x, y = Box.around(frame.points(placed)).center
             placed = moved(placed, frame, center[0] - x, center[1] - y)
         self._add(placed)
+        self.show_reached()
 
     # --- showing -------------------------------------------------------------------------
 
@@ -628,9 +631,25 @@ class AnnotationEditor(AnnotationPicker):
         at = ids.index(self._selected) + by if self._selected in ids else -1
         if 0 <= at < len(ids):
             self.select(ids[at])
+            self.show_reached()
             return True
         self.select("")
         return False
+
+    def show_reached(self) -> None:
+        """Say where the selection is, so that it can be scrolled into view."""
+        frame = self.frame
+        if frame is None or not self.selection:
+            return
+        boxes = [
+            self.text_box(a) if a.kind is AnnotationKind.TEXT else Box.around(frame.points(a))
+            for a in self.selection
+        ]
+        left, top = min(b.left for b in boxes), min(b.top for b in boxes)
+        right, bottom = max(b.right for b in boxes), max(b.bottom for b in boxes)
+        self.reached.emit(
+            QRectF(self.chart.from_page((left, top)), self.chart.from_page((right, bottom)))
+        )
 
     def holds(self, position: QPointF) -> bool:
         """Whether a press at ``position`` is for an annotation, or for the tool."""
@@ -654,6 +673,7 @@ class AnnotationEditor(AnnotationPicker):
         start, x, y = self._nudge if self._nudge is not None else (self.selection, 0.0, 0.0)
         self._nudge = (start, x + dx, y + dy)
         self._show([moved(a, frame, x + dx, y + dy) for a in start])
+        self.show_reached()
 
     def _finish_nudge(self) -> None:
         nudge, self._nudge = self._nudge, None
@@ -689,6 +709,7 @@ class AnnotationEditor(AnnotationPicker):
                 if ids:
                     backwards = event.reason() == Qt.FocusReason.BacktabFocusReason
                     self.select(ids[-1 if backwards else 0])
+                    self.show_reached()
         return False
 
     def _mouse_event(self, event: QEvent) -> bool:
