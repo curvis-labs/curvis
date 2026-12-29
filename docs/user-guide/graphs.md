@@ -9,7 +9,7 @@ type that suits the table, so clicking **Plot** in it makes a sensible graph.
 | Section | Graph types |
 | --- | --- |
 | **X and Y** | Scatter, points and line, and line only, with error bars and fitted curves. In a line-only graph the error bars are a shaded band. |
-| **Groups** | Bar, horizontal bar, column scatter, box and violin |
+| **Groups** | Bar, horizontal bar, stacked bar, column scatter, before-after, box and violin |
 | **Distribution** | Histogram and QQ plot |
 | **Survival** | Kaplan-Meier step curves with confidence bands and censor marks |
 | **Results of an analysis** | Interaction, the means of a two-way ANOVA; residual plot, how far each point is from its fitted curve |
@@ -22,8 +22,12 @@ values). The preview follows what you choose:
   columns in the table before you click **Plot**, only their series are ticked. Selecting one
   column of a replicate group ticks the whole group.
 - **Error bars** sets them for all series. A series without replicates shows its Error column.
-- **Clusters** and **Show individual values** are there for bars, boxes and violins, and **Show
-  confidence bands** for survival curves.
+- **Clusters** is there for tables with categories, **Show individual values** for every kind of
+  bar graph, boxes and violins, and **Show confidence bands** for survival curves.
+- **Show as** switches stacked bars to 100%, histograms to the percent of values and survival
+  curves to percent. **Cumulative** makes each bin of a histogram also count the bins before it.
+- **Points** draws every replicate of an XY graph as its own symbol instead of the mean with
+  error bars. A line still goes through the means.
 - **Analysis** or **Curve fit** appears when the table has several to choose from.
 
 Everything else is in the [Format dialog](#the-format-dialog).
@@ -32,6 +36,31 @@ Everything else is in the [Format dialog](#the-format-dialog).
 graph shown. Its title, colors, axes and other formatting are kept, and one Undo takes the
 change back. A series you untick is removed from the graph, not from the table. Survival,
 interaction and residual graphs keep their type; make another graph with **Plot** instead.
+
+### Stacked bars
+
+A stacked bar puts the means of a cluster on top of each other, so the table needs
+[categories](tables.md). **Clusters** chooses whether each bar is a series or a category.
+
+![A stacked bar graph in the Plot window](images/plot-stacked.png)
+
+- Negative means stack down from 0.
+- Each part has its own error bar at its outer end. As 100% there are no error bars.
+- **Show individual values** measures each value from where its part starts, so the symbols lie
+  around the end of their part.
+- As 100%, a bar with a negative mean is not drawn, and a note under the graph says so.
+
+### Before-after graphs
+
+A before-after graph joins the values of the same row with a line, for measurements of the
+same subjects. It matches values as the paired t-test and the Wilcoxon signed-rank test do,
+so the series need the same number of columns. A value without a partner is drawn without a
+line, and a note says how many there are.
+
+![A before-after graph in the Plot window](images/plot-before-after.png)
+
+**Show mean** adds the mean and error bars of the complete pairs. The lines are thin at first;
+change their style and width under **Series** in the Format dialog.
 
 ## The Graph panel
 
@@ -74,7 +103,7 @@ curves from the graphs.
 
 The results of a t-test, Mann-Whitney test, Wilcoxon signed-rank test, one-way ANOVA,
 Kruskal-Wallis test or Friedman test can be
-shown on a bar, box, violin or column scatter graph of the same table, as brackets between
+shown on a bar, box, violin, column scatter or before-after graph of the same table, as brackets between
 the groups compared. Click **Show comparisons** on the Graph panel toolbar (or
 **Graph › Show comparisons**) and pick the test; with several tests of the table, the menu
 lists each. Brackets are only added when you ask for them, and a graph shows the
@@ -179,7 +208,8 @@ a legend, and its **Legend place**: outside the plot, or inside it. Bar-family g
 replicate group (colored by category) or by category (colored by replicate group), and
 whether to show the individual values as symbols. Violins can be trimmed at the range of
 the data. Histograms choose their bins: automatic, a number of bins, or a bin width and
-where the first bin starts.
+where the first bin starts. The options of the Plot window (**Show as**, **Points**,
+**Cumulative** and **Show mean**) are here too.
 
 A **QQ plot** (in the Plot window, under Distribution) shows how far each group's values are
 from a normal distribution: each value (Actual, on X) against the value a normal
