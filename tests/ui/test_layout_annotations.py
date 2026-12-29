@@ -40,6 +40,7 @@ from curvis.ui.main_window import (
     MainWindow,
 )
 from curvis.ui.value_picker import ValuePicker, ValueSource
+from tests.ui.helpers import plot
 from tests.ui.test_layout_page import (
     CTRL,
     LEFT,
@@ -454,7 +455,7 @@ def fitted(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     table = replicate_table()
     tab.document.execute(AddTable(table, 0))
     tab.document.execute(add_analysis(tab.document, linear_fit(table)))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     fresh(qtbot, tab)
     tab.new_layout()
     page = page_of(tab)

@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 from pytestqt.qtbot import QtBot
 
+from curvis.charts.plot_types import PlotType
 from curvis.charts.render_mpl.export import ExportFormat, TiffColors
 from curvis.charts.richtext import Run, TextSpan
 from curvis.charts.spec import (
@@ -52,9 +53,10 @@ from curvis.ui.format_dialog import (
 from curvis.ui.main_window import MainWindow
 from curvis.ui.toolbars import GRAPH_BUTTONS
 from tests.ui.dialog_samples import Context, graph_document
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.ui.test_toolbars import native
-from tests.unit.charts_tables import column_table, replicate_table
+from tests.unit.charts_tables import replicate_table
 
 
 @pytest.fixture
@@ -113,7 +115,7 @@ def test_graph_tab_title_size_and_legend(qtbot: QtBot, context: Context) -> None
 
 def test_line_style_none_removes_the_line_of_a_line_graph(qtbot: QtBot, context: Context) -> None:
     dialog, _doc = open_dialog(qtbot, context)
-    dialog.type_combo.setCurrentIndex(dialog.type_combo.findData(ChartVariant.LINE))
+    dialog.type_combo.setCurrentIndex(dialog.type_combo.findData(PlotType.POINTS_LINE))
     dialog.type_combo.activated.emit(dialog.type_combo.currentIndex())
     qtbot.waitUntil(dialog.preview_ready, timeout=5000)
 
@@ -128,10 +130,10 @@ def test_line_style_none_removes_the_line_of_a_line_graph(qtbot: QtBot, context:
     dialog.line_style.setCurrentIndex(dialog.line_style.index_of(LineStyle.NONE))
     dialog.line_style.activated.emit(dialog.line_style.currentIndex())
     assert all(pen is None for pen in pens())
-    assert dialog.type_combo.currentData() == ChartVariant.SCATTER  # the type follows
+    assert dialog.type_combo.currentData() == PlotType.SCATTER  # the type follows
     dialog.line_style.setCurrentIndex(dialog.line_style.index_of(LineStyle.DOT))
     dialog.line_style.activated.emit(dialog.line_style.currentIndex())
-    assert dialog.type_combo.currentData() == ChartVariant.LINE
+    assert dialog.type_combo.currentData() == PlotType.POINTS_LINE
 
 
 def test_series_tab_legend_label(qtbot: QtBot, context: Context) -> None:
@@ -432,7 +434,7 @@ def test_colors_and_text(qtbot: QtBot, context: Context) -> None:
 def tab(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     return tab
 
@@ -518,34 +520,6 @@ def test_disabled_graph_buttons_say_why(window: MainWindow) -> None:
     ):
         action = window.registry.action(action_id)
         assert not action.isEnabled() and action.toolTip() == reason
-
-
-def test_change_graph_type_is_one_undo_step(
-    window: MainWindow, tab: DocumentTab, qtbot: QtBot
-) -> None:
-    r = window.registry
-    assert r.action("graph.type.scatter").isChecked()
-    r.action("graph.type.box").trigger()
-    graph = tab.document.graphs[0]
-    assert graph.family is ChartFamily.BAR and graph.variant is ChartVariant.BOX
-    assert tab.document.undo_stack.undo_text == "Change graph type to box"
-    assert r.action("graph.type.box").isChecked()
-    settle(qtbot, tab)
-    tab.document.undo()
-    assert tab.document.graphs[0].variant is ChartVariant.SCATTER
-    settle(qtbot, tab)
-
-
-def test_a_type_the_table_cannot_draw_says_why(window: MainWindow, qtbot: QtBot) -> None:
-    tab = window.new_document()
-    tab.document.execute(AddTable(column_table(), 0))
-    tab.plot(ChartFamily.BAR)
-    settle(qtbot, tab)
-    window._update_state()
-    scatter = window.registry.action("graph.type.scatter")
-    assert not scatter.isEnabled()
-    assert scatter.text().endswith("Needs an X column with values")
-    assert scatter.toolTip() == "Needs an X column with values"
 
 
 # --- export -----------------------------------------------------------------------------

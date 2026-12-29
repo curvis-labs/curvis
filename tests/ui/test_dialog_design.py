@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
+from curvis.charts.plot_types import PlotType
 from curvis.compute import Scheduler
 from curvis.core import CalculationKind
 from curvis.settings import Settings
@@ -69,10 +70,24 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QPlainTextE
 # no letter is free (DESIGN.md, section 4).
 # The Edit style dialog is the Format dialog, which uses every letter but J on some tab:
 # its own two controls go without one. So does the button of the right-hand Y axis, which
-# the arrow keys reach from the other axes' buttons.
-NO_MNEMONIC_NEEDED = {"Set role A", "Set role B", "Preview with", "Export…", "Right Y axis"}
+# the arrow keys reach from the other axes' buttons. The arrow keys also move between the
+# graph types of the Plot window, whose box has one.
+NO_MNEMONIC_NEEDED = {
+    "Set role A",
+    "Set role B",
+    "Preview with",
+    "Export…",
+    "Right Y axis",
+    *(kind.label for kind in PlotType),
+}
 
 WORKBENCH = {
+    "plot",
+    "plot_line_only",
+    "plot_clusters",
+    "plot_survival",
+    "plot_nothing_ticked",
+    "plot_change_type",
     "apply_chain",
     "import",
     "import_excel",

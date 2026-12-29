@@ -38,7 +38,7 @@ from curvis import ole
 from curvis.charts.annotations import Align
 from curvis.charts.arrange import Direction
 from curvis.charts.layout import LetterStyle, PageSize
-from curvis.charts.spec import AnnotationKind, ChartFamily, ChartVariant
+from curvis.charts.spec import AnnotationKind
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
@@ -116,22 +116,6 @@ TABLE_ACTIONS = (
     "view.previous_pane",
 )
 """Actions that need a table view in the current tab."""
-
-FAMILY_ACTIONS = {f"graph.new.{family.value}": family for family in ChartFamily}
-"""The chart families of the Plot menu."""
-TYPE_ACTIONS = {
-    "graph.type.scatter": (ChartVariant.SCATTER, "&Scatter", "chart_xy"),
-    "graph.type.line": (ChartVariant.LINE, "&Line", "plot"),
-    "graph.type.bar": (ChartVariant.BAR, "&Bar", "chart_bar"),
-    "graph.type.horizontal_bar": (ChartVariant.HORIZONTAL_BAR, "&Horizontal bar", "chart_bar"),
-    "graph.type.box": (ChartVariant.BOX, "B&ox", "chart_box"),
-    "graph.type.violin": (ChartVariant.VIOLIN, "&Violin", "chart_box"),
-    "graph.type.column_scatter": (ChartVariant.COLUMN_SCATTER, "Column s&catter", "chart_xy"),
-    "graph.type.histogram": (ChartVariant.HISTOGRAM, "H&istogram", "chart_bar"),
-    "graph.type.qq_plot": (ChartVariant.QQ_PLOT, "&QQ plot", "chart_xy"),
-}
-"""The graph types of the Change graph type menu (and the command palette). The Graph
-panel's toolbar shows the first four of SPEC.md (scatter, line, bar, box)."""
 
 NO_PROJECT = "Open or create a project first"
 NO_TABLE = "Show a table first"
@@ -645,17 +629,7 @@ class MainWindow(QMainWindow):
             self._table_call(TableView.add_column),
             category="Table",
         )
-        for action_id, family in FAMILY_ACTIONS.items():
-            r.register(
-                action_id,
-                f"&{family.label}",
-                self._plot_call(family),
-                category="Plot",
-            )
-        plot = r.register("graph.plot", "&Plot", self.show_plot_menu, category="Graph")
-        self.plot_menu = QMenu("&Plot", self)
-        self.plot_menu.addActions([r.action(a) for a in FAMILY_ACTIONS])
-        plot.setMenu(self.plot_menu)
+        r.register("graph.plot", "&Plot…", self._tab_call(DocumentTab.plot), category="Graph")
         r.register(
             "graph.delete",
             "&Delete graph",
@@ -722,18 +696,12 @@ class MainWindow(QMainWindow):
             category="Graph",
             shortcut="Ctrl+Shift+X",
         )
-        from curvis.ui.toolbar_icons import toolbar_icon
-
-        for action_id, (variant, text, icon) in TYPE_ACTIONS.items():
-            action = r.register(action_id, text, self._type_call(variant), category="Graph type")
-            action.setCheckable(True)
-            action.setIcon(toolbar_icon(icon))
-        graph_type = r.register(
-            "graph.type", "Change graph &type", self.show_type_menu, category="Graph"
+        r.register(
+            "graph.type",
+            "Change graph &type…",
+            self._tab_call(DocumentTab.change_graph_type),
+            category="Graph",
         )
-        self.type_menu = QMenu("Change graph &type", self)
-        self.type_menu.addActions([r.action(a) for a in TYPE_ACTIONS])
-        graph_type.setMenu(self.type_menu)
         comparisons = r.register(
             "graph.comparisons",
             "Show &comparisons",
@@ -1663,42 +1631,6 @@ class MainWindow(QMainWindow):
 
         return call
 
-    def _plot_call(self, family: ChartFamily) -> Callable[[], None]:
-        def call() -> None:
-            tab = self.current_tab
-            if tab is not None:
-                tab.plot(family)
-
-        return call
-
-    def show_plot_menu(self) -> None:
-        """Open the chart-family menu under the Plot button (or at the pointer)."""
-        toolbar = self.table_toolbar
-        button = toolbar.widgetForAction(self.registry.action("graph.plot")) if toolbar else None
-        if isinstance(button, QToolButton) and button.isVisible():
-            button.showMenu()
-        else:
-            self.plot_menu.popup(QCursor.pos())
-
-    def _type_call(self, variant: ChartVariant) -> Callable[[], None]:
-        def call() -> None:
-            tab = self.current_tab
-            if tab is not None:
-                tab.change_graph_type(variant)
-            self._update_state()  # the checked type follows the graph
-
-        return call
-
-    def show_type_menu(self) -> None:
-        """Open the graph-type menu under the panel's button (or at the pointer)."""
-        tab = self.current_tab
-        action = self.registry.action("graph.type")
-        button = tab.graph_panel.toolbar.widgetForAction(action) if tab is not None else None
-        if button is not None and button.isVisible():
-            self.type_menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
-        else:
-            self.type_menu.popup(QCursor.pos())
-
     def show_comparisons_menu(self) -> None:
         """Open the comparisons menu under the panel's button (or at the pointer)."""
         tab = self.current_tab
@@ -1981,7 +1913,6 @@ class MainWindow(QMainWindow):
 
     def _update_table_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """Enable the table, analysis and graph actions, and say why when they are not."""
-        from curvis.charts.builder import family_problem
 
         a = self.registry.action
         view = tab.shown_table_view if tab is not None else None
@@ -2036,7 +1967,6 @@ class MainWindow(QMainWindow):
         reasons["graph.edit_style"] = NO_SAVED_STYLE if tab is not None else NO_PROJECT
         a("graph.import_style").setEnabled(tab is not None)
         reasons["graph.import_style"] = NO_PROJECT
-        self._update_type_actions(tab if has_graph else None, reasons)
         self._update_comparisons_action(tab if has_graph else None, reasons)
         if view is not None:
             selected = bool(view.selected_columns())
@@ -2044,20 +1974,6 @@ class MainWindow(QMainWindow):
             reasons["table.group"] = SELECT_TO_GROUP
             a("table.set_category").setEnabled(selected)
             reasons["table.set_category"] = SELECT_FOR_CATEGORY
-        shown = view.model().table_id if view is not None else None
-        tables = tab.document.tables if tab is not None else []
-        table = next((t for t in tables if t.id == shown), None)  # None while it is removed
-        for action_id, family in FAMILY_ACTIONS.items():
-            problem = (
-                family_problem(table, family, tab.document.analyses)
-                if table is not None and tab is not None
-                else NO_TABLE
-            )
-            action = a(action_id)
-            action.setEnabled(problem is None)
-            label = f"&{family.label}"
-            action.setText(label if problem is None else f"{label}\t{problem}")
-            reasons[action_id] = problem or ""
 
     def _update_layout_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """Enable the layout actions, and while a layout is shown those of its graphs, and
@@ -2143,26 +2059,6 @@ class MainWindow(QMainWindow):
         problem = NO_GRAPH_TO_COMPARE if spec is None else comparison_problem(spec) or ""
         action.setEnabled(not problem)
         reasons["graph.comparisons"] = problem
-
-    def _update_type_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
-        """Check the shown graph's type; a type its table cannot draw is disabled with
-        the reason, as in the Plot menu."""
-        from curvis.charts.builder import variant_problem
-
-        spec = None
-        if tab is not None and tab.current_graph_id is not None:
-            # The panel can still name a graph that a command just removed.
-            spec = next((g for g in tab.document.graphs if g.id == tab.current_graph_id), None)
-        for action_id, (variant, text, _icon) in TYPE_ACTIONS.items():
-            action = self.registry.action(action_id)
-            problem = NO_GRAPH_TO_CHANGE
-            if spec is not None and tab is not None:
-                table = tab.document.table(spec.table_id)
-                problem = variant_problem(table, variant, spec) or ""
-            action.setChecked(spec is not None and spec.shown_variant is variant)
-            action.setEnabled(not problem)
-            action.setText(text if not problem else f"{text}\t{problem}")
-            reasons[action_id] = problem
 
     # --- dialogs (tests replace these) ---------------------------------------------------
 

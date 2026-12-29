@@ -19,7 +19,7 @@ def menu_actions(menu: QMenu) -> list[QAction]:
         if isinstance(sub, QMenu):
             found += menu_actions(sub)
             # a submenu's own entry is a registered action when it also does something
-            # (Plot, Change graph type); a plain submenu title is not an action
+            # (Show comparisons); a plain submenu title is not an action
         else:
             found.append(action)
     return found

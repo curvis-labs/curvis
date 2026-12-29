@@ -20,8 +20,8 @@ A new graph copies its page size, palette, font and text size from
 :class:`GraphDefaults` (the Settings' "New graphs"), so later changes to the Settings
 never change it.
 
-:func:`family_problem` says why a table cannot be drawn in a family; the Plot menu
-shows it next to the disabled family.
+:func:`family_problem` says why a table cannot be drawn in a family; the Plot window
+shows it next to the types that are not available.
 """
 
 from __future__ import annotations
@@ -148,18 +148,24 @@ def default_series(
     skip_empty: bool = False,
     calculated: Collection[str] = (),
     selected: Collection[str] = (),
+    sources: Collection[str] | None = None,
 ) -> tuple[SeriesSpec, ...]:
     """A styled :class:`SeriesSpec` for each series of ``table``, left to right.
 
     With ``skip_empty``, series without values (e.g. the empty columns of a new table)
     are left out, unless every series is empty. ``calculated`` are the ids of calculated
     columns, which count as filled before their values arrive. ``selected`` (column ids)
-    keeps only the series with a selected column, see :func:`selected_series`.
+    keeps only the series with a selected column, see :func:`selected_series`; ``sources``
+    draws exactly those series instead.
     """
     colors = palette
     specs: list[SeriesSpec] = []
     found = selected_series(series(table), selected)
-    for i, s in enumerate(_with_values(table, found, calculated) if skip_empty else found):
+    if sources is not None:
+        found = [s for s in series(table) if series_source(s) in sources]
+    elif skip_empty:
+        found = with_values(table, found, calculated)
+    for i, s in enumerate(found):
         if s.group_id is not None:
             bars, error_column = error_bars, None
         else:
@@ -195,7 +201,7 @@ def selected_pairs(pairs: Sequence[SurvivalPair], selected: Collection[str]) -> 
     return chosen or list(pairs)
 
 
-def _with_values(
+def with_values(
     table: Table, found: Sequence[Series], calculated: Collection[str] = ()
 ) -> list[Series]:
     """The series of ``found`` that hold at least one value or read a calculated column;
@@ -232,12 +238,20 @@ def interaction_series(
 
 
 def survival_series(
-    table: Table, *, palette: ColorScheme = CURVIS, selected: Collection[str] = ()
+    table: Table,
+    *,
+    palette: ColorScheme = CURVIS,
+    selected: Collection[str] = (),
+    sources: Collection[str] | None = None,
 ) -> tuple[SeriesSpec, ...]:
     """A styled step curve for each Time + Event pair of ``table``, left to right. The
     symbol is unused: censored subjects are marked with ticks. ``selected`` (column ids)
-    keeps only the pairs with a selected column, see :func:`selected_pairs`."""
+    keeps only the pairs with a selected column, see :func:`selected_pairs`; ``sources``
+    draws exactly those pairs instead."""
     colors = palette
+    pairs = selected_pairs(survival_pairs(table), selected)
+    if sources is not None:
+        pairs = [p for p in survival_pairs(table) if p.source in sources]
     return tuple(
         SeriesSpec(
             source=pair.source,
@@ -246,7 +260,7 @@ def survival_series(
             line_style=LineStyle.SOLID,
             error_bars=ErrorBars.NONE,
         )
-        for i, pair in enumerate(selected_pairs(survival_pairs(table), selected))
+        for i, pair in enumerate(pairs)
     )
 
 
@@ -408,13 +422,15 @@ def default_spec(
     defaults: GraphDefaults | None = None,
     calculated: Collection[str] = (),
     selected: Collection[str] = (),
+    sources: Collection[str] | None = None,
 ) -> ChartSpec:
     """A new graph of ``table`` in ``family``. ``analyses`` are the document's analyses;
     the curve fits of this table among them are overlaid on an XY graph. ``defaults``
     (the Settings' "New graphs") give its size, palette, font and text size.
     ``selected`` are the ids of the whole columns selected in the table: only the series
     (or Time + Event pairs) with a selected column are drawn, or all of them when none
-    has one. An interaction graph draws the two-way ANOVA and ignores it.
+    has one. An interaction graph draws the two-way ANOVA and ignores it. ``sources`` (the
+    Plot window's choice) draws exactly those series, pairs or category groups instead.
 
     Raises ``ValueError`` with :func:`family_problem`'s reason if the table cannot be
     drawn in that family.
@@ -425,7 +441,9 @@ def default_spec(
     d = defaults if defaults is not None else GraphDefaults()
     palette = d.palette
     # Series without values (e.g. a new table's empty columns) are left out.
-    found = _with_values(table, selected_series(series(table), selected), calculated)
+    found = with_values(table, selected_series(series(table), selected), calculated)
+    if sources is not None:
+        found = [s for s in series(table) if series_source(s) in sources]
     if family is ChartFamily.INTERACTION:
         analysis = two_way_analyses(table, analyses)[-1]
         factor = first_factor_name(analysis)
@@ -433,7 +451,11 @@ def default_spec(
             table_id=table.id,
             family=family,
             variant=ChartVariant.INTERACTION,
-            series=interaction_series(table, palette=palette, error_bars=error_bars),
+            series=tuple(
+                s
+                for s in interaction_series(table, palette=palette, error_bars=error_bars)
+                if sources is None or s.source in sources
+            ),
             x_axis=AxisSpec(title=factor),
             y_axis=AxisSpec(title=_shared_unit(table, found)),
             title=table.name,
@@ -447,11 +469,13 @@ def default_spec(
         )
     if family is ChartFamily.SURVIVAL:
         pairs = selected_pairs(survival_pairs(table), selected)
+        if sources is not None:
+            pairs = [p for p in pairs if p.source in sources] or pairs
         return ChartSpec(
             table_id=table.id,
             family=family,
             variant=ChartVariant.KAPLAN_MEIER,
-            series=survival_series(table, palette=palette, selected=selected),
+            series=survival_series(table, palette=palette, selected=selected, sources=sources),
             x_axis=AxisSpec(title=column_title(table.column(pairs[0].time_id))),
             y_axis=AxisSpec(title=SURVIVAL_Y_TITLE),
             title=table.name,
@@ -479,6 +503,7 @@ def default_spec(
                 skip_empty=True,
                 calculated=calculated,
                 selected=selected,
+                sources=sources,
             ),
             x_axis=AxisSpec(
                 title=column_title(table.column(x_id)),
@@ -507,6 +532,7 @@ def default_spec(
                 skip_empty=True,
                 calculated=calculated,
                 selected=selected,
+                sources=sources,
             )
         ),
         y_axis=AxisSpec(title=_shared_unit(table, found)),

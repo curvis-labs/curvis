@@ -78,9 +78,6 @@ from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
 from curvis.charts.annotations import PageFrame
 from curvis.charts.axes import BAND_ALPHA, BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
-    GRAPH_TYPES,
-    INTERACTION_ONLY,
-    SURVIVAL_ONLY,
     comparison_problem,
     default_series_of,
     error_column_of,
@@ -91,11 +88,9 @@ from curvis.charts.builder import (
     legend_items,
     new_comparisons,
     two_way_analyses,
-    variant_problem,
     with_fit,
     with_grouping,
     with_palette,
-    with_variant,
     with_y_axis,
 )
 from curvis.charts.colors import SCHEMES, ColorScheme
@@ -103,6 +98,13 @@ from curvis.charts.data import ChartData, anchored_values, compute, data_key, ga
 from curvis.charts.fonts import FONTS
 from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
 from curvis.charts.parts import ChartPart
+from curvis.charts.plot_types import (
+    CHANGEABLE,
+    PlotType,
+    plot_type,
+    type_problem,
+    with_plot_type,
+)
 from curvis.charts.richtext import TextSpan, spans_of
 from curvis.charts.spec import (
     ASPECT_LABELS,
@@ -616,6 +618,8 @@ class FormatDialog(QDialog):
         self._data_key = data_key(self.spec) if data is not None else None
         self._node = f"{PREVIEW_NODE}:{graph_id}"
         self._pending_key: object = None
+        self._before_line_only: ChartSpec | None = None
+        """The graph before it was made Line only, which gives its symbols back."""
         self._problems: dict[str, str] = {}
         self._names = self._series_names()
         self._labels = analysis_labels(document.analyses_of(self.table.id))
@@ -797,32 +801,35 @@ class FormatDialog(QDialog):
 
     def _fill_types(self) -> None:
         """The graph types this graph can be changed to; the others are listed disabled
-        with the reason (as in the Change graph type menu)."""
+        with the reason (as in the Plot window)."""
         from PySide6.QtGui import QStandardItemModel
 
         combo = self.type_combo
-        family = self.original.family
-        if family in (ChartFamily.SURVIVAL, ChartFamily.INTERACTION):
-            combo.addItem(self.original.variant.label, self.original.variant)
+        shown = plot_type(self.original)
+        if shown not in CHANGEABLE:
+            combo.addItem(shown.label, shown)
             combo.setEnabled(False)
-            combo.setToolTip(SURVIVAL_ONLY if family is ChartFamily.SURVIVAL else INTERACTION_ONLY)
+            combo.setToolTip(type_problem(self.table, PlotType.BAR, (), self.original) or "")
             return
         model = combo.model()
         assert isinstance(model, QStandardItemModel)
-        for variant in GRAPH_TYPES:
-            combo.addItem(variant.label, variant)
-            problem = variant_problem(self.table, variant, self.original)
+        for kind in CHANGEABLE:
+            combo.addItem(kind.label, kind)
+            problem = type_problem(self.table, kind, (), self.original)
             if problem:
                 item = model.item(combo.count() - 1)
                 item.setEnabled(False)
                 item.setToolTip(f"{problem}.")
 
     def _on_type_chosen(self) -> None:
-        variant = ChartVariant(self.type_combo.currentData())
-        if variant is self.spec.shown_variant:
+        kind = PlotType(self.type_combo.currentData())
+        shown = plot_type(self.spec)
+        if kind is shown:
             return
+        if shown is not PlotType.LINE_ONLY:
+            self._before_line_only = self.spec
         try:
-            spec = with_variant(self.spec, variant, self.table)
+            spec = with_plot_type(self.spec, kind, self.table, self._before_line_only)
         except ValueError as exc:
             self._problems["graph"] = str(exc)
             self._show_problem()
@@ -2614,9 +2621,9 @@ class FormatDialog(QDialog):
         self._show_problem()
 
     def _show_type(self) -> None:
-        """The graph type follows the line style of the series (scatter or line)."""
+        """The type of an XY graph follows the lines and symbols of its series."""
         with QSignalBlocker(self.type_combo):
-            index = self.type_combo.findData(self.spec.shown_variant)
+            index = self.type_combo.findData(plot_type(self.spec))
             self.type_combo.setCurrentIndex(max(0, index))
 
     def _on_show_legend(self, on: bool) -> None:

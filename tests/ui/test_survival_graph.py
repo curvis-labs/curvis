@@ -8,10 +8,13 @@ import pyqtgraph as pg
 import pytest
 from pytestqt.qtbot import QtBot
 
+from curvis.charts.plot_types import PlotType
 from curvis.charts.render_mpl.export import ExportFormat, export_graph
+from curvis.charts.spec import ChartFamily
 from curvis.core import AddTable, SetCellValue
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import chart_of, click_legend, settle
 from tests.unit.charts_tables import column_table, survival_table
 
@@ -28,9 +31,7 @@ def curves(tab: DocumentTab) -> list[pg.PlotDataItem]:
 
 
 def test_plot_survival_from_the_menu(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> None:
-    action = window.registry.action("graph.new.survival")
-    assert action.isEnabled()
-    action.trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     settle(qtbot, tab)
     (graph,) = tab.document.graphs
     chart = chart_of(tab)
@@ -48,15 +49,15 @@ def test_plot_survival_from_the_menu(window: MainWindow, tab: DocumentTab, qtbot
 def test_survival_needs_a_time_event_pair(window: MainWindow, qtbot: QtBot) -> None:
     tab = window.new_document()
     tab.document.execute(AddTable(column_table(), 0))
-    action = window.registry.action("graph.new.survival")
-    assert not action.isEnabled()
-    assert "Needs a Time + Event pair" in action.toolTip()
+    plotter = tab.plotter()
+    assert plotter is not None
+    assert plotter.problem(PlotType.KAPLAN_MEIER) == "Needs a Time + Event pair"
 
 
 def test_legend_click_hides_a_curve_with_its_band(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot
 ) -> None:
-    window.registry.action("graph.new.survival").trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     settle(qtbot, tab)
     click_legend(qtbot, chart_of(tab), 0)
     assert tab.document.undo_stack.undo_text == "Hide series 'Drug'"
@@ -71,7 +72,7 @@ def test_legend_click_hides_a_curve_with_its_band(
 def test_editing_an_event_redraws_the_curve(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot
 ) -> None:
-    window.registry.action("graph.new.survival").trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     settle(qtbot, tab)
     table = tab.document.tables[0]
     graph = tab.document.graphs[0]
@@ -85,7 +86,7 @@ def test_editing_an_event_redraws_the_curve(
 def test_survival_graph_exports(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot, tmp_path: Path, fmt: ExportFormat
 ) -> None:
-    window.registry.action("graph.new.survival").trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     settle(qtbot, tab)
     graph = tab.document.graphs[0]
     data = tab.graph_engine.data[graph.id]  # type: ignore[union-attr]
@@ -99,7 +100,7 @@ def test_hovering_a_step_or_a_censor_tick_shows_its_numbers(
 ) -> None:
     from PySide6.QtCore import QPointF
 
-    window.registry.action("graph.new.survival").trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     settle(qtbot, tab)
     chart = chart_of(tab)
     vb = chart.plot_item.vb

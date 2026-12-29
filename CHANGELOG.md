@@ -10,6 +10,10 @@ or earlier.
 
 ### New
 
+- **The Plot window.** **Plot** shows every graph type with a picture and a preview, and starts on
+  one that suits the table. Choose the series, error bars, clusters and individual values there
+  too. **Change graph type** opens the same window for the graph shown.
+- **Line only** graphs: a line without symbols, with its error bars as a shaded band.
 - **Repeat an experiment without setting it up again.** **Duplicate table** copies a table with
   its calculated columns, analyses and graphs, and **Duplicate table without data** does so with
   empty columns. **Apply to another table…** puts them on a table you already have, after showing
@@ -21,7 +25,9 @@ or earlier.
 
 ### Changed
 
-- **Scatter and line graphs are the same graph in two formats.** Changing the type sets the
+- The command palette has **Plot** and **Change graph type** in place of an entry for each graph
+  type.
+- **Scatter and line graphs are the same graph in different formats.** Changing the type sets the
   symbols and lines of the series, and the type shown follows their format. Changing a line
   graph to a scatter now also removes its lines.
 

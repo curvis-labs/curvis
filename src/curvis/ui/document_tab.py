@@ -30,7 +30,6 @@ from curvis.charts.spec import (
     AnnotationKind,
     ChartFamily,
     ChartSpec,
-    ChartVariant,
     GraphDefaults,
 )
 from curvis.charts.style import SavedStyle
@@ -71,6 +70,7 @@ if TYPE_CHECKING:
     from curvis.charts.data import ChartData
     from curvis.charts.layout import LayoutSpec
     from curvis.charts.parts import ChartPart
+    from curvis.charts.plot_types import Plotter
     from curvis.charts.render_mpl.export import CopiedGraph, ExportFormat, TiffColors
     from curvis.compute import Scheduler
     from curvis.compute.analysis_engine import AnalysisEngine
@@ -668,37 +668,56 @@ class DocumentTab(
     def showing_graph(self) -> bool:
         return self.side_tabs.currentIndex() == GRAPH_TAB
 
-    def plot(self, family: ChartFamily) -> bool:
-        """Make a new graph of the shown table in ``family`` and show it. When whole
-        columns are selected, only their series are drawn; otherwise all of them."""
+    def plotter(self, graph_id: str | None = None) -> Plotter | None:
+        """What makes a new graph of the shown table (of the whole columns selected in it, if
+        any), or changes the graph ``graph_id``."""
+        from curvis.charts.plot_types import Plotter
+
+        document = self.document
+        calculated = {c.column_id for calc in document.calculations for c in calc.columns}
+        if graph_id is not None:
+            graph = document.graph(graph_id)
+            table = document.table(graph.table_id)
+            return Plotter(table, document.analyses, calculated=calculated, current=graph)
         if self.table_view is None:
-            return False
-        from curvis.charts.builder import default_spec, family_problem
+            return None
+        model = self.table_view.model()
+        return Plotter(
+            document.table(model.table_id),
+            document.analyses,
+            defaults=self._graph_defaults(),
+            calculated=calculated,
+            selected=[c.id for c in model.columns_at(self.table_view.whole_selected_columns())],
+        )
+
+    def plot(self) -> bool:
+        """Open the Plot window for a new graph of the shown table. When whole columns are
+        selected, only their series are ticked; otherwise all of them."""
+        plotter = self.plotter()
+        spec = self._run_plot_dialog(plotter) if plotter is not None else None
+        return spec is not None and self.add_graph(spec)
+
+    def _run_plot_dialog(self, plotter: Plotter) -> ChartSpec | None:
+        """The graph chosen in the Plot window; None when cancelled or left as it is."""
+        from curvis.ui.plot_dialog import PlotDialog
+
+        dialog = PlotDialog(
+            self.document,
+            plotter,
+            scheduler=self.scheduler,
+            results=self.analysis_engine.results if self.analysis_engine is not None else {},
+            parent=self,
+            p_display=self._p_display,
+        )
+        try:
+            return dialog.spec if self._exec_dialog(dialog) and dialog.changed else None
+        finally:
+            dialog.deleteLater()
+
+    def add_graph(self, spec: ChartSpec) -> bool:
+        """Add the new graph ``spec`` to the project and show it; one undo step."""
         from curvis.core import add_graph
 
-        model = self.table_view.model()
-        table = self.document.table(model.table_id)
-        selected = [c.id for c in model.columns_at(self.table_view.whole_selected_columns())]
-        problem = family_problem(table, family, self.document.analyses)
-        if problem is not None:
-            self.message.emit(f"{problem}.")
-            return False
-        calculated = {c.column_id for calc in self.document.calculations for c in calc.columns}
-        defaults = self._graph_defaults()
-        spec = default_spec(
-            table,
-            family,
-            self.document.analyses,
-            defaults=defaults,
-            calculated=calculated,
-            selected=selected,
-        )
-        if defaults.style is not None:
-            from curvis.charts.builder import graph_series_names
-            from curvis.charts.style import ALL_PARTS, apply_style
-
-            names = graph_series_names(table, spec)
-            spec = apply_style(spec, defaults.style, ALL_PARTS, names).spec
         try:
             self.document.execute(add_graph(self.document, spec))
         except CommandError as exc:
@@ -712,7 +731,6 @@ class DocumentTab(
         """Make a residual plot of the curve fit ``analysis_id`` (default: the one shown
         in the Results panel) and show it."""
         from curvis.charts.builder import residual_problem, residual_spec
-        from curvis.core import add_graph
 
         analysis_id = analysis_id or self.current_analysis_id
         if analysis_id is None:
@@ -723,15 +741,7 @@ class DocumentTab(
             self.message.emit(f"{problem}.")
             return False
         table = self.document.table(analysis.table_id)
-        spec = residual_spec(table, analysis, self._graph_defaults())
-        try:
-            self.document.execute(add_graph(self.document, spec))
-        except CommandError as exc:
-            self.message.emit(str(exc))
-            return False
-        self.show_graph()
-        self.graph_panel.set_current(spec.id)
-        return True
+        return self.add_graph(residual_spec(table, analysis, self._graph_defaults()))
 
     def write_interpolated(self, analysis_id: str | None = None) -> bool:
         """Add the interpolated X of the curve fit ``analysis_id`` (default: the one shown
@@ -898,23 +908,24 @@ class DocumentTab(
             return False
         return True
 
-    def change_graph_type(self, variant: ChartVariant, graph_id: str | None = None) -> bool:
-        """Draw the graph ``graph_id`` (default: the one shown) as ``variant``, keeping its
-        series and style; one undo step."""
-        from curvis.charts.builder import with_variant
+    def change_graph_type(self, graph_id: str | None = None) -> bool:
+        """Open the Plot window for the graph ``graph_id`` (default: the one shown), to change
+        its type, series and options; one undo step."""
+        from curvis.charts.plot_types import PlotType, plot_type
         from curvis.core import edit_graph
 
         graph_id = graph_id or self.current_graph_id
-        if graph_id is None:
+        plotter = self.plotter(graph_id) if graph_id is not None else None
+        spec = self._run_plot_dialog(plotter) if plotter is not None else None
+        if spec is None or graph_id is None:
             return False
-        spec = self.document.graph(graph_id)
-        if spec.shown_variant is variant:
-            return False
+        kind = plot_type(spec)
+        same = kind is plot_type(self.document.graph(graph_id))
+        name = kind.label if kind is PlotType.QQ_PLOT else kind.label.lower()
+        summary = "Change graph" if same else f"Change graph type to {name}"
         try:
-            changed = with_variant(spec, variant, self.document.table(spec.table_id))
-            summary = f"Change graph type to {variant.label.lower()}"
-            self.document.execute(edit_graph(self.document, changed, summary))
-        except (ValueError, CommandError) as exc:
+            self.document.execute(edit_graph(self.document, spec, summary))
+        except CommandError as exc:
             self.message.emit(str(exc))
             return False
         return True

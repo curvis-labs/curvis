@@ -30,6 +30,7 @@ from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import MainWindow
 from curvis.ui.theme import BORDER_CONTRAST_MIN, contrast, dark_palette, light_palette
 from tests.ui.dialog_samples import SAMPLES, Context, grouped_document, settle
+from tests.ui.helpers import plot
 
 
 def accessible_name(widget: QWidget) -> str:
@@ -121,7 +122,7 @@ def project_with_results(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     table = document.table("t")
     analysis = Analysis(kind.id, "t", kind.default_inputs(table), kind.default_params())
     document.execute(add_analysis(document, analysis))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settled(window, qtbot)
     return tab
 

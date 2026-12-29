@@ -10,11 +10,12 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.render_mpl.export import ExportFormat
-from curvis.charts.spec import ChartSpec
+from curvis.charts.spec import ChartFamily, ChartSpec
 from curvis.core import AddTable, rename_graph
 from curvis.data import Table
 from curvis.ui.document_tab import DocumentTab, export_file_name
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import column_table
 
@@ -26,7 +27,7 @@ def _tab_with_table(window: MainWindow, table: Table) -> DocumentTab:
 
 
 def _new_graph(window: MainWindow, tab: DocumentTab, family: str, qtbot: QtBot) -> ChartSpec:
-    window.registry.action(f"graph.new.{family}").trigger()
+    plot(tab, ChartFamily(family))
     settle(qtbot, tab)
     return tab.document.graphs[-1]
 

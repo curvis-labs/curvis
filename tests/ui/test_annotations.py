@@ -30,6 +30,7 @@ from curvis.ui.annotation_tools import PLACE_HINTS, TEXT_HINT
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.main_window import ALIGN_ACTIONS, ANNOTATE_ACTIONS, MainWindow
 from curvis.ui.value_editor import AxisValueEditor
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
@@ -44,7 +45,7 @@ COPY = ["Copy graph", *(["Copy with data"] if ole.AVAILABLE else [])]
 def tab(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     return tab
 

@@ -551,16 +551,24 @@ Added Dec 28, 2026. *Plot* offers four chart families, and the other graph types
 - *Change graph type* (Graph panel toolbar and Graph menu) opens the same window for the graph shown.
 
 **Done when**
-- [ ] For every table type, OK without any other choice makes the graph that Plot makes in 1.7.
-- [ ] Every type and option can be chosen from the keyboard, and the window follows `docs/DESIGN.md` in both themes.
-- [ ] A table with 50 series is as easy to plot as one with 2, and the window stays responsive on a 100,000-row table.
-- [ ] *Change graph type* opens with the graph's own type, series and options; OK without a change leaves the graph as it is, and a change is one undo step that keeps the rest of its formatting.
-- [ ] Changing between the three XY formats and back in the Format dialog gives the same graph as choosing them in the window.
+- [x] For every table type, OK without any other choice makes the graph that Plot makes in 1.7.
+- [x] Every type and option can be chosen from the keyboard, and the window follows `docs/DESIGN.md` in both themes.
+- [x] A table with 50 series is as easy to plot as one with 2, and the window stays responsive on a 100,000-row table.
+- [x] *Change graph type* opens with the graph's own type, series and options; OK without a change leaves the graph as it is, and a change is one undo step that keeps the rest of its formatting.
+- [x] Changing between the three XY formats and back in the Format dialog gives the same graph as choosing them in the window.
 
 **Decided (Dec 28, 2026)**
 - One picker line for the series, not a row of checkboxes.
 - The XY types are only formatting differences.
 - *Change graph type* opens the Plot window too, instead of a menu.
+
+**Decided (Dec 29, 2026)**
+- A table with Time + Event pairs opens on Kaplan-Meier, one with X values on Scatter, others on Bar.
+- With several two-way ANOVAs or curve fits, a field picks which one an interaction graph or residual plot shows; it starts on the newest.
+- Series without values are not listed, unless only such ones are selected.
+- A series unticked in *Change graph type* is removed from the graph.
+- The command palette has *Plot* and *Change graph type*, and no longer an entry for each family and type.
+- The file format stays 38: *Line only* is a format of the series, not stored as a type.
 
 ### Step 11.2c — More graph types and options *(format change)*
 

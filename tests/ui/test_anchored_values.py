@@ -42,6 +42,7 @@ from curvis.ui.value_picker import (
     ValuePicker,
     ValueSource,
 )
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import linear_fit, replicate_table
 
@@ -52,7 +53,7 @@ def tab(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     table = replicate_table()
     tab.document.execute(AddTable(table, 0))
     tab.document.execute(add_analysis(tab.document, linear_fit(table)))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     done(qtbot, tab)
     return tab
 

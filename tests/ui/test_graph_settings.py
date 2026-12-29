@@ -13,13 +13,14 @@ from pytestqt.qtbot import QtBot
 
 from curvis.analysis.result import PDisplay
 from curvis.charts.colors import COLOR_BLIND_SAFE, CURVIS, ColorScheme
-from curvis.charts.spec import ChartSpec
+from curvis.charts.spec import ChartFamily, ChartSpec
 from curvis.core import AddTable
 from curvis.io import load, save
 from curvis.settings import Settings
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.export_dialog import ExportDialog
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import column_table, replicate_table
 
@@ -34,7 +35,7 @@ def _graph_settings(settings: Settings) -> None:
 
 
 def _new_graph(window: MainWindow, tab: DocumentTab, family: str, qtbot: QtBot) -> ChartSpec:
-    window.registry.action(f"graph.new.{family}").trigger()
+    plot(tab, ChartFamily(family))
     settle(qtbot, tab)
     return tab.document.graphs[-1]
 

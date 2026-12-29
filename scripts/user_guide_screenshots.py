@@ -49,6 +49,7 @@ DIALOGS = {
     "analyze-compare": "analyze_anova_dunnett",
     "analyze-fit": "analyze_fit",
     "analyze-two-way": "analyze_two_way",
+    "plot-window": "plot_line_only",
     "format-graph": "format_graph",
     "format-axes": "format_axes",
     "format-series": "format_series",
