@@ -1,19 +1,37 @@
 # Graphs
 
 Graphs are drawn straight from a data table and redraw when the data change. Click
-**Plot** on the toolbar (or **Graph › Plot**) and pick a chart family. Families the table
-cannot draw are greyed out, with the reason (an XY graph needs an X column with values).
+**Plot** on the toolbar (or **Graph › Plot**) to open the Plot window. It starts on a graph
+type that suits the table, so clicking **Plot** in it makes a sensible graph.
 
-To graph only some series, select their whole columns first (click or drag over the
-column headers): only those series are drawn. Selecting one column of a replicate group
-draws the whole group. With no whole column selected, every series of the table is drawn.
+![The Plot window](images/plot-window.png)
 
-| Family | Graph types |
+| Section | Graph types |
 | --- | --- |
-| **XY** | Scatter and line, with SD or SEM error bars, and fitted curves drawn over the points; the residual plot of a fit (Plot residuals, in the Analyze menu) |
-| **Bar** | Bar, horizontal bar, box, violin, column scatter, histogram and QQ plot; grouped bar, horizontal bar, box and violin for categories |
+| **X and Y** | Scatter, points and line, and line only, with error bars and fitted curves. In a line-only graph the error bars are a shaded band. |
+| **Groups** | Bar, horizontal bar, column scatter, box and violin |
+| **Distribution** | Histogram and QQ plot |
 | **Survival** | Kaplan-Meier step curves with confidence bands and censor marks |
-| **Interaction** | A plot of the means of a two-way ANOVA |
+| **Results of an analysis** | Interaction, the means of a two-way ANOVA; residual plot, how far each point is from its fitted curve |
+
+Types the table cannot draw are grayed out, with the reason (a scatter needs an X column with
+values). The preview follows what you choose:
+
+- **Series** says which series are drawn. Click it to tick or untick them; a long list has a
+  search field, and **All** and **None** then work on the series it finds. If you select whole
+  columns in the table before you click **Plot**, only their series are ticked. Selecting one
+  column of a replicate group ticks the whole group.
+- **Error bars** sets them for all series. A series without replicates shows its Error column.
+- **Clusters** and **Show individual values** are there for bars, boxes and violins, and **Show
+  confidence bands** for survival curves.
+- **Analysis** or **Curve fit** appears when the table has several to choose from.
+
+Everything else is in the [Format dialog](#the-format-dialog).
+
+**Change graph type** (Graph panel toolbar, or the Graph menu) opens the same window for the
+graph shown. Its title, colors, axes and other formatting are kept, and one Undo takes the
+change back. A series you untick is removed from the graph, not from the table. Survival,
+interaction and residual graphs keep their type; make another graph with **Plot** instead.
 
 ## The Graph panel
 
@@ -163,7 +181,7 @@ whether to show the individual values as symbols. Violins can be trimmed at the 
 the data. Histograms choose their bins: automatic, a number of bins, or a bin width and
 where the first bin starts.
 
-A **QQ plot** (**Graph › Change graph type › QQ plot**) shows how far each group's values are
+A **QQ plot** (in the Plot window, under Distribution) shows how far each group's values are
 from a normal distribution: each value (Actual, on X) against the value a normal
 distribution with the group's mean and SD predicts for its rank (Predicted, on Y), with
 the line of identity. Values from a normal distribution lie close to the line. Both axes
@@ -189,7 +207,7 @@ value, choose **Left Y** or **Right Y** in the field where you type the value, o
 **Series**: for each series, whether it is shown on the graph (the eye in the list, on XY
 and survival graphs), its symbol, symbol size, line style, line width, color,
 error bars, whether it is listed in the legend and its
-[label](#legend-labels) there. Scatter and line graphs differ only here: choose the line
+[label](#legend-labels) there. Scatter, points and line, and line only differ only here: choose the line
 style **None** to remove a line, or any other to add one, and the graph type follows. Select several series to change them
 together. Series can be added, removed and reordered; fitted curves are listed with the
 series and can be removed. On bar-family graphs, **Add** also adds the comparisons of a

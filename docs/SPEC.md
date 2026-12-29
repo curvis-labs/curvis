@@ -159,7 +159,7 @@ Results appear in a Results panel next to the data, with significance stars (\*,
 
 ## Graphs
 
-Graphs are drawn directly from a data table. You pick a chart family from the toolbar, and the graph redraws when the data changes. The graph appears in a Graph panel next to the data. The user can toggle between Result and Graph panel.
+Graphs are drawn directly from a data table. You choose a graph type in the Plot window, and the graph redraws when the data changes. The graph appears in a Graph panel next to the data. The user can toggle between Result and Graph panel.
 
 | Chart family | Variants |
 | --- | --- |
@@ -168,20 +168,23 @@ Graphs are drawn directly from a data table. You pick a chart family from the to
 | Survival | Kaplan-Meier step curves with confidence bands |
 | Interaction | Plot of two-way ANOVA results |
 
-Scatter and line are one kind of graph in two formats, not two kinds. Choosing a type only sets the symbols and the line style of its series, all of which can be changed afterwards: a line style of None removes the line on every XY graph and interaction graph. The type shown (*Change graph type*, the Format dialog) follows the format: Line while a series has a line, Scatter otherwise.
+Scatter, Points and line, and Line only are one kind of graph in three formats, not three kinds. Choosing a type only sets the symbols and the line style of its series, all of which can be changed afterwards: a line style of None removes the line on every XY graph and interaction graph. The type shown (*Change graph type*, the Format dialog) follows the format: Scatter while no series has a line, Line only when they have lines and no symbols, Points and line otherwise.
 
-### Plot window (planned for 1.8)
+### Plot window (since 1.8)
 
-*Plot* opens a window to choose the graph, in place of the menu of chart families.
+*Plot* opens a window to choose the graph.
 
-- **Graph types.** Every type is shown with a small picture and its name, in sections: X and Y (Scatter, Points and line, Line only), Groups (Bar, Horizontal bar, Stacked bar, Column scatter, Before-after, Box, Violin), Distribution (Histogram, QQ plot), Survival (Kaplan-Meier) and Results of an analysis (Interaction, Residual plot). A type the table cannot draw is grayed out, with the reason. A type that suits the table is chosen at the start, so OK alone makes a sensible graph.
+- **Graph types.** Every type is shown with a small picture and its name, in sections: X and Y (Scatter, Points and line, Line only), Groups (Bar, Horizontal bar, Column scatter, Box, Violin), Distribution (Histogram, QQ plot), Survival (Kaplan-Meier) and Results of an analysis (Interaction, Residual plot). A type the table cannot draw is grayed out, with the reason. A type that suits the table is chosen at the start, so OK alone makes a sensible graph: Kaplan-Meier for a table with Time + Event pairs, Scatter for one with X values, Bar otherwise.
 - **Preview.** A preview of the graph follows every choice.
-- **Series.** One line says which series are drawn ("All 8 series", or "6 of 8: Control, 3 nM, …"). It opens a scrolling list of the series with a checkbox and their color, with *All* and *None*, and a search field when there are more than 6. When whole columns are selected in the table, only their series are ticked at the start.
-- **Options** of the chosen type: error bars, the mean or every value, individual values, and clusters for tables with categories. Everything else is set in the Format dialog.
-- **Scatter, Points and line, and Line only** are three formats of the same XY graph: symbols alone, symbols with a line, and a line alone, with its error bars as a band. They replace Scatter and Line wherever a type is chosen or shown.
-- **Change graph type** (the button in the Graph panel toolbar, and the Graph menu) opens the same window for the graph shown, in place of its menu of types. The graph's type, series and options are chosen at the start, and OK changes that graph, as one undo step, instead of making a new one. Its titles, colors, axes and other formatting are kept as they are today when the type changes. A type the graph cannot change to is grayed out, with the reason.
+- **Series.** One line says which series are drawn ("All 8 series", or "6 of 8: Control, 3 nM, …"). It opens a scrolling list of the series with a checkbox and their color, with *All* and *None*, and a search field when there are more than 6; *All* and *None* are for the series found. When whole columns are selected in the table, only their series are ticked at the start. Series without values are not listed, unless only such ones are selected.
+- **Options** of the chosen type: error bars (one choice for all series; a series without replicates shows its Error column), individual values, clusters for tables with categories, and the confidence bands of survival curves. When the table has several two-way ANOVAs or curve fits, *Analysis* or *Curve fit* picks the one an interaction graph or a residual plot shows, the newest at the start. Everything else is set in the Format dialog.
+- **Scatter, Points and line, and Line only** are three formats of the same XY graph: symbols alone, symbols with a line, and a line alone, with its error bars as a band. Leaving *Line only* gives the symbols and error bars back.
+- **Change graph type** (the button in the Graph panel toolbar, and the Graph menu) opens the same window for the graph shown. The graph's type, series and options are chosen at the start, and OK changes that graph, as one undo step, instead of making a new one; without a change, OK leaves it as it is. Its titles, colors, axes and other formatting are kept. A series that is unticked is removed from the graph, not from the table; one that is ticked is added at the end. A type the graph cannot change to is grayed out, with the reason: survival, interaction and residual graphs keep their type, and are made with *Plot*.
+
+Planned for 1.8 (step 11.2c):
+
 - **New graph types:** *Stacked bar* (the values, or each bar as 100%) and *Before-after* (paired values joined by lines, optionally with the mean).
-- **New options:** every replicate as its own point on XY graphs, column scatter grouped by category, histograms in percent or cumulative, and survival in percent.
+- **New options:** the mean or every replicate as its own point on XY graphs, column scatter grouped by category, histograms in percent or cumulative, and survival in percent.
 
 ### Format dialog
 
@@ -210,7 +213,7 @@ The graph's page leaves room for everything it shows: tick labels that reach pas
 
 The legend never takes over the graph. Under the plot it is at most 30% of the page height: it uses as many columns as fit, then smaller text (down to 75% of the chart text, and not below 6 pt), then names shortened in the middle with "…" (keeping their beginning and end), and when even that is not enough it lists as many series as fit and ends with "+N more". Inside the plot, the legend goes in the first corner (upper right, upper left, lower right, lower left) where it covers no data: no point, line, error bar, band, bar, box or bracket. It may take smaller text or two or three columns to fit a corner. When every corner has data, the legend goes outside instead. A data edit that fills its corner moves it.
 
-The Graph panel has a small toolbar to change the graph type (scatter, line, bar or box; from 1.8 in the Plot window), show comparisons, annotate, format, match the style of, delete, copy and export the graph shown.
+The Graph panel has a small toolbar to change the graph type (in the Plot window), show comparisons, annotate, format, match the style of, delete, copy and export the graph shown.
 
 - **Zoom (planned for 1.8).** The graph in the Graph panel and the page of a layout can be enlarged or made smaller on screen. This never changes the graph, its axes, its real size or its export.
   - *Fit*, the whole page in the space there is, is the default. Otherwise the zoom is from 25% to 400%, where 100% is about the real size.
@@ -287,7 +290,7 @@ A layout (since 1.7) is a page with several graphs of the project, for a figure 
   - An analysis, graph or calculated column that needs a column without a match is left out, with everything that needs it in turn; an analysis is never run on fewer groups than the original. The number of replicates may differ: a calculation of a whole replicate group covers the whole matched group.
   - A copy is independent: later changes to the original do not change it. Everything inside it points to the copy: brackets, fitted curves, residual plots, calculated values in annotations, and user-defined fits. A constant that takes its value from a copied analysis gets a second constant ("Km_2"), which the copied formulas and equations use; other constants are shared. Values from an analysis of another table stay linked to that analysis. Layouts are not copied.
   - Graph and axis titles made from the names in the table follow the new table; typed titles are kept. A legend label typed for a series is kept only if the matched series has the same name.
-- **Toolbars.** A main toolbar with New project, Open project, Save project, Undo and Redo, and a table toolbar with Import data, Add column, Group as replicates, Set category, Calculate, Plot and Analyze. Plot opens the chart families to pick from (from 1.8, the Plot window). When whole columns are selected, the new graph draws only the series (or Time + Event pairs) with a selected column; with no whole column selected it draws every series of the table. An interaction graph always draws its two-way ANOVA. Every toolbar button is also in the menus and the command palette.
+- **Toolbars.** A main toolbar with New project, Open project, Save project, Undo and Redo, and a table toolbar with Import data, Add column, Group as replicates, Set category, Calculate, Plot and Analyze. Plot opens the Plot window. When whole columns are selected, the new graph starts with only the series (or Time + Event pairs) with a selected column; with no whole column selected it draws every series of the table. An interaction graph always draws its two-way ANOVA. Every toolbar button is also in the menus and the command palette.
 - **Main window.** Curvis always starts with its main window maximised, on every platform. Un-maximising gives a 1200 × 800 window.
 - **Launcher.** On start-up, and whenever no project is open, a launcher screen shows a row of tiles to start from (a blank project and the sample projects, each sample with a small picture of its graph or, for *Multi-panel figure* (since 1.7), of its layout, on which it opens), an Open button, and a list of recent projects with their folder and a relative timestamp (e.g. "2 days ago"). A recent project opens with one click; right-clicking it offers to remove it from the list (the file is kept). A missing file is shown as "File not found".
 - **Undo and redo.** Each document keeps up to 50 undo steps.

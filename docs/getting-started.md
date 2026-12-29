@@ -109,14 +109,15 @@ run it again. When you change the data, the analysis updates by itself.
 
 ## 5. Graph
 
-Click **Plot** on the toolbar and choose a chart family:
+Click **Plot** on the toolbar. The Plot window shows every graph type with a preview, and
+starts on one that suits your table, so you can click **Plot** right away. Or choose another:
 
-- **XY** for a dose-response or time course. Replicate groups are drawn as their mean
-  with error bars, and curve fits are drawn over the points. A dose-response fit on
-  concentrations gets a log X axis.
-- **Bar** for comparing groups (bar, box and more under **Change graph type**).
+- **X and Y** (scatter, points and line, line only) for a dose-response or time course.
+  Replicate groups are drawn as their mean with error bars, and curve fits are drawn over the
+  points. A dose-response fit on concentrations gets a log X axis.
+- **Groups** (bar, box, violin and more) for comparing groups.
 
-The graph opens in the **Graph** panel next to the table, and redraws when the data
+You can also pick the series to draw and their error bars there. The graph opens in the **Graph** panel next to the table, and redraws when the data
 change. On an XY graph, click an entry in the legend to hide or show that series.
 
 **Format graph** (on the Graph panel's toolbar, or Ctrl+Shift+F) sets the title, size

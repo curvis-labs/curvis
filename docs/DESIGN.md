@@ -76,7 +76,7 @@ Inner layouts (pages, rows) have zero margins; only the dialog has a margin.
 
 | Dialog | Default size | Minimum size |
 | --- | --- | --- |
-| Workbench (Calculate, Analyze, Import) | 900 × 640 | 820 × 540 (Analyze: 820 × 560) |
+| Workbench (Calculate, Analyze, Import, Plot) | 900 × 640 | 820 × 540 (Analyze: 820 × 560) |
 | Format (every option shown, section 12) | 900 × 680 | 820 × 650, or what its layout needs with the system's fonts |
 | Bulk rename | 720 × 520 | 600 × 420 |
 | Constants | 560 × 420 | 460 × 340 |
@@ -149,7 +149,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   visible at the same time must not share a letter. Pick the first letter if free, then a
   strong consonant. Choice tabs need none (Ctrl+Tab moves between them), and in a crowded
   dialog a button that acts on a selection may go without one when no letter is free
-  (Calculate's *Set role A* / *Set role B*). A group box may carry one; it moves the focus to
+  (Calculate's *Set role A* / *Set role B*). The Plot window's types need none either (section 15). A group box may carry one; it moves the focus to
   its first field (Calculate's *Fo&rmula*). Connecting words (“to” in *Rows 2 to Last*) are
   plain text; the fields after them have an accessible name. The tests fail on a clash or a
   missing mnemonic.
@@ -231,10 +231,7 @@ Mockup: `docs/mockups/toolbars.html`.
   name and shortcut (“Save project (Ctrl+S)”). Table toolbar: icon with the text beside it,
   because these are Curvis's own tasks and need words. The text is the menu text without the
   ellipsis and mnemonic (“Group as replicates”).
-- **Plot** has a menu arrow and opens the chart families (XY, Bar, Survival, Interaction).
-  This is SPEC.md's toolbar for picking a chart family. A family the table cannot draw is
-  disabled, and its tooltip says why (“Needs a Time + Event pair”). From 1.8 it opens the
-  Plot window instead (SPEC.md, Plot window).
+- **Plot** opens the Plot window (section 15).
 - **Disabled buttons** use the disabled text colour. Their tooltip says why (“Nothing to
   undo”, “Select columns to group”), like a disabled OK button.
 - **Narrow windows.** The toolbars keep one row. Buttons that do not fit move into the overflow
@@ -267,11 +264,8 @@ Mockup: `docs/mockups/toolbars.html`.
   type*, *Show comparisons*, *Annotate graph* (since 1.7), *Format graph…*, *Match style…* (section 13), *Delete graph*,
   *Copy graph* (since 1.7), *Export graph…*. Same buttons, states and icon
   rules as the main toolbar (28 px, 4 px apart, two tones, tooltip with name and shortcut,
-  disabled with the reason: “There is no graph to format”). *Change graph type* opens a
-  menu of Scatter, Line, Bar and Box with a check at the current type (Line while a series
-  has a line, Scatter otherwise); a type the table
-  cannot draw is disabled with its reason, as in the Plot menu. From 1.8 the button opens
-  the Plot window for the graph shown instead (SPEC.md, Plot window). *Show comparisons* opens a
+  disabled with the reason: “There is no graph to format”). *Change graph type* opens
+  the Plot window (section 15) for the graph shown. *Show comparisons* opens a
   menu of the table's t-tests, Mann-Whitney U tests, one-way ANOVAs and Kruskal-Wallis
   tests, the one shown checked, and *Hide comparisons*; it is disabled with the reason on
   graphs that cannot show brackets. Double-clicking the title, an axis or the graph opens
@@ -614,3 +608,44 @@ are disabled with a reason.
   page and the side panel.
 - **Drawing.** Each panel is drawn by itself, so an edit redraws only the panels it changes, one
   after another. Until the new one is there a panel keeps its last image.
+
+## 15. Plot window
+
+A workbench dialog (section 1) without choice tabs: its choices are pictures. *Plot* opens it
+as “Plot Growth” with the button *Plot*, and *Change graph type* as “Change graph type” with
+*Change*.
+
+```
+┌ Plot Growth ─────────────────────────────────────────────────────────┐
+│ ┌ Graph type ──────────────────────────┐ ┌ Preview ────────────────┐ │
+│ │ X and Y                              │ │                         │ │
+│ │ [Scatter] [Points and line] [Line …] │ │  the graph              │ │
+│ │ Groups                               │ │                         │ │
+│ │ [Bar] [Horizontal bar] [Column …] …  │ └─────────────────────────┘ │
+│ │ Distribution        Survival  Needs… │ ┌ Options ────────────────┐ │
+│ │ [Histogram] [QQ]    [Kaplan-Meier]   │ │ What the type shows     │ │
+│ │ Results of an analysis  Needs …      │ │ Series      [All 8 … ▾] │ │
+│ │ [Interaction] [Residual plot]        │ │ Error bars  [SD      ▾] │ │
+│ └──────────────────────────────────────┘ └─────────────────────────┘ │
+│ ⚠ Feedback line                                      [Plot] [Cancel] │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Types** are tiles of 89 px with a 64 × 38 px picture over the name, five in a row. The
+  pictures (`src/curvis/ui/icons/plot_types/`) have the two tones of the toolbar icons. The
+  chosen tile has a 2 px `Highlight` outline on `AlternateBase`. The left column is as wide as
+  the tiles; extra width goes to the preview.
+- **A type that is not available** uses the disabled text color. Its reason is its tooltip and
+  stands in `PlaceholderText` next to the heading of its section, shortened with “…” if needed.
+- **Options** show only what the chosen type has. An option the user changed stays when the
+  type changes. Error bars are disabled, with a tooltip, when no series has replicates or an
+  Error column.
+- **Series** looks like a combo box and opens a list of up to 8 rows, which scrolls, with *All*
+  and *None* and, from 7 series on, a search field. A click anywhere on a row ticks it. The
+  swatch has the color of the series in the preview; a series that is not drawn has none.
+- **Preview.** Drawn by the Graph panel's renderer. Until new data are calculated, it keeps the
+  graph it shows.
+- **Keyboard.** The focus starts on the chosen type. The arrow keys go through the types that
+  are available and choose them, so the tiles have no mnemonics. Tab goes on to the options.
+  In the list of series, the down arrow goes from the search field to the list, Space ticks,
+  and Enter or Esc closes it.

@@ -15,7 +15,7 @@ feature, one area per page:
 | [Exporting data](export.md) | Tables, results and graphs in an Excel workbook, tables as CSV files |
 | [Calculations and formulas](calculations.md) | The Calculate dialog, formulas, pairing columns, constants |
 | [Analyses](analyses.md) | The Analyze dialog, all analyses, the Results panel |
-| [Graphs](graphs.md) | Chart families, the Graph panel, the Format dialog, exporting |
+| [Graphs](graphs.md) | The Plot window, the Graph panel, the Format dialog, exporting |
 | [Layouts and figures](layouts.md) | Several graphs on one page, letters, images, export, figures you can edit in Word and PowerPoint |
 | [Projects and settings](projects.md) | Projects and tables, the launcher, undo, autosave and recovery, Settings |
 | [Keyboard and accessibility](keyboard.md) | Shortcuts, the command palette, moving around without a mouse, screen readers |
