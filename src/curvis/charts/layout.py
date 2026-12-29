@@ -140,6 +140,9 @@ class Panel:
     """How far the letter was moved from the upper left corner of the panel, in mm. It goes
     where the panel goes."""
     letter_y: float = 0.0
+    line_up: bool = True
+    """False leaves its plot where it would be without the others, also when the layout
+    lines plots up (:attr:`LayoutSpec.line_up`). Nothing for an image."""
     id: str = field(default_factory=new_id)
 
     @property
@@ -179,6 +182,9 @@ class LayoutSpec:
     """Of a text annotation without a size of its own, in points."""
     annotations: tuple[Annotation, ...] = ()
     """Anchored to the page, drawn over the panels, the last on top."""
+    line_up: bool = True
+    """Graphs whose panels share an edge have that side of their plots in line
+    (:mod:`curvis.charts.line_up`)."""
     id: str = field(default_factory=new_id)
 
     def __post_init__(self) -> None:
@@ -331,6 +337,7 @@ def layout_to_json(layout: LayoutSpec) -> dict[str, Any]:
                 "lettered": p.lettered,
                 "letter_x": p.letter_x,
                 "letter_y": p.letter_y,
+                "line_up": p.line_up,
             }
             for p in layout.panels
         ],
@@ -339,6 +346,7 @@ def layout_to_json(layout: LayoutSpec) -> dict[str, Any]:
         "font": layout.font,
         "text_size": layout.text_size,
         "annotations": [annotation_to_json(a) for a in layout.annotations],
+        "line_up": layout.line_up,
     }
 
 
@@ -362,6 +370,7 @@ def layout_from_json(data: Any) -> LayoutSpec:
         annotations=tuple(
             annotation_from_json(a) for a in _list(obj.get("annotations"), "annotations")
         ),
+        line_up=_bool(obj.get("line_up"), "layout line_up"),
         id=_str(obj.get("id"), "layout id"),
     )
 
@@ -379,5 +388,6 @@ def _panel_from_json(data: Any) -> Panel:
         crop=crop_from_json(obj.get("crop")),
         letter_x=_num(obj.get("letter_x"), "panel letter_x"),
         letter_y=_num(obj.get("letter_y"), "panel letter_y"),
+        line_up=_bool(obj.get("line_up"), "panel line_up"),
         id=_str(obj.get("id"), "panel id"),
     )

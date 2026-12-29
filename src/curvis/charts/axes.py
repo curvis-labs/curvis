@@ -215,8 +215,11 @@ class AxesLayout:
     """Bar, box, violin and column scatter graphs: the comparison brackets
     (:mod:`curvis.charts.brackets`), in plot coordinates; the Y range reaches over them."""
     legend_room: tuple[float, float] = (0.0, 0.0)
-    """Shares of the page width and height the legend takes from the plot, roughly (the
-    ticks are thinned to the rest)."""
+    """Shares of the page width and height the legend takes from the plot, roughly, with
+    :attr:`taken` (the ticks are thinned to the rest)."""
+    taken: tuple[float, float] = (0.0, 0.0)
+    """Shares of the page width and height that the plot gives up on a layout to line up with
+    others (:mod:`curvis.charts.line_up`), roughly."""
     y2: AxisLayout | None = None
     """The right-hand Y axis in its own coordinates (None: the graph has none)."""
     right: frozenset[str] = frozenset()
@@ -427,16 +430,21 @@ def grouped_entries(spec: ChartSpec, data: ChartData | None) -> list[Entry]:
 
 
 def axes_layout(
-    spec: ChartSpec, data: ChartData | None, legend_room: tuple[float, float] | None = None
+    spec: ChartSpec,
+    data: ChartData | None,
+    legend_room: tuple[float, float] | None = None,
+    taken: tuple[float, float] = (0.0, 0.0),
 ) -> AxesLayout:
     """The ranges and ticks of ``spec`` drawing ``data`` (None: the frame only).
 
     ``legend_room`` is the shares of the page width and height the legend takes from the
     plot (:func:`curvis.charts.legend.graph_layout` works it out); None takes
-    :data:`LEGEND_SHARE` of the width when the graph shows a legend."""
+    :data:`LEGEND_SHARE` of the width when the graph shows a legend. ``taken`` is what the
+    plot gives up as well to line up with others on a layout."""
     if legend_room is None:
         legend_room = (LEGEND_SHARE if spec.show_legend else 0.0, 0.0)
-    return replace(_axes_layout(spec, data, legend_room), legend_room=legend_room)
+    room = (legend_room[0] + taken[0], legend_room[1] + taken[1])
+    return replace(_axes_layout(spec, data, room), legend_room=room, taken=taken)
 
 
 def _axes_layout(
