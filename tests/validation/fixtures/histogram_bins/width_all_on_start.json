@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "analysis": "histogram_bins",
+  "case": "width_all_on_start",
+  "description": "Every value is on the first edge: one bin.",
+  "generated_by": {
+    "script": "validation/r/scripts/histogram_bins.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [5, 5, 5]
+    ],
+    "bins": "width",
+    "width": 1,
+    "start": 5
+  },
+  "expected": {
+    "breaks": [5, 6],
+    "counts": [
+      [3]
+    ],
+    "n_outside": [0]
+  },
+  "kinds": {
+    "breaks": "statistic",
+    "counts": "exact",
+    "n_outside": "exact"
+  }
+}

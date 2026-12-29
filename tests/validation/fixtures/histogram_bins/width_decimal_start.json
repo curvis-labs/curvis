@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "analysis": "histogram_bins",
+  "case": "width_decimal_start",
+  "description": "Bins 0.1 wide from 0.1; the largest value is on the third edge.",
+  "generated_by": {
+    "script": "validation/r/scripts/histogram_bins.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [0.10000000000000001, 0.14999999999999999, 0.20000000000000001, 0.29999999999999999, 0.40000000000000002],
+      [0.050000000000000003, 0.30000000000000004, 0.34999999999999998]
+    ],
+    "bins": "width",
+    "width": 0.10000000000000001,
+    "start": 0.10000000000000001
+  },
+  "expected": {
+    "breaks": [0.10000000000000001, 0.20000000000000001, 0.30000000000000004, 0.40000000000000002],
+    "counts": [
+      [3, 1, 1],
+      [0, 1, 1]
+    ],
+    "n_outside": [0, 1]
+  },
+  "kinds": {
+    "breaks": "statistic",
+    "counts": "exact",
+    "n_outside": "exact"
+  }
+}
