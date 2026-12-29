@@ -209,9 +209,8 @@ replicate group (colored by category) or by category (colored by replicate group
 whether to show the individual values as symbols. Violins can be trimmed at the range of
 the data. Histograms choose their bins: automatic, a number of bins, or a bin width and
 where the first bin starts. A value on the edge between two bins counts in the lower one, as
-in R's `hist()`.
-where the first bin starts. The options of the Plot window (**Show as**, **Points**,
-**Cumulative** and **Show mean**) are here too.
+in R's `hist()`. The options of the Plot window (**Show as**, **Points**, **Cumulative** and
+**Show mean**) are here too.
 
 A **QQ plot** (in the Plot window, under Distribution) shows how far each group's values are
 from a normal distribution: each value (Actual, on X) against the value a normal
