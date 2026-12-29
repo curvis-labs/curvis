@@ -189,10 +189,10 @@ class PlotDialog(QDialog):
         form.addRow(buddy_label("&Clusters", self.clusters), self.clusters)
         self.show_points = QCheckBox("Show individual &values")
         self.show_points.setToolTip("Draw each value as a symbol over the bar, box or violin")
-        form.addRow("", self.show_points)
+        form.addRow(self.show_points)
         self.show_bands = QCheckBox("Show confidence &bands")
         self.show_bands.setToolTip("The 95% confidence band of each survival curve")
-        form.addRow("", self.show_bands)
+        form.addRow(self.show_bands)
         layout.addLayout(form)
         return box
 
