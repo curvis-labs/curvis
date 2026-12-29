@@ -21,8 +21,9 @@ No pyplot: figures are made directly, so this runs in worker processes and threa
 from __future__ import annotations
 
 import functools
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Literal
+from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
@@ -68,6 +69,7 @@ from curvis.charts.legend import (
     legend_names,
     p_text_corner,
 )
+from curvis.charts.line_up import NO_ROOM, PlotRoom, fitted_ends
 from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
 from curvis.charts.render_mpl.annotations import add_annotations
 from curvis.charts.richtext import (
@@ -98,6 +100,9 @@ from curvis.charts.warp import BREAK_MARK_PT
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
+
+type Rooms = tuple[float, float, float, float]
+"""Left of, over, right of and under a plot."""
 
 UNSUPPORTED = "This chart type cannot be exported yet."
 
@@ -168,10 +173,14 @@ def _linestyle(style: LineStyle) -> Literal["-", "None"]:
 
 
 def make_figure(
-    spec: ChartSpec, data: ChartData | None, corner: LetterCorner | None = None
+    spec: ChartSpec,
+    data: ChartData | None,
+    corner: LetterCorner | None = None,
+    taken: tuple[float, float] = (0.0, 0.0),
 ) -> Figure:
     """A Matplotlib figure of ``spec`` drawing ``data``, sized to the graph's page. Its Y axis
-    stays out of ``corner`` (points).
+    stays out of ``corner`` (points). Its tick labels fit a plot that gives up the shares
+    ``taken`` of the page to line up with others (:func:`make_room`).
 
     Call it inside ``matplotlib.rc_context(RC_PARAMS)`` and keep the figure in that
     context while drawing or saving it, so the fonts are the chart's.
@@ -188,7 +197,7 @@ def make_figure(
     fig.set_layout_engine(_title_layout()(w_pad=pad, h_pad=pad, wspace=0, hspace=0))
     ax: Any = fig.add_subplot(axes_class=_chart_axes())
     ax.corner = corner
-    layout, legend = graph_layout(spec, data, legend_names(spec, data, hidden=False))
+    layout, legend = graph_layout(spec, data, legend_names(spec, data, hidden=False), taken)
     _style(ax, spec, colors, layout)
     marks: Marks | None = None
     if data is not None:
@@ -265,6 +274,11 @@ def _chart_axes() -> type[Axes]:
         y_title_lines: tuple[tuple[Run, ...], ...] = ()
         corner: LetterCorner | None = None
         """What the letter of a layout covers of the page, in points."""
+        reach: Rooms = (0.0, 0.0, 0.0, 0.0)
+        """How far the ticks, their labels and the titles reached out of the plot when they
+        were measured last, in pixels."""
+        title_places: Mapping[str, float] = MappingProxyType({})
+        """How far from the plot the axis title started then, if it is on that side."""
 
         def top_room(self) -> float:
             """What stays free over the Y axis title, in pixels."""
@@ -342,7 +356,22 @@ def _chart_axes() -> type[Axes]:
 
         def get_tightbbox(self, renderer: Any = None, *args: Any, **kwargs: Any) -> Any:
             self._wrap_title(renderer)
-            return super().get_tightbbox(renderer, *args, **kwargs)
+            around = super().get_tightbbox(renderer, *args, **kwargs)
+            if around is not None:
+                plot = self.bbox
+                self.reach = (
+                    float(plot.x0 - around.x0),
+                    float(around.y1 - plot.y1),
+                    float(around.x1 - plot.x1),
+                    float(plot.y0 - around.y0),
+                )
+                (x, _), (_, y) = (a.label.get_position() for a in (self.yaxis, self.xaxis))
+                self.title_places = {
+                    "left": float(plot.x0 - x),
+                    "right": float(x - plot.x1),
+                    "bottom": float(plot.y0 - y),
+                }
+            return around
 
         def draw(self, renderer: Any) -> None:
             self._wrap_title(renderer)
@@ -356,24 +385,167 @@ def _title_layout() -> type[Any]:
     """Matplotlib's constrained layout, run again (at most twice) while a wrapped title's
     lines do not fit the plot's final width: the layout stops after two passes, and the
     plot's width can still move by a few pixels in the second, enough to change where
-    a long title breaks and so its height."""
+    a long title breaks and so its height.
+
+    On a layout it leaves the room round the plot that lines it up with others
+    (:func:`make_room`)."""
     from matplotlib.layout_engine import ConstrainedLayoutEngine
 
     chart_axes: Any = _chart_axes()  # ChartAxes, with _wrap_title
 
     class TitleLayout(ConstrainedLayoutEngine):
+        least: PlotRoom | None = None
+        """The room to leave at least (None: the graph is on its own)."""
+        needed: PlotRoom = NO_ROOM
+        """What the graph needs without the others, measured when :attr:`least` is given."""
+        _measured: tuple[Any, ...] = ()
+        """What the figure was measured on: the texts are as large as long as it is the same."""
+        _beside: Rooms = (0.0, 0.0, 0.0, 0.0)
+        """The room round the plot with its axes and titles, for the padding and the legend."""
+        _left: PlotRoom | None = None
+        """The :attr:`least` it was laid out for last."""
+
         def execute(self, fig: Any) -> Any:
+            axes: list[Any] = [ax for ax in fig.axes if isinstance(ax, chart_axes)]
+            on = (fig.dpi, id(fig.canvas), *fig.get_size_inches())
+            if self.least is not None and on == self._measured:
+                # It was laid out before: it is drawn now, or only its room is another one.
+                if self.least != self._left:
+                    self._leave_room(fig, axes)
+                return None
             result = super().execute(fig)
             for _ in range(2):
-                axes: list[Any] = [ax for ax in fig.axes if isinstance(ax, chart_axes)]
                 changed = [ax._wrap_title(None) for ax in axes]
                 if not any(changed):
                     break
                 result = super().execute(fig)
-            _fit_y_titles(fig, [ax for ax in fig.axes if isinstance(ax, chart_axes)])
-            return result
+            if self.least is None:
+                _fit_y_titles(fig, axes)
+                return result
+            self._measured = on
+            taken = zip(_rooms(fig, axes), _reach(axes), strict=True)
+            left, top, right, bottom = (a - b for a, b in taken)
+            self._beside = left, top, right, bottom
+            self._leave_room(fig, axes, measured=True)
+            return None
+
+        def _leave_room(self, fig: Any, axes: Sequence[Any], measured: bool = False) -> None:
+            assert self.least is not None
+            self.needed = _leave_room(fig, axes, self.least, self._beside, measured)
+            self._left = self.least
 
     return TitleLayout
+
+
+def make_room(fig: Figure, least: PlotRoom) -> PlotRoom:
+    """Lay ``fig`` out on its canvas so that it leaves at least the room ``least`` round its
+    plot, and start its axis titles at least as far from the plot. Returns what it needs by
+    itself (:mod:`curvis.charts.line_up`)."""
+    engine: Any = fig.get_layout_engine()
+    engine.least = least
+    engine.execute(fig)
+    needed: PlotRoom = engine.needed
+    return needed
+
+
+def _titled(axes: Sequence[Any]) -> list[tuple[str, Any, Any]]:
+    """The axis titles drawn: the side of the plot they are on, their axes and their axis.
+    ``axes`` are the graph's, and those of a right-hand Y axis."""
+    first, *twins = axes
+    found = [("left", first, first.yaxis), ("bottom", first, first.xaxis)]
+    found += [("right", twin, twin.yaxis) for twin in twins]
+    return [x for x in found if x[2].label.get_visible() and x[2].label.get_text()]
+
+
+def _title_starts(axes: Sequence[Any], least: PlotRoom, px: float) -> dict[str, float]:
+    """How far from the plot each axis title starts by itself, in pixels, where it was drawn or
+    measured last. Those that have to start further out are moved."""
+    found: dict[str, float] = {}
+    for side, ax, axis in _titled(axes):
+        if not hasattr(axis, "own_pad"):
+            axis.own_pad = axis.labelpad
+        start = ax.title_places[side] - (axis.labelpad - axis.own_pad) * px
+        asked = (getattr(least, f"{side}_title") or 0.0) * px
+        axis.labelpad = axis.own_pad + max(0.0, asked - start) / px
+        found[side] = start
+    return found
+
+
+def _rooms(fig: Any, axes: Sequence[Any]) -> Rooms:
+    """The room round the plot, in pixels."""
+    width, height, box = fig.bbox.width, fig.bbox.height, axes[0].get_position()
+    left, top = float(box.x0 * width), float((1 - box.y1) * height)
+    return left, top, float((1 - box.x1) * width), float(box.y0 * height)
+
+
+def _reach(axes: Sequence[Any]) -> Rooms:
+    """How far the ticks, their labels and the titles reached out of the plot when they were
+    measured last, in pixels."""
+    left, top, right, bottom = (
+        max(sides) for sides in zip(*(ax.reach for ax in axes), strict=True)
+    )
+    return left, top, right, bottom
+
+
+def _leave_room(
+    fig: Any, axes: Sequence[Any], least: PlotRoom, beside: Rooms, measured: bool
+) -> PlotRoom:
+    """Give the plot exactly the room ``least``, or what it needs if that is more: ``beside``
+    and what its axes and titles reach out of it. Returns what it needs, with its axis titles
+    where they start by themselves. ``measured``: the axes were measured where they are."""
+    from matplotlib import artist
+
+    measure = cast(Any, artist)._get_tightbbox_for_layout_only  # as the constrained layout does
+    px = fig.dpi / 72
+    asked = [v * px for v in (least.left, least.top, least.right, least.bottom)]
+    now = _rooms(fig, axes)
+    if not measured:  # about where it will be
+        left, top, right, bottom = (max(a, r) for a, r in zip(asked, now, strict=True))
+        now = left, top, right, bottom
+    needed = NO_ROOM
+    for _ in range(5):  # a plot of another size can have a title in more lines
+        if not measured:
+            _place_axes(fig, axes, *now)
+            for ax in axes:
+                measure(ax, fig._get_renderer())
+        reach = _reach(axes)
+        pads = {side: axis.labelpad for side, _ax, axis in _titled(axes)}
+        starts = _title_starts(axes, least, px)
+        # What the graph needs with its titles where they are now to go
+        more = {s: (axis.labelpad - pads[s]) * px for s, _ax, axis in _titled(axes)}
+        moved = {s: (axis.labelpad - axis.own_pad) * px for s, _ax, axis in _titled(axes)}
+        own = [
+            b + r + more.get(s, 0.0)
+            for s, b, r in zip(("left", "top", "right", "bottom"), beside, reach, strict=True)
+        ]
+        ends, (over, under) = fitted_ends(
+            (own[1], own[3]), (asked[1], asked[3]), _title_shrink(fig, axes)
+        )
+        room = max(own[0], asked[0]), over, max(own[2], asked[2]), under
+        needed = PlotRoom(
+            (own[0] - moved.get("left", 0.0)) / px,
+            float(ends[0]) / px,
+            (own[2] - moved.get("right", 0.0)) / px,
+            float(ends[1] - moved.get("bottom", 0.0)) / px,
+            **{f"{s}_title": float(v) / px for s, v in starts.items()},
+        )
+        if all(abs(a - b) < 0.01 for a, b in zip(room, now, strict=True)):
+            # Exactly where it was measured: a hair's breadth can break a title once more.
+            return needed
+        now, measured = room, False
+    _place_axes(fig, axes, *now)
+    return needed
+
+
+def _place_axes(
+    fig: Any, axes: Sequence[Any], left: float, top: float, right: float, bottom: float
+) -> None:
+    """Put the plot at these distances from the edges of the page, in pixels."""
+    width, height = fig.bbox.width, fig.bbox.height
+    for ax in axes:
+        ax._set_position(  # as the constrained layout places it (both positions)
+            [left / width, bottom / height, 1 - (left + right) / width, 1 - (top + bottom) / height]
+        )
 
 
 def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
@@ -383,21 +555,8 @@ def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
     longer than the plot would otherwise run off the page. ``axes`` share one plot: the
     graph's, and those of a right-hand Y axis."""
     height = fig.bbox.height
-    pad = PAGE_PAD_PT / 72 * fig.dpi
-    low = high = 0.0
-    for ax in axes:
-        high = max(high, _over_corner(fig, ax))
-        label = ax.yaxis.label
-        if not label.get_visible() or not label.get_text():
-            continue
-        extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
-        box = ax.get_position()
-        found = fit_centred_title(
-            (box.y0 * height, box.y1 * height),
-            (extent.y0, extent.y1),
-            (pad, height - ax.top_room()),
-        )
-        low, high = max(low, found[0]), max(high, found[1])
+    box = axes[0].get_position()
+    high, low = _title_shrink(fig, axes)((1 - box.y1) * height, box.y0 * height)
     if low or high:
         for ax in axes:
             box = ax.get_position()
@@ -406,24 +565,55 @@ def _fit_y_titles(fig: Any, axes: Sequence[Any]) -> None:
             )
 
 
-def _over_corner(fig: Any, ax: Any) -> float:
+def _title_shrink(fig: Any, axes: Sequence[Any]) -> Callable[[float, float], tuple[float, float]]:
+    """How much the plot has to shrink over and under it for its Y axis titles and for the
+    letter of a layout, given the room there, all in pixels. Measured on the plot as it is
+    now."""
+    height = fig.bbox.height
+    pad = PAGE_PAD_PT / 72 * fig.dpi
+    box = axes[0].get_position()
+    centre = (box.y0 + box.y1) / 2 * height
+    titles: list[tuple[float, float, float]] = []
+    corners = [_over_corner(fig, ax) for ax in axes]
+    for ax in axes:
+        label = ax.yaxis.label
+        if not label.get_visible() or not label.get_text():
+            continue
+        extent = label.get_window_extent(fig._get_renderer())  # as the layout measures
+        titles.append((extent.y0 - centre, extent.y1 - centre, height - ax.top_room()))
+
+    def shrink(top: float, bottom: float) -> tuple[float, float]:
+        start, end = bottom, height - top
+        middle = (start + end) / 2
+        high = max(corner(top, end - start) for corner in corners)
+        low = 0.0
+        for below, above, most in titles:
+            found = fit_centred_title((start, end), (middle + below, middle + above), (pad, most))
+            low, high = max(low, found[0]), max(high, found[1])
+        return high, low
+
+    return shrink
+
+
+def _over_corner(fig: Any, ax: Any) -> Callable[[float, float], float]:
     """How much lower the plot of ``ax`` has to start so that its Y tick labels, and an axis
     title in several lines, stay out of its corner
-    (:func:`~curvis.charts.axes.clear_corner`), in pixels."""
+    (:func:`~curvis.charts.axes.clear_corner`), in pixels, given the room over it and its
+    height."""
     if ax.corner is None:
-        return 0.0
+        return lambda _top, _plot: 0.0
     renderer = fig._get_renderer()
-    height = fig.bbox.height
     plot = ax.get_position()
-    left, top = plot.x0 * fig.bbox.width, plot.y1 * height
+    left, reach = plot.x0 * fig.bbox.width, 0.0
     shown = [t for t in ax.yaxis.get_majorticklabels() if t.get_visible() and t.get_text()]
     if shown:
         extents = [t.get_window_extent(renderer) for t in shown]
-        left, top = min(e.x0 for e in extents), max(top, *(e.y1 for e in extents))
+        left = min(e.x0 for e in extents)
+        reach = max(0.0, max(e.y1 for e in extents) - plot.y1 * fig.bbox.height)
     if len(ax.y_title_lines) > 1:
         left = 0.0  # they are as long as the plot is high
     corner = ax.corner.scaled(fig.dpi / 72)
-    return clear_corner(corner, left, height - top, (plot.y1 - plot.y0) * height)
+    return lambda top, height: clear_corner(corner, left, top - reach, height)
 
 
 # --- frame -------------------------------------------------------------------------------
@@ -1037,4 +1227,4 @@ def _format_legend(drawn: Any, lines: Sequence[tuple[Run, ...]], spec: ChartSpec
             set_rich(text, [whole], chart_font_info(spec.font), plain_height=True)
 
 
-__all__ = ("RC_PARAMS", "chart_rc", "make_figure")
+__all__ = ("RC_PARAMS", "chart_rc", "make_figure", "make_room")
