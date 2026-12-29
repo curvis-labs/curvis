@@ -634,6 +634,25 @@ def test_a_graph_is_stretched_and_then_as_drawn_at_that_size(
     assert np.abs(zoomed - pixels(chart.plot_widget.grab().toImage())).mean() < 0.5
 
 
+@pytest.mark.parametrize("start", (2.0, 4.0))
+def test_the_old_size_is_not_seen_while_zooming_out(
+    qtbot: QtBot, tab: DocumentTab, start: float
+) -> None:
+    """Beside the smaller page there is only the window, also before the zoom has settled."""
+    zoom = zoom_to(qtbot, tab, start)
+    qtbot.wait(50)
+    zoom.set_share(0.5)
+    chart = notes.chart(tab)
+    assert chart._held
+    held = pixels(chart.grab().toImage())
+    held = held.reshape(held.shape[0], -1, 4)
+    page = zoom.page.page_rect().toRect()
+    around = np.ones(held.shape[:2], bool)
+    around[page.top() : page.bottom() + 1, page.left() : page.right() + 1] = False
+    beside = held[around]
+    assert len(beside) > 1000 and (beside == beside[0]).all()
+
+
 def test_an_axis_out_of_view_is_laid_out(qtbot: QtBot, tab: DocumentTab) -> None:
     """Scrolling to it must not move the graph."""
     zoom = zoom_to(qtbot, tab, 1.0)

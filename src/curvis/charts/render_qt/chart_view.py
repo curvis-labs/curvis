@@ -58,6 +58,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QPalette,
     QPen,
     QPicture,
     QPixmap,
@@ -1124,7 +1125,8 @@ of a larger page only the part on screen is taken."""
 
 class _Stretched(QWidget):
     """The page as it was drawn, stretched while the zoom changes: a picture of the whole of
-    it, and one of the part on screen. The mouse goes to the chart behind it."""
+    it, and one of the part on screen. It covers all of the view, as the graph behind it keeps
+    its old size until the zoom has settled. The mouse goes to that graph."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -1133,18 +1135,30 @@ class _Stretched(QWidget):
         self.part: tuple[QPixmap, QRectF] | None = None
         """The picture of a part, and where it is as shares of the page."""
         self.page = QColor("white")
+        self.place = QRect()
+        """Where the page is in the view."""
         self.hide()
+
+    def put(self, view: QRect, place: QRect) -> None:
+        self.setGeometry(view)
+        if place != self.place:
+            self.place = place
+            self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 (Qt API)
         painter = QPainter(self)
-        painter.fillRect(self.rect(), self.page)
+        painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Window))
+        place = self.place
+        painter.fillRect(place, self.page)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         if self.whole is not None:
-            painter.drawPixmap(self.rect(), self.whole)
+            painter.drawPixmap(place, self.whole)
         if self.part is not None:
             picture, at = self.part
-            w, h = self.width(), self.height()
-            target = QRectF(at.x() * w, at.y() * h, at.width() * w, at.height() * h)
+            w, h = place.width(), place.height()
+            target = QRectF(
+                place.x() + at.x() * w, place.y() + at.y() * h, at.width() * w, at.height() * h
+            )
             painter.drawPixmap(target, picture, QRectF(picture.rect()))
 
 
@@ -1272,7 +1286,7 @@ class ChartView(QWidget):
 
     def _resized(self) -> None:
         if self._held:
-            self._stretched.setGeometry(self._page_place())
+            self._stretched.put(self.rect(), self._page_place())
             return
         old = self.scale
         self._fit()
