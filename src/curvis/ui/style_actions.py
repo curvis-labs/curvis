@@ -39,6 +39,12 @@ def sample_document(style: GraphStyle) -> Document:
     from curvis.samples import group_comparison, xy_replicates
 
     family = style.variant.family
+    if family is ChartFamily.HEAT_MAP:
+        from curvis.charts.builder import default_spec
+
+        doc = group_comparison()
+        doc.graphs[:] = [default_spec(doc.tables[0], family)]
+        return doc
     doc = group_comparison() if family is ChartFamily.BAR else xy_replicates()
     graph = doc.graphs[0]
     table = doc.tables[0]

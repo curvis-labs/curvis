@@ -70,7 +70,16 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.line_up import NO_ROOM, PlotRoom, fitted_ends
-from curvis.charts.marks import LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.marks import (
+    CELL_BASELINE_EM,
+    Cells,
+    CellText,
+    LegendEntry,
+    Marks,
+    Polygon,
+    Rect,
+    bar_marks,
+)
 from curvis.charts.render_mpl.annotations import add_annotations
 from curvis.charts.richtext import (
     Run,
@@ -207,6 +216,8 @@ def make_figure(
         elif spec.family is ChartFamily.BAR:
             marks = warp_marks(bar_marks(spec, data, layout), layout)
             _draw_marks(ax, marks)
+        elif spec.family is ChartFamily.HEAT_MAP:
+            _draw_marks(ax, bar_marks(spec, data, layout))
         elif spec.variant is ChartVariant.KAPLAN_MEIER:
             _draw_survival(ax, spec, shown, layout)
         else:
@@ -631,9 +642,13 @@ def _style(ax: Axes, spec: ChartSpec, colors: ColorScheme, layout: AxesLayout) -
     styles = spec.text_styles
     font = chart_font_info(spec.font)
     ax.set_facecolor(colors.page)
-    box = spec.frame is Frame.BOX
+    # A heat map has no axis lines: its frame is drawn round the cells and the colour bar.
+    lines = spec.family is not ChartFamily.HEAT_MAP
+    box = spec.frame is Frame.BOX and lines
     for side in ("top", "right"):
         ax.spines[side].set_visible(box)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_visible(lines)
     for side in ("left", "bottom", "top", "right"):
         ax.spines[side].set_color(ink)
         ax.spines[side].set_linewidth(spec.axis_width_pt)
@@ -724,7 +739,8 @@ def _right_axis(ax: Axes, spec: ChartSpec, axis: AxisLayout) -> None:
         twin.spines[side].set_visible(False)
     ax.spines["right"].set_visible(False)  # with a Box frame too, the line is drawn once
     line = twin.spines["right"]
-    line.set_visible(axis.warp is None)  # _breaks draws a broken one
+    # _breaks draws a broken one, and a heat map has none
+    line.set_visible(axis.warp is None and spec.family is not ChartFamily.HEAT_MAP)
     line.set_color(spec.palette.ink)
     line.set_linewidth(spec.axis_width_pt)
     line.set_capstyle("projecting")
@@ -1034,6 +1050,10 @@ def _draw_marks(ax: Axes, marks: Marks) -> None:
     from matplotlib.patches import Polygon as PolygonPatch
     from matplotlib.patches import Rectangle
 
+    for cells in marks.cells:
+        _draw_cells(ax, cells)
+    if marks.cell_text is not None:
+        _draw_cell_text(ax, marks.cell_text)
     for shape in marks.shapes:
         common: dict[str, Any] = {
             "facecolor": _with_alpha(shape.fill, shape.fill_alpha),
@@ -1088,6 +1108,69 @@ def _draw_marks(ax: Axes, marks: Marks) -> None:
             zorder=4,
             scalex=False,
             scaley=False,
+        )
+
+
+MAX_VECTOR_CELLS = 10_000
+"""A heat map with more cells is exported as an image, also in SVG and PDF files."""
+
+
+def _draw_cells(ax: Axes, cells: Cells) -> None:
+    """Coloured cells: as rectangles, which stay sharp at any size, or as an image when there
+    are very many. Each rectangle reaches under its neighbours to the right and below, which
+    are drawn after it, so no line of the page shows between them."""
+    from matplotlib.collections import PolyCollection
+    from matplotlib.image import AxesImage
+
+    rows, columns = cells.colors.shape[:2]
+    if rows * columns > MAX_VECTOR_CELLS:
+        image = AxesImage(
+            ax,
+            interpolation="nearest",
+            origin="upper",
+            extent=(cells.x0, cells.x1, cells.y1, cells.y0),
+            zorder=1.5,
+        )
+        image.set_data(cells.colors)
+        ax.add_artist(image)
+        return
+    xs = np.linspace(cells.x0, cells.x1, columns + 1)
+    ys = np.linspace(cells.y0, cells.y1, rows + 1)
+    left, top = np.meshgrid(xs[:-1], ys[:-1])
+    under_x, under_y = 0.5 * (xs[1] - xs[0]), 0.5 * (ys[1] - ys[0])
+    right, bottom = np.meshgrid(
+        np.minimum(xs[1:] + under_x, cells.x1), np.minimum(ys[1:] + under_y, cells.y1)
+    )
+    corners = [(left, top), (right, top), (right, bottom), (left, bottom)]
+    vertices = np.stack([np.stack(c, axis=-1) for c in corners], axis=-2).reshape(-1, 4, 2)
+    ax.add_collection(
+        PolyCollection(
+            list(vertices),
+            facecolors=cells.colors.reshape(-1, 3) / 255.0,
+            edgecolors="none",
+            linewidths=0,
+            zorder=1.5,
+        ),
+        autolim=False,
+    )
+
+
+def _draw_cell_text(ax: Axes, text: CellText) -> None:
+    down = (0.0, -CELL_BASELINE_EM * text.size_pt)
+    for x, y, t, color in zip(
+        text.xs.tolist(), text.ys.tolist(), text.texts, text.colors, strict=True
+    ):
+        ax.annotate(
+            t,
+            xy=(x, y),
+            xytext=down,
+            textcoords="offset points",
+            ha="center",
+            va="baseline",
+            color=color,
+            fontsize=text.size_pt,
+            zorder=6,
+            annotation_clip=False,
         )
 
 

@@ -26,6 +26,7 @@ from curvis.charts.spec import (
     AxisSpec,
     ChartFamily,
     ChartSpec,
+    ChartVariant,
     ErrorBars,
     YAxis,
     spec_from_json,
@@ -935,6 +936,10 @@ class _Chain:
             kept.append(s)
         if graph.family is ChartFamily.XY:
             self._x()
+        if graph.variant is ChartVariant.HEAT_MAP:
+            namer = graph.heat_map.row_names
+            if namer in {c.id for c in self.source.columns}:
+                self._column(namer)
         old = replace(
             graph,
             series=tuple(kept),

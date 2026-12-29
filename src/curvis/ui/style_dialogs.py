@@ -37,6 +37,7 @@ from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay, Result
 from curvis.charts.builder import graph_series_names
 from curvis.charts.colors import ColorScheme
 from curvis.charts.spec import (
+    ChartFamily,
     ChartSpec,
     ErrorBars,
     SeriesSpec,
@@ -215,6 +216,8 @@ def style_spec(graph: ChartSpec, names: Mapping[str, str], style: GraphStyle) ->
     """``graph`` with ``style`` on it, and the style's series in place of the graph's
     (what the Edit style dialog edits)."""
     shown = apply_style(graph, style, ALL_PARTS, names).spec
+    if shown.family is ChartFamily.HEAT_MAP:
+        return shown  # its series have no style
     series = style.series or (slot_style(style, 0),)
     slots = tuple(_slot_spec(s, i) for i, s in enumerate(series))
     y2_axis = shown.y2_axis
@@ -257,7 +260,15 @@ class EditStyleDialog(FormatDialog):
         self._base = saved.style
         """What the dialog keeps of the style that the graph drawn cannot show (an X axis
         on a bar graph, comparison labels without comparisons)."""
-        self._choices = list(graphs)
+        # The legend, frame and series of a heat map are other things than those of the
+        # other graphs, so its style is shown on heat maps only.
+        heat = saved.style.of_heat_map
+        graphs = [
+            (g, name)
+            for g, name in graphs
+            if (document.graph(g).family is ChartFamily.HEAT_MAP) == heat
+        ]
+        self._choices = graphs
         self._export = export
         if self._choices:
             self._source_doc = document
@@ -326,7 +337,8 @@ class EditStyleDialog(FormatDialog):
     def _current_style(self) -> GraphStyle:
         """The style as edited so far."""
         spec = self.spec
-        names = {s.source: self._slot_names[i] for i, s in enumerate(spec.series)}
+        heat = spec.family is ChartFamily.HEAT_MAP  # its series are not the style's
+        names = {} if heat else {s.source: self._slot_names[i] for i, s in enumerate(spec.series)}
         found = extract_style(spec, names)
         base = self._base
         roles = number_axes(spec)
@@ -341,6 +353,7 @@ class EditStyleDialog(FormatDialog):
             x_axis=x_axis,
             y_axis=y_axis,
             y2_axis=y2_axis,
+            series=() if heat else found.series,
             p_label=found.p_label if shows else base.p_label,
             show_ns=found.show_ns if shows else base.show_ns,
             has_comparisons=base.has_comparisons or shows,
@@ -409,6 +422,7 @@ class EditStyleDialog(FormatDialog):
             self.show_points,
             self.violin_trim,
             *self.values.widgets,
+            *self.cells.widgets,
             self.bins_label,
             self.bin_width_label,
             self.axis_title_field,
@@ -425,6 +439,7 @@ class EditStyleDialog(FormatDialog):
                     form.setRowVisible(i, False)
         # The annotations of the graph drawn are not the style's. It keeps the looks it has.
         self.tabs.setTabVisible(ANNOTATIONS, False)
+        self.tabs.setTabVisible(SERIES_SECTION, not self._base.of_heat_map)
         for hidden in (self.axis_labels, self.in_legend):
             hidden.setVisible(False)
 

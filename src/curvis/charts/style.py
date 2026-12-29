@@ -31,6 +31,7 @@ from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
 from typing import Any
 
+from curvis.charts.color_scales import SCALES
 from curvis.charts.colors import CURVIS, ColorScheme
 from curvis.charts.fonts import DEFAULT_FONT
 from curvis.charts.spec import (
@@ -72,6 +73,7 @@ from curvis.charts.spec import (
     _num,
     _obj,
     _optional_num,
+    _optional_str,
     _series_from_json,
     _series_to_json,
     _str,
@@ -152,9 +154,10 @@ class StyleLocation(StrEnum):
         return {"project": "This project", "settings": "All projects"}[self.value]
 
 
-X, Y, Y2 = "x", "y", "y2"
+X, Y, Y2, COLOR = "x", "y", "y2", "color"
 """Axis roles. Y is the value axis (drawn across on a horizontal bar graph), Y2 the
-right-hand Y axis of an XY graph with a series on it."""
+right-hand Y axis of an XY graph with a series on it, COLOR the colour bar of a heat map
+(``y2_axis`` of its spec)."""
 
 AXIS_STYLE_FIELDS = (
     "scale",
@@ -209,6 +212,11 @@ class GraphStyle:
     x_axis: AxisSpec = field(default_factory=AxisSpec)
     y_axis: AxisSpec = field(default_factory=AxisSpec)
     y2_axis: AxisSpec = field(default_factory=AxisSpec)
+    color_axis: AxisSpec = field(default_factory=AxisSpec)
+    """The colour bar of a heat map (:data:`COLOR`)."""
+    color_scale: str | None = None
+    """The colour scale of a heat map (None: it came from another graph)."""
+    reverse_colors: bool = False
     x_label_angle: LabelAngle = LabelAngle.AUTO
     frame: Frame = Frame.OPEN
     tick_direction: TickDirection = TickDirection.OUT
@@ -228,7 +236,11 @@ class GraphStyle:
     what they say or where they are: those are that graph's own."""
 
     def axis(self, role: str) -> AxisSpec:
-        return {X: self.x_axis, Y: self.y_axis, Y2: self.y2_axis}[role]
+        return {X: self.x_axis, Y: self.y_axis, Y2: self.y2_axis, COLOR: self.color_axis}[role]
+
+    @property
+    def of_heat_map(self) -> bool:
+        return self.variant.family is ChartFamily.HEAT_MAP
 
 
 @dataclass(frozen=True)
@@ -252,7 +264,7 @@ MAX_STYLES = 100
 def axis_key(spec: ChartSpec, role: str) -> str:
     """The spec field (``x_axis``, ``y_axis`` or ``y2_axis``) that draws the axis of
     ``role``."""
-    if role == Y2:
+    if role in (Y2, COLOR):
         return "y2_axis"
     if spec.variant in HORIZONTAL_VARIANTS:
         return "x_axis" if role == Y else "y_axis"
@@ -262,6 +274,8 @@ def axis_key(spec: ChartSpec, role: str) -> str:
 def number_axes(spec: ChartSpec) -> frozenset[str]:
     """The roles of the number axes of ``spec``; category axes (the groups of a bar-family
     graph, the levels of an interaction graph) have no scale or ticks to match."""
+    if spec.family is ChartFamily.HEAT_MAP:
+        return frozenset({COLOR})
     if spec.variant in DISTRIBUTION_VARIANTS:
         return frozenset({X, Y})
     if spec.family in (ChartFamily.BAR, ChartFamily.INTERACTION):
@@ -276,7 +290,7 @@ def log_allowed(spec: ChartSpec, role: str) -> bool:
     are equally wide)."""
     if role not in number_axes(spec):
         return False
-    if spec.variant in DISTRIBUTION_VARIANTS:
+    if spec.variant in DISTRIBUTION_VARIANTS or role == COLOR:
         return False
     if spec.variant is ChartVariant.RESIDUALS and role == Y:
         return False  # residuals are above and below 0
@@ -327,8 +341,9 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
     roles = number_axes(spec)
     axes = {
         role: _axis_style(getattr(spec, axis_key(spec, role))) if role in roles else AxisSpec()
-        for role in (X, Y, Y2)
+        for role in (X, Y, Y2, COLOR)
     }
+    heat = spec.heat_map if spec.family is ChartFamily.HEAT_MAP else None
     comparisons = spec.comparisons
     return GraphStyle(
         variant=spec.shown_variant,
@@ -340,6 +355,9 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
         x_axis=axes[X],
         y_axis=axes[Y],
         y2_axis=axes[Y2],
+        color_axis=axes[COLOR],
+        color_scale=heat.color_scale if heat is not None else None,
+        reverse_colors=heat is not None and heat.reverse_colors,
         x_label_angle=spec.x_axis.label_angle,
         frame=spec.frame,
         tick_direction=spec.tick_direction,
@@ -349,7 +367,10 @@ def extract_style(spec: ChartSpec, names: Mapping[str, str]) -> GraphStyle:
         text_size=spec.text_size,
         text_styles=spec.text_styles,
         palette=spec.palette,
-        series=tuple(series_style(s, names.get(s.source, s.source)) for s in spec.series),
+        # The series of a heat map have no style of their own.
+        series=()
+        if heat is not None
+        else tuple(series_style(s, names.get(s.source, s.source)) for s in spec.series),
         p_label=comparisons.label if comparisons is not None else PLabel.STARS,
         show_ns=comparisons.show_ns if comparisons is not None else False,
         has_comparisons=comparisons is not None,
@@ -458,6 +479,8 @@ SKIP_BREAK = "An axis break"
 SKIP_STEP = "A tick step"
 SKIP_RIGHT_AXIS = "A right Y axis"
 SKIP_ERROR_TYPE = "An error-bar type"
+SKIP_COLOR_SCALE = "A color scale"
+SKIP_SERIES = "Series styles"
 
 SKIP_REASONS = {
     SKIP_BANDS: "which has none",
@@ -469,6 +492,8 @@ SKIP_REASONS = {
     SKIP_RIGHT_AXIS: "which has none",
     SKIP_STEP: "which would get too many ticks",
     SKIP_ERROR_TYPE: "which does not offer it",
+    SKIP_COLOR_SCALE: "which has none",
+    SKIP_SERIES: "which has none",
 }
 """How the feedback line ends each skipped part ("Error bands are skipped on Box graph
 1, which has none.")."""
@@ -495,17 +520,29 @@ def apply_style(
     skipped: list[str] = []
     changes: dict[str, Any] = {}
     chosen = set(parts)
+    heat = spec.family is ChartFamily.HEAT_MAP
+    # The legend, frame and series of a heat map are its colour bar, the outline of its cells
+    # and its columns, so between it and another graph they are not matched.
+    alike = heat == style.of_heat_map
     if StylePart.SIZE_AND_LEGEND in chosen:
         changes.update(
             aspect_ratio=style.aspect_ratio,
             custom_size=style.custom_size,
-            show_legend=style.show_legend,
-            legend_position=style.legend_position,
         )
+        if alike:
+            changes.update(show_legend=style.show_legend, legend_position=style.legend_position)
     if StylePart.FONT in chosen:
         changes.update(font=style.font, text_size=style.text_size, text_styles=style.text_styles)
     if StylePart.COLORS in chosen:
         changes["palette"] = style.palette
+        if heat and style.color_scale is not None:
+            changes["heat_map"] = replace(
+                spec.heat_map,
+                color_scale=style.color_scale,
+                reverse_colors=style.reverse_colors,
+            )
+        elif not heat and style.color_scale is not None:
+            skipped.append(SKIP_COLOR_SCALE)
     if StylePart.COMPARISONS in chosen:
         if spec.comparisons is None:
             if style.has_comparisons:
@@ -521,7 +558,10 @@ def apply_style(
         else:
             changes["annotations"] = styled
     matches = match_series([s.source for s in spec.series], names, [s.name for s in style.series])
-    if chosen & {StylePart.COLORS, StylePart.SERIES}:
+    if not alike:
+        if StylePart.SERIES in chosen and heat:
+            skipped.append(SKIP_SERIES)
+    elif not heat and chosen & {StylePart.COLORS, StylePart.SERIES}:
         series, notes = _styled_series(spec, style, chosen, matches, error_columns)
         changes["series"] = series
         skipped += notes
@@ -619,7 +659,9 @@ def _styled_axes(
 ) -> tuple[ChartSpec, list[str]]:
     notes: list[str] = []
     changes: dict[str, Any] = dict(
-        frame=style.frame,
+        frame=style.frame
+        if (spec.family is ChartFamily.HEAT_MAP) == style.of_heat_map
+        else spec.frame,
         tick_direction=style.tick_direction,
         axis_width=style.axis_width,
         tick_length=style.tick_length,
@@ -864,10 +906,13 @@ def style_to_json(style: GraphStyle) -> dict[str, Any]:
         "custom_size": None if style.custom_size is None else list(style.custom_size),
         "show_legend": style.show_legend,
         "legend_position": style.legend_position.value,
-        "number_axes": sorted(style.number_axes - {Y2}),  # earlier versions know only x, y
+        "number_axes": sorted(style.number_axes - {Y2, COLOR}),  # earlier versions know only x, y
         "x_axis": _axis_json(style.x_axis),
         "y_axis": _axis_json(style.y_axis),
         "y2_axis": _axis_json(style.y2_axis) if Y2 in style.number_axes else None,
+        "color_axis": _axis_json(style.color_axis) if COLOR in style.number_axes else None,
+        "color_scale": style.color_scale,
+        "reverse_colors": style.reverse_colors,
         "x_label_angle": style.x_label_angle.value,
         "frame": style.frame.value,
         "tick_direction": style.tick_direction.value,
@@ -917,6 +962,13 @@ def style_from_json(data: Any) -> GraphStyle:
     if obj.get("y2_axis") is not None:
         roles |= {Y2}
         y2_axis = _axis_style(_axis_from_json(obj["y2_axis"], "y2_axis"))
+    color_axis = AxisSpec()
+    if obj.get("color_axis") is not None:
+        roles |= {COLOR}
+        color_axis = _axis_style(_axis_from_json(obj["color_axis"], "color_axis"))
+    color_scale = _optional_str(obj.get("color_scale"), "color_scale")
+    if color_scale is not None and color_scale not in SCALES:
+        raise ValueError(f"unknown colour scale {color_scale!r}")
     variant = _enum(ChartVariant, obj.get("variant", default.variant), "variant")
     series = tuple(_series_style_from_json(s) for s in _list(obj.get("series", []), "series"))
     if version < 2 and variant in (ChartVariant.LINE, ChartVariant.INTERACTION):
@@ -937,6 +989,9 @@ def style_from_json(data: Any) -> GraphStyle:
         x_axis=_axis_style(_axis_from_json(obj.get("x_axis", {}), "x_axis")),
         y_axis=_axis_style(_axis_from_json(obj.get("y_axis", {}), "y_axis")),
         y2_axis=y2_axis,
+        color_axis=color_axis,
+        color_scale=color_scale,
+        reverse_colors=_bool(obj.get("reverse_colors", False), "reverse_colors"),
         x_label_angle=_enum(LabelAngle, obj.get("x_label_angle", "auto"), "x_label_angle"),
         frame=_enum(Frame, obj.get("frame", Frame.OPEN), "frame"),
         tick_direction=_enum(

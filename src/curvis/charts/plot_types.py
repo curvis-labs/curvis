@@ -19,8 +19,10 @@ from enum import StrEnum
 
 from curvis.analysis.base import Analysis
 from curvis.charts.builder import (
+    NEEDS_MATRIX,
     NEEDS_TWO_WAY,
     arrangement_problem,
+    correlation_spec,
     default_series,
     default_series_of,
     default_spec,
@@ -29,6 +31,7 @@ from curvis.charts.builder import (
     graph_series_names,
     is_fit,
     matching_problem,
+    matrix_analyses,
     residual_spec,
     selected_pairs,
     selected_series,
@@ -36,12 +39,14 @@ from curvis.charts.builder import (
     two_way_analyses,
     variant_problem,
     with_grouping,
+    with_scaling,
     with_value_options,
     with_values,
     with_variant,
 )
 from curvis.charts.data import draws_replicates
 from curvis.charts.spec import (
+    ANALYSIS_VARIANTS,
     GROUPABLE_VARIANTS,
     POINT_VARIANTS,
     POINTS_VARIANTS,
@@ -55,6 +60,7 @@ from curvis.charts.spec import (
     GraphDefaults,
     Grouping,
     LineStyle,
+    Scaling,
     SeriesSpec,
     Symbol,
 )
@@ -83,9 +89,11 @@ class PlotType(StrEnum):
     VIOLIN = "violin"
     HISTOGRAM = "histogram"
     QQ_PLOT = "qq_plot"
+    HEAT_MAP = "heat_map"
     KAPLAN_MEIER = "kaplan_meier"
     INTERACTION = "interaction"
     RESIDUALS = "residual_plot"
+    CORRELATION_MATRIX = "correlation_matrix"
 
     @property
     def variant(self) -> ChartVariant:
@@ -121,9 +129,11 @@ _ABOUT = {
     PlotType.VIOLIN: "The shape of the distribution of each group.",
     PlotType.HISTOGRAM: "How many values fall in each range.",
     PlotType.QQ_PLOT: "Shows whether the values follow a normal distribution.",
+    PlotType.HEAT_MAP: "The rows and columns of the table as colored cells.",
     PlotType.KAPLAN_MEIER: "The share of subjects without an event over time.",
     PlotType.INTERACTION: "The means of a two-way ANOVA, with a line per category.",
     PlotType.RESIDUALS: "How far each point is from its fitted curve.",
+    PlotType.CORRELATION_MATRIX: "The correlation of every pair of variables as colored cells.",
 }
 
 SECTIONS: tuple[tuple[str, tuple[PlotType, ...]], ...] = (
@@ -141,15 +151,22 @@ SECTIONS: tuple[tuple[str, tuple[PlotType, ...]], ...] = (
         ),
     ),
     ("Distribution", (PlotType.HISTOGRAM, PlotType.QQ_PLOT)),
+    ("Whole table", (PlotType.HEAT_MAP,)),
     ("Survival", (PlotType.KAPLAN_MEIER,)),
-    ("Results of an analysis", (PlotType.INTERACTION, PlotType.RESIDUALS)),
+    (
+        "Results of an analysis",
+        (PlotType.INTERACTION, PlotType.RESIDUALS, PlotType.CORRELATION_MATRIX),
+    ),
 )
 XY_TYPES = (PlotType.SCATTER, PlotType.POINTS_LINE, PlotType.LINE_ONLY)
-CHANGEABLE = tuple(
-    t
-    for t in PlotType
-    if t not in (PlotType.KAPLAN_MEIER, PlotType.INTERACTION, PlotType.RESIDUALS)
+KEEP_THEIR_TYPE = (
+    PlotType.HEAT_MAP,
+    PlotType.KAPLAN_MEIER,
+    PlotType.INTERACTION,
+    PlotType.RESIDUALS,
+    PlotType.CORRELATION_MATRIX,
 )
+CHANGEABLE = tuple(t for t in PlotType if t not in KEEP_THEIR_TYPE)
 """The types a graph can be changed to."""
 SPREADS = (
     ErrorBars.NONE,
@@ -193,6 +210,8 @@ def type_problem(
         return variant_problem(table, kind.variant, current)
     if kind is PlotType.RESIDUALS:
         return None if fits_of(table, analyses) else NEEDS_FIT
+    if kind is PlotType.CORRELATION_MATRIX:
+        return None if matrix_analyses(table, analyses) else NEEDS_MATRIX
     problem = family_problem(table, kind.variant.family, analyses)
     return problem or arrangement_problem(table, kind.variant)
 
@@ -359,7 +378,8 @@ class Choice:
     sources: tuple[str, ...]
     """The series, Time + Event pairs or category groups to draw."""
     analysis_id: str | None = None
-    """The two-way ANOVA of an interaction graph, or the curve fit of a residual plot."""
+    """The two-way ANOVA of an interaction graph, the curve fit of a residual plot, or the
+    correlation of a matrix."""
     error_bars: ErrorBars | None = None
     show_points: bool | None = None
     grouping: Grouping | None = None
@@ -370,6 +390,11 @@ class Choice:
     histogram_percent: bool | None = None
     cumulative: bool | None = None
     survival_percent: bool | None = None
+    row_names: str | None = None
+    """Heat maps: a column's id, or :data:`~curvis.charts.spec.ROW_NUMBERS`."""
+    every_replicate: bool | None = None
+    scaling: Scaling | None = None
+    show_values: bool | None = None
 
 
 class Plotter:
@@ -425,6 +450,8 @@ class Plotter:
         """The analyses whose results ``kind`` can show, oldest first."""
         if kind is PlotType.INTERACTION:
             return two_way_analyses(self.table, self.analyses)
+        if kind is PlotType.CORRELATION_MATRIX:
+            return matrix_analyses(self.table, self.analyses)
         return fits_of(self.table, self.analyses) if kind is PlotType.RESIDUALS else []
 
     def start_analysis(self, kind: PlotType) -> str | None:
@@ -450,6 +477,15 @@ class Plotter:
             else s.name
             for s in series(table)
         }
+        if kind is PlotType.CORRELATION_MATRIX:
+            found = self._analysis(kind, analysis_id)
+            if found is not None:
+                variables = found.analysis_type.selected(table, found.inputs)
+                return {c.id: everything.get(c.id, c.name) for c in variables}
+            if self.current is None:
+                return {}
+            known = graph_series_names(table, self.current)
+            return {k: name for k, name in known.items() if k in self.start(kind)}
         if kind is PlotType.RESIDUALS:
             fit = self._analysis(kind, analysis_id)
             if fit is None:  # deleted; its residual plot can still be opened
@@ -468,7 +504,7 @@ class Plotter:
         if self.current is not None:
             known = graph_series_names(table, self.current)
             return tuple(s.source for s in self.current.series if s.source in known)
-        if kind in (PlotType.INTERACTION, PlotType.RESIDUALS):
+        if kind.variant in ANALYSIS_VARIANTS:
             return tuple(self.names(kind, analysis_id))
         if kind is PlotType.KAPLAN_MEIER:
             return tuple(p.source for p in selected_pairs(survival_pairs(table), self.selected))
@@ -518,6 +554,23 @@ class Plotter:
             spec = with_grouping(spec, choice.grouping, table)
         if choice.show_bands is not None and spec.family is ChartFamily.SURVIVAL:
             spec = replace(spec, show_bands=choice.show_bands)
+        if spec.family is ChartFamily.HEAT_MAP:
+            spec = self._with_cells(spec, choice)
+        return spec
+
+    def _with_cells(self, spec: ChartSpec, choice: Choice) -> ChartSpec:
+        """The options of a heat map; a correlation matrix has only its values."""
+        if spec.variant is ChartVariant.HEAT_MAP:
+            if choice.scaling is not None:
+                spec = with_scaling(spec, choice.scaling, self.table)
+            heat = spec.heat_map
+            if choice.row_names is not None:
+                heat = replace(heat, row_names=choice.row_names)
+            if choice.every_replicate is not None:
+                heat = replace(heat, every_replicate=choice.every_replicate)
+            spec = replace(spec, heat_map=heat)
+        if choice.show_values is not None:
+            spec = replace(spec, heat_map=replace(spec.heat_map, show_values=choice.show_values))
         return spec
 
     def _analysis(self, kind: PlotType, analysis_id: str | None) -> Analysis | None:
@@ -530,10 +583,11 @@ class Plotter:
         problem = type_problem(self.table, kind, self.analyses)
         if problem is not None:
             raise ValueError(f"{problem}.")
-        if kind is PlotType.RESIDUALS:
-            fit = self._analysis(kind, analysis_id)
-            assert fit is not None
-            spec = residual_spec(self.table, fit, self.defaults)
+        if kind in (PlotType.RESIDUALS, PlotType.CORRELATION_MATRIX):
+            analysis = self._analysis(kind, analysis_id)
+            assert analysis is not None
+            make = residual_spec if kind is PlotType.RESIDUALS else correlation_spec
+            spec = make(self.table, analysis, self.defaults)
             drawn = tuple(s for s in spec.series if s.source in sources)
             return replace(spec, series=drawn, id=self._id)
         analyses = self.analyses
@@ -606,7 +660,8 @@ class Plotter:
         """``spec`` drawing another analysis, with that one's automatic titles."""
         anova = self._analysis(choice.kind, choice.analysis_id)
         if anova is None:
-            raise ValueError(f"{NEEDS_TWO_WAY}.")
+            matrix = choice.kind is PlotType.CORRELATION_MATRIX
+            raise ValueError(f"{NEEDS_MATRIX if matrix else NEEDS_TWO_WAY}.")
         fresh = Plotter(self.table, self.analyses, defaults=self.defaults)
         old = fresh._new(choice.kind, choice.sources, spec.analysis_id)
         new = fresh._new(choice.kind, choice.sources, anova.id)

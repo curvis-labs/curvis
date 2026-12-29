@@ -519,6 +519,10 @@ class GraphPanel(AnnotationTools, QWidget):
             chart.render_chart(spec, data)
             self.zoom.show_page(graph_id)
         notes = [error] if error else list(data.notes if data is not None else ())
+        if data is not None and data.heat is not None and not error:
+            from curvis.charts.marks import heat_map_notes
+
+            notes += heat_map_notes(spec, data)
         if chart.message:
             notes.append(chart.message)
         self.notes.setText(" ".join(notes))

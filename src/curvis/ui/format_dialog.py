@@ -79,6 +79,7 @@ from curvis.charts.annotations import PageFrame
 from curvis.charts.axes import BAND_ALPHA, BOX_LINE_PT, ERROR_BAR_WIDTH_PT, tick_count
 from curvis.charts.builder import (
     comparison_problem,
+    correlation_spec,
     default_series_of,
     error_column_of,
     first_factor_name,
@@ -86,11 +87,13 @@ from curvis.charts.builder import (
     is_comparison,
     is_fit,
     legend_items,
+    matrix_analyses,
     new_comparisons,
     two_way_analyses,
     with_fit,
     with_grouping,
     with_palette,
+    with_scaling,
     with_value_options,
     with_y_axis,
 )
@@ -189,6 +192,7 @@ from curvis.ui.dialogs import (
     set_tab_order,
     size_workbench,
 )
+from curvis.ui.heat_map_options import CellOptions, ColorScaleOptions
 from curvis.ui.title_field import TitleField
 from curvis.ui.toolbar_icons import toolbar_icon
 from curvis.ui.value_options import ValueOptions
@@ -229,6 +233,9 @@ LINE_LABELS = {
     LineStyle.DASH: "– – Dashed",
     LineStyle.DOT: "··· Dotted",
 }
+HEAT_AXIS_NOTE = "The rows and columns of a heat map have names instead of numbers."
+COLOR_BAR_NOTE = "The range sets which values get the first and the last color."
+HEAT_SERIES_DESCRIPTION = "The columns of the heat map and their order."
 CATEGORY_NOTE = "Bar graphs use only the color, error bars and legend of a series."
 POINTS_NOTE = "The symbol and its size draw the individual values."
 LABEL_TIP = (
@@ -360,7 +367,8 @@ FORMAT_MINIMUM_HEIGHT = 650
 
 class AxisChooser(QWidget):
     """The axes of a graph as a row of joined buttons, one checked (*X axis | Y axis*, and
-    *Right Y axis* when the graph has one, :meth:`set_right_axis`).
+    *Right Y axis* when the graph has one, :meth:`set_right_axis`, or the *Color bar* of a
+    heat map, :meth:`set_color_bar`).
 
     A graph has only a few axes, so a list would waste the room the options need. The
     arrow keys move between the buttons, as in a group of radio buttons."""
@@ -400,6 +408,13 @@ class AxisChooser(QWidget):
         self.buttons[1].setText("Left &Y axis" if on else "&Y axis")
         self.buttons[1].setAccessibleName("Left Y axis" if on else "Y axis")
         self.buttons[2].setVisible(on)
+
+    def set_color_bar(self) -> None:
+        """Offer the colour bar of a heat map in place of a right-hand Y axis."""
+        self.set_right_axis(False)
+        self.buttons[2].setText("Color &bar")
+        self.buttons[2].setAccessibleName("Color bar")
+        self.buttons[2].setVisible(True)
 
     def _step(self, by: int) -> None:
         last = self.count() - (1 if self.buttons[-1].isHidden() else 0) - 1
@@ -809,15 +824,27 @@ class FormatDialog(QDialog):
         self.show_bands.setToolTip("The 95% confidence band of each survival curve")
         form.addRow("", self.show_bands)
         form.setRowVisible(self.show_bands, self.original.family is ChartFamily.SURVIVAL)
-        # Interaction graphs: which two-way ANOVA of the table the graph draws.
+        # Interaction graphs and correlation matrices: which analysis of the table they draw.
+        matrix = self.original.variant is ChartVariant.CORRELATION_MATRIX
         self.anova_combo = QComboBox()
-        self.anova_combo.setAccessibleName("Two-way ANOVA drawn")
-        for analysis in two_way_analyses(self.table, self.document.analyses):
+        self.anova_combo.setAccessibleName("Correlation drawn" if matrix else "Two-way ANOVA drawn")
+        found = matrix_analyses if matrix else two_way_analyses
+        for analysis in found(self.table, self.document.analyses):
             self.anova_combo.addItem(self._labels[analysis.id], analysis.id)
-        self.anova_label = buddy_label("A&NOVA", self.anova_combo)
+        self.anova_label = buddy_label("A&nalysis" if matrix else "A&NOVA", self.anova_combo)
         form.addRow(self.anova_label, self.anova_combo)
         interaction = self.original.family is ChartFamily.INTERACTION
-        form.setRowVisible(self.anova_combo, interaction)
+        form.setRowVisible(self.anova_combo, interaction or matrix)
+        self.cells = CellOptions(
+            form,
+            row_names="Ro&w names",
+            columns="Col&umns",
+            scaling="Scal&e values",
+            values="Show the &values",
+            indent=True,
+            parent=self,
+        )
+        self.cells.chosen.connect(self._on_cell_option)
         self._build_bar_options(form)
         outer.addLayout(form)
         outer.addStretch(1)
@@ -958,6 +985,10 @@ class FormatDialog(QDialog):
                 self.grouping.addItem(text, choice)
             self.grouping.setCurrentIndex(max(0, self.grouping.findData(self.spec.grouping)))
         self.values.load(self.spec, self.table)
+        self.cells.load(self.spec, self.table)
+        heat = self.spec.family is ChartFamily.HEAT_MAP
+        self.show_legend.setText("Show color &bar" if heat else "Show le&gend")
+        form.setRowVisible(self.legend_position, not heat)
         form.setRowVisible(self.show_points, variant in POINTS_VARIANTS)
         form.setRowVisible(self.violin_trim, variant is ChartVariant.VIOLIN)
         histogram = variant is ChartVariant.HISTOGRAM
@@ -969,6 +1000,14 @@ class FormatDialog(QDialog):
         self._apply(with_value_options(self.spec, self.table, **{name: on}))
         self._load()
         self._on_section_changed(self.tabs.currentIndex())
+
+    def _on_cell_option(self, name: str, value: Any) -> None:
+        if name == "scaling":  # the colours and the colour bar follow
+            spec = with_scaling(self.spec, value, self.table)
+        else:
+            spec = replace(self.spec, heat_map=replace(self.spec.heat_map, **{name: value}))
+        self._apply(spec)
+        self.color_scale.load(spec.heat_map)
 
     def _build_axes_page(self) -> QWidget:
         """The axis chooser, then the chosen axis' options and the graph's lines."""
@@ -1872,6 +1911,10 @@ class FormatDialog(QDialog):
         scheme_row.addWidget(self.edit_colors)
         scheme_row.addStretch(1)
         form.addRow(buddy_label("Color sc&heme", self.scheme_combo), scheme_row)
+        self.color_scale = ColorScaleOptions()
+        self.color_scale.changed.connect(lambda heat: self._edit(heat_map=heat))
+        self.color_scale.problem_changed.connect(self._on_color_problem)
+        self._colors_form, self._scheme_row = form, scheme_row
         self.font_combo = QComboBox()
         _compact(self.font_combo)
         for font in FONTS.values():
@@ -1885,14 +1928,14 @@ class FormatDialog(QDialog):
         self.text_size.setSuffix(" pt")
         self.text_size.setMaximumWidth(FIELD_WIDTH)
         form.addRow(buddy_label("Chart text si&ze", self.text_size), self.text_size)
+        outer.addWidget(self.color_scale)
         outer.addLayout(form)
         outer.addWidget(self._build_text_styles())
-        outer.addWidget(
-            secondary_label(
-                "A new color scheme recolors the series in turn. Your own palettes are "
-                "made in Settings, New graphs."
-            )
+        self.scheme_note = secondary_label(
+            "A new color scheme recolors the series in turn. Your own palettes are "
+            "made in Settings, New graphs."
         )
+        outer.addWidget(self.scheme_note)
         outer.addStretch(1)
         self.scheme_combo.activated.connect(lambda _i: self._on_scheme_chosen())
         self.edit_colors.clicked.connect(self.edit_palette)
@@ -1901,6 +1944,13 @@ class FormatDialog(QDialog):
         )
         self.text_size.valueChanged.connect(lambda v: self._edit(text_size=float(v)))
         return box
+
+    def _on_color_problem(self, problem: str) -> None:
+        if problem:
+            self._problems["colors"] = problem
+        elif self._problems.pop("colors", None) is None:
+            return
+        self._show_problem()
 
     def _build_text_styles(self) -> QWidget:
         """The size, bold and italic of each kind of text (SPEC.md, Graphs: text styles)."""
@@ -1966,7 +2016,10 @@ class FormatDialog(QDialog):
         self._on_section_changed(section)
 
     def _on_section_changed(self, section: int) -> None:
-        self.description.setText(DESCRIPTIONS[section])
+        heat = self.spec.family is ChartFamily.HEAT_MAP
+        self.description.setText(
+            HEAT_SERIES_DESCRIPTION if heat and section == SERIES else DESCRIPTIONS[section]
+        )
         self.left_stack.setCurrentIndex(section)
         if section == AXES:
             self._load_axis()
@@ -1999,7 +2052,11 @@ class FormatDialog(QDialog):
                 self.series_list.setCurrentItem(first, QItemSelectionModel.SelectionFlag.NoUpdate)
             self.series_list.setFocus()
         else:
-            rows = {ChartPart.X_AXIS: 0, ChartPart.Y2_AXIS: 2 if self.spec.has_right_axis else 1}
+            rows = {
+                ChartPart.X_AXIS: 0,
+                ChartPart.Y2_AXIS: 2 if self.spec.has_right_axis else 1,
+                ChartPart.COLOR_BAR: 2,
+            }
             self.axes_list.setCurrentRow(rows.get(part, 1))
             self.set_section(AXES)
             self.axis_title.setFocus()
@@ -2040,6 +2097,8 @@ class FormatDialog(QDialog):
                 self.show_legend,
                 self.legend_position,
                 self.show_bands,
+                self.anova_combo,
+                *self.cells.widgets,
                 self.grouping,
                 self.show_points,
                 self.violin_trim,
@@ -2103,6 +2162,7 @@ class FormatDialog(QDialog):
         elif section == ANNOTATIONS:
             widgets += self.annotations_page.focus_order()
         else:
+            widgets += self.color_scale.widgets
             widgets += [self.scheme_combo, self.edit_colors, self.font_combo, self.text_size]
             for element in TextElement:
                 widgets += [
@@ -2144,6 +2204,13 @@ class FormatDialog(QDialog):
         self._show_type()
         self._show_variant_options()
         self._fill_schemes()
+        heat = spec.family is ChartFamily.HEAT_MAP
+        self.color_scale.setVisible(heat)
+        self.color_scale.load(spec.heat_map)
+        # The palette's text and page colours stay the graph's own.
+        self._colors_form.setRowVisible(self._scheme_row, not heat)
+        self.scheme_note.setVisible(not heat)
+        self.options.setVisible(not heat)
         with QSignalBlocker(self.font_combo):
             self.font_combo.setCurrentIndex(max(0, self.font_combo.findData(spec.font)))
         with QSignalBlocker(self.show_points):
@@ -2180,7 +2247,8 @@ class FormatDialog(QDialog):
 
     def _current_axis(self) -> tuple[str, AxisSpec]:
         row = self.axes_list.currentRow()
-        if row == 2 and self.spec.has_right_axis:
+        heat = self.spec.family is ChartFamily.HEAT_MAP
+        if row == 2 and (self.spec.has_right_axis or heat):
             return "y2_axis", self.spec.y2_axis
         if row > 0:
             return "y_axis", self.spec.y_axis
@@ -2188,7 +2256,11 @@ class FormatDialog(QDialog):
 
     def _load_axis(self) -> None:
         right = self.spec.has_right_axis
-        self.axes_list.set_right_axis(right)
+        if self.spec.family is ChartFamily.HEAT_MAP:
+            right = True  # the colour range counts without its bar, too
+            self.axes_list.set_color_bar()
+        else:
+            self.axes_list.set_right_axis(right)
         if not right and self.axes_list.currentRow() == 2:
             with QSignalBlocker(self.axes_list):
                 self.axes_list.setCurrentRow(1)
@@ -2219,6 +2291,8 @@ class FormatDialog(QDialog):
 
     def _update_axis_enabled(self, key: str) -> None:
         variant = self.spec.variant
+        heat = self.spec.family is ChartFamily.HEAT_MAP
+        color_bar = heat and key == "y2_axis"
         levels_x = self.spec.family is ChartFamily.INTERACTION and key == "x_axis"
         histogram = variant is ChartVariant.HISTOGRAM
         qq = variant is ChartVariant.QQ_PLOT
@@ -2229,6 +2303,7 @@ class FormatDialog(QDialog):
             and variant not in DISTRIBUTION_VARIANTS
             and key == category_key
         ) or levels_x
+        categorical |= heat and not color_bar
         bars = variant in ZERO_VARIANTS and not categorical
         for widget in (self.axis_from, self.axis_to, self.linear, self.log):
             widget.setEnabled(not categorical)
@@ -2251,9 +2326,15 @@ class FormatDialog(QDialog):
         if categorical:
             self.decimals.setEnabled(False)
         self.log.setEnabled(not (categorical or bars or histogram or qq or residual_y))
+        if color_bar:
+            unused = (self.log, self.reverse, self.gridlines, self.break_from, self.break_to)
+            for field in unused:
+                field.setEnabled(False)
         self.label_angle.setEnabled(key == "x_axis")
         axis_note = LEVEL_AXIS_NOTE if levels_x else CATEGORY_AXIS_NOTE
-        if categorical:
+        if heat:
+            first = COLOR_BAR_NOTE if color_bar else HEAT_AXIS_NOTE
+        elif categorical:
             first = f"{axis_note} {CATEGORY_TICKS_NOTE}"
         elif bars:
             first = BAR_LOG_NOTE
@@ -2267,7 +2348,7 @@ class FormatDialog(QDialog):
         else:
             first = ""
         notes = [first]
-        if key != "x_axis":
+        if key != "x_axis" and not color_bar:
             notes.append(Y_ANGLE_NOTE)
         note = " ".join(n for n in notes if n)
         self.axis_note.setText(note)
@@ -2279,7 +2360,9 @@ class FormatDialog(QDialog):
             self.series_list.clear()
             for s in self.spec.series:
                 name = self._names.get(s.source, s.source)
-                item = QListWidgetItem(_swatch(s.color), name)
+                heat = self.spec.family is ChartFamily.HEAT_MAP
+                icon = QIcon() if heat else _swatch(s.color)
+                item = QListWidgetItem(icon, name)
                 item.setData(Qt.ItemDataRole.UserRole, s.source)
                 if self.eyes:
                     item.setData(EYE_ROLE, s.visible)
@@ -3080,10 +3163,13 @@ class FormatDialog(QDialog):
         self._fill_series_list([FIT_PREFIX + analysis.id])
 
     def _on_anova_chosen(self) -> None:
-        """Draw another two-way ANOVA of the table. The X axis title follows the first
-        factor's name unless it was typed."""
+        """Draw another two-way ANOVA of the table, or another correlation. The X axis title
+        follows the first factor's name unless it was typed."""
         analysis_id = self.anova_combo.currentData()
         if not isinstance(analysis_id, str) or analysis_id == self.spec.analysis_id:
+            return
+        if self.spec.family is ChartFamily.HEAT_MAP:
+            self._draw_correlation(analysis_id)
             return
         x_axis = self.spec.x_axis
         old, new = self._factor_name(self.spec.analysis_id), self._factor_name(analysis_id)
@@ -3091,6 +3177,17 @@ class FormatDialog(QDialog):
             x_axis = replace(x_axis, title=new)
         self._apply(replace(self.spec, analysis_id=analysis_id, x_axis=x_axis))
         self._load_axis()
+
+    def _draw_correlation(self, analysis_id: str) -> None:
+        """Another correlation has other variables: those drawn before that it has keep
+        their order, and its others follow."""
+        new = correlation_spec(self.table, self.document.analysis(analysis_id))
+        has = {s.source for s in new.series}
+        kept = tuple(s for s in self.spec.series if s.source in has)
+        drawn = {s.source for s in kept}
+        added = tuple(s for s in new.series if s.source not in drawn)
+        self._apply(replace(self.spec, analysis_id=analysis_id, series=kept + added))
+        self._fill_series_list()
 
     def _factor_name(self, analysis_id: str | None) -> str:
         try:
@@ -3155,6 +3252,7 @@ class FormatDialog(QDialog):
             "break": self.break_error,
             "lines": self.lines_error,
             "fill": self.fill_error,
+            "colors": self.color_scale.error,
             "annotations": self.annotations_page.error,
         }.get(key or "")
         self.skeleton.set_problem(problem, shown_in=shown_in)

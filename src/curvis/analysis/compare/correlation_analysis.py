@@ -10,6 +10,7 @@ P values are two-tailed and, in a matrix, not adjusted for multiple comparisons.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -44,7 +45,15 @@ from curvis.analysis.compare.correlation import (
     correlation_matrix,
 )
 from curvis.analysis.compare.samples import FloatArray
-from curvis.analysis.result import Cell, Kind, Result, ResultColumn, ResultTable, Value
+from curvis.analysis.result import (
+    Cell,
+    CorrelationMatrix,
+    Kind,
+    Result,
+    ResultColumn,
+    ResultTable,
+    Value,
+)
 from curvis.data import Table, row_stats
 
 METHODS = (("pearson", "Pearson"), ("spearman", "Spearman (nonparametric)"))
@@ -141,6 +150,7 @@ class Correlation(AnalysisType):
             (),
             (_matrix_table(entries, names, spearman), _pairs_table(entries, names, spearman)),
             notes=notes,
+            matrix=_matrix(entries, [s.id for s in inputs.series], names, columns, params),
         )
 
 
@@ -232,6 +242,31 @@ def _matrix_table(
     columns = (ResultColumn("", Kind.TEXT), *(ResultColumn(n) for n in names))
     rows = tuple((names[i], *grid[i]) for i in range(k))
     return ResultTable(title, columns, rows)
+
+
+def _matrix(
+    entries: Sequence[MatrixEntry],
+    ids: Sequence[str],
+    names: Sequence[str],
+    columns: Sequence[FloatArray],
+    params: CorrelationParams,
+) -> CorrelationMatrix:
+    """The matrix of :func:`_matrix_table` for its heat map."""
+    k, spearman = len(ids), params.method == "spearman"
+    r = np.eye(k)
+    counts = [int(np.count_nonzero(~np.isnan(c))) for c in columns]
+    n = np.diag([entries[0].stats.n] * k if params.listwise else counts)
+    for e in entries:
+        found = _r(e.stats, spearman) if _ran(e.stats, spearman) else math.nan
+        r[e.i, e.j] = r[e.j, e.i] = found
+        n[e.i, e.j] = n[e.j, e.i] = e.stats.n
+    return CorrelationMatrix(
+        tuple(ids),
+        tuple(names),
+        tuple(r.ravel().tolist()),
+        tuple(n.ravel().tolist()),
+        _symbol(spearman),
+    )
 
 
 def _pairs_table(

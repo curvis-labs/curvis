@@ -217,13 +217,17 @@ def constants_on(doc: Document, analysis_ids: Collection[str]) -> list[ProjectCo
 
 
 def drawn_by(doc: Document, analysis_id: str) -> list[ChartSpec]:
-    """The graphs that draw the results of ``analysis_id`` (interaction graphs and
-    residual plots)."""
+    """The graphs that draw the results of ``analysis_id`` (interaction graphs,
+    residual plots and correlation matrices)."""
     return [g for g in doc.graphs if g.analysis_id == analysis_id]
 
 
 def drawn_kind(graph: ChartSpec) -> str:
-    """What a graph drawn from an analysis is: "interaction graph" or "residual plot"."""
+    """What a graph drawn from an analysis is: "interaction graph", "residual plot" or
+    "heat map"."""
     from curvis.charts.spec import ChartVariant
 
-    return "residual plot" if graph.variant is ChartVariant.RESIDUALS else "interaction graph"
+    return {
+        ChartVariant.RESIDUALS: "residual plot",
+        ChartVariant.CORRELATION_MATRIX: "heat map",
+    }.get(graph.variant, "interaction graph")

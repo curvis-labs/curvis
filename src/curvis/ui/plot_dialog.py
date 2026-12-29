@@ -57,6 +57,7 @@ from curvis.ui.dialogs import (
     size_workbench,
 )
 from curvis.ui.format_dialog import MixedCombo, grouping_labels
+from curvis.ui.heat_map_options import CellOptions
 from curvis.ui.plot_widgets import SeriesPicker, TypeGrid
 from curvis.ui.value_options import ValueOptions
 
@@ -69,9 +70,9 @@ PREVIEW_NODE = "plot-preview"
 class PlotDialog(QDialog):
     """Choose the graph that ``plotter`` makes of a table of ``document``.
 
-    ``results`` are the analysis results by id (for fitted curves, interaction graphs and
-    residual plots in the preview). With a ``scheduler`` the preview's plot data is
-    calculated off the UI thread.
+    ``results`` are the analysis results by id (for fitted curves, interaction graphs,
+    residual plots and correlation matrices in the preview). With a ``scheduler`` the
+    preview's plot data is calculated off the UI thread.
     """
 
     def __init__(
@@ -152,6 +153,7 @@ class PlotDialog(QDialog):
         self.clusters.activated.connect(lambda _i: self._choose("grouping", self.clusters.value()))
         self.show_points.toggled.connect(lambda on: self._choose("show_points", on))
         self.values.chosen.connect(self._choose)
+        self.cells.chosen.connect(self._choose)
         self.show_bands.toggled.connect(lambda on: self._choose("show_bands", on))
         set_tab_order(
             [
@@ -160,6 +162,7 @@ class PlotDialog(QDialog):
                 self.series,
                 self.analysis,
                 *self.values.widgets,
+                *self.cells.widgets,
                 self.error_bars,
                 self.clusters,
                 self.show_points,
@@ -187,6 +190,15 @@ class PlotDialog(QDialog):
             points="P&oints",
             cumulative="C&umulative",
             mean="Show &mean",
+            indent=False,
+            parent=self,
+        )
+        self.cells = CellOptions(
+            form,
+            row_names="&Row names",
+            columns="Co&lumns",
+            scaling="S&cale values",
+            values="Show the &values",
             indent=False,
             parent=self,
         )
@@ -237,7 +249,7 @@ class PlotDialog(QDialog):
             for analysis in found:
                 self.analysis.addItem(labels[analysis.id], analysis.id)
             self.analysis.setCurrentIndex(self.analysis.findData(self._analysis_id[kind]))
-        self.analysis_label.setText("&Analysis" if kind is PlotType.INTERACTION else "Curve &fit")
+        self.analysis_label.setText("Curve &fit" if kind is PlotType.RESIDUALS else "&Analysis")
         self.form.setRowVisible(self.analysis, len(found) > 1)
         self._fill_series(kind)
         self._update()
@@ -294,7 +306,9 @@ class PlotDialog(QDialog):
             self._show_nothing()
             return
         self.skeleton.set_problem(None)
-        self.series.set_colors({s.source: s.color for s in self.spec.series})
+        # The columns of a heat map have no colour of their own.
+        heat = self.spec.family is ChartFamily.HEAT_MAP
+        self.series.set_colors({} if heat else {s.source: s.color for s in self.spec.series})
         self._show_options(self.spec)
         self._refresh_preview()
 
@@ -309,6 +323,7 @@ class PlotDialog(QDialog):
                 form.setRowVisible(self.show_points, False)
                 form.setRowVisible(self.show_bands, False)
                 self.values.load(None, self.plotter.table)
+                self.cells.load(None, self.plotter.table)
             return  # nothing is ticked: the options stay as they were
         table = self.plotter.table
         choices = error_choices(spec, table)
@@ -335,6 +350,7 @@ class PlotDialog(QDialog):
                 self.clusters.add_choice(text, grouping)
         self.clusters.set_value(spec.grouping)
         self.values.load(spec, table)
+        self.cells.load(spec, table)
         form.setRowVisible(self.show_points, spec.variant in POINTS_VARIANTS)
         form.setRowVisible(self.show_bands, spec.family is ChartFamily.SURVIVAL)
         for box, on in ((self.show_points, spec.show_points), (self.show_bands, spec.show_bands)):
