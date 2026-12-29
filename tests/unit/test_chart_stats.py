@@ -65,6 +65,16 @@ def test_width_bins_reach_the_largest_value() -> None:
     assert found.breaks.tolist() == [0.0, 1.0, 2.0, 3.0, 4.0]
 
 
+@pytest.mark.parametrize("width", [0.1, 0.2, 0.3, 0.7, 0.01, 1.1, 1e-9, 3e7])
+@pytest.mark.parametrize("first", [0, 1, -7])
+def test_a_value_on_each_edge_gives_one_per_bin(width: float, first: int) -> None:
+    """Typed decimals and edges computed as start + i × width differ by rounding; no bin
+    is skipped, counted twice or added at the end."""
+    typed = [float(f"{(first + i) * width:.12g}") for i in range(1, 201)]
+    found = histogram_bins([np.array(typed)], BinMode.WIDTH, width=width, start=first * width)
+    assert found.counts[0].tolist() == [1] * 200 and found.n_outside == (0,)
+
+
 def test_count_bins_split_the_range_exactly() -> None:
     found = histogram_bins([np.array([2.0, 3.0, 11.0])], BinMode.COUNT, count=3)
     assert found.breaks.tolist() == [2.0, 5.0, 8.0, 11.0]

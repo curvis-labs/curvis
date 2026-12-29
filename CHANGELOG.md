@@ -33,6 +33,10 @@ or earlier.
 
 ### Fixed
 
+- **Histograms with decimal bin edges** counted some values that lie on an edge in the next
+  bin: with bins 0.3 wide from 0, the value 0.9 counted in the bin above 0.9. They now count in
+  the bin that ends there, as in R's `hist()`, and no empty bin is added after the largest
+  value. Saved histograms with values on such edges change when they are opened.
 - Exported graphs and layouts can be read by the others who use a shared folder (macOS and
   Linux); only you could open them.
 - The line style **None** now removes the line on line graphs and interaction graphs, where
