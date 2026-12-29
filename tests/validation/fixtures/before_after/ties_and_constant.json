@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "analysis": "before_after",
+  "case": "ties_and_constant",
+  "description": "Ties between pairs, and one group with equal values.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [3, 3, 3, 3],
+      [4, 4, 5, 5]
+    ]
+  },
+  "expected": {
+    "n_complete": 4,
+    "joined": [4],
+    "mean": [3, 4.5],
+    "sd": [0, 0.57735026918962573],
+    "sem": [0, 0.28867513459481287],
+    "ci_low": [3, 3.5813068844814606],
+    "ci_high": [3, 5.4186931155185389]
+  },
+  "kinds": {
+    "n_complete": "exact",
+    "joined": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci"
+  }
+}

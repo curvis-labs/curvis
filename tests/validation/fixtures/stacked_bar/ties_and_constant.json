@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "ties_and_constant",
+  "description": "Ties, and a part whose values are all equal (SD 0).",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [2, 2, 3, 3, 3],
+      [4, 4, 4, 4, 4],
+      [1, 1, 1, 2, 2]
+    ]
+  },
+  "expected": {
+    "n": [5, 5, 5],
+    "start": [0, 2.6000000000000001, 6.5999999999999996],
+    "end": [2.6000000000000001, 6.5999999999999996, 8],
+    "sd_end": [3.1477225575051664, 6.5999999999999996, 8.5477225575051659],
+    "sem_end": [2.8449489742783181, 6.5999999999999996, 8.2449489742783175],
+    "ci_end": [3.2800873806582556, 6.5999999999999996, 8.6800873806582555],
+    "points": [2, 2, 3, 3, 3, 6.5999999999999996, 6.5999999999999996, 6.5999999999999996, 6.5999999999999996, 6.5999999999999996, 7.5999999999999996, 7.5999999999999996, 7.5999999999999996, 8.5999999999999996, 8.5999999999999996],
+    "share_start": [0, 32.5, 82.5],
+    "share_end": [32.5, 82.5, 100],
+    "share_points": [25, 25, 37.5, 37.5, 37.5, 82.5, 82.5, 82.5, 82.5, 82.5, 95, 95, 95, 107.5, 107.5]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}

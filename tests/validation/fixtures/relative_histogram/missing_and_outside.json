@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "analysis": "relative_histogram",
+  "case": "missing_and_outside",
+  "description": "Missing values, and values below the first bin, are not counted.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [-3, -1, 0.5, 2, "NaN", 6.5],
+      [-0.5, 1, 9]
+    ],
+    "width": 2,
+    "start": 0
+  },
+  "expected": {
+    "count": [
+      [2, 0, 0, 1, 0],
+      [1, 0, 0, 0, 1]
+    ],
+    "percent": [
+      [66.666666666666671, 0, 0, 33.333333333333336, 0],
+      [50, 0, 0, 0, 50]
+    ],
+    "cumulative_count": [
+      [2, 2, 2, 3, 3],
+      [1, 1, 1, 1, 2]
+    ],
+    "cumulative_percent": [
+      [66.666666666666671, 66.666666666666671, 66.666666666666671, 100, 100],
+      [50, 50, 50, 50, 100]
+    ]
+  },
+  "kinds": {
+    "count": "exact",
+    "percent": "statistic",
+    "cumulative_count": "exact",
+    "cumulative_percent": "statistic"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "n_one_and_empty",
+  "description": "A part with one value (no error bar) and one without values.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [5, 6, 7.5],
+      [4],
+      ["NaN", "NaN"],
+      [2, 2.5]
+    ]
+  },
+  "expected": {
+    "n": [3, 1, 0, 2],
+    "start": [0, 6.166666666666667, "NaN", 10.166666666666668],
+    "end": [6.166666666666667, 10.166666666666668, "NaN", 12.416666666666668],
+    "sd_end": [7.4249724058784583, "NaN", "NaN", 12.770220057259941],
+    "sem_end": [6.8931498239234461, "NaN", "NaN", 12.666666666666668],
+    "ci_end": [9.2924714063545544, "NaN", "NaN", 15.593217850710342],
+    "points": [5, 6, 7.5, 10.166666666666668, 12.166666666666668, 12.666666666666668],
+    "share_start": [0, 49.664429530201339, "NaN", 81.879194630872476],
+    "share_end": [49.664429530201339, 81.879194630872476, "NaN", 100],
+    "share_points": [40.268456375838923, 48.322147651006702, 60.402684563758385, 81.879194630872476, 97.986577181208048, 102.01342281879194]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}
