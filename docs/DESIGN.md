@@ -210,6 +210,7 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+X | Export graph |
   | Ctrl+Shift+M | Rename graph |
   | Ctrl+Shift+L | Match style |
+  | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / to fit, while a layout is shown or the graph is active. In the table Ctrl+- deletes the selected columns |
   | — | Export data, Edit legend labels, Add text, arrow, line or rectangle, Include values, Rename column, Constants, Edit analysis, Delete analysis, Make constant from result, Rename table, Move table left / right, Close table, Change graph type, Show comparisons, Delete graph, the samples under File › New from sample (menu and palette only) |
 
   A new shortcut must not clash with these or with platform standard keys.
@@ -277,6 +278,13 @@ Mockup: `docs/mockups/toolbars.html`.
   Series with the series under the pointer selected (8 px reach), *Copy graph* and, on Windows,
   *Copy with data*. All
   buttons are equally wide; one that opens a menu has a small corner mark (4.5 px, `PlaceholderText`) at its lower right.
+- **Zoom** (since 1.8). Mockup: `docs/mockups/zoom.html`. Under the graph, at the right: a
+  slider (150 px, a 14 px knob in `Highlight`, a thin mark at 100% in the middle, where it
+  catches), then the percentage with a small ▾. Its menu has *Fit*, *100%* and *200%*, the
+  present one checked. Both are in the Tab order; clicking them leaves the focus on the graph.
+  The page scrolls when it is larger than its space, and the pointer is an open hand while
+  Space is held. While the zoom changes the last picture is stretched, and it is drawn sharp
+  after 120 ms. The page of a layout has the same (section 14).
 - **Annotations on the graph.** *Annotate graph* opens a menu of Text, Arrow, Line and
   Rectangle. Choosing one turns the pointer into a cross, and the status bar says what to do
   (drag, click, Enter or Esc); the tool is used once. A text is typed in a title field with
@@ -548,7 +556,7 @@ are disabled with a reason.
   checked, then *Page setup…*), *Letters* (A, a, (a) or none, then *Letters and annotations…*),
   *Annotate* (text, arrow, line, rectangle) and *Match style*, then *Copy layout* and *Export
   layout*, with the icons they have for a graph.
-- **Page.** White in both themes, as large as fits with 24 px around it, on a `Window` darkened
+- **Page.** White in both themes, as large as fits (or as the zoom under it says, section 7) with 24 px around it, on a `Window` darkened
   by 8 %. An empty page says how to start. A selected panel has a 1.5 px `Highlight` outline, and
   handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
   thin lines show what it snapped to (6 px reach).

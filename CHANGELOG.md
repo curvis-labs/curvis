@@ -20,6 +20,8 @@ or earlier.
   Wilcoxon signed-rank test match them, with the mean if you like.
 - **More options for graphs:** every replicate as its own symbol on XY graphs, column scatter in
   clusters, histograms in percent or cumulative, and survival in percent.
+- **Zoom** graphs and layouts from 25% to 400%, with a slider under them, Ctrl+wheel, a pinch,
+  or Ctrl+=, Ctrl+- and Ctrl+0. Ctrl+- now deletes columns only while the table is active.
 - **Repeat an experiment without setting it up again.** **Duplicate table** copies a table with
   its calculated columns, analyses and graphs, and **Duplicate table without data** does so with
   empty columns. **Apply to another table…** puts them on a table you already have, after showing

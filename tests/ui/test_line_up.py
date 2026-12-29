@@ -10,14 +10,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QApplication, QToolButton
+from PySide6.QtCore import QPoint, QSize
+from PySide6.QtWidgets import QApplication, QScrollArea, QToolButton
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.images import MM_PER_INCH
 from curvis.charts.layout import LayoutSpec
 from curvis.charts.render_mpl.emf import layout_metafile
 from curvis.charts.render_mpl.layout_export import LayoutContent
+from curvis.charts.render_qt import layout_view
 from curvis.charts.render_qt.layout_view import LayoutView, Source
 from curvis.charts.spec import ChartVariant
 from curvis.ui.document_tab import DocumentTab
@@ -264,6 +265,60 @@ def test_a_new_size_of_the_window_keeps_them_in_line(shown: Shown) -> None:
     shown.view.resize(1300, 900)
     shown.qtbot.wait(200)
     shown.wait()
+    assert shown.in_line()
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_they_are_in_line_after_every_zoom(
+    shown: Shown, monkeypatch: pytest.MonkeyPatch, whole: bool
+) -> None:
+    monkeypatch.setattr(layout_view, "WHOLE_PX", 100_000_000 if whole else 200_000)
+    for zoom in (4.0, 0.3, 1.7, 4.0, 1.0, 0.25, 4.0):
+        shown.view.zoom_to(zoom, QSize(round(700 * zoom), round(480 * zoom)))
+        shown.wait()
+        assert shown.in_line(), (zoom, shown.plots())
+
+
+def test_zoomed_in_they_stay_in_line_also_off_screen(
+    shown: Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Of a large panel only the part on screen is painted."""
+    monkeypatch.setattr(layout_view, "WHOLE_PX", 1_000_000)
+    fit = shown.plots()
+    area = QScrollArea()
+    shown.qtbot.addWidget(area)
+    area.setWidget(shown.view)
+    area.resize(900, 640)
+    area.show()
+    shown.view.zoom_to(4.0, QSize(2800, 1900))
+
+    def scroll(x: float, y: float) -> None:
+        for bar, share in ((area.horizontalScrollBar(), x), (area.verticalScrollBar(), y)):
+            bar.setValue(round(bar.maximum() * share))
+        shown.view.scrolled()
+        shown.qtbot.wait(100)
+        shown.wait()
+
+    scroll(0, 0)
+    assert shown.view._drawings["p0"].graph.area is not None
+    assert shown.in_line()
+    large = shown.plots()
+    for panel_id, plot in fit.items():
+        # pyqtgraph keeps up to 10 pixels free beside tick labels: 2.1 mm at the smaller size.
+        assert large[panel_id] == pytest.approx(plot, abs=2.2)
+    count = shown.view.redrawn
+    for x, y in ((1, 0), (1, 1), (0, 1), (0.5, 0.5), (0, 0)):
+        scroll(x, y)
+        assert shown.plots() == large
+    assert shown.view.redrawn == count  # painted only
+    # The graph under it is off screen now.
+    spec, data = drawn(curve_table(1_000_000.0), ChartVariant.LINE, show_legend=False)
+    shown.graphs["g0"] = replace(spec, id="g0"), data
+    shown.view.refresh("g0")
+    shown.wait()
+    assert shown.in_line()
+    assert shown.plots()["p2"][0] > large["p2"][0] + 1  # mm
+    scroll(0, 1)
     assert shown.in_line()
 
 

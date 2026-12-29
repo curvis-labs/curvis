@@ -12,7 +12,7 @@ import functools
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QRect, QRectF
 from PySide6.QtWidgets import QMenu, QWidget
 
 from curvis.charts.annotations import Align, anchored, with_text_align
@@ -50,6 +50,8 @@ class AnnotationTools:
 
     annotations: AnnotationEditor | None
     text_editor: InlineTitleEditor | None
+    _typed: Annotation
+    """The text being typed in :attr:`text_editor`."""
 
     # provided by the widget
     if TYPE_CHECKING:
@@ -62,6 +64,7 @@ class AnnotationTools:
         def _host(self) -> AnnotationHost | None: ...
         def edit_annotation(self, annotation_id: str) -> None: ...
         def value_source(self) -> ValueSource | None: ...
+        def _reveal_field(self, field: QWidget) -> None: ...
 
     # --- the menu ------------------------------------------------------------------------
 
@@ -158,6 +161,23 @@ class AnnotationTools:
             return
         self.annotation_changed.emit((anchored(annotation, frame, anchor),), "Change")
 
+    def _text_place(self, annotation: Annotation) -> QRect:
+        """Where a text is, in the widget that shows it."""
+        assert self._host is not None and self.annotations is not None
+        box = self.annotations.text_box(annotation)
+        return QRectF(
+            self._host.from_page((box.left, box.top)), self._host.from_page((box.right, box.bottom))
+        ).toRect()
+
+    def _follow_text(self) -> None:
+        """Keep the field of the text being typed over its place."""
+        field, editor = self.text_editor, self.annotations
+        if field is None or field.is_closed or editor is None or editor.frame is None:
+            return
+        at = self._text_place(self._typed)
+        if at != field.at:
+            field.place(at)
+
     def _type_text(self, annotation: Annotation) -> None:
         """Type the text of ``annotation`` where it is. Left blank, a new one is not added,
         and one that was there is deleted."""
@@ -177,10 +197,7 @@ class AnnotationTools:
             elif old[0]:
                 self.annotation_deleted.emit((annotation.id,))
 
-        box = editor.text_box(annotation)
-        at = QRectF(
-            host.from_page((box.left, box.top)), host.from_page((box.right, box.bottom))
-        ).toRect()
+        at = self._text_place(annotation)
         field = InlineTitleEditor(
             cast(QWidget, host),
             at,
@@ -191,6 +208,8 @@ class AnnotationTools:
             values=self.value_source(),
         )
         self.text_editor = field
+        self._typed = annotation
         field.closed.connect(lambda: self.hint.emit(""))
         field.open(*old, "Type a text", annotation.inserted)
+        self._reveal_field(field)
         self.hint.emit(TEXT_HINT)

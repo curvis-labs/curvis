@@ -9,7 +9,7 @@ for the event loop, so the app stays responsive.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from curvis.charts.annotations import Box
@@ -35,8 +35,14 @@ class GraphImage(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.image: QImage | None = None
+        self.whole: QImage | None = None
+        """The last image of the whole graph, when :attr:`image` is one of a part."""
+        self.area: QRect | None = None
+        """The part of the graph that :attr:`image` shows, in its pixels (None: all)."""
         self.plot: Box | None = None
         """Where the plot (its axis lines) is, as shares of the width and the height."""
+        self._painted: QRect | None = None
+        """:attr:`area` when :attr:`image` was painted."""
         # Its own window that is never on screen: a chart needs to be shown to lay out.
         self.chart = ChartView()
         self.chart.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -62,11 +68,14 @@ class GraphImage(QObject):
         corner: LetterCorner | None = None,
         least: PlotRoom | None = None,
         taken: tuple[float, float] = (0.0, 0.0),
+        area: QRect | None = None,
     ) -> None:
         """Draw ``spec`` with ``data`` on ``size`` pixels, which must have the aspect of its
         page. With ``hold`` it is painted once, and again only after :meth:`settle`.
         The graph stays out of ``corner`` (points), and leaves the room ``least`` in a plot
-        that gives up the shares ``taken`` of the page (:mod:`curvis.charts.line_up`)."""
+        that gives up the shares ``taken`` of the page (:mod:`curvis.charts.line_up`). With an
+        ``area`` only that part of it is painted, so that a very large graph does not take much
+        memory."""
         chart = self.chart
         if chart.size() != size:
             chart.forget()  # drawn once, at its new size
@@ -74,6 +83,7 @@ class GraphImage(QObject):
         if not chart.isVisible():
             chart.show()
         chart.render_chart(spec, data, corner, least, taken)
+        self.area = area
         self._rounds = 0
         self._held = hold
         self._timer.stop()
@@ -84,6 +94,13 @@ class GraphImage(QObject):
         self.chart.make_room(least)
         self._rounds = 0
         self._held = False
+        self._paint()
+
+    def move(self, area: QRect) -> None:
+        """Paint another part of the graph drawn last."""
+        self.area = area
+        self._rounds = 0
+        self._timer.stop()
         self._paint()
 
     def settle(self) -> None:
@@ -113,28 +130,39 @@ class GraphImage(QObject):
         spec = self.chart.spec
         if spec is None or view.width() <= 0 or view.height() <= 0:
             return
+        if self.area is not None:
+            self.chart.measure_axes()  # they may be outside it
         # Not premultiplied: text without coloured fringes, as in chart_view.render_page.
-        image = QImage(view.size(), QImage.Format.Format_ARGB32)
+        area = self.area if self.area is not None else view.rect()
+        image = QImage(area.size(), QImage.Format.Format_ARGB32)
         image.fill(QColor(spec.palette.page))
         painter = QPainter(image)
-        view.render(painter)
+        view.render(painter, QRectF(image.rect()), area)
         painter.end()
         self._rounds += 1
         self._moved = False
-        frame = self.chart.page_frame()
-        if frame is not None:
-            (width, height), plot = frame.page, frame.plot
-            self.plot = Box(
-                plot.left / width, plot.top / height, plot.right / width, plot.bottom / height
-            )
-        if image != self.image:
+        self.plot = self._plot_now() or self.plot
+        before, self._painted = self._painted, self.area
+        if self.area is None:
+            self.whole = None
+        elif before is None:
+            self.whole = self.image
+        if image != self.image or self.area != before:
             self.image = image
             self.drawn.emit()
         if not self._held:
             self._timer.start()
 
+    def _plot_now(self) -> Box | None:
+        frame = self.chart.page_frame()
+        if frame is None:
+            return None
+        (width, height), plot = frame.page, frame.plot
+        return Box(plot.left / width, plot.top / height, plot.right / width, plot.bottom / height)
+
     def _next_round(self) -> None:
-        if self._moved and self._rounds < MAX_ROUNDS:
+        # The scene can tell later that it changed: the plot is compared too.
+        if (self._moved or self._plot_now() != self.plot) and self._rounds < MAX_ROUNDS:
             self._paint()
         else:
             self._rounds = 0

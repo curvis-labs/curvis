@@ -29,7 +29,7 @@ While a column has no values, analyses do not tick it and new graphs leave it ou
 - Pressing Tab in the last column, in a cell or in its header, adds a Y column and moves
   into it.
 - A paste that runs past the last column adds Y columns for the rest of it.
-- **Delete column** (Ctrl+-) removes the selected columns.
+- **Delete column** (Ctrl+- while the table is active) removes the selected columns.
 
 Type values straight into the cells, or paste a block from a spreadsheet with Ctrl+V.
 **Edit › Clear cells** (Delete) empties the selected cells. Right-click a column header for

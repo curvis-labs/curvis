@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QShowEvent
 from PySide6.QtWidgets import QMenu, QSplitter, QVBoxLayout, QWidget
 
@@ -41,6 +41,7 @@ from curvis.core import (
 from curvis.ui.annotation_tools import PLACE_HINTS, AnnotationTools
 from curvis.ui.annotations_page import annotation_label
 from curvis.ui.layout_panel import ALIGN_IDS, DISTRIBUTE_IDS, LayoutPanel
+from curvis.ui.page_zoom import PageZoom
 from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
@@ -160,14 +161,15 @@ class LayoutPage(AnnotationTools, QWidget):
         self._actions: Mapping[str, QAction] = {}
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setChildrenCollapsible(False)
-        self.view = LayoutView(
-            self.source, self._new_size, self.splitter, pictures=self.image_pictures()
-        )
+        self.view = LayoutView(self.source, self._new_size, pictures=self.image_pictures())
+        self.zoom = PageZoom(self.view, self.splitter)
+        self.view.reached.connect(self.zoom.reveal)
+        self.zoom.zoomed.connect(self._follow_text)
         self.annotations = self.view.annotations
         self.text_editor = None
         self.panel = LayoutPanel(document, self.source, self.splitter, self.image_pictures())
         self.panel.setMinimumWidth(250)
-        self.splitter.addWidget(self.view)
+        self.splitter.addWidget(self.zoom)
         self.splitter.addWidget(self.panel)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
@@ -210,6 +212,10 @@ class LayoutPage(AnnotationTools, QWidget):
         super().showEvent(event)
         self.shown.emit()
 
+    def _reveal_field(self, field: QWidget) -> None:
+        """Scroll to a field that was opened over the page."""
+        self.zoom.reveal(QRectF(field.geometry()))
+
     def image_pictures(self) -> ImagePictures:
         """What draws the images of the project for one widget."""
         return ImagePictures(self.find_image, self.scheduler, self)
@@ -231,6 +237,8 @@ class LayoutPage(AnnotationTools, QWidget):
     def show_layout(self, layout_id: str | None) -> None:
         self._layout_id = layout_id
         self.refresh()
+        if layout_id is not None:
+            self.zoom.show_page(layout_id)
         if layout_id is None and self.document.images:
             from curvis.io.images import forget
 
