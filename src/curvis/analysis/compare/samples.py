@@ -21,6 +21,15 @@ def present(values: npt.ArrayLike) -> FloatArray:
     return array[~np.isnan(array)]
 
 
+def complete_mask(*groups: npt.ArrayLike) -> npt.NDArray[np.bool_]:
+    """Which rows have a value in every one of ``groups`` (of one length, matched value by
+    value): the pairs of the paired tests, and of before-after graphs."""
+    arrays = [np.asarray(g, dtype=np.float64).ravel() for g in groups]
+    if len({len(a) for a in arrays}) != 1:
+        raise ValueError("matched groups need the same number of values")
+    return np.asarray(~np.isnan(np.stack(arrays)).any(axis=0), dtype=np.bool_)
+
+
 def mean(x: FloatArray) -> float:
     """The mean of ``x`` (NaN if empty), refined with a second pass."""
     n = len(x)

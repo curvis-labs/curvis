@@ -34,7 +34,7 @@ from functools import lru_cache
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.compare.samples import FloatArray
+from curvis.analysis.compare.samples import FloatArray, complete_mask
 
 EXACT_LIMIT = 50
 """The exact P value is used when fewer differences than this are ranked."""
@@ -85,7 +85,7 @@ def differences(a: npt.ArrayLike, b: npt.ArrayLike) -> FloatArray:
     y = np.asarray(b, dtype=np.float64).ravel()
     if len(x) != len(y):
         raise ValueError("both groups need the same number of values")
-    keep = ~np.isnan(x) & ~np.isnan(y)
+    keep = complete_mask(x, y)
     return np.asarray(y[keep] - x[keep], dtype=np.float64)
 
 

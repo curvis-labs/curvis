@@ -103,11 +103,23 @@ def describe_category(category: CategoryData, variant: ChartVariant) -> str:
             f"Q1: {computed(b.q1)}",
             f"Minimum: {typed(b.min)}",
         ]
+    elif category.matched > 1:
+        # Before-after: of the rows that every series of the cluster has.
+        lines.append(
+            f"Median: {computed(category.center)}"
+            if category.error_bars.around_median
+            else f"Mean: {computed(category.mean)}"
+        )
+        lines += _error_lines(category.error_bars, category.error, category.low, category.high)
+        lines.append(f"Complete {'pairs' if category.matched == 2 else 'rows'}: {category.n}")
+        return "\n".join(lines)
     else:
         if category.error_bars.around_median:
             lines.append(f"Median: {computed(category.center)}")
         else:
             lines.append(f"Mean: {computed(category.mean)}")
+        if category.part is not None and not math.isnan(category.part.share):
+            lines.append(f"Share: {computed(category.part.share)}%")
         lines += _error_lines(category.error_bars, category.error, category.low, category.high)
     lines.append(f"n: {category.n}")
     return "\n".join(lines)
@@ -122,18 +134,23 @@ def _span(curve: SurvivalCurveData, index: int, time_name: str) -> str:
     return f"{time_name}: {typed(start)}"
 
 
+def _share(curve: SurvivalCurveData, value: float) -> str:
+    """A survival of ``curve`` as the graph shows it: from 0 to 1, or a percentage."""
+    return f"{computed(100 * value)}%" if curve.percent else computed(value)
+
+
 def describe_step(curve: SurvivalCurveData, index: int, time_name: str = "Time") -> str:
     """The tooltip of a step of a survival curve: ``index`` is the time it starts at
     (an index into ``curve.km.time``), or -1 for the start of the curve (survival 1)."""
     km = curve.km
     lines = [curve.name, _span(curve, index, time_name)]
     if index < 0:
-        lines += ["Survival: 1", f"At risk: {km.n}"]
+        lines += [f"Survival: {'100%' if curve.percent else '1'}", f"At risk: {km.n}"]
         return "\n".join(lines)
-    lines.append(f"Survival: {computed(float(km.survival[index]))}")
+    lines.append(f"Survival: {_share(curve, float(km.survival[index]))}")
     low, high = float(km.lower[index]), float(km.upper[index])
     if not (math.isnan(low) or math.isnan(high)):
-        lines.append(f"95% CI: {computed(low)} to {computed(high)}")
+        lines.append(f"95% CI: {_share(curve, low)} to {_share(curve, high)}")
     lines.append(
         f"At risk: {int(km.n_risk[index])}, events: {int(km.n_event[index])}, "
         f"censored: {int(km.n_censor[index])}"
@@ -150,7 +167,7 @@ def describe_censored(curve: SurvivalCurveData, index: int, time_name: str = "Ti
         [
             f"{curve.name} · {count} censored {subjects}",
             f"{time_name}: {typed(float(km.time[index]))}",
-            f"Survival: {computed(float(km.survival[index]))}",
+            f"Survival: {_share(curve, float(km.survival[index]))}",
             f"At risk: {int(km.n_risk[index])}",
         ]
     )
@@ -172,6 +189,11 @@ def describe_bin(histogram: HistogramData, source: str, index: int) -> str:
     lines = [names.get(source, "")] if names.get(source) else []
     lines.append(f"Bin: {opening}{computed(low)}, {computed(high)}]")
     lines.append(f"Count: {int(counts[index])}")
+    if histogram.percent or histogram.cumulative:
+        heights = {s: h for (s, _c), h in zip(histogram.counts, histogram.heights, strict=True)}
+        height = float(heights[source][index])
+        shown = f"{computed(height)}%" if histogram.percent else str(int(height))
+        lines.append(f"{'Cumulative' if histogram.cumulative else 'Percent'}: {shown}")
     return "\n".join(lines)
 
 

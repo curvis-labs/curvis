@@ -84,6 +84,19 @@ REFERENCES: dict[str, Reference] = {
         "graphics::hist, grDevices::nclass.Sturges",
         "Describe",
     ),
+    "relative_histogram": Reference(
+        "Histograms in percent and cumulative", "graphics::hist, base::cumsum", "Describe"
+    ),
+    "stacked_bar": Reference(
+        "Stacked bar graphs (parts, shares and error bars)",
+        "base::mean, base::prop.table, stats::sd, stats::qt",
+        "Describe",
+    ),
+    "before_after": Reference(
+        "Before-after graphs (complete rows, their means and error bars)",
+        "stats::complete.cases, base::mean, stats::sd, stats::qt",
+        "Describe",
+    ),
     "violin_density": Reference(
         "Violin plot kernel density", "stats::density, stats::bw.nrd0 (exact sum)", "Describe"
     ),

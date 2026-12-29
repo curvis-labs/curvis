@@ -96,12 +96,13 @@ class GraphBench:
         band: bool = False,
         fill: bool = False,
         values: bool = False,
+        **changes: bool,
     ) -> None:
         self.doc = Document()
         self.table = big_table()
         self.doc.execute(AddTable(self.table))
         spec: ChartSpec = default_spec(self.table, family)
-        spec = replace(spec, variant=variant)
+        spec = replace(spec, variant=variant, **changes)  # type: ignore[arg-type]
         if band:
             spec = replace(
                 spec,
@@ -197,8 +198,9 @@ def run_redraw(
     band: bool = False,
     fill: bool = False,
     values: bool = False,
+    **changes: bool,
 ) -> None:
-    bench = GraphBench(scheduler, family, variant, band, fill, values)
+    bench = GraphBench(scheduler, family, variant, band, fill, values, **changes)
     try:
         benchmark.pedantic(bench.edit_and_redraw, rounds=30, warmup_rounds=3)
         chart = bench.panel.chart
@@ -228,6 +230,11 @@ def test_xy_fill_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) ->
 def test_xy_calculated_values_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
     """XY as above, with a text and a line that follow calculated values (step 10.4b)."""
     run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, values=True)
+
+
+def test_xy_replicates_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """XY as above, with a symbol for each of the 12,000 values (step 11.2c)."""
+    run_redraw(benchmark, scheduler, ChartFamily.XY, ChartVariant.SCATTER, replicate_points=True)
 
 
 def test_bar_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:

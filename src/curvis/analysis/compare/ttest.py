@@ -16,7 +16,7 @@ from enum import StrEnum
 import numpy as np
 import numpy.typing as npt
 
-from curvis.analysis.compare.samples import Sample, sample
+from curvis.analysis.compare.samples import Sample, complete_mask, sample
 
 CONFIDENCE = 0.95
 _CONSTANT = 10 * np.finfo(np.float64).eps
@@ -70,7 +70,7 @@ def t_test(a: npt.ArrayLike, b: npt.ArrayLike, kind: TTestKind) -> TTestStats:
     if kind is TTestKind.PAIRED:
         if len(xa) != len(xb):
             raise ValueError("a paired t test needs groups of the same length")
-        keep = ~np.isnan(xa) & ~np.isnan(xb)
+        keep = complete_mask(xa, xb)
         xa, xb = xa[keep], xb[keep]
     sa, sb = sample(xa), sample(xb)
     nan = math.nan
