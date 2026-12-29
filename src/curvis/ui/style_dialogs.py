@@ -408,6 +408,7 @@ class EditStyleDialog(FormatDialog):
             self.grouping,
             self.show_points,
             self.violin_trim,
+            *self.values.widgets,
             self.bins_label,
             self.bin_width_label,
             self.axis_title_field,

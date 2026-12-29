@@ -52,6 +52,7 @@ from curvis.ui.toolbar_icons import PaletteIconEngine
 PICTURE = QSize(64, 38)
 TILE_WIDTH = 89
 TILE_GAP = 6
+TILES_PER_ROW = 5
 TILE_PADDING = 5
 SEARCH_FROM = 7
 """The list of series has a search field from this many on."""
@@ -213,17 +214,17 @@ class TypeGrid(QWidget):
         heading.addWidget(title)
         heading.addWidget(reason, 1)
         section.addLayout(heading)
-        tiles = QHBoxLayout()
+        tiles = QGridLayout()
         tiles.setSpacing(TILE_GAP)
-        for kind in kinds:
+        for i, kind in enumerate(kinds):
             tile = TypeTile(kind, self)
             tile.setAccessibleName(f"{name}: {kind.label}")
             tile.installEventFilter(self)
             self.tiles[kind] = tile
             self._group.addButton(tile)
-            tiles.addWidget(tile)
+            tiles.addWidget(tile, *divmod(i, TILES_PER_ROW))
         if stretch:
-            tiles.addStretch(1)
+            tiles.setColumnStretch(TILES_PER_ROW, 1)
         section.addLayout(tiles)
         return section
 

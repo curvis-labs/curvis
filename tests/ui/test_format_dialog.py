@@ -52,7 +52,7 @@ from curvis.ui.format_dialog import (
 )
 from curvis.ui.main_window import MainWindow
 from curvis.ui.toolbars import GRAPH_BUTTONS
-from tests.ui.dialog_samples import Context, graph_document
+from tests.ui.dialog_samples import Context, _format_variant, graph_document
 from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.ui.test_toolbars import native
@@ -1810,3 +1810,48 @@ def test_a_line_at_y_can_follow_the_right_axis(qtbot: QtBot, context: Context) -
     assert moved is not None and moved.axis is YAxis.RIGHT and moved.y != line.y
     item = page.list.currentItem()
     assert item is not None and item.text().startswith("Line: right Y = ")
+
+
+# --- stacked bars, before-after and the options for what values show --------------------------
+
+
+def _open_two_way(qtbot: QtBot, context: Context, variant: ChartVariant) -> FormatDialog:
+    dialog = _format_variant(variant.value)(context)
+    assert isinstance(dialog, FormatDialog)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitUntil(dialog.preview_ready, timeout=5000)
+    return dialog
+
+
+@pytest.mark.parametrize("variant", ["bar", "horizontal_bar", "stacked_bar"])
+def test_every_bar_graph_offers_individual_values(
+    qtbot: QtBot, context: Context, variant: str
+) -> None:
+    dialog = _open_two_way(qtbot, context, ChartVariant(variant))
+    assert dialog.show_points.isVisible()
+    dialog.show_points.click()
+    assert dialog.spec.show_points
+
+
+def test_the_axis_and_the_series_follow_show_as(qtbot: QtBot, context: Context) -> None:
+    dialog = _open_two_way(qtbot, context, ChartVariant.STACKED_BAR)
+    dialog.values.show_as.setCurrentIndex(1)
+    dialog.values.show_as.activated.emit(1)
+    assert dialog.spec.stacked_percent
+    dialog.set_section(AXES)
+    dialog.axes_list.setCurrentRow(1)
+    assert dialog.spec.y_axis.title == "Percent of total"
+    assert dialog.axis_title.toPlainText() == "Percent of total"
+    dialog.set_section(SERIES)
+    assert not dialog.error_bars.isEnabled()
+
+
+def test_before_after_lines_can_be_formatted(qtbot: QtBot, context: Context) -> None:
+    dialog = _open_two_way(qtbot, context, ChartVariant.BEFORE_AFTER)
+    dialog.set_section(SERIES)
+    assert dialog.line_style.isEnabled() and not dialog.error_bars.isEnabled()
+    dialog.set_section(GRAPH)
+    dialog.values.show_mean.click()
+    dialog.set_section(SERIES)
+    assert dialog.spec.show_mean and dialog.error_bars.isEnabled()

@@ -14,6 +14,12 @@ or earlier.
   one that suits the table. Choose the series, error bars, clusters and individual values there
   too. **Change graph type** opens the same window for the graph shown.
 - **Line only** graphs: a line without symbols, with its error bars as a shaded band.
+- **Stacked bar** graphs for tables with categories, as values or as 100%, with error bars and
+  individual values.
+- **Before-after** graphs: paired values joined by lines, matched as the paired t-test and the
+  Wilcoxon signed-rank test match them, with the mean if you like.
+- **More options for graphs:** every replicate as its own symbol on XY graphs, column scatter in
+  clusters, histograms in percent or cumulative, and survival in percent.
 - **Repeat an experiment without setting it up again.** **Duplicate table** copies a table with
   its calculated columns, analyses and graphs, and **Duplicate table without data** does so with
   empty columns. **Apply to another table…** puts them on a table you already have, after showing
@@ -33,6 +39,7 @@ or earlier.
 
 ### Fixed
 
+- The dashed lines of violins are as long in exports as on screen.
 - Exported graphs and layouts can be read by the others who use a shared folder (macOS and
   Linux); only you could open them.
 - The line style **None** now removes the line on line graphs and interaction graphs, where

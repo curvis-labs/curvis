@@ -20,6 +20,7 @@ from enum import StrEnum
 from curvis.analysis.base import Analysis
 from curvis.charts.builder import (
     NEEDS_TWO_WAY,
+    arrangement_problem,
     default_series,
     default_series_of,
     default_spec,
@@ -27,6 +28,7 @@ from curvis.charts.builder import (
     family_problem,
     graph_series_names,
     is_fit,
+    matching_problem,
     residual_spec,
     selected_pairs,
     selected_series,
@@ -34,14 +36,17 @@ from curvis.charts.builder import (
     two_way_analyses,
     variant_problem,
     with_grouping,
+    with_value_options,
     with_values,
     with_variant,
 )
+from curvis.charts.data import draws_replicates
 from curvis.charts.spec import (
     GROUPABLE_VARIANTS,
     POINT_VARIANTS,
     POINTS_VARIANTS,
     SYMBOL_CYCLE,
+    VALUE_OPTIONS,
     ChartFamily,
     ChartSpec,
     ChartVariant,
@@ -71,7 +76,9 @@ class PlotType(StrEnum):
     LINE_ONLY = "line_only"
     BAR = "bar"
     HORIZONTAL_BAR = "horizontal_bar"
+    STACKED_BAR = "stacked_bar"
     COLUMN_SCATTER = "column_scatter"
+    BEFORE_AFTER = "before_after"
     BOX = "box"
     VIOLIN = "violin"
     HISTOGRAM = "histogram"
@@ -107,7 +114,9 @@ _ABOUT = {
     PlotType.LINE_ONLY: "Only the line, for dense data. Error bars become a shaded band.",
     PlotType.BAR: "A bar for each group, up to its mean.",
     PlotType.HORIZONTAL_BAR: "Bars on their side, which leaves room for long names.",
+    PlotType.STACKED_BAR: "The means of a cluster on top of each other, or as 100%.",
     PlotType.COLUMN_SCATTER: "Every value as a symbol, with the mean and error bars.",
+    PlotType.BEFORE_AFTER: "Paired values (same row), joined by lines.",
     PlotType.BOX: "Median, quartiles and range of each group.",
     PlotType.VIOLIN: "The shape of the distribution of each group.",
     PlotType.HISTOGRAM: "How many values fall in each range.",
@@ -124,7 +133,9 @@ SECTIONS: tuple[tuple[str, tuple[PlotType, ...]], ...] = (
         (
             PlotType.BAR,
             PlotType.HORIZONTAL_BAR,
+            PlotType.STACKED_BAR,
             PlotType.COLUMN_SCATTER,
+            PlotType.BEFORE_AFTER,
             PlotType.BOX,
             PlotType.VIOLIN,
         ),
@@ -148,6 +159,8 @@ SPREADS = (
     ErrorBars.RANGE,
     ErrorBars.IQR,
 )
+STACKED_SPREADS = (ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM, ErrorBars.CI95)
+"""The parts of a stacked bar are means, so it has the error bars of a mean."""
 
 
 def plot_type(spec: ChartSpec) -> PlotType:
@@ -180,7 +193,8 @@ def type_problem(
         return variant_problem(table, kind.variant, current)
     if kind is PlotType.RESIDUALS:
         return None if fits_of(table, analyses) else NEEDS_FIT
-    return family_problem(table, kind.variant.family, analyses)
+    problem = family_problem(table, kind.variant.family, analyses)
+    return problem or arrangement_problem(table, kind.variant)
 
 
 def fits_of(table: Table, analyses: Sequence[Analysis]) -> list[Analysis]:
@@ -246,9 +260,13 @@ def error_choices(spec: ChartSpec, table: Table) -> tuple[ErrorBars, ...] | None
         return (ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM)
     if spec.variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.COLUMN_SCATTER):
         return SPREADS
+    if spec.variant is ChartVariant.STACKED_BAR:
+        return None if spec.stacked_percent else STACKED_SPREADS
+    if spec.variant is ChartVariant.BEFORE_AFTER:
+        return SPREADS if spec.show_mean else None
     if spec.variant not in POINT_VARIANTS:
         return None
-    if any(_has_replicates(s, table) for s in spec.series):
+    if any(_shows_spread(s, spec, table) for s in spec.series):
         return SPREADS
     if any(_error_column(s, table) for s in spec.series):
         return (ErrorBars.NONE, ErrorBars.ERROR_COLUMN)
@@ -260,7 +278,7 @@ def error_bars_of(spec: ChartSpec, table: Table) -> ErrorBars | None:
     the series with replicates decide; the others have an Error column or nothing."""
     chosen = spec.series
     if spec.variant in POINT_VARIANTS:
-        replicated = tuple(s for s in chosen if _has_replicates(s, table))
+        replicated = tuple(s for s in chosen if _shows_spread(s, spec, table))
         chosen = replicated or tuple(s for s in chosen if _error_column(s, table))
     kinds = {s.error_bars for s in chosen}
     return kinds.pop() if len(kinds) == 1 else None
@@ -271,7 +289,13 @@ def with_error_bars(spec: ChartSpec, bars: ErrorBars, table: Table) -> ChartSpec
     without replicates shows its Error column, if it has one, unless ``bars`` is None."""
     styled = []
     for s in spec.series:
-        if spec.variant not in POINT_VARIANTS or _has_replicates(s, table):
+        if (
+            spec.variant in POINT_VARIANTS
+            and draws_replicates(spec, s)
+            and _has_replicates(s, table)
+        ):
+            pass  # no error bars while its replicates are drawn; it keeps its own
+        elif spec.variant not in POINT_VARIANTS or _has_replicates(s, table):
             s = replace(s, error_bars=bars, error_column=None)
         elif column := _error_column(s, table):
             shown = ErrorBars.NONE if bars is ErrorBars.NONE else ErrorBars.ERROR_COLUMN
@@ -282,6 +306,32 @@ def with_error_bars(spec: ChartSpec, bars: ErrorBars, table: Table) -> ChartSpec
 
 def _has_replicates(style: SeriesSpec, table: Table) -> bool:
     return any(g.id == style.source for g in table.replicate_groups)
+
+
+def _shows_spread(style: SeriesSpec, spec: ChartSpec, table: Table) -> bool:
+    """Whether the XY series ``style`` can have error bars of its replicates."""
+    return _has_replicates(style, table) and not draws_replicates(spec, style)
+
+
+def has_option(spec: ChartSpec, name: str, table: Table) -> bool:
+    """Whether the option ``name`` (of :data:`~curvis.charts.spec.VALUE_OPTIONS`) changes
+    what a graph like ``spec`` shows."""
+    if name == "replicate_points":
+        return (
+            spec.variant in POINT_VARIANTS
+            and plot_type(spec) is not PlotType.LINE_ONLY
+            and any(_has_replicates(s, table) for s in spec.series)
+        )
+    return spec.variant is _OPTION_VARIANTS[name]
+
+
+_OPTION_VARIANTS = {
+    "histogram_percent": ChartVariant.HISTOGRAM,
+    "cumulative": ChartVariant.HISTOGRAM,
+    "stacked_percent": ChartVariant.STACKED_BAR,
+    "show_mean": ChartVariant.BEFORE_AFTER,
+    "survival_percent": ChartVariant.KAPLAN_MEIER,
+}
 
 
 def _error_column(style: SeriesSpec, table: Table) -> str | None:
@@ -314,6 +364,12 @@ class Choice:
     show_points: bool | None = None
     grouping: Grouping | None = None
     show_bands: bool | None = None
+    replicate_points: bool | None = None
+    show_mean: bool | None = None
+    stacked_percent: bool | None = None
+    histogram_percent: bool | None = None
+    cumulative: bool | None = None
+    survival_percent: bool | None = None
 
 
 class Plotter:
@@ -432,10 +488,21 @@ class Plotter:
                 spec = self._with_analysis(spec, choice)
         if plot_type(spec) is not choice.kind:
             spec = with_plot_type(spec, choice.kind, self.table)
-        return self._with_options(spec, choice)
+        spec = self._with_options(spec, choice)
+        problem = matching_problem(spec, self.table)
+        if problem is not None and spec != self.current:
+            raise ValueError(f"{problem}.")
+        return spec
 
     def _with_options(self, spec: ChartSpec, choice: Choice) -> ChartSpec:
         table = self.table
+        chosen = {name: getattr(choice, name) for name in VALUE_OPTIONS}
+        options = {
+            name: on
+            for name, on in chosen.items()
+            if on is not None and has_option(spec, name, table)
+        }
+        spec = with_value_options(spec, table, **options)
         bars = choice.error_bars
         if bars is not None and bars in (error_choices(spec, table) or ()):
             spec = with_error_bars(spec, bars, table)
@@ -445,6 +512,7 @@ class Plotter:
             choice.grouping is not None
             and spec.variant in GROUPABLE_VARIANTS
             and choice.grouping is not spec.grouping
+            and not (choice.grouping is Grouping.NONE and spec.variant is ChartVariant.STACKED_BAR)
             and can_cluster(spec, table)
         ):
             spec = with_grouping(spec, choice.grouping, table)
@@ -523,7 +591,8 @@ class Plotter:
         if not spec.series:
             return new
         first = spec.series[0]
-        if shown in XY_TYPES or spec.family is ChartFamily.INTERACTION:
+        lines = shown in XY_TYPES or shown is PlotType.BEFORE_AFTER
+        if lines or spec.family is ChartFamily.INTERACTION:
             new = replace(new, line_style=first.line_style, line_width=first.line_width)
         if shown is PlotType.LINE_ONLY:
             new = replace(new, symbol=Symbol.NONE)

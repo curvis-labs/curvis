@@ -613,7 +613,10 @@ def occupancy(
             style = styles[series.source]
             if not style.visible:
                 continue
-            found.points(series.px, series.py)
+            if series.dots_x is not None and series.dots_y is not None:
+                found.points(series.dots_x, series.dots_y)
+            else:
+                found.points(series.px, series.py)
             biggest = max(biggest, style.size)
             if style.line_style is not LineStyle.NONE:
                 found.polyline(series.px, series.py)

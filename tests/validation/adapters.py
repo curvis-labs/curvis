@@ -997,6 +997,135 @@ def error_bars(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     return result
 
 
+def _groups_table(groups: list[Any], category: bool = False) -> Any:
+    """A table with one Y column per group, all in one category group for ``category``."""
+    import numpy as np
+
+    from curvis.data import CategoryGroup, Column, ColumnRole, Table
+
+    longest = max(len(g) for g in groups)
+    cells = []
+    whole = CategoryGroup("All")
+    for i, g in enumerate(groups):
+        values = np.full(longest, np.nan)
+        values[: len(g)] = g
+        extra = {"category_id": whole.id} if category else {}
+        cells.append(Column.new(f"G{i + 1}", ColumnRole.Y, values, **extra))
+    return Table("T", cells, category_groups=[whole] if category else [])
+
+
+@adapter("stacked_bar")
+def stacked_bar(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/graph_shares.R: one stacked bar, through the plot data."""
+    from dataclasses import replace
+
+    import numpy as np
+
+    from curvis.charts.builder import default_series, default_spec, with_value_options, with_variant
+    from curvis.charts.data import ChartData, compute, gather
+    from curvis.charts.spec import ChartFamily, ChartVariant, ErrorBars, Grouping
+
+    table = _groups_table(inputs["parts"], category=True)
+    bar = replace(default_spec(table, ChartFamily.BAR), grouping=Grouping.BY_CATEGORY)
+    bar = replace(bar, series=default_series(table))  # also a part without values
+    stacked = replace(with_variant(bar, ChartVariant.STACKED_BAR, table), show_points=True)
+
+    def run(kind: ErrorBars, percent: bool = False) -> ChartData:
+        series = tuple(replace(s, error_bars=kind) for s in stacked.series)
+        spec = replace(stacked, series=series)
+        return compute(gather(table, with_value_options(spec, table, stacked_percent=percent), {}))
+
+    def ends(data: ChartData, name: str) -> list[float]:
+        return [np.nan if c.part is None else getattr(c.part, name) for c in data.categories]
+
+    def points(data: ChartData) -> npt.NDArray[np.float64]:
+        # A part that is not drawn has no symbols: NaN for each of its values.
+        return np.concatenate(
+            [np.full(c.n, np.nan) if c.part is None else c.values for c in data.categories]
+        )
+
+    sd, share = run(ErrorBars.SD), run(ErrorBars.SD, percent=True)
+    return {
+        "n": [c.n for c in sd.categories],
+        "start": ends(sd, "start"),
+        "end": ends(sd, "end"),
+        "sd_end": ends(sd, "error_end"),
+        "sem_end": ends(run(ErrorBars.SEM), "error_end"),
+        "ci_end": ends(run(ErrorBars.CI95), "error_end"),
+        "points": points(sd),
+        "share_start": ends(share, "start"),
+        "share_end": ends(share, "end"),
+        "share_points": points(share),
+    }
+
+
+@adapter("relative_histogram")
+def relative_histogram(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/graph_shares.R: what a histogram draws, through the plot data."""
+    from dataclasses import replace
+
+    from curvis.charts.builder import default_spec, with_value_options, with_variant
+    from curvis.charts.data import compute, gather
+    from curvis.charts.spec import BinMode, ChartFamily, ChartVariant, HistogramBins
+
+    table = _groups_table(inputs["groups"])
+    spec = with_variant(default_spec(table, ChartFamily.BAR), ChartVariant.HISTOGRAM, table)
+    bins = HistogramBins(BinMode.WIDTH, width=float(inputs["width"]), start=float(inputs["start"]))
+    spec = replace(spec, bins=bins)
+
+    def heights(percent: bool, cumulative: bool) -> Any:
+        shown = with_value_options(spec, table, histogram_percent=percent, cumulative=cumulative)
+        found = compute(gather(table, shown, {})).histogram
+        assert found is not None
+        return found.heights
+
+    return {
+        "count": heights(False, False),
+        "percent": heights(True, False),
+        "cumulative_count": heights(False, True),
+        "cumulative_percent": heights(True, True),
+    }
+
+
+@adapter("before_after")
+def before_after(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/graph_shares.R: the pairs and the means of a before-after graph,
+    through the plot data and the lines it draws."""
+    from dataclasses import replace
+
+    from curvis.charts.axes import axes_layout
+    from curvis.charts.builder import default_spec, with_value_options, with_variant
+    from curvis.charts.data import compute, gather
+    from curvis.charts.marks import bar_marks
+    from curvis.charts.spec import ChartFamily, ChartVariant, ErrorBars
+
+    table = _groups_table(inputs["groups"])
+    spec = with_variant(default_spec(table, ChartFamily.BAR), ChartVariant.BEFORE_AFTER, table)
+
+    def run(kind: ErrorBars) -> Any:
+        series = tuple(replace(s, error_bars=kind) for s in spec.series)
+        return compute(gather(table, replace(spec, series=series), {})).categories
+
+    drawn = bar_marks(spec, data := compute(gather(table, spec, {})), axes_layout(spec, data))
+    joined = [0] * (len(inputs["groups"]) - 1)
+    for lines in drawn.lines:
+        for (x0, _y0), _end in lines.segments:
+            joined[round(x0)] += 1
+    # The means drawn are the ones the tooltip shows.
+    shown = with_value_options(spec, table, show_mean=True)
+    means = [c.plot_mean for c in compute(gather(table, shown, {})).categories]
+    ci = run(ErrorBars.CI95)
+    return {
+        "n_complete": data.categories[0].n,
+        "joined": joined,
+        "mean": means,
+        "sd": [c.error for c in run(ErrorBars.SD)],
+        "sem": [c.error for c in run(ErrorBars.SEM)],
+        "ci_low": [c.low for c in ci],
+        "ci_high": [c.high for c in ci],
+    }
+
+
 # --- area under the curve ---------------------------------------------------------------
 
 

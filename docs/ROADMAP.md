@@ -577,11 +577,16 @@ Added Dec 28, 2026. *Plot* offers four chart families, and the other graph types
 - Every replicate as its own point on XY graphs; column scatter grouped by category; histograms in percent or cumulative; survival in percent.
 
 **Done when**
-- [ ] Each of them draws and exports the same in both renderers (image-diff test), also on layouts and with Match style.
-- [ ] Before-after joins the same pairs as the paired tests use, and a value without a partner is reported.
+- [x] Each of them draws and exports the same in both renderers (image-diff test), also on layouts and with Match style.
+- [x] Before-after joins the same pairs as the paired tests use, and a value without a partner is reported.
 
-**Decisions to confirm**
-- What a stacked bar does with negative values, and which error bars it shows.
+**Decided (Dec 29, 2026)**
+- Negative means stack down from 0. As 100%, a bar with a negative mean is not drawn, and a note names it.
+- Each part of a stacked bar shows its own SD, SEM or 95% CI at its outer end, pointing away from 0. As 100% there are no error bars.
+- Every bar graph, stacked bars too, can show the individual values. On a stacked bar they are measured from where their part starts.
+- A stacked bar needs category groups. Stacked horizontal bars are left out.
+- The mean of a before-after graph uses complete rows only, as the paired tests do.
+- Projects are saved in format 39.
 
 ### Step 11.2d — Zoom
 

@@ -67,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 38
+SCHEMA_VERSION = 39
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -650,6 +650,19 @@ def _line_style_none(data: dict[str, Any]) -> dict[str, Any]:
         for s in series if isinstance(series, list) else []:
             if isinstance(s, dict) and s.get("line_style") == "none":
                 s["line_style"] = "solid"
+    return data
+
+
+@register_migration(38)
+def _column_scatter_clusters(data: dict[str, Any]) -> dict[str, Any]:
+    """From format 39, a column scatter can be clustered. One that was a clustered bar graph
+    before kept those clusters without drawing them, so they are cleared: it looks as it
+    did. The options that format 39 adds are off without a key."""
+    document = data.get("document")
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for graph in graphs if isinstance(graphs, list) else []:
+        if isinstance(graph, dict) and graph.get("variant") == "column_scatter":
+            graph["grouping"] = "none"
     return data
 
 

@@ -1009,6 +1009,8 @@ class _XYParts:
     """Per series: the item that fills its error band, or None when it draws bars."""
     fills: list[Any] = field(default_factory=list)
     """Per series: the items that fill above and below its baseline, or None."""
+    dots: list[Any] = field(default_factory=list)
+    """Per series: the symbols of its replicates, or None when its points are the symbols."""
 
 
 _QT_DASHES = {LineStyle.DASH: [4.0, 2.0], LineStyle.DOT: [1.0, 2.0]}
@@ -1434,7 +1436,8 @@ class ChartView(QWidget):
             if item.opts["symbol"] is not None:
                 # From the edge of a symbol larger than the reach
                 edge = max(0.0, self._px(style.size) / 2 - HOVER_RADIUS_PX)
-                symbols.append((_nearest(np.hypot(x, y) - edge), series.source))
+                at = (x, y) if series.dots_x is None else reach(series.dots_x, series.dots_y)
+                symbols.append((_nearest(np.hypot(*at) - edge), series.source))
             if item.opts["pen"] is not None:
                 lines.append((_nearest(_segment_distances(x, y)), series.source))
             if not shows_band(self.spec, style):
@@ -1930,6 +1933,19 @@ class ChartView(QWidget):
                 CrispErrorBars(pen=pg.mkPen(QColor(ink), width=1)),
             )
             plot.addItem(item)
+            dots = None
+            if series.dots_x is not None:
+                # The points item keeps its symbol for the legend sample, unseen.
+                item.scatter.setOpacity(0.0)
+                color = QColor(style.color)
+                dots = pg.ScatterPlotItem(
+                    symbol=_SYMBOLS[style.symbol],
+                    size=self._px(style.size),
+                    brush=color,
+                    pen=pg.mkPen(color),
+                )
+                plot.addItem(dots)
+            parts.dots.append(dots)
             band = None
             if shows_band(spec, style):
                 fill_color, opacity = xy_band_look(style)
@@ -2022,6 +2038,10 @@ class ChartView(QWidget):
                 # curve again when the view changes.
                 item.curve.setOpacity(0.0)
             item.setVisible(shown)
+            dots = parts.dots[i]
+            if dots is not None:
+                dots.setData(series.dots_x, series.dots_y)
+                dots.setVisible(shown)
             _color, _width, cap = xy_error_bar_look(spec, style, self.layout_)
             on = layout.of(series.source)
             up, down = bars
@@ -2136,6 +2156,9 @@ class ChartView(QWidget):
             plot.addItem(MarksItem(marks, self._px))
         for points in marks.points:
             color = QColor(points.color)
+            pen = pg.mkPen(QColor(points.edge or points.color))
+            if points.edge is not None:  # an outline of its own colour: as wide as exported
+                pen = pg.mkPen(QColor(points.edge), width=self._px(AXIS_WIDTH_PT))
             plot.addItem(
                 pg.ScatterPlotItem(
                     points.xs,
@@ -2143,7 +2166,7 @@ class ChartView(QWidget):
                     symbol=_SYMBOLS[points.symbol],
                     size=self._px(points.size_pt),
                     brush=color,
-                    pen=pg.mkPen(color),
+                    pen=pen,
                 )
             )
         if marks.over:
@@ -2403,6 +2426,11 @@ class ChartView(QWidget):
         for series, item in self._drawn.xy:
             if not item.isVisible() or len(series.px) == 0:
                 continue
+            if series.dots_x is not None and series.dots_y is not None:
+                found = self._nearest_dot(series, scene_pos)
+                if found is not None and (best is None or found[0] < best[0]):
+                    best = (found[0], series, found[1])
+                continue
             for i in range(len(series.px)):
                 at = vb.mapViewToScene(QPointF(float(series.px[i]), float(series.py[i])))
                 distance = math.hypot(at.x() - scene_pos.x(), at.y() - scene_pos.y())
@@ -2417,6 +2445,24 @@ class ChartView(QWidget):
             return describe_cell(series, index, name, self.spec.x_axis.title)
         x_name = self.spec.x_axis.title or "X"
         return describe_point(series, index, x_name)
+
+    def _nearest_dot(self, series: XYSeriesData, scene_pos: QPointF) -> tuple[float, int] | None:
+        """How far the nearest replicate of ``series`` within reach is, and the point whose
+        mean it is part of."""
+        assert series.dots_x is not None and series.dots_y is not None
+        assert series.dot_points is not None
+        vb = self.plot_item.vb
+        origin, unit = vb.mapViewToScene(QPointF(0, 0)), vb.mapViewToScene(QPointF(1, 1))
+        away = np.hypot(
+            origin.x() + series.dots_x * (unit.x() - origin.x()) - scene_pos.x(),
+            origin.y() + series.dots_y * (unit.y() - origin.y()) - scene_pos.y(),
+        )
+        # Without a mean (not on a log axis) or in the skipped range of a broken axis: none.
+        away = np.where((series.dot_points >= 0) & np.isfinite(away), away, np.inf)
+        if len(away) == 0 or np.min(away) > HOVER_RADIUS_PX:
+            return None
+        nearest = int(np.argmin(away))
+        return float(away[nearest]), int(series.dot_points[nearest])
 
     def _survival_tooltip(self, scene_pos: QPointF) -> str | None:
         """A censor tick within reach names its subjects; otherwise the step line
@@ -2567,7 +2613,7 @@ def _xy_key(spec: ChartSpec, data: ChartData) -> object:
     )
     return (
         shown,
-        tuple((s.source, s.name) for s in data.xy),
+        tuple((s.source, s.name, s.dots_x is not None) for s in data.xy),
         tuple((c.series_source, c.show_band) for c in data.curves),
     )
 

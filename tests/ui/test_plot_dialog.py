@@ -149,7 +149,7 @@ def test_unavailable_types_say_why(qtbot: QtBot) -> None:
     assert tiles[PlotType.SCATTER].toolTip() == "Needs an X column with values."
     assert [r.full_text() for r in dialog.types.reasons] == [
         "Needs an X column with values",
-        "",
+        "Stacked bar: needs series in category groups",
         "",
         "Needs a Time + Event pair",
         "Needs a two-way ANOVA or a curve fit",
@@ -175,7 +175,7 @@ def test_a_table_with_nothing_to_plot_says_so(qtbot: QtBot) -> None:
 def test_every_type_can_be_chosen_with_the_arrow_keys(qtbot: QtBot) -> None:
     dialog = open_plot(qtbot, sample_document())
     usable = [k for k, tile in dialog.types.tiles.items() if tile.isEnabled()]
-    assert len(usable) == 10 and dialog.kind is usable[0]
+    assert len(usable) == 11 and dialog.kind is usable[0]
     seen = []
     for _ in usable:
         focus = dialog.focusWidget()
@@ -220,7 +220,7 @@ def test_options_follow_the_type(qtbot: QtBot) -> None:
     dialog = open_plot(qtbot, two_way_document())
     shown = {
         PlotType.BAR: (True, True, True),
-        PlotType.COLUMN_SCATTER: (True, False, False),
+        PlotType.COLUMN_SCATTER: (True, True, False),
         PlotType.VIOLIN: (False, True, True),
         PlotType.QQ_PLOT: (False, False, False),
     }
@@ -235,6 +235,56 @@ def test_options_follow_the_type(qtbot: QtBot) -> None:
     dialog.types.choose(PlotType.HISTOGRAM)
     dialog.types.choose(PlotType.BOX)
     assert dialog.spec is not None and dialog.spec.grouping is Grouping.BY_CATEGORY
+
+
+def test_the_options_for_what_values_show_are_reached_and_set_from_the_keyboard(
+    qtbot: QtBot,
+) -> None:
+    cases = (
+        (two_way_document, PlotType.STACKED_BAR, "show_as", "stacked_percent"),
+        (two_way_document, PlotType.HISTOGRAM, "show_as", "histogram_percent"),
+        (two_way_document, PlotType.HISTOGRAM, "cumulative", "cumulative"),
+        (two_way_document, PlotType.BEFORE_AFTER, "show_mean", "show_mean"),
+        (lambda: many_series_document(2), PlotType.POINTS_LINE, "points", "replicate_points"),
+        (survival_document, PlotType.KAPLAN_MEIER, "show_as", "survival_percent"),
+    )
+    for make, kind, name, option in cases:
+        dialog = open_plot(qtbot, make())
+        dialog.types.choose(kind)
+        dialog.types.tiles[kind].setFocus()
+        widget = getattr(dialog.values, name)
+        for _ in range(12):
+            if dialog.focusWidget() is widget:
+                break
+            qtbot.keyClick(dialog.focusWidget(), K.Key_Tab)
+        assert dialog.focusWidget() is widget, (kind, name)
+        assert dialog.spec is not None and not getattr(dialog.spec, option)
+        qtbot.keyClick(widget, K.Key_Down if name in ("show_as", "points") else K.Key_Space)
+        assert getattr(dialog.spec, option), (kind, name)
+
+
+def test_every_bar_graph_offers_individual_values(qtbot: QtBot) -> None:
+    dialog = open_plot(qtbot, two_way_document())
+    for kind in (PlotType.BAR, PlotType.HORIZONTAL_BAR, PlotType.STACKED_BAR):
+        dialog.types.choose(kind)
+        assert dialog.show_points.isVisible(), kind
+    dialog.values.show_as.setCurrentIndex(1)
+    dialog.values.show_as.activated.emit(1)
+    dialog.show_points.click()
+    assert dialog.spec is not None
+    assert dialog.spec.stacked_percent and dialog.spec.show_points
+
+
+def test_a_stacked_bar_always_has_clusters(qtbot: QtBot) -> None:
+    dialog = open_plot(qtbot, two_way_document())
+    dialog.clusters.set_value(Grouping.NONE)
+    dialog.clusters.activated.emit(dialog.clusters.currentIndex())
+    assert dialog.spec is not None and dialog.spec.grouping is Grouping.NONE
+    dialog.types.choose(PlotType.STACKED_BAR)
+    assert dialog.spec is not None and dialog.spec.grouping is not Grouping.NONE
+    assert dialog.clusters.findText("Not grouped") < 0
+    dialog.types.choose(PlotType.BAR)
+    assert dialog.spec is not None and dialog.spec.grouping is Grouping.NONE
 
 
 def test_error_bars_become_a_band_on_line_only(qtbot: QtBot) -> None:

@@ -76,7 +76,7 @@ Inner layouts (pages, rows) have zero margins; only the dialog has a margin.
 
 | Dialog | Default size | Minimum size |
 | --- | --- | --- |
-| Workbench (Calculate, Analyze, Import, Plot) | 900 × 640 | 820 × 540 (Analyze: 820 × 560) |
+| Workbench (Calculate, Analyze, Import, Plot) | 900 × 640 | 820 × 540 (Analyze: 820 × 560, Plot: 820 × 580) |
 | Format (every option shown, section 12) | 900 × 680 | 820 × 650, or what its layout needs with the system's fonts |
 | Bulk rename | 720 × 520 | 600 × 420 |
 | Constants | 560 × 420 | 460 × 340 |
@@ -621,7 +621,8 @@ as “Plot Growth” with the button *Plot*, and *Change graph type* as “Chang
 │ │ X and Y                              │ │                         │ │
 │ │ [Scatter] [Points and line] [Line …] │ │  the graph              │ │
 │ │ Groups                               │ │                         │ │
-│ │ [Bar] [Horizontal bar] [Column …] …  │ └─────────────────────────┘ │
+│ │ [Bar] [Horizontal bar] [Stacked …] … │ └─────────────────────────┘ │
+│ │ [Box] [Violin]                       │                             │
 │ │ Distribution        Survival  Needs… │ ┌ Options ────────────────┐ │
 │ │ [Histogram] [QQ]    [Kaplan-Meier]   │ │ What the type shows     │ │
 │ │ Results of an analysis  Needs …      │ │ Series      [All 8 … ▾] │ │
@@ -631,14 +632,16 @@ as “Plot Growth” with the button *Plot*, and *Change graph type* as “Chang
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Types** are tiles of 89 px with a 64 × 38 px picture over the name, five in a row. The
+- **Types** are tiles of 89 px with a 64 × 38 px picture over the name, five in a row; a
+  section with more goes on in a second row. The
   pictures (`src/curvis/ui/icons/plot_types/`) have the two tones of the toolbar icons. The
   chosen tile has a 2 px `Highlight` outline on `AlternateBase`. The left column is as wide as
   the tiles; extra width goes to the preview.
 - **A type that is not available** uses the disabled text color. Its reason is its tooltip and
   stands in `PlaceholderText` next to the heading of its section, shortened with “…” if needed.
 - **Options** show only what the chosen type has. An option the user changed stays when the
-  type changes. Error bars are disabled, with a tooltip, when no series has replicates or an
+  type changes. *Show as*, *Points*, *Cumulative* and *Show mean* are the same rows in the
+  Format dialog (`src/curvis/ui/value_options.py`). Error bars are disabled, with a tooltip, when no series has replicates or an
   Error column.
 - **Series** looks like a combo box and opens a list of up to 8 rows, which scrolls, with *All*
   and *None* and, from 7 series on, a search field. A click anywhere on a row ticks it. The

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "analysis": "relative_histogram",
+  "case": "all_on_start",
+  "description": "Every value is on the first edge: one bin.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [5, 5, 5]
+    ],
+    "width": 1,
+    "start": 5
+  },
+  "expected": {
+    "count": [
+      [3]
+    ],
+    "percent": [
+      [100]
+    ],
+    "cumulative_count": [
+      [3]
+    ],
+    "cumulative_percent": [
+      [100]
+    ]
+  },
+  "kinds": {
+    "count": "exact",
+    "percent": "statistic",
+    "cumulative_count": "exact",
+    "cumulative_percent": "statistic"
+  }
+}

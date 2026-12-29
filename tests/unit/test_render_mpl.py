@@ -21,7 +21,7 @@ from curvis.charts.render_mpl.export import (
 )
 from curvis.charts.richtext import Script, TextSpan
 from curvis.charts.spec import ChartFamily, ChartVariant, LineStyle
-from tests.unit.charts_tables import column_table, replicate_table
+from tests.unit.charts_tables import column_table, replicate_table, two_way_table
 
 
 def xy():  # type: ignore[no-untyped-def]
@@ -31,8 +31,8 @@ def xy():  # type: ignore[no-untyped-def]
 
 
 def bars(variant: ChartVariant):  # type: ignore[no-untyped-def]
-    table = column_table()
-    spec = replace(default_spec(table, ChartFamily.BAR), variant=variant)
+    table = two_way_table() if variant is ChartVariant.STACKED_BAR else column_table()
+    spec = with_variant(default_spec(table, ChartFamily.BAR), variant, table)
     return spec, compute(gather(table, spec, {}))
 
 

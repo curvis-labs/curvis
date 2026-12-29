@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "all_zero",
+  "description": "Every mean is 0, so there are no shares.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [0, 0],
+      [-1, 1]
+    ]
+  },
+  "expected": {
+    "n": [2, 2],
+    "start": [0, 0],
+    "end": [0, 0],
+    "sd_end": [0, 1.4142135623730951],
+    "sem_end": [0, 1],
+    "ci_end": [0, 12.706204736174694],
+    "points": [0, 0, -1, 1],
+    "share_start": ["NaN", "NaN"],
+    "share_end": ["NaN", "NaN"],
+    "share_points": ["NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}

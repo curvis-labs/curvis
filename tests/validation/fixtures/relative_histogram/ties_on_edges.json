@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "analysis": "relative_histogram",
+  "case": "ties_on_edges",
+  "description": "Values on an edge belong to the bin on its left, except on the first edge.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [0, 1, 1, 2, 2, 2, 3, 4]
+    ],
+    "width": 1,
+    "start": 0
+  },
+  "expected": {
+    "count": [
+      [3, 3, 1, 1]
+    ],
+    "percent": [
+      [37.5, 37.5, 12.5, 12.5]
+    ],
+    "cumulative_count": [
+      [3, 6, 7, 8]
+    ],
+    "cumulative_percent": [
+      [37.5, 75, 87.5, 100]
+    ]
+  },
+  "kinds": {
+    "count": "exact",
+    "percent": "statistic",
+    "cumulative_count": "exact",
+    "cumulative_percent": "statistic"
+  }
+}

@@ -53,6 +53,8 @@ from curvis.charts.spec import (
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
     MAX_TICKS,
+    VALUES_VARIANTS,
+    ZERO_VARIANTS,
     AxisSpec,
     ChartFamily,
     ChartSpec,
@@ -527,6 +529,10 @@ def _horizontal_layout(
     return AxesLayout(x, y, positions, slot, horizontal=True)
 
 
+WHOLE = 100.0 - 1e-9
+"""Percentages that add up to 100, with rounding."""
+
+
 def _histogram_layout(
     spec: ChartSpec, data: ChartData | None, legend: tuple[float, float]
 ) -> AxesLayout:
@@ -536,11 +542,15 @@ def _histogram_layout(
     if hist is not None and len(hist.breaks):
         low, high = float(hist.breaks[0]), float(hist.breaks[-1])
         tallest = max(
-            (int(c.max()) for source, c in hist.counts if source in visible and len(c)),
-            default=0,
+            (
+                float(h.max())
+                for (source, _c), h in zip(hist.counts, hist.heights, strict=True)
+                if source in visible and len(h)
+            ),
+            default=0.0,
         )
     else:
-        low, high, tallest = 0.0, 1.0, 0
+        low, high, tallest = 0.0, 1.0, 0.0
     if not high > low:
         low, high = _pad(low, high)
     x_room = _room(spec, legend, horizontal=True)
@@ -550,6 +560,8 @@ def _histogram_layout(
     y_room = replace(y_room, length=max(0.0, y_room.length - _label_depth(x, x_room)))
     y_room = replace(y_room, length=y_room.length * _y_title_share(spec, x, x_room))
     top = max(tallest, 1) * (1 + PADDING)
+    if spec.histogram_percent and tallest > WHOLE:
+        top = 100.0  # a cumulative histogram ends there
     y = _axis(spec.y_axis, (0.0, top), log=False, room=y_room)
     return AxesLayout(x, y, {})
 
@@ -810,6 +822,11 @@ def _category_axis(
     drawn on it and the width of its place."""
     if is_grouped(spec):
         found = grouped_layout(grouped_entries(spec, data), spec.grouping)
+        if spec.variant is ChartVariant.STACKED_BAR:
+            # Each cluster is one bar.
+            positions = {p.source: float(p.cluster) for p in found.places}
+            ticks = tuple(Tick(float(i), name) for i, name in enumerate(found.clusters))
+            return AxisLayout(-0.6, max(len(found.clusters), 1) - 0.4, ticks), positions, 1.0
         slot = CLUSTER_WIDTH / max(found.slots, 1)
         positions = {
             p.source: p.cluster - CLUSTER_WIDTH / 2 + (p.slot + 0.5) * slot for p in found.places
@@ -848,16 +865,23 @@ def _value_axis(
     log = value_axis_scale(spec) is Scale.LOG
     points = [c.values for c in shown if len(c.values)]
     variant = spec.variant
-    if variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR):
+    if variant in ZERO_VARIANTS:
         values: list[float] = []
         for c in shown:
-            if math.isfinite(c.center):
+            if c.part is not None:
+                values += [v for v in (c.part.end, c.part.error_end) if math.isfinite(v)]
+            elif variant is not ChartVariant.STACKED_BAR and math.isfinite(c.center):
                 values += [c.center, c.center - c.err_low, c.center + c.err_high]
         low, high = _bounds(points)
         values += [v for v in (low, high) if math.isfinite(v)]
         top = max([0.0, *values])
         bottom = min([0.0, *values])
         auto = (bottom, top + PADDING * ((top - bottom) or 1.0))
+        if variant is ChartVariant.STACKED_BAR:
+            if bottom < 0:  # negative parts can have error bars, as positive ones
+                auto = (bottom - PADDING * (top - bottom), auto[1])
+            elif spec.stacked_percent and top < 200.0 - WHOLE:
+                auto = (0.0, 100.0)
         auto = _with_brackets(
             spec, axis, data, shown, positions, room, auto, (bottom, top), brackets, log=False
         )
@@ -870,7 +894,7 @@ def _value_axis(
             extra += [c.plot_box.min, c.plot_box.max]
         if c.violin is not None and len(c.violin.grid):
             extra += [float(c.violin.grid[0]), float(c.violin.grid[-1])]
-        if variant is ChartVariant.COLUMN_SCATTER:
+        if variant in VALUES_VARIANTS:
             extra += [v for v in (c.plot_mean, c.plot_low, c.plot_high) if math.isfinite(v)]
     low, high = _bounds([*found, np.asarray(extra, dtype=np.float64)])
     auto = _pad(low, high)
@@ -933,10 +957,14 @@ def _xy_bounds(
         if only is not None:
             visible &= set(only)
         for series in data.xy:
-            if series.source not in visible or len(series.px) == 0:
+            dots = series.dots_x is not None and len(series.dots_x) > 0
+            if series.source not in visible or (len(series.px) == 0 and not dots):
                 continue
             xs.append(series.px)
             ys.append(series.py)
+            if series.dots_x is not None and series.dots_y is not None:
+                xs.append(series.dots_x)
+                ys.append(series.dots_y)
             with np.errstate(invalid="ignore"):
                 ys.append(series.py + np.where(np.isfinite(series.err_high), series.err_high, 0))
                 ys.append(series.py - np.where(np.isfinite(series.err_low), series.err_low, 0))

@@ -40,6 +40,7 @@ from curvis.charts.spec import (
     HORIZONTAL_VARIANTS,
     MAX_TICKS,
     SYMBOL_CYCLE,
+    ZERO_VARIANTS,
     Annotation,
     AnnotationKind,
     AnnotationStyle,
@@ -279,7 +280,7 @@ def log_allowed(spec: ChartSpec, role: str) -> bool:
         return False
     if spec.variant is ChartVariant.RESIDUALS and role == Y:
         return False  # residuals are above and below 0
-    return spec.variant not in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR)
+    return spec.variant not in ZERO_VARIANTS
 
 
 def _axis_style(axis: AxisSpec) -> AxisSpec:
@@ -291,6 +292,8 @@ def error_choices(spec: ChartSpec) -> tuple[ErrorBars, ...]:
     """The error-bar types a graph of ``spec``'s type offers (an Error column apart)."""
     if spec.family is ChartFamily.INTERACTION:
         return (ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM)
+    if spec.variant is ChartVariant.STACKED_BAR:
+        return (ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM, ErrorBars.CI95)
     return (
         ErrorBars.NONE,
         ErrorBars.SD,

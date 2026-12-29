@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "negative",
+  "description": "Positive and negative means: they stack away from 0 on their own side.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [5, 6, 7],
+      [-2, -3, -4],
+      [1, 2, 3],
+      [-1, -1.5, -0.5]
+    ]
+  },
+  "expected": {
+    "n": [3, 3, 3, 3],
+    "start": [0, 0, 6, -3],
+    "end": [6, -3, 8, -4],
+    "sd_end": [7, -4, 9, -4.5],
+    "sem_end": [6.5773502691896262, -3.5773502691896257, 8.5773502691896262, -4.2886751345948131],
+    "ci_end": [8.4841377117503303, -5.4841377117503303, 10.48413771175033, -5.2420688558751651],
+    "points": [5, 6, 7, -2, -3, -4, 7, 8, 9, -4, -4.5, -3.5],
+    "share_start": ["NaN", "NaN", "NaN", "NaN"],
+    "share_end": ["NaN", "NaN", "NaN", "NaN"],
+    "share_points": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}

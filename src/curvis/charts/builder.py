@@ -40,6 +40,7 @@ from curvis.charts.spec import (
     DISTRIBUTION_VARIANTS,
     GROUPABLE_VARIANTS,
     HORIZONTAL_VARIANTS,
+    SPREAD_ERROR_BARS,
     SYMBOL_CYCLE,
     Anchor,
     Annotation,
@@ -87,6 +88,13 @@ RESIDUALS_ONLY = "A residual plot keeps its type"
 SURVIVAL_ONLY = "A survival graph keeps its type"
 SURVIVAL_Y_TITLE = "Survival probability"
 HISTOGRAM_Y_TITLE = "Number of values"
+SURVIVAL_PERCENT_TITLE = "Percent survival"
+HISTOGRAM_PERCENT_TITLE = "Percent of values"
+STACKED_PERCENT_TITLE = "Percent of total"
+NEEDS_CATEGORIES = "Needs series in category groups"
+NEEDS_MATCHED = "Needs two series with the same number of columns"
+ROW_LINE_PT = 0.75
+"""Width of the lines of a new before-after graph, in points."""
 QQ_X_TITLE = "Actual"
 QQ_Y_TITLE = "Predicted"
 
@@ -401,10 +409,10 @@ def comparison_problem(spec: ChartSpec) -> str | None:
     if comparisons_drawn(spec):
         return None
     if spec.family is not ChartFamily.BAR or spec.variant in DISTRIBUTION_VARIANTS:
-        return "Comparisons are shown on bar, box, violin and column scatter graphs"
+        return "Comparisons are shown on bar, box, violin, column scatter and before-after graphs"
     if spec.variant is ChartVariant.HORIZONTAL_BAR:
         return "Comparisons are shown on upright bars, not horizontal ones"
-    return "Comparisons are shown on bar, box, violin and column scatter graphs"
+    return "Comparisons are shown on bar, box, violin, column scatter and before-after graphs"
 
 
 def fits_on_log_x(analysis: Analysis) -> bool:
@@ -554,9 +562,11 @@ GRAPH_TYPES = (
     ChartVariant.LINE,
     ChartVariant.BAR,
     ChartVariant.HORIZONTAL_BAR,
+    ChartVariant.STACKED_BAR,
     ChartVariant.BOX,
     ChartVariant.VIOLIN,
     ChartVariant.COLUMN_SCATTER,
+    ChartVariant.BEFORE_AFTER,
     ChartVariant.HISTOGRAM,
     ChartVariant.QQ_PLOT,
 )
@@ -576,7 +586,20 @@ def variant_problem(
         return SURVIVAL_ONLY
     if variant not in GRAPH_TYPES:
         return "This chart type cannot be drawn yet"
-    return family_problem(table, variant.family)
+    return family_problem(table, variant.family) or arrangement_problem(table, variant)
+
+
+def arrangement_problem(table: Table, variant: ChartVariant) -> str | None:
+    """Why the series of ``table`` cannot be stacked or joined (no full stop), or None (also
+    for the other variants)."""
+    found = series(table)
+    if variant is ChartVariant.STACKED_BAR and all(s.category_id is None for s in found):
+        return NEEDS_CATEGORIES
+    if variant is ChartVariant.BEFORE_AFTER:
+        counts = [len(s.column_ids) for s in found]
+        if len(set(counts)) == len(counts):
+            return NEEDS_MATCHED
+    return None
 
 
 def _turned(annotation: Annotation) -> Annotation:
@@ -609,8 +632,16 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
         spec = replace(spec, annotations=tuple(_turned(a) for a in spec.annotations))
     family = variant.family
     if spec.family is ChartFamily.BAR and family is ChartFamily.BAR:
+        if variant is spec.variant:
+            return spec
+        spec = _unstacked(spec, table)
         category, value = _bar_axes(spec)
-        changed = replace(spec, variant=variant)
+        if variant is ChartVariant.STACKED_BAR:
+            value = _auto_range(value)  # a typed range is that of the bars side by side
+            changed = _stacked(spec)
+        else:
+            changed = replace(spec, variant=variant)
+        changed = _with_row_lines(changed, spec.variant)
         if variant in DISTRIBUTION_VARIANTS and spec.variant not in DISTRIBUTION_VARIANTS:
             # Overlaid series need their names: a legend when there are several.
             changed = replace(changed, show_legend=len(spec.series) > 1)
@@ -618,8 +649,11 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
         return _with_bar_axes(changed, category, value, table)
     if spec.family is ChartFamily.BAR:
         # Back to the upright layout first, so the X axis is the categories' again.
+        spec = _unstacked(spec, table)
         category, value = _bar_axes(spec)
+        was = spec.variant
         spec = replace(spec, variant=ChartVariant.BAR, x_axis=category, y_axis=value)
+        spec = _with_row_lines(spec, was)
     if family is spec.family:
         return _with_points(replace(spec, variant=variant))
     if family is ChartFamily.BAR:
@@ -630,6 +664,9 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
             for s in spec.series
         )
         bar = replace(spec, family=family, variant=ChartVariant.BAR, series=series)
+        if variant in (ChartVariant.STACKED_BAR, ChartVariant.BEFORE_AFTER):
+            bar = _with_bar_axes(bar, AxisSpec(), spec.y_axis, table)
+            return with_variant(bar, variant, table)
         return _with_bar_axes(replace(bar, variant=variant), AxisSpec(), spec.y_axis, table)
     x_id = x_column_id(table)
     assert x_id is not None
@@ -645,6 +682,148 @@ def with_variant(spec: ChartSpec, variant: ChartVariant, table: Table) -> ChartS
     return _with_points(
         replace(spec, family=family, variant=variant, series=tuple(styled), x_axis=x_axis)
     )
+
+
+def _auto_range(axis: AxisSpec) -> AxisSpec:
+    """``axis`` without a typed range, step or break: its values have another scale."""
+    return replace(
+        axis,
+        minimum=None,
+        maximum=None,
+        major_step=None,
+        break_from=None,
+        break_to=None,
+        break_share=None,
+    )
+
+
+def _stacked(spec: ChartSpec) -> ChartSpec:
+    """The bar-family graph ``spec`` as stacked bars of its clusters (one per series name when
+    it has none). Its parts are means, so other error bars than theirs become SD."""
+    grouping = Grouping.BY_SERIES if spec.grouping is Grouping.NONE else spec.grouping
+    styled = tuple(
+        s
+        if s.error_bars is ErrorBars.NONE or s.error_bars in SPREAD_ERROR_BARS
+        else replace(s, error_bars=ErrorBars.SD, error_column=None)
+        for s in spec.series
+    )
+    return replace(spec, variant=ChartVariant.STACKED_BAR, grouping=grouping, series=styled)
+
+
+def _unstacked(spec: ChartSpec, table: Table) -> ChartSpec:
+    """``spec`` ready for another type: a stacked bar shows values again, on an automatic
+    range."""
+    if spec.variant is not ChartVariant.STACKED_BAR:
+        return spec
+    spec = with_value_options(spec, table, stacked_percent=False)
+    return replace(spec, y_axis=_auto_range(spec.y_axis))
+
+
+def _with_row_lines(spec: ChartSpec, before: ChartVariant) -> ChartSpec:
+    """The thin lines of a graph that becomes a before-after graph, and the default ones
+    again for a graph that was one (unless their width was chosen)."""
+    now = spec.variant is ChartVariant.BEFORE_AFTER
+    if now == (before is ChartVariant.BEFORE_AFTER):
+        return spec
+    if now:
+        styled = tuple(
+            replace(s, line_style=LineStyle.SOLID, line_width=ROW_LINE_PT) for s in spec.series
+        )
+    else:
+        normal = SeriesSpec("", "#000000")
+        styled = tuple(
+            replace(s, line_width=normal.line_width, line_style=LineStyle.NONE)
+            if s.line_width == ROW_LINE_PT
+            else s
+            for s in spec.series
+        )
+    return replace(spec, series=styled)
+
+
+def matching_problem(spec: ChartSpec, table: Table) -> str | None:
+    """Why the values of the before-after graph ``spec`` cannot all be joined: series of one
+    cluster with other numbers of columns."""
+    if spec.variant is not ChartVariant.BEFORE_AFTER:
+        return None
+    columns = {series_source(s): len(s.column_ids) for s in series(table)}
+    entries = [
+        e
+        for e, s in zip(group_entries(spec, table), spec.series, strict=True)
+        if s.visible and e.source in columns
+    ]
+    if spec.grouping is Grouping.NONE:
+        clusters = {0: {columns[e.source] for e in entries}}
+    else:
+        clusters = {}
+        for place in grouped_layout(entries, spec.grouping).places:
+            clusters.setdefault(place.cluster, set()).add(columns[place.source])
+    if any(len(counts) > 1 for counts in clusters.values()):
+        return "Pick series with the same number of columns, so that every value has a partner"
+    return None
+
+
+# --- what the values show ------------------------------------------------------------------
+
+
+def _value_title(spec: ChartSpec, table: Table) -> str:
+    """The automatic title of the axis that an option of ``spec`` gives another meaning."""
+    if spec.variant is ChartVariant.KAPLAN_MEIER:
+        return SURVIVAL_PERCENT_TITLE if spec.survival_percent else SURVIVAL_Y_TITLE
+    if spec.variant is ChartVariant.HISTOGRAM:
+        title = HISTOGRAM_PERCENT_TITLE if spec.histogram_percent else HISTOGRAM_Y_TITLE
+        return f"Cumulative {title[0].lower()}{title[1:]}" if spec.cumulative else title
+    if spec.variant is ChartVariant.STACKED_BAR and spec.stacked_percent:
+        return STACKED_PERCENT_TITLE
+    return _shared_unit(table, series(table))
+
+
+def with_value_options(spec: ChartSpec, table: Table, **options: bool) -> ChartSpec:
+    """``spec`` with ``options`` (:data:`~curvis.charts.spec.VALUE_OPTIONS`), and with what
+    depends on them:
+
+    - an automatic title of the Y axis says what it shows now; a typed one is kept;
+    - survival keeps a typed range, step and break, and annotations on the data, in the new
+      unit; for a histogram or a stacked bar, where counts and percentages do not go over
+      into each other, a typed range, step and break become Auto."""
+    changed = replace(spec, **options)  # type: ignore[arg-type]
+    if changed == spec:
+        return spec
+    old, new = _value_title(spec, table), _value_title(changed, table)
+    axis = spec.y_axis
+    if new != old and axis.title in {old, ""}:
+        axis = replace(axis, title=new, title_spans=())
+    if spec.variant is ChartVariant.KAPLAN_MEIER:
+        if changed.survival_percent != spec.survival_percent:
+            return _survival_scaled(replace(changed, y_axis=axis), spec.survival_percent)
+    elif new != old or changed.stacked_percent != spec.stacked_percent:
+        axis = _auto_range(axis)
+    return replace(changed, y_axis=axis)
+
+
+def _survival_scaled(spec: ChartSpec, was_percent: bool) -> ChartSpec:
+    """``spec`` with what is typed in survival from 0 to 1 as percentages, or back."""
+
+    def scaled(value: float | None) -> float | None:
+        if value is None:
+            return None
+        # 12 digits: 0.07 is 7%, not 7.000000000000001%.
+        return float(f"{value / 100 if was_percent else value * 100:.12g}")
+
+    axis = spec.y_axis
+    axis = replace(
+        axis,
+        minimum=scaled(axis.minimum),
+        maximum=scaled(axis.maximum),
+        # The step of a log axis is a number of decades.
+        major_step=axis.major_step if axis.scale is Scale.LOG else scaled(axis.major_step),
+        break_from=scaled(axis.break_from),
+        break_to=scaled(axis.break_to),
+    )
+    moved = tuple(
+        a if a.anchor is Anchor.PAGE else replace(a, y=scaled(a.y) or 0.0, y2=scaled(a.y2) or 0.0)
+        for a in spec.annotations
+    )
+    return replace(spec, y_axis=axis, annotations=moved)
 
 
 def _with_points(spec: ChartSpec) -> ChartSpec:
@@ -738,10 +917,12 @@ def with_fit(spec: ChartSpec, analysis: Analysis) -> ChartSpec:
 def _recolor_for(changed: ChartSpec, before: ChartSpec, table: Table) -> ChartSpec:
     """Colours that suit ``changed``'s variant when it is grouped and ``before``'s was
     not, or the other way round: a grouped graph colours by category (or series name),
-    one that cannot be grouped (histogram, column scatter) gives each series its own.
+    one that cannot be grouped (histogram, QQ plot) gives each series its own.
     The grouping is kept, so it comes back with a type that can be grouped."""
     if changed.grouping is Grouping.NONE:
         return changed
+    if changed.grouping is not before.grouping:
+        return with_grouping(changed, changed.grouping, table)
     was = before.variant in GROUPABLE_VARIANTS
     now = changed.variant in GROUPABLE_VARIANTS
     if was == now:
@@ -768,7 +949,7 @@ def _with_bar_axes(spec: ChartSpec, category: AxisSpec, value: AxisSpec, table: 
     if spec.variant is ChartVariant.HISTOGRAM:
         if not value.title:
             value = replace(value, title=_shared_unit(table, series(table)))
-        return replace(spec, x_axis=value, y_axis=AxisSpec(title=HISTOGRAM_Y_TITLE))
+        return replace(spec, x_axis=value, y_axis=AxisSpec(title=_value_title(spec, table)))
     if spec.variant is ChartVariant.QQ_PLOT:
         # Actual values on X, as GraphPad Prism; the predicted values share their units.
         unit = _shared_unit(table, series(table))

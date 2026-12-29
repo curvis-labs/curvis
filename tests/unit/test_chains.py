@@ -79,6 +79,7 @@ from curvis.data import (
 )
 from curvis.io.project import load, save
 from curvis.samples import SAMPLES, sample
+from tests.unit.charts_tables import two_way_table
 from tests.unit.test_linked_projects import plain
 
 LEGACY = Path(__file__).parents[1] / "data" / "projects" / "legacy" / "format-37.cvp"
@@ -245,8 +246,18 @@ def every_graph() -> Document:
         replace(bar, comparisons=new_comparisons(bar, test.id)),
     ]
     for variant in ChartVariant:
-        if variant.family is ChartFamily.BAR and variant is not ChartVariant.BAR:
+        if variant.family is not ChartFamily.BAR or variant is ChartVariant.BAR:
+            continue
+        if variant is not ChartVariant.STACKED_BAR:
             doc.graphs.append(with_variant(bar, variant, table))
+    grouped = two_way_table()
+    grouped.name = "Assay in categories"
+    doc.tables.append(grouped)
+    stacked = with_variant(
+        default_spec(grouped, ChartFamily.BAR), ChartVariant.STACKED_BAR, grouped
+    )
+    doc.graphs.append(replace(stacked, show_points=True))
+    doc.graphs.append(replace(stacked, stacked_percent=True))
     doc.graphs = [replace(g, id=new_id()) for g in doc.graphs]
     return doc
 

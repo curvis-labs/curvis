@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "analysis": "relative_histogram",
+  "case": "constant",
+  "description": "Equal values.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [3.2999999999999998, 3.2999999999999998, 3.2999999999999998, 3.2999999999999998, 3.2999999999999998, 3.2999999999999998]
+    ],
+    "width": 1,
+    "start": 3
+  },
+  "expected": {
+    "count": [
+      [6]
+    ],
+    "percent": [
+      [100]
+    ],
+    "cumulative_count": [
+      [6]
+    ],
+    "cumulative_percent": [
+      [100]
+    ]
+  },
+  "kinds": {
+    "count": "exact",
+    "percent": "statistic",
+    "cumulative_count": "exact",
+    "cumulative_percent": "statistic"
+  }
+}
