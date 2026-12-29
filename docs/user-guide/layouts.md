@@ -36,6 +36,9 @@ its table. Removing a panel, or deleting the layout, keeps the graph in the proj
 - **Select several** with Shift+click, or drag over the empty page. **Align** and
   **Distribute** in the side panel then line them up or make the gaps between them equal.
 
+To place things precisely, **zoom in** with the slider under the page, Ctrl+wheel or Ctrl+=.
+Ctrl+0 fits the page again. It works as [on a graph](graphs.md#zoom), and changes only the view.
+
 A note in the side panel says when a panel reaches past the page, where it would be cut off.
 
 ## Letters
