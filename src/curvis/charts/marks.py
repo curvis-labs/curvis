@@ -14,6 +14,12 @@ draw these, so the two cannot place a mark differently.
   A group of one value has only its median line.
 - **Column scatter**: each value as a symbol, with the mean as a line and its error bar
   (both ways) in ink.
+- **Stacked bars**: the parts of a bar on top of each other, away from 0, with their error
+  bars pointing away from it. Individual values are symbols in the colour of their part,
+  outlined in ink, as they can reach into the next one.
+- **Before-after**: each value as a symbol, the values of a row joined by lines in ink (in
+  the line style and width of the series they start from), and optionally the mean as on a
+  column scatter.
 - **Individual values** (bar, box and violin): the values as symbols over the mark,
   spread sideways so they do not hide each other.
 - **Histograms**: a bar per bin, outlined in ink; several series are see-through.
@@ -57,6 +63,7 @@ from curvis.charts.data import CategoryData, ChartData
 from curvis.charts.grouping import grouped_layout
 from curvis.charts.spec import (
     HORIZONTAL_VARIANTS,
+    VALUES_VARIANTS,
     ChartSpec,
     ChartVariant,
     LineStyle,
@@ -115,6 +122,8 @@ class Points:
     symbol: Symbol
     size_pt: float
     color: str
+    edge: str | None = None
+    """The colour of the outline (None: that of the symbol)."""
 
 
 @dataclass(frozen=True)
@@ -205,15 +214,25 @@ def bar_marks(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
             width = layout.slot * GROUPED_VIOLIN_SHARE if grouped else VIOLIN_WIDTH
             _violin(marks, c, style, at, width)
             dots = style.color
-        else:  # column scatter
-            width = SCATTER_WIDTH
-            _mean_and_error(marks, c, style, at, ink, spread.category_per_pt)
+        elif spec.variant is ChartVariant.STACKED_BAR:
+            width = BAR_WIDTH
+            _part(marks, c, style, at, width, ink, spread.category_per_pt)
+            dots = style.color
+        else:  # column scatter, before-after
+            width = layout.slot * GROUPED_BOX_SHARE if grouped else SCATTER_WIDTH
+            _mean_and_error(marks, c, style, at, width, ink, spread.category_per_pt)
             dots = style.color
         if len(c.values):
-            share = 1.0 if spec.variant is ChartVariant.COLUMN_SCATTER else POINTS_SHARE
-            offsets = spread.offsets(c.values, style.size, width * share)
             symbol = style.symbol if style.symbol is not Symbol.NONE else Symbol.CIRCLE
-            marks.points.append(Points(at + offsets, c.values, symbol, style.size, dots))
+            if spec.variant is ChartVariant.BEFORE_AFTER:
+                offsets = np.zeros(len(c.values))  # where the lines end
+            else:
+                share = 1.0 if spec.variant is ChartVariant.COLUMN_SCATTER else POINTS_SHARE
+                offsets = spread.offsets(c.values, style.size, width * share)
+            edge = ink if spec.variant is ChartVariant.STACKED_BAR else None
+            marks.points.append(Points(at + offsets, c.values, symbol, style.size, dots, edge))
+    if spec.variant is ChartVariant.BEFORE_AFTER:
+        _row_lines(marks, shown, styles, layout, ink)
     _category_legend(marks, spec, data, layout)
     _brackets(marks, spec, layout)
     if spec.variant in HORIZONTAL_VARIANTS:
@@ -282,6 +301,61 @@ def _bar(
     marks.lines.append(Lines(tuple(segments), color, line_width))
 
 
+def _part(
+    marks: Marks,
+    c: CategoryData,
+    style: SeriesSpec,
+    at: float,
+    width: float,
+    ink: str,
+    per_pt: float,
+) -> None:
+    """A part of a stacked bar, with its error bar away from 0."""
+    part = c.part
+    if part is None:
+        return
+    half = width / 2
+    marks.shapes.append(
+        Rect(at - half, part.start, at + half, part.end, style.color, 1.0, ink, AXIS_WIDTH_PT)
+    )
+    marks.hits.append(Hit(at - half, part.start, at + half, part.end, c.source))
+    if not math.isfinite(part.error_end) or part.error_end == part.end:
+        return
+    cap = _cap(style, width / 6, per_pt)
+    segments: list[tuple[Point, Point]] = [((at, part.end), (at, part.error_end))]
+    if cap > 0:
+        segments.append(((at - cap, part.error_end), (at + cap, part.error_end)))
+    marks.lines.append(Lines(tuple(segments), *error_bar_look(style, ink)))
+
+
+def row_line_style(style: SeriesSpec) -> LineStyle:
+    """Before-after graphs always join their values, so "no line" means a solid one."""
+    return LineStyle.SOLID if style.line_style is LineStyle.NONE else style.line_style
+
+
+def _row_lines(
+    marks: Marks,
+    shown: list[CategoryData],
+    styles: dict[str, SeriesSpec],
+    layout: AxesLayout,
+    ink: str,
+) -> None:
+    """Before-after: a line between the values of each row in neighbouring series."""
+    by_source = {c.source: c for c in shown}
+    for c in shown:
+        before = by_source.get(c.joined_to or "")
+        if before is None:
+            continue
+        style = styles[before.source]
+        both = np.isfinite(before.row_values) & np.isfinite(c.row_values)
+        if not np.any(both):
+            continue
+        x0, x1 = layout.positions[before.source], layout.positions[c.source]
+        ends = zip(before.row_values[both].tolist(), c.row_values[both].tolist(), strict=True)
+        segments = tuple(((x0, y0), (x1, y1)) for y0, y1 in ends)
+        marks.lines.append(Lines(segments, ink, style.line_width, row_line_style(style)))
+
+
 def _box(marks: Marks, c: CategoryData, style: SeriesSpec, at: float, width: float) -> None:
     b = c.plot_box
     if b.n == 0:
@@ -336,9 +410,15 @@ def _violin(marks: Marks, c: CategoryData, style: SeriesSpec, at: float, width: 
 
 
 def _mean_and_error(
-    marks: Marks, c: CategoryData, style: SeriesSpec, at: float, ink: str, per_pt: float
+    marks: Marks,
+    c: CategoryData,
+    style: SeriesSpec,
+    at: float,
+    width: float,
+    ink: str,
+    per_pt: float,
 ) -> None:
-    half = MEAN_LINE_WIDTH / 2
+    half = MEAN_LINE_WIDTH / SCATTER_WIDTH * width / 2
     mean: list[tuple[Point, Point]] = []
     error: list[tuple[Point, Point]] = []
     if math.isfinite(c.plot_mean):
@@ -358,7 +438,7 @@ def _mean_and_error(
         marks.over.append(Lines(tuple(error), color, line_width))
     if len(c.values):
         low, high = float(c.values.min()), float(c.values.max())
-        marks.hits.append(Hit(at - SCATTER_WIDTH / 2, low, at + SCATTER_WIDTH / 2, high, c.source))
+        marks.hits.append(Hit(at - width / 2, low, at + width / 2, high, c.source))
 
 
 def _histogram(spec: ChartSpec, data: ChartData) -> Marks:
@@ -367,14 +447,18 @@ def _histogram(spec: ChartSpec, data: ChartData) -> Marks:
     if hist is None or len(hist.breaks) < 2:
         return marks
     styles = {s.source: s for s in spec.series}
-    shown = [(source, counts) for source, counts in hist.counts if styles[source].visible]
+    shown = [
+        (source, heights)
+        for (source, _c), heights in zip(hist.counts, hist.heights, strict=True)
+        if styles[source].visible
+    ]
     alpha = 1.0 if len(shown) <= 1 else HISTOGRAM_ALPHA
     ink = spec.palette.ink
     edges = hist.breaks
     names = dict(zip((source for source, _c in hist.counts), hist.names, strict=False))
-    for source, counts in shown:
+    for source, heights in shown:
         color = styles[source].color
-        for k, count in enumerate(counts.tolist()):
+        for k, count in enumerate(heights.tolist()):
             if count <= 0:
                 continue
             x0, x1 = float(edges[k]), float(edges[k + 1])
@@ -425,7 +509,7 @@ def _category_legend(marks: Marks, spec: ChartSpec, data: ChartData, layout: Axe
         return
     styles = {s.source: s for s in spec.series}
     ink = spec.palette.ink
-    scatter = spec.variant is ChartVariant.COLUMN_SCATTER
+    scatter = spec.variant in VALUES_VARIANTS
 
     def entry(name: str, style: SeriesSpec, sources: tuple[str, ...]) -> LegendEntry:
         if scatter:

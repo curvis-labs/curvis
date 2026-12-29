@@ -691,6 +691,18 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
             continue
         on = layout.of(series.source)
         line = style.line_style
+        marker = _marker(style)
+        dotted = series.dots_x is not None
+        if series.dots_x is not None and series.dots_y is not None:
+            # Every replicate is a symbol; the line goes through the means.
+            marker = {}
+            ax.plot(
+                series.dots_x,
+                series.dots_y,
+                linestyle="None",
+                zorder=3 + 2 * z + 0.1,
+                **_marker(style),
+            )
         if broken:
             # The line is cut at the gap, which adds points: the symbols go on their own.
             lx, ly = cut(series.px, series.py, on)
@@ -703,7 +715,8 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
                 zorder=3 + 2 * z,
             )
             _dashes(ax.lines[-1], line, style.line_width)
-            ax.plot(series.px, series.py, linestyle="None", zorder=3 + 2 * z, **_marker(style))
+            if not dotted:
+                ax.plot(series.px, series.py, linestyle="None", zorder=3 + 2 * z, **marker)
         else:
             ax.plot(
                 series.px,
@@ -712,7 +725,7 @@ def _draw_xy(ax: Axes, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> 
                 linewidth=style.line_width,
                 color=style.color,
                 zorder=3 + 2 * z,
-                **_marker(style),
+                **marker,
             )
             _dashes(ax.lines[-1], line, style.line_width)
         if shows_fill(spec, style):
@@ -848,7 +861,7 @@ def _draw_marks(ax: Axes, marks: Marks) -> None:
     for z, lines in [(3, ln) for ln in marks.lines] + [(5, ln) for ln in marks.over]:
         style: Any = "solid"
         if lines.style in _DASHES:
-            style = (0, tuple(p * lines.width_pt for p in _DASHES[lines.style]))
+            style = (0, _DASHES[lines.style])  # a collection scales them by the width
         ax.add_collection(
             LineCollection(
                 [list(seg) for seg in lines.segments],
@@ -880,7 +893,7 @@ def _draw_marks(ax: Axes, marks: Marks) -> None:
             marker=_MARKERS[points.symbol],
             markersize=points.size_pt,
             markerfacecolor=points.color,
-            markeredgecolor=points.color,
+            markeredgecolor=points.edge or points.color,
             markeredgewidth=AXIS_WIDTH_PT,
             zorder=4,
             scalex=False,

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "missing",
+  "description": "Missing values, which are left out.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [10, "NaN", 12, 11.5],
+      ["NaN", 4, 5, "NaN"],
+      [1, 2, "NaN", 4]
+    ]
+  },
+  "expected": {
+    "n": [3, 2, 3],
+    "start": [0, 11.166666666666666, 15.666666666666666],
+    "end": [11.166666666666666, 15.666666666666666, 18],
+    "sd_end": [12.207499666399732, 16.373773447853214, 19.527525231651946],
+    "sem_end": [11.767591879243998, 16.166666666666664, 18.881917103688195],
+    "ci_end": [13.752239172937797, 22.019769034754013, 21.794583033596759],
+    "points": [10, 12, 11.5, 15.166666666666666, 16.166666666666664, 16.666666666666664, 17.666666666666664, 19.666666666666664],
+    "share_start": [0, 62.037037037037038, 87.037037037037038],
+    "share_end": [62.037037037037038, 87.037037037037038, 100],
+    "share_points": [55.555555555555557, 66.666666666666657, 63.888888888888886, 84.259259259259267, 89.81481481481481, 92.592592592592595, 98.148148148148152, 109.25925925925927]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}

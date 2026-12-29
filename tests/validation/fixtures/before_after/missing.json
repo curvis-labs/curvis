@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "analysis": "before_after",
+  "case": "missing",
+  "description": "Values without a partner on either side.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [1, 2, "NaN", 4, 5, 6],
+      [2, "NaN", 3, 5.5, 5, 8]
+    ]
+  },
+  "expected": {
+    "n_complete": 4,
+    "joined": [4],
+    "mean": [4, 5.125],
+    "sd": [2.1602468994692869, 2.462214450449026],
+    "sem": [1.0801234497346435, 1.231107225224513],
+    "ci_low": [0.5625651181416913, 1.207067359676171],
+    "ci_high": [7.4374348818583087, 9.0429326403238299]
+  },
+  "kinds": {
+    "n_complete": "exact",
+    "joined": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "analysis": "before_after",
+  "case": "three_groups",
+  "description": "Three groups: a row with a gap is joined where it can be, and is in no mean.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [1, 2, 3, 4, 5],
+      [2, "NaN", 4, 5, 7],
+      [3, 4, "NaN", 6, 9]
+    ]
+  },
+  "expected": {
+    "n_complete": 3,
+    "joined": [4, 3],
+    "mean": [3.3333333333333335, 4.666666666666667, 6],
+    "sd": [2.0816659994661326, 2.5166114784235831, 3],
+    "sem": [1.2018504251546631, 1.4529663145135578, 1.7320508075688774],
+    "ci_low": [-1.837811679208929, -1.5849428127091079, -1.4524131352509908],
+    "ci_high": [8.5044783458755955, 10.918276146042441, 13.452413135250991]
+  },
+  "kinds": {
+    "n_complete": "exact",
+    "joined": "exact",
+    "mean": "statistic",
+    "sd": "statistic",
+    "sem": "statistic",
+    "ci_low": "ci",
+    "ci_high": "ci"
+  }
+}

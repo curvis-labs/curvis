@@ -143,10 +143,10 @@ def test_a_label_counts_for_its_grouping_and_comes_back_with_it() -> None:
     assert shown(both, table)[0] == "Vehicle"
     back = with_grouping(both, Grouping.BY_SERIES, table)
     assert shown(back, table) == ["XY mice", "Female"]
-    # A column scatter cannot be grouped: every series has its own entry.
-    scatter = with_variant(back, ChartVariant.COLUMN_SCATTER, table)
-    assert "XY mice" not in shown(replace(scatter, show_legend=True), table)
-    assert shown(with_variant(scatter, ChartVariant.BAR, table), table) == ["XY mice", "Female"]
+    # A QQ plot cannot be grouped: every series has its own entry.
+    qq = with_variant(back, ChartVariant.QQ_PLOT, table)
+    assert "XY mice" not in shown(replace(qq, show_legend=True), table)
+    assert shown(with_variant(qq, ChartVariant.BAR, table), table) == ["XY mice", "Female"]
 
 
 def test_a_label_survives_another_graph_type() -> None:

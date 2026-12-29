@@ -11,6 +11,7 @@ import pytest
 from curvis.analysis.base import Analysis
 from curvis.analysis.compare.two_way_analysis import TwoWayParams
 from curvis.charts.builder import (
+    NEEDS_CATEGORIES,
     NEEDS_SURVIVAL,
     NEEDS_TWO_WAY,
     NEEDS_X,
@@ -328,7 +329,10 @@ def test_unticked_series_are_removed_and_ticked_ones_follow_the_format() -> None
 def test_a_graph_changes_only_to_types_of_the_table() -> None:
     table = replicate_table()
     plotter = Plotter(table, [fit(table)], current=default_spec(table, ChartFamily.XY))
-    assert {k for k in PlotType if plotter.problem(k) is None} == set(CHANGEABLE)
+    assert {k for k in PlotType if plotter.problem(k) is None} == {
+        k for k in CHANGEABLE if k is not PlotType.STACKED_BAR
+    }
+    assert plotter.problem(PlotType.STACKED_BAR) == NEEDS_CATEGORIES
     assert plotter.problem(PlotType.RESIDUALS) == NEW_GRAPHS_ONLY
     curves = survival()
     plotter = Plotter(curves, current=default_spec(curves, ChartFamily.SURVIVAL))

@@ -82,6 +82,11 @@ class ChartVariant(StrEnum):
     VIOLIN = "violin"
     COLUMN_SCATTER = "column_scatter"
     """Each value as a symbol, with the mean and its error bars (Bar family)."""
+    STACKED_BAR = "stacked_bar"
+    """The bars of each cluster on top of each other (Bar family; since 1.8)."""
+    BEFORE_AFTER = "before_after"
+    """Every value as a symbol, with the values of a row joined by lines (Bar family;
+    since 1.8)."""
     HISTOGRAM = "histogram"
     QQ_PLOT = "qq_plot"
     """Each value against the value a normal distribution predicts for its rank (Bar
@@ -101,6 +106,8 @@ class ChartVariant(StrEnum):
             return "QQ plot"
         if self is ChartVariant.RESIDUALS:
             return "Residual plot"
+        if self is ChartVariant.BEFORE_AFTER:
+            return "Before-after"
         return self.value.replace("_", " ").capitalize()
 
 
@@ -112,6 +119,8 @@ _VARIANT_FAMILY = {
     ChartVariant.BOX: ChartFamily.BAR,
     ChartVariant.VIOLIN: ChartFamily.BAR,
     ChartVariant.COLUMN_SCATTER: ChartFamily.BAR,
+    ChartVariant.STACKED_BAR: ChartFamily.BAR,
+    ChartVariant.BEFORE_AFTER: ChartFamily.BAR,
     ChartVariant.HISTOGRAM: ChartFamily.BAR,
     ChartVariant.QQ_PLOT: ChartFamily.BAR,
     ChartVariant.KAPLAN_MEIER: ChartFamily.SURVIVAL,
@@ -123,7 +132,13 @@ _VARIANT_FAMILY = {
 SECOND_AXIS_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE})
 """Variants that can draw series on a second, right-hand Y axis."""
 COMPARISON_VARIANTS = frozenset(
-    {ChartVariant.BAR, ChartVariant.BOX, ChartVariant.VIOLIN, ChartVariant.COLUMN_SCATTER}
+    {
+        ChartVariant.BAR,
+        ChartVariant.BOX,
+        ChartVariant.VIOLIN,
+        ChartVariant.COLUMN_SCATTER,
+        ChartVariant.BEFORE_AFTER,
+    }
 )
 """Variants that draw comparison brackets (grouped: only within a cluster)."""
 XY_VARIANTS = frozenset(
@@ -137,13 +152,33 @@ POINT_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE})
 """One kind of graph in two formats: only the line style of the series tells them apart
 (:attr:`ChartSpec.shown_variant`)."""
 GROUPABLE_VARIANTS = frozenset(
-    {ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.BOX, ChartVariant.VIOLIN}
+    {
+        ChartVariant.BAR,
+        ChartVariant.HORIZONTAL_BAR,
+        ChartVariant.BOX,
+        ChartVariant.VIOLIN,
+        ChartVariant.COLUMN_SCATTER,
+        ChartVariant.STACKED_BAR,
+        ChartVariant.BEFORE_AFTER,
+    }
 )
-"""Bar-family variants that can be grouped by category (SPEC.md, Graphs)."""
+"""Bar-family variants that can be grouped by category (SPEC.md, Graphs). A stacked bar
+always is: a cluster is a bar."""
 POINTS_VARIANTS = frozenset(
-    {ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.BOX, ChartVariant.VIOLIN}
+    {
+        ChartVariant.BAR,
+        ChartVariant.HORIZONTAL_BAR,
+        ChartVariant.STACKED_BAR,
+        ChartVariant.BOX,
+        ChartVariant.VIOLIN,
+    }
 )
-"""Variants that can show each value with a symbol (a column scatter always does)."""
+"""Variants that can show each value with a symbol (a column scatter and a before-after
+graph always do)."""
+ZERO_VARIANTS = frozenset({ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR, ChartVariant.STACKED_BAR})
+"""Variants whose bars start at 0, so that their value axis is linear."""
+VALUES_VARIANTS = frozenset({ChartVariant.COLUMN_SCATTER, ChartVariant.BEFORE_AFTER})
+"""Variants that always draw every value with a symbol."""
 DISTRIBUTION_VARIANTS = frozenset({ChartVariant.HISTOGRAM, ChartVariant.QQ_PLOT})
 """Bar-family variants that draw each series' distribution on two number axes, with no
 categories: no grouping, comparisons or log axes."""
@@ -957,13 +992,26 @@ class ChartSpec:
     show_bands: bool = True
     """Survival graphs: draw the 95% confidence band of each curve."""
     grouping: Grouping = Grouping.NONE
-    """Bar, horizontal bar, box and violin graphs of category groups: their clusters."""
+    """Bar-family graphs of category groups (:data:`GROUPABLE_VARIANTS`): their clusters."""
     show_points: bool = False
-    """Bar, horizontal bar, box and violin graphs: also draw each value as a symbol."""
+    """Bars (stacked ones too), boxes and violins: also draw each value as a symbol."""
     violin_trim: bool = True
     """Violins end at the smallest and largest value (False: 3 bandwidths further)."""
     bins: HistogramBins = HistogramBins()
     """Histograms: how the bins are chosen."""
+    histogram_percent: bool = False
+    """Histograms: each bin as a percentage of the series' values in the bins."""
+    cumulative: bool = False
+    """Histograms: each bin with all the bins below it."""
+    stacked_percent: bool = False
+    """Stacked bars: each bar as 100%."""
+    show_mean: bool = False
+    """Before-after graphs: also draw the mean of the complete rows, with error bars."""
+    replicate_points: bool = False
+    """Scatter and line graphs: every replicate as a symbol instead of the mean (a line
+    still goes through the means)."""
+    survival_percent: bool = False
+    """Survival graphs: from 0 to 100% instead of 0 to 1."""
     comparisons: Comparisons | None = None
     """Bar-family graphs: the comparisons drawn as brackets between the groups. Survival
     graphs: the comparison of the curves whose P value is drawn in a corner (its label
@@ -1203,6 +1251,8 @@ def spec_problem(spec: ChartSpec) -> str | None:
         return "an interaction graph, and only one, names the two-way ANOVA it draws"
     if spec.variant is ChartVariant.RESIDUALS and spec.y_axis.scale is not Scale.LINEAR:
         return "a residual plot's Y axis is linear"
+    if spec.variant is ChartVariant.STACKED_BAR and spec.grouping is Grouping.NONE:
+        return "a stacked bar needs a cluster for each bar"
     sources = [s.source for s in spec.series]
     if len(set(sources)) != len(sources):
         return "a series is listed twice"
@@ -1364,6 +1414,17 @@ def _positive(value: float, zero: bool = False) -> bool:
 # --- JSON --------------------------------------------------------------------------------
 
 
+VALUE_OPTIONS = (
+    "histogram_percent",
+    "cumulative",
+    "stacked_percent",
+    "show_mean",
+    "replicate_points",
+    "survival_percent",
+)
+"""The options of step 11.2c (since format 39): what the values of a graph type show."""
+
+
 def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
     """The spec as a JSON object (for ``project.json``)."""
     return {
@@ -1409,6 +1470,7 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
         "grouping": spec.grouping.value,
         "show_points": spec.show_points,
         "violin_trim": spec.violin_trim,
+        **{name: getattr(spec, name) for name in VALUE_OPTIONS},
         "bins": {
             "mode": spec.bins.mode.value,
             "count": spec.bins.count,
@@ -1714,6 +1776,7 @@ def spec_from_json(data: Any) -> ChartSpec:
             show_points=_bool(obj.get("show_points", False), "show_points"),
             violin_trim=_bool(obj.get("violin_trim", True), "violin_trim"),
             bins=_bins_from_json(obj.get("bins", {})),
+            **{name: _bool(obj.get(name, False), name) for name in VALUE_OPTIONS},
             comparisons=_comparisons_from_json(obj.get("comparisons")),
         )
     except TypeError as exc:  # pragma: no cover - guarded by the checks above

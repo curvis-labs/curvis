@@ -81,6 +81,14 @@ Y axis, and fills cut at an X break. Both renderers fill the polygons of
 side-by-side images. Measured on Linux (offscreen): plot 0 in every case, page 0.005 to
 0.010.
 
+Step 11.2c added stacked bars (by series and by category, as values and as 100%, with
+individual values, and with a negative mean), before-after graphs (three series with gaps,
+dashed lines and the mean; and clusters), clustered column scatters, histograms in percent
+and cumulative, every replicate on scatters and line graphs (also on the right axis), and
+survival in percent. The cases are in `tests/unit/graph_type_cases.py`; some are also drawn
+after Match style and on a layout. Two differences were found and fixed: the outline of
+symbols was thinner on screen, and Matplotlib scaled the dashes of bar-family lines twice.
+
 ## Method
 
 Both renderers draw the graph's page at the same size in pixels, at 192 dpi (96 dpi × 2,

@@ -50,6 +50,8 @@ DIALOGS = {
     "analyze-fit": "analyze_fit",
     "analyze-two-way": "analyze_two_way",
     "plot-window": "plot_line_only",
+    "plot-stacked": "plot_stacked",
+    "plot-before-after": "plot_before_after",
     "format-graph": "format_graph",
     "format-axes": "format_axes",
     "format-series": "format_series",

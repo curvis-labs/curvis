@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "analysis": "stacked_bar",
+  "case": "negative_values",
+  "description": "Some values below 0 but no negative mean: the bar has shares.",
+  "generated_by": {
+    "script": "validation/r/scripts/graph_shares.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "parts": [
+      [-1, 3, 4],
+      [2, -0.5, 1.5]
+    ]
+  },
+  "expected": {
+    "n": [3, 3],
+    "start": [0, 2],
+    "end": [2, 3],
+    "sd_end": [4.6457513110645907, 4.3228756555322949],
+    "sem_end": [3.5275252316519468, 3.7637626158259732],
+    "ci_end": [8.572410607728429, 6.2862053038642145],
+    "points": [-1, 3, 4, 4, 1.5, 3.5],
+    "share_start": [0, 66.666666666666657],
+    "share_end": [66.666666666666657, 99.999999999999986],
+    "share_points": [-33.333333333333336, 100, 133.33333333333334, 133.33333333333331, 49.999999999999986, 116.66666666666666]
+  },
+  "kinds": {
+    "n": "exact",
+    "start": "statistic",
+    "end": "statistic",
+    "sd_end": "statistic",
+    "sem_end": "statistic",
+    "ci_end": "ci",
+    "points": "statistic",
+    "share_start": "statistic",
+    "share_end": "statistic",
+    "share_points": "statistic"
+  }
+}

@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 38
+    assert data["schema_version"] == SCHEMA_VERSION == 39
     assert set(data["document"]) == {
         "id",
         "name",
@@ -400,7 +400,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 38
+    assert SCHEMA_VERSION == 39
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 
@@ -415,6 +415,18 @@ def test_format_37_line_graphs_keep_their_lines() -> None:
 
     assert styles("line") == styles("interaction") == ["solid", "dash"]
     assert styles("scatter") == ["none", "dash"]
+
+
+def test_format_38_column_scatters_are_not_clustered() -> None:
+    """They kept the clusters they had as a bar graph without drawing them."""
+
+    def grouping(variant: str) -> str:
+        data = {"document": {"graphs": [{"variant": variant, "grouping": "by_series"}]}}
+        (graph,) = project.MIGRATIONS[38](data)["document"]["graphs"]
+        return graph["grouping"]
+
+    assert grouping("column_scatter") == "none"
+    assert grouping("bar") == grouping("violin") == "by_series"
 
 
 def test_adding_a_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

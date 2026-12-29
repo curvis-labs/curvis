@@ -42,13 +42,14 @@ from curvis.core import CalculationKind
 from curvis.settings import Settings
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
+    PLOT_MINIMUM,
     WORKBENCH_MINIMUM,
     WORKBENCH_SIZE,
     DialogSkeleton,
     FittedStack,
     secondary_label,
 )
-from curvis.ui.format_dialog import FORMAT_HEIGHT, FORMAT_MINIMUM_HEIGHT
+from curvis.ui.format_dialog import FORMAT_HEIGHT, FORMAT_MINIMUM_HEIGHT, FormatDialog
 from curvis.ui.theme import dark_palette, light_palette
 from tests.ui.dialog_samples import SAMPLES, Context, settle
 
@@ -86,6 +87,10 @@ WORKBENCH = {
     "plot_line_only",
     "plot_clusters",
     "plot_survival",
+    "plot_stacked",
+    "plot_before_after",
+    "plot_histogram",
+    "plot_replicates",
     "plot_nothing_ticked",
     "plot_change_type",
     "apply_chain",
@@ -99,7 +104,14 @@ WORKBENCH = {
     "analyze_advanced",
     "analyze_nothing_ticked",
     "format_graph",
+    "format_stacked",
+    "format_stacked_series",
+    "format_before_after",
+    "format_before_after_series",
     "format_axes",
+    "format_bar_series",
+    "format_histogram",
+    "format_column_scatter_series",
     "format_axis_ticks",
     "format_series",
     "format_colors",
@@ -276,8 +288,24 @@ def test_workbench_dialogs_have_the_design_sizes(
         assert dialog.size() == QSize(WORKBENCH_SIZE.width(), max(FORMAT_HEIGHT, minimum.height()))
         return
     assert dialog.size() == WORKBENCH_SIZE
-    expected = ANALYZE_MINIMUM if name.startswith("analyze") else WORKBENCH_MINIMUM
+    own = {"analyze": ANALYZE_MINIMUM, "plot": PLOT_MINIMUM}
+    expected = own.get(name.split("_")[0], WORKBENCH_MINIMUM)
     assert dialog.minimumSize() == expected
+
+
+@pytest.mark.parametrize("name", sorted(n for n in SAMPLES if n.startswith("format_")))
+def test_a_note_does_not_make_the_format_dialog_higher(
+    name: str, qtbot: QtBot, context: Context, qapp: QApplication
+) -> None:
+    """Windows makes a window as high as its layout says it must be for its width."""
+    dialog = open_sample(name, qtbot, context, qapp)
+    assert isinstance(dialog, FormatDialog)
+    for section in range(dialog.tabs.count()):
+        dialog.set_section(section)
+        settle(dialog, context, qapp)
+        layout = dialog.layout()
+        assert layout is not None
+        assert layout.minimumHeightForWidth(dialog.width()) <= dialog.minimumHeight(), section
 
 
 @pytest.mark.parametrize("name", SAMPLES)

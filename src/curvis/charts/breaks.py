@@ -56,7 +56,8 @@ def _series_to_left(s: XYSeriesData, layout: AxesLayout) -> XYSeriesData:
     # Where the axes run opposite ways, the larger end is the lower one.
     flipped = layout.of(s.source).flipped
     err_low, err_high = (-high, low) if flipped else (-low, high)
-    return replace(s, py=py, err_low=err_low, err_high=err_high)
+    dots_y = None if s.dots_y is None else layout.to_left(s.dots_y)
+    return replace(s, py=py, err_low=err_low, err_high=err_high, dots_y=dots_y)
 
 
 def _curve_to_left(c: CurveData, layout: AxesLayout) -> CurveData:
@@ -95,6 +96,8 @@ def _warp_series(s: XYSeriesData, wx: Warp | None, wy: Warp | None) -> XYSeriesD
         s,
         px=_map(wx, s.px),
         py=_map(wy, s.py),
+        dots_x=None if s.dots_x is None else _map(wx, s.dots_x),
+        dots_y=None if s.dots_y is None else _map(wy, s.dots_y),
         # Error bars as display lengths from the point: an end in the skipped range goes
         # to the nearer side of the gap, and a bar that crosses the gap is cut (cut).
         err_low=-_ends(wy, s.py, -s.err_low),
