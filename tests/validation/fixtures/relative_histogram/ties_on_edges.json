@@ -2,7 +2,7 @@
   "schema_version": 1,
   "analysis": "relative_histogram",
   "case": "ties_on_edges",
-  "description": "Values on the bin edges belong to the bin on their left.",
+  "description": "Values on an edge belong to the bin on its left, except on the first edge.",
   "generated_by": {
     "script": "validation/r/scripts/graph_shares.R",
     "r_version": "R version 4.6.1 (2026-06-24)",

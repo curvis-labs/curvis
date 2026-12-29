@@ -2,6 +2,9 @@
 #
 # Curvis: curvis.charts.data.compute (Bar family).
 #
+# Run it with validation/r/generate_all.R, which loads the helpers it uses (R/fixture.R:
+# seed_case, near, scalar and write_fixture). It does not run on its own.
+#
 # stacked_bar - one bar whose parts are groups of values:
 # - A part is the mean of its values (missing ones left out). Means of 0 or more stack up
 #   from 0 and negative ones stack down from 0, each in the order given: `start` is the end
@@ -12,10 +15,13 @@
 # - Its individual values are drawn at start + value, so their mean is `end`.
 # - As 100%, means and values are divided by the sum of the means of the bar and multiplied
 #   by 100. A bar with a negative mean, or whose means are all 0, has no shares (NaN).
+#   Curvis draws no error bars as 100%, so there are none here.
 #
 # relative_histogram - counts in given bins, (a, b] with [a, b] for the first:
 # - percent: of the values of the group that are in the bins; cumulative: the sum up to and
 #   including the bin. A group without values in the bins has 0 in each of them.
+# - The edges are those of histogram_bins.R for a bin width: start, start + width ... up to
+#   the first one at or above the largest value, and at least one bin.
 #
 # before_after - groups of the same length, matched value by value:
 # - The lines join the values of a row, up to a missing one. Means and error bars are those
@@ -29,14 +35,16 @@ stacked_fixture <- function(case, description, parts) {
   n <- lengths(clean)
   means <- vapply(clean, mean, numeric(1))  # NaN for a part without values
   sds <- vapply(clean, sd, numeric(1))
+  sds[n < 2L] <- NaN  # sd() gives NA
   sems <- sds / sqrt(n)
   half <- vapply(clean, function(v) {
     if (length(v) < 2L) return(NaN)
     qt(0.975, length(v) - 1) * sd(v) / sqrt(length(v))
   }, numeric(1))
-  # t.test() gives the same interval where it accepts the data (it refuses constant values).
+  # t.test() gives the same interval where it accepts the data. It refuses values that are
+  # constant but for rounding, by this limit.
   for (i in seq_along(clean)) {
-    if (n[i] >= 2L && sds[i] > 0) {
+    if (n[i] >= 2L && sems[i] > 10 * .Machine$double.eps * abs(means[i])) {
       stopifnot(near(diff(t.test(clean[[i]])$conf.int) / 2, half[i], 1e-10))
     }
   }
@@ -133,7 +141,12 @@ stacked_fixture("all_zero", "Every mean is 0, so there are no shares.", list(c(0
 relative_fixture <- function(case, description, groups, width, start) {
   groups <- lapply(groups, as.double)
   pooled <- unlist(groups)
-  breaks <- start + width * (0:ceiling((max(pooled, na.rm = TRUE) - start) / width))
+  stopifnot(width > 0, any(!is.na(pooled)))
+  top <- max(pooled, na.rm = TRUE)
+  stopifnot(is.finite(top), top >= start)
+  bins <- max(1, ceiling((top - start) / width))
+  if (start + bins * width < top) bins <- bins + 1  # a decimal width, rounded down
+  breaks <- start + width * (0:bins)
   rows <- lapply(groups, function(v) {
     v <- v[!is.na(v) & v >= breaks[1]]
     counts <- hist(v, breaks = breaks, plot = FALSE)$counts
@@ -169,7 +182,7 @@ relative_fixture(
 )
 relative_fixture("n_two", "n = 2.", list(c(1.5, 4.25)), width = 1, start = 1)
 relative_fixture(
-  "ties_on_edges", "Values on the bin edges belong to the bin on their left.",
+  "ties_on_edges", "Values on an edge belong to the bin on its left, except on the first edge.",
   list(c(0, 1, 1, 2, 2, 2, 3, 4)), width = 1, start = 0
 )
 relative_fixture(
@@ -181,25 +194,33 @@ relative_fixture(
   list(c(-3, -1), c(1, 3, 5)), width = 2, start = 0
 )
 relative_fixture("constant", "Equal values.", list(rep(3.3, 6)), width = 1, start = 3)
+relative_fixture(
+  "all_on_start", "Every value is on the first edge: one bin.",
+  list(c(5, 5, 5)), width = 1, start = 5
+)
 
 # --- Before-after ----------------------------------------------------------------------
 
 before_after_fixture <- function(case, description, groups) {
   groups <- lapply(groups, as.double)
+  stopifnot(length(unique(lengths(groups))) == 1L)  # cbind() would repeat a shorter one
   rows <- do.call(cbind, groups)
   ok <- complete.cases(rows)
   k <- ncol(rows)
   kept <- lapply(seq_len(k), function(j) rows[ok, j])
   n <- sum(ok)
   means <- vapply(kept, mean, numeric(1))
-  sds <- vapply(kept, sd, numeric(1))
+  sds <- if (n < 2L) rep(NaN, k) else vapply(kept, sd, numeric(1))
   half <- if (n < 2L) rep(NaN, k) else qt(0.975, n - 1) * sds / sqrt(n)
   joined <- vapply(seq_len(k - 1L), function(j) {
     sum(complete.cases(rows[, j], rows[, j + 1L]))
   }, integer(1))
-  if (k == 2L && n >= 2L && sd(kept[[1]] - kept[[2]]) > 0) {
-    t <- t.test(rows[, 1], rows[, 2], paired = TRUE)
-    stopifnot(near(unname(t$estimate), means[1] - means[2], 1e-9), t$parameter == n - 1)
+  if (k == 2L && n >= 2L) {
+    d <- kept[[1]] - kept[[2]]
+    if (sd(d) / sqrt(n) > 10 * .Machine$double.eps * abs(mean(d))) {  # the limit of t.test()
+      t <- t.test(rows[, 1], rows[, 2], paired = TRUE)
+      stopifnot(near(unname(t$estimate), means[1] - means[2], 1e-9), t$parameter == n - 1)
+    }
   }
   write_fixture(
     analysis = "before_after",
