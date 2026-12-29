@@ -31,6 +31,7 @@ from curvis.core import (
     add_panels,
     delete_layout_annotations,
     letter_panels,
+    line_up_panels,
     panel_name,
     remove_panels,
     reset_letters,
@@ -424,6 +425,10 @@ class LayoutPage(AnnotationTools, QWidget):
         """Give panels a letter, or leave them out."""
         return self._run(lambda i: letter_panels(self.document, i, panel_ids, lettered))
 
+    def set_lined_up(self, panel_ids: Sequence[str], on: bool) -> bool:
+        """Let the plots of panels line up with others, or leave them out."""
+        return self._run(lambda i: line_up_panels(self.document, i, panel_ids, on))
+
     def move_letter(self) -> bool:
         """Select the letter of the panel selected, to move it with the arrow keys."""
         if not self.view.select_letter(self.movable_letter):
@@ -531,6 +536,7 @@ class LayoutPage(AnnotationTools, QWidget):
         else:
             menu.addAction(a["layout.page_setup"])
             menu.addAction(a["layout.text"])
+            menu.addAction(a["layout.line_up"])
             menu.addAction(a["layout.add_from_project"])
             menu.addAction(a["layout.import_image"])
         if self.selected_image_panel is None:
@@ -541,6 +547,7 @@ class LayoutPage(AnnotationTools, QWidget):
                 menu.addAction(a["layout.move_letter"])
             if any(p.letter_moved for p in chosen):
                 menu.addAction(a["layout.reset_letter"])
+            menu.addAction(a["layout.line_up_panels"])
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
         menu.addSeparator()

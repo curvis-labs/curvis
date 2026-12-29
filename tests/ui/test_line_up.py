@@ -1,0 +1,331 @@
+"""The plots of a layout line up, on screen and in every export format (SPEC.md, Layouts,
+Lined-up plots). Measured on the pictures: the axis lines and the ink of the axis titles."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QApplication, QToolBar
+from pytestqt.qtbot import QtBot
+
+from curvis.charts.images import MM_PER_INCH
+from curvis.charts.layout import LayoutSpec
+from curvis.charts.render_mpl.emf import layout_metafile
+from curvis.charts.render_mpl.layout_export import LayoutContent
+from curvis.charts.render_qt.layout_view import LayoutView, Source
+from curvis.charts.spec import ChartVariant
+from curvis.ui.document_tab import DocumentTab
+from curvis.ui.main_window import GRAPH_PANEL, NOT_LINED_UP, MainWindow
+from tests.ole.player import play
+from tests.ui import layout_diff
+from tests.ui.lined_up_layout import SIZE, curve_table, drawn, graphs, lined_up_content
+from tests.ui.test_layout_page import LEFT, NONE, at, figure, page_of, tab, undo_steps
+from tests.ui.test_layout_page import drawn as drawn_page
+
+__all__ = ("figure", "tab")  # fixtures
+
+DPI = 600
+"""A pixel is 0.04 mm."""
+SLACK_MM = 0.1
+
+
+@dataclass(frozen=True)
+class Measured:
+    """Where things are in a panel, in mm from its upper left corner."""
+
+    left: float
+    """The Y axis line."""
+    top: float
+    """The upper end of it."""
+    bottom: float
+    """The X axis line."""
+    right: float
+    """The right end of it."""
+    y_title: tuple[float, float]
+    """From where to where the ink of the Y axis title is, across."""
+    under: list[tuple[float, float]]
+    """What is under the middle of the plot, from the top: a tick label, the X axis title, and
+    a legend."""
+
+
+def measure(page: Image.Image, dpi: float, x: float, y: float) -> Measured:
+    """The panel whose corner is at ``x``, ``y`` mm on the picture ``page``."""
+    scale = dpi / MM_PER_INCH
+    corners = (x, y, x + SIZE[0], y + SIZE[1])
+    pixels = np.asarray(page.convert("L").crop([round(v * scale) for v in corners]))
+    ink = pixels < 110  # the axis lines are almost black, the series are not
+    columns, rows = _longest(ink.T), _longest(ink)
+    left = int(np.argmax(columns >= 0.95 * columns.max()))
+    bottom = len(rows) - 1 - int(np.argmax(rows[::-1] >= 0.95 * rows.max()))
+    # A tick label of a right Y axis can be on the row of the X axis line.
+    top = max(_runs(ink[:, left]), key=_length)[0]
+    right = max(_runs(ink[bottom]), key=_length)[1] - 1
+    middle = (left + right) // 2
+    reach = round(3 * scale)
+    beneath = (pixels[bottom + round(0.5 * scale) :, middle - reach : middle + reach] < 128).any(1)
+    offset = bottom + round(0.5 * scale)
+    title = _runs((pixels[:, : left - round(1.5 * scale)] < 128).any(0))[0]
+    return Measured(
+        left / scale,
+        top / scale,
+        bottom / scale,
+        right / scale,
+        (title[0] / scale, title[1] / scale),
+        [((a + offset) / scale, (b + offset) / scale) for a, b in _runs(beneath)],
+    )
+
+
+def _longest(ink: np.ndarray) -> np.ndarray:
+    """The longest unbroken run of ink in each row."""
+    found = np.zeros(len(ink), int)
+    now = np.zeros(len(ink), int)
+    for column in ink.T:
+        now = np.where(column, now + 1, 0)
+        found = np.maximum(found, now)
+    return found
+
+
+def _runs(ink: np.ndarray) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], ink.astype(int), [0]])))
+    return [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
+
+
+def _length(run: tuple[int, int]) -> int:
+    return run[1] - run[0]
+
+
+def pictures(content: LayoutContent, how: str, folder: Path) -> tuple[Image.Image, float]:
+    if how == "screen":
+        return layout_diff.screen(content), DPI
+    if how == "emf":
+        found = play(layout_metafile(content), DPI)
+        return Image.fromarray(found), DPI
+    return layout_diff.exported(content, how, folder), DPI
+
+
+@pytest.fixture
+def sharp(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layout_diff, "DPI", DPI)
+
+
+def near(a: object, b: object) -> bool:
+    return bool(a == pytest.approx(b, abs=SLACK_MM))
+
+
+@pytest.mark.parametrize("how", ["screen", "png", "tiff", "pdf", "svg", "emf"])
+def test_plots_and_axis_titles_are_in_line(
+    how: str, sharp: None, qapp: QApplication, tmp_path: Path
+) -> None:
+    content = lined_up_content()
+    page, dpi = pictures(content, how, tmp_path)
+    a, b, c, d = (measure(page, dpi, p.x, p.y) for p in content.layout.panels)
+    report = f"{how}: {a}\n{b}\n{c}\n{d}"
+    print(report)
+    for one, other in ((a, c), (b, d)):  # one under the other
+        assert near(one.left, other.left), report
+        assert near(one.right, other.right), report
+        assert near(one.y_title, other.y_title), report
+    for one, other in ((a, b), (c, d)):  # side by side
+        assert near(one.top, other.top), report
+        assert near(one.bottom, other.bottom), report
+        # Of the last there is a legend under the title.
+        assert any(near(one.under[-1], run) for run in other.under), report
+
+
+def test_the_measure_sees_plots_out_of_line(
+    sharp: None, qapp: QApplication, tmp_path: Path
+) -> None:
+    content = lined_up_content()
+    content = replace(content, layout=replace(content.layout, line_up=False))
+    page, dpi = pictures(content, "png", tmp_path)
+    a, b, c, d = (measure(page, dpi, p.x, p.y) for p in content.layout.panels)
+    assert not near(a.left, c.left)
+    assert not near(a.right, c.right)
+    assert not near(a.bottom, b.bottom)
+    assert not near(c.bottom, d.bottom)
+    assert not any(near(c.under[-1], run) for run in d.under)
+
+
+# --- the view --------------------------------------------------------------------------------
+
+
+class Shown:
+    """The four graphs on a page on screen, with sources that a test can change."""
+
+    def __init__(self, qtbot: QtBot) -> None:
+        self.qtbot = qtbot
+        self.graphs = graphs()
+        self.view = LayoutView(self.source, lambda _i: None)
+        qtbot.addWidget(self.view)
+        self.view.resize(900, 640)
+        self.layout: LayoutSpec = lined_up_content().layout
+        self.view.show_layout(self.layout)
+        self.wait()
+
+    def source(self, graph_id: str) -> Source | None:
+        return Source(*self.graphs[graph_id])
+
+    def wait(self) -> None:
+        self.qtbot.waitUntil(lambda: self.view.is_drawn, timeout=10_000)
+
+    def show(self, change: Callable[[LayoutSpec], LayoutSpec]) -> None:
+        self.layout = change(self.layout)
+        self.view.show_layout(self.layout)
+        self.wait()
+
+    def plots(self) -> dict[str, tuple[float, float, float, float]]:
+        """Where the plots are in their panels, in mm: left, top, right, bottom."""
+        found = {}
+        for panel in self.view.panels:
+            box = self.view._drawings[panel.id].graph.plot
+            assert box is not None
+            w, h = panel.width, panel.height
+            found[panel.id] = (box.left * w, box.top * h, box.right * w, box.bottom * h)
+        return found
+
+    def in_line(self) -> bool:
+        p0, p1, p2, p3 = (self.plots()[f"p{i}"] for i in range(4))
+        return (
+            near(p0[::2], p2[::2]) and near(p1[::2], p3[::2])
+            and near(p0[1::2], p1[1::2]) and near(p2[1::2], p3[1::2])
+        )  # fmt: skip
+
+
+@pytest.fixture
+def shown(qtbot: QtBot) -> Shown:
+    return Shown(qtbot)
+
+
+def test_wider_tick_labels_move_only_the_plots_in_line_with_them(shown: Shown) -> None:
+    assert shown.in_line()
+    before, count = shown.plots(), shown.view.redrawn
+    images = {i: shown.view.image_of(i) for i in before}
+    spec, data = drawn(curve_table(1_000_000.0), ChartVariant.LINE, show_legend=False)
+    shown.graphs["g0"] = replace(spec, id="g0"), data
+    shown.view.refresh("g0")
+    shown.wait()
+    after = shown.plots()
+    assert shown.in_line()
+    assert after["p0"][0] > before["p0"][0] + 1  # mm: its own labels
+    assert after["p2"][0] > before["p2"][0] + 1  # under it
+    for other in ("p1", "p3"):
+        assert after[other] == before[other]
+        assert shown.view.image_of(other) is images[other]  # not even painted again
+    assert shown.view.redrawn - count <= 4  # the edited graph, then both once more
+
+
+def test_an_edit_that_changes_no_room_draws_one_graph(shown: Shown) -> None:
+    count = shown.view.redrawn
+    spec, data = shown.graphs["g0"]
+    series = (replace(spec.series[0], color="#aa0000"),)
+    shown.graphs["g0"] = replace(spec, series=series), data
+    shown.view.refresh("g0")
+    shown.wait()
+    assert shown.view.redrawn == count + 1
+    assert shown.in_line()
+
+
+def test_off_for_the_layout_or_one_panel(shown: Shown) -> None:
+    lined = shown.plots()
+    shown.show(lambda x: replace(x, line_up=False))
+    alone = shown.plots()
+    assert not shown.in_line()
+    assert all(near(alone[i][0], lined[i][0]) for i in ("p0",))  # it needed the most
+
+    def without_p1(layout: LayoutSpec) -> LayoutSpec:
+        p1 = layout.panels[1]
+        return replace(layout.with_panels([replace(p1, line_up=False)]), line_up=True)
+
+    shown.show(without_p1)
+    now = shown.plots()
+    assert near(now["p1"], alone["p1"])
+    assert near(now["p0"][1::2], alone["p0"][1::2])  # nothing beside it to line up with
+    assert near(now["p0"][::2], now["p2"][::2])
+
+
+def test_a_panel_moved_out_of_line_gets_its_room_back(shown: Shown) -> None:
+    shown.show(lambda x: replace(x, line_up=False))
+    alone = shown.plots()
+    shown.show(lambda x: replace(x, line_up=True))
+    assert shown.in_line()
+    shown.show(lambda x: x.with_panels([replace(x.panels[1], x=91.0, y=1.0, height=56.0)]))
+    now = shown.plots()
+    assert near(now["p1"][0], alone["p1"][0])
+    assert near(now["p0"][1::2], alone["p0"][1::2])
+
+
+def test_a_new_size_of_the_window_keeps_them_in_line(shown: Shown) -> None:
+    shown.view.resize(1300, 900)
+    shown.qtbot.wait(200)
+    shown.wait()
+    assert shown.in_line()
+
+
+# --- the actions -----------------------------------------------------------------------------
+
+
+def test_line_up_plots_is_one_undo_step(
+    window: MainWindow, qtbot: QtBot, figure: DocumentTab
+) -> None:
+    action = window.registry.action("layout.line_up")
+    assert action.isEnabled() and action.isChecked()  # a new layout
+    action.trigger()
+    layout = figure.current_layout
+    assert layout is not None and not layout.line_up and not action.isChecked()
+    assert undo_steps(figure) == 1
+    figure.document.undo()
+    assert action.isChecked()
+
+
+def test_a_panel_is_left_out_with_line_up_with_others(
+    window: MainWindow, qtbot: QtBot, figure: DocumentTab
+) -> None:
+    page, action = page_of(figure), window.registry.action("layout.line_up_panels")
+    assert not action.isEnabled() and action.toolTip() == GRAPH_PANEL
+    first, second = page.view.panels[:2]
+    page.view.select([first.id])
+    assert action.isEnabled() and action.isChecked()
+    assert action in page.context_menu().actions()
+    action.trigger()
+    assert [p.line_up for p in page.view.panels] == [False, True, True, True]
+    assert undo_steps(figure) == 1 and not action.isChecked()
+    page.view.select([first.id, second.id])
+    assert not action.isChecked()  # one of them is out
+    action.trigger()
+    assert all(p.line_up for p in page.view.panels) and action.isChecked()
+    window.registry.action("layout.line_up").trigger()
+    assert not action.isEnabled() and action.toolTip() == NOT_LINED_UP
+
+
+def test_the_actions_are_found_with_the_keyboard(window: MainWindow, figure: DocumentTab) -> None:
+    page = page_of(figure)
+    page.view.select([])
+    line_up = window.registry.action("layout.line_up")
+    assert line_up in page.context_menu().actions()  # Shift+F10 or the menu key
+    toolbar = window.findChild(QToolBar, "layoutToolbar")
+    assert toolbar is not None and line_up in toolbar.actions()
+    commands = {e.id for e in window.registry.entries()}
+    assert {"layout.line_up", "layout.line_up_panels"} <= commands
+
+
+def test_other_plots_stay_still_while_a_panel_is_dragged(qtbot: QtBot, figure: DocumentTab) -> None:
+    page = page_of(figure)
+    view = drawn_page(qtbot, figure, 4)
+    first, second = view.panels[:2]
+    images = {p.id: view.image_of(p.id) for p in view.panels}
+    start = at(view, second.x + 30, second.y + 20)
+    qtbot.mousePress(view, LEFT, NONE, start)
+    for step in (4, 9, 15):
+        qtbot.mouseMove(view, start + QPoint(0, step))
+        qtbot.wait(30)
+        assert all(view.image_of(p.id) is images[p.id] for p in view.panels if p.id != second.id)
+    qtbot.mouseRelease(view, LEFT, NONE, start + QPoint(0, 15))
+    drawn_page(qtbot, figure, 4)
+    assert undo_steps(figure) == 1
+    assert page.view.panels[1].y != first.y

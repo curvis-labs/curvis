@@ -22,6 +22,7 @@ from curvis.core import (
     add_layout,
     change_layout,
     import_images,
+    line_up_plots,
     new_layout_name,
     remove_image,
     remove_layout,
@@ -268,6 +269,36 @@ class LayoutActions:
         new = replace(layout, letter_style=style)
         summary = f"Change the letters of '{layout.name}'"
         return self._execute(change_layout(self.document, new, summary))
+
+    # --- lining up the plots -------------------------------------------------------------
+
+    def toggle_line_up(self) -> bool:
+        """Line up the plots of the layout shown, or stop that."""
+        layout = self.current_layout
+        if layout is None:
+            return False
+        return self._execute(line_up_plots(self.document, layout.id, not layout.line_up))
+
+    @property
+    def _panels_to_line_up(self) -> tuple[Panel, ...]:
+        """The panels selected that show a graph."""
+        page = self.layout_page if self._layout_id is not None else None
+        return tuple(p for p in page.selection if p.graph_id) if page is not None else ()
+
+    @property
+    def line_up_states(self) -> tuple[int, bool]:
+        """How many graphs are selected, and whether all of them line up with others."""
+        chosen = self._panels_to_line_up
+        return len(chosen), bool(chosen) and all(p.line_up for p in chosen)
+
+    def toggle_panels_line_up(self) -> bool:
+        """Let the graphs selected line up with others, or leave them out if they all do."""
+        page, chosen = self.layout_page, self._panels_to_line_up
+        if page is None or not chosen:
+            return False
+        return page.set_lined_up([p.id for p in chosen], not self.line_up_states[1])
+
+    # --- the letters of the panels -------------------------------------------------------
 
     @property
     def panels_lettered(self) -> bool:

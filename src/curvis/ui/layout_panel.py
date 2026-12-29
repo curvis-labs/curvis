@@ -112,6 +112,7 @@ ONE_IDS = {
     "layout.crop_image": (0, 0),
     "layout.remove_panels": (1, 0),
     "layout.letter_panels": (1, 1),
+    "layout.line_up_panels": (2, 0),
 }
 """The buttons under the place and size of one panel, and their row and column. A graph has
 the first two, an image the third."""

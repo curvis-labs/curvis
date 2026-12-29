@@ -95,12 +95,14 @@ def test_the_plot_makes_way_only_when_it_has_to() -> None:
 
 
 def test_a_graph_is_drawn_again_when_its_letter_goes(qtbot: QtBot, figure: DocumentTab) -> None:
-    """Without Y axis title and graph title, the plot starts higher without a letter."""
+    """Without Y axis title and graph title, the plot starts higher without a letter
+    (unless it is in line with another)."""
     from curvis.core import edit_graph
 
     graph = figure.document.graph("g0")
     bare = replace(graph, title="", y_axis=replace(graph.y_axis, title=""))
     figure.document.execute(edit_graph(figure.document, bare))
+    assert figure.toggle_line_up()
     view = drawn(qtbot, figure, 4)
     panel = next(p for p in view.panels if p.graph_id == "g0")
 

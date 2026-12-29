@@ -72,6 +72,7 @@ LAYOUT_BUTTONS: tuple[Button | None, ...] = (
     SEPARATOR,
     Button("layout.letters", "letters", "Letters"),
     Button("layout.annotate", "annotate", "Annotate"),
+    Button("layout.line_up", "line_up_plots"),
     SEPARATOR,
     Button("graph.match_style", "match_style", "Match style"),
     SEPARATOR,
@@ -91,6 +92,7 @@ LAYOUT_PANEL_BUTTONS: tuple[Button, ...] = (
     Button("layout.go_to_graph", "go_to_graph"),
     Button("layout.remove_panels", "remove_panel"),
     Button("layout.letter_panels", "letters", "Letter"),
+    Button("layout.line_up_panels", "line_up_plots", "Line up with others"),
     Button("layout.add_from_project", "add_from_project"),
     Button("layout.import_image", "import_image"),
     Button("layout.crop_image", "crop", "Crop image"),
@@ -189,6 +191,7 @@ def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
         registry.action(button.action_id).setIcon(toolbar_icon(button.icon))
     ids = [b.action_id for b in LAYOUT_PANEL_BUTTONS]
     ids += ["graph.format", "graph.match_style", "layout.page_setup", "layout.text"]
+    ids += ["layout.line_up"]
     ids += ["layout.copy", "layout.export", "layout.update_linked"]
     ids += ["layout.move_letter", "layout.reset_letter"]
     if ole.AVAILABLE:

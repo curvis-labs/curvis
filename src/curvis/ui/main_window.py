@@ -181,6 +181,8 @@ ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
+GRAPH_PANEL = "Select a panel with a graph first"
+NOT_LINED_UP = "Line up plots is off for this layout"
 ONE_PANEL = "Select one panel with a graph first"
 COPIED_GRAPH = "This graph is from another project, where its table is"
 NOTHING_LINKED = "There are no graphs from other projects"
@@ -1003,6 +1005,17 @@ class MainWindow(QMainWindow):
             category="Layout",
         )
         letter.setCheckable(True)
+        for action_id, text, toggle in (
+            ("layout.line_up", "Line &up plots", DocumentTab.toggle_line_up),
+            (
+                "layout.line_up_panels",
+                "Line up with &others",
+                DocumentTab.toggle_panels_line_up,
+            ),
+        ):
+            r.register(action_id, text, self._tab_call(toggle), category="Layout").setCheckable(
+                True
+            )
         r.register(
             "layout.move_letter",
             "Mo&ve letter",
@@ -1069,14 +1082,14 @@ class MainWindow(QMainWindow):
         menu.addActions([a("layout.new"), a("layout.rename")])
         menu.addSeparator()
         menu.addActions([a("layout.page"), a("layout.page_setup")])
-        menu.addActions([a("layout.letters"), a("layout.annotate")])
+        menu.addActions([a("layout.letters"), a("layout.annotate"), a("layout.line_up")])
         menu.addActions([a("layout.add_from_project"), a("layout.update_linked")])
         menu.addActions([a("layout.import_image"), a("layout.crop_image")])
         menu.addSeparator()
         menu.addActions([a(action_id) for action_id in DISTRIBUTE_ACTIONS])
         menu.addActions([a("layout.go_to_graph"), a("layout.letter_panels")])
         menu.addActions([a("layout.move_letter"), a("layout.reset_letter")])
-        menu.addAction(a("layout.remove_panels"))
+        menu.addActions([a("layout.line_up_panels"), a("layout.remove_panels")])
         menu.addSeparator()
         menu.addAction(a("layout.copy"))
         if ole.AVAILABLE:
@@ -2008,6 +2021,15 @@ class MainWindow(QMainWindow):
         states["layout.move_letter"] = (movable, NO_LETTERS if off else ONE_LETTER)
         put_back = LETTER_IN_PLACE if lettered else NO_PANEL
         states["layout.reset_letter"] = (moved and not off, NO_LETTERS if off else put_back)
+        lines_up = layout is not None and layout.line_up
+        graphs, in_line = tab.line_up_states if tab is not None else (0, False)
+        states["layout.line_up"] = (layout is not None, NO_LAYOUT)
+        a("layout.line_up").setChecked(lines_up)
+        states["layout.line_up_panels"] = (
+            graphs > 0 and lines_up,
+            GRAPH_PANEL if not graphs else NOT_LINED_UP,
+        )
+        a("layout.line_up_panels").setChecked(in_line)
         a("layout.letter_panels").setChecked(tab is not None and tab.panels_lettered)
         a("layout.letter_panels").setText(
             "&Letter the panels" if lettered > 1 else "&Letter the panel"

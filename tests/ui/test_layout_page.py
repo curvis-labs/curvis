@@ -273,7 +273,7 @@ def test_a_layout_of_four_tables_is_saved_and_only_the_edited_graph_is_drawn_aga
 
     before = {p.graph_id: view.image_of(p.id) for p in view.panels}
     count = view.redrawn
-    doc.execute(SetCellValue("T2", "T2y", 1, 40.0))
+    doc.execute(SetCellValue("T2", "T2y", 1, 5.0))  # its tick labels stay
     qtbot.waitUntil(lambda: view.redrawn > count, timeout=10000)
     drawn(qtbot, tab, 4)
     assert view.redrawn == count + 1
@@ -285,7 +285,7 @@ def test_a_changed_format_shows_on_the_page(qtbot: QtBot, figure: DocumentTab) -
     view = page_of(figure).view
     count = view.redrawn
     doc = figure.document
-    doc.execute(edit_graph(doc, replace(doc.graph("g1"), title="Changed"), "Format graph"))
+    doc.execute(edit_graph(doc, replace(doc.graph("g1"), title="Assay 9"), "Format graph"))
     qtbot.waitUntil(lambda: view.redrawn > count, timeout=10000)
     drawn(qtbot, figure, 4)
     assert view.redrawn == count + 1
