@@ -729,6 +729,11 @@ class InlineTitleEditor(QFrame):
         self.edit.setFocus(Qt.FocusReason.OtherFocusReason)
         self.edit.selectAll()
 
+    @property
+    def at(self) -> QRect:
+        """The place of the text it replaces."""
+        return self._at
+
     def place(self, at: QRect) -> None:
         """Put the field over ``at`` (the text it replaces has moved)."""
         self._at = at

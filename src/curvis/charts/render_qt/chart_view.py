@@ -36,7 +36,18 @@ from typing import Any
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    QSizeF,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -46,7 +57,10 @@ from PySide6.QtGui import (
     QImage,
     QPainter,
     QPainterPath,
+    QPaintEvent,
     QPen,
+    QPicture,
+    QPixmap,
     QResizeEvent,
     QTransform,
 )
@@ -1101,8 +1115,42 @@ class _Drawn:
     """(series source, the item of a band or fill)."""
 
 
+MAX_MEASURES = 6
+"""How often the axes are laid out at most before their sizes are taken as final."""
+MAX_PICTURE_PX = 8_000_000
+"""While the zoom changes, a picture of the whole page is stretched up to this many pixels;
+of a larger page only the part on screen is taken."""
+
+
+class _Stretched(QWidget):
+    """The page as it was drawn, stretched while the zoom changes: a picture of the whole of
+    it, and one of the part on screen. The mouse goes to the chart behind it."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.whole: QPixmap | None = None
+        self.part: tuple[QPixmap, QRectF] | None = None
+        """The picture of a part, and where it is as shares of the page."""
+        self.page = QColor("white")
+        self.hide()
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 (Qt API)
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), self.page)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        if self.whole is not None:
+            painter.drawPixmap(self.rect(), self.whole)
+        if self.part is not None:
+            picture, at = self.part
+            w, h = self.width(), self.height()
+            target = QRectF(at.x() * w, at.y() * h, at.width() * w, at.height() * h)
+            painter.drawPixmap(target, picture, QRectF(picture.rect()))
+
+
 class ChartView(QWidget):
-    """A graph drawn from a spec and its plot data."""
+    """A graph drawn from a spec and its plot data, as large as fits (or as
+    :meth:`zoom_to` says)."""
 
     series_toggled = Signal(str, bool)
     """(series source, visible): a legend entry was clicked."""
@@ -1189,6 +1237,11 @@ class ChartView(QWidget):
         self.spec: ChartSpec | None = None
         self.data: ChartData | None = None
         self.layout_: AxesLayout | None = None
+        self.fixed_zoom: float | None = None
+        """The zoom asked for (1 = 96 pixels per inch); None: as large as fits."""
+        self._held = False
+        """The zoom is changing: :attr:`_stretched` is shown instead of the graph."""
+        self._stretched = _Stretched(self)  # over the graph, under fields opened later
         self.scale = 1.0
         """Zoom of the page: widget pixels per page pixel at 96 dpi."""
         self.message = ""
@@ -1215,25 +1268,108 @@ class ChartView(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(event)
+        self._resized()
+
+    def _resized(self) -> None:
+        if self._held:
+            self._stretched.setGeometry(self._page_place())
+            return
         old = self.scale
         self._fit()
         if self.spec is not None and not math.isclose(old, self.scale, rel_tol=1e-3):
             self._redraw()
 
-    def _fit(self) -> None:
-        """Letterbox the page in the widget and work out the zoom."""
+    def _page_place(self) -> QRect:
+        """Where the page goes in the widget: as large as fits, or as the zoom says."""
         spec = self.spec
-        aspect = spec.aspect if spec is not None else 3 / 2
-        width, height = self.width(), self.height()
-        if width <= 0 or height <= 0:
-            return
-        if width / height > aspect:
-            w, h = round(height * aspect), height
+        width, height = max(1, self.width()), max(1, self.height())
+        if self.fixed_zoom is not None and spec is not None:
+            full_w, full_h = page_px(spec)
+            w, h = max(1, round(full_w * self.fixed_zoom)), max(1, round(full_h * self.fixed_zoom))
         else:
-            w, h = width, round(width / aspect)
-        self.plot_widget.setGeometry(QRect((width - w) // 2, (height - h) // 2, w, h))
-        if spec is not None:
-            self.scale = w / page_px(spec)[0]
+            aspect = spec.aspect if spec is not None else 3 / 2
+            if width / height > aspect:
+                w, h = round(height * aspect), height
+            else:
+                w, h = width, round(width / aspect)
+        return QRect((width - w) // 2, (height - h) // 2, w, h)
+
+    def _fit(self) -> None:
+        """Put the page in the widget and work out the zoom."""
+        if self.width() <= 0 or self.height() <= 0:
+            return
+        place = self._page_place()
+        self.plot_widget.setGeometry(place)
+        if self.spec is not None:
+            self.scale = place.width() / page_px(self.spec)[0]
+
+    # --- for the zoom of the page (ui/page_zoom.py, ZoomedPage) -----------------------
+
+    @property
+    def zoom_canvas(self) -> QWidget:
+        return self.plot_widget  # type: ignore[no-any-return]
+
+    @property
+    def zoom_margin(self) -> int:
+        return 0
+
+    @property
+    def zoom_share(self) -> float:
+        """The zoom now: 1 at 96 pixels per inch."""
+        spec = self.spec
+        return self._page_place().width() / page_px(spec)[0] if spec is not None else 1.0
+
+    def full_size(self) -> QSizeF | None:
+        """The page in pixels at 100% (None: no graph)."""
+        return QSizeF(*page_px(self.spec)) if self.spec is not None else None
+
+    def page_rect(self) -> QRectF:
+        """The page in this widget."""
+        return QRectF(self._page_place())
+
+    def zoom_to(self, share: float | None, size: QSize, *, hold: bool = False) -> None:
+        """Show the page at ``share`` (None: as large as fits) in a widget of ``size``. With
+        ``hold`` the last picture is stretched until :meth:`settle_zoom`."""
+        if hold and not self._held and self.spec is not None:
+            self._take_picture()
+            self._held = True
+        self.fixed_zoom = share
+        self.resize(size)
+        self._resized()
+        self._stretched.setVisible(self._held)
+
+    def settle_zoom(self) -> None:
+        """Draw the graph at the zoom reached."""
+        if not self._held:
+            return
+        self._held = False
+        self._resized()
+        self._stretched.hide()
+        self._stretched.part = None
+        if self._is_small():
+            self._stretched.whole = None  # taken again when the zoom changes
+
+    def scrolled(self) -> None:
+        """Another part of the page is on screen (Qt draws only that)."""
+
+    def _is_small(self) -> bool:
+        """Whether a picture of the whole page is taken."""
+        ratio = self.devicePixelRatioF()
+        plot = self.plot_widget
+        return bool(plot.width() * plot.height() * ratio * ratio <= MAX_PICTURE_PX)
+
+    def _take_picture(self) -> None:
+        stretched, plot = self._stretched, self.plot_widget
+        assert self.spec is not None
+        stretched.page = QColor(self.spec.palette.page)
+        w, h = plot.width(), plot.height()
+        if self._is_small():
+            stretched.whole, stretched.part = plot.grab(), None
+            return
+        shown = plot.visibleRegion().boundingRect()
+        if not shown.isEmpty():
+            at = QRectF(shown.x() / w, shown.y() / h, shown.width() / w, shown.height() / h)
+            stretched.part = (plot.grab(shown), at)
 
     def _px(self, points: float) -> float:
         """``points`` in widget pixels at the current zoom."""
@@ -1256,6 +1392,8 @@ class ChartView(QWidget):
         if data is not None:
             spec = spec.looked_up(data.anchored)
         page_changed = self.spec is None or self.spec.page_size_cm != spec.page_size_cm
+        if not self._held:
+            self._stretched.whole = None  # of what was shown before
         self.spec, self.data = spec, data
         if page_changed:
             self._fit()
@@ -1320,6 +1458,8 @@ class ChartView(QWidget):
         self._show_annotations()
 
     def _show_annotations(self) -> None:
+        if self.fixed_zoom is not None:
+            self.measure_axes()
         self.draw_annotations(self.spec)
         self.rendered.emit()
 
@@ -1328,6 +1468,24 @@ class ChartView(QWidget):
         page = self.plot_widget.ci.geometry()
         self.annotations.set_spec(spec, page)
         self.bands.set_spec(spec, page)
+
+    def measure_axes(self) -> None:
+        """Lay out the axes that are not on screen. An axis works out the room for its tick
+        labels while it is painted, and Qt does not paint what is scrolled out of view."""
+        plot = self.plot_item
+        for _ in range(MAX_MEASURES):
+            self.plot_widget.ci.layout.activate()
+            plot.layout.activate()
+            plot.vb.prepareForPaint()
+            axes = [self._axis(name) for name in ("bottom", *SIDES)]
+            axes = [axis for axis in axes if axis.isVisible() and axis.picture is None]
+            if not axes:
+                return
+            for axis in axes:
+                nowhere = QPicture()  # must outlive the painter
+                painter = QPainter(nowhere)
+                axis.paint(painter, None, None)
+                painter.end()
 
     def page_frame(self) -> PageFrame | None:
         """Where the plot is on the page now, for the annotations (None: nothing drawn)."""

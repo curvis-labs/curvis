@@ -1,11 +1,14 @@
 """The page of a layout on screen: its graphs, and selecting, moving and resizing them
 (SPEC.md, Layouts).
 
-:class:`LayoutView` shows a :class:`~curvis.charts.layout.LayoutSpec`, zoomed to fit. Each
+:class:`LayoutView` shows a :class:`~curvis.charts.layout.LayoutSpec`, zoomed to fit or as
+:meth:`~LayoutView.zoom_to` says (:mod:`curvis.ui.page_zoom`). Each
 panel is a graph drawn off screen at the size of the panel
 (:class:`~curvis.charts.render_qt.graph_image.GraphImage`), so its text keeps its size in
 points, and is drawn again only when its graph, its data or its size change. Graphs that
-change together are drawn one after another, each in its own turn of the event loop.
+change together are drawn one after another, each in its own turn of the event loop. Of a
+panel with more than :data:`WHOLE_PX` pixels only the part on screen is painted, with some
+room around it, over the last image of the whole panel.
 
 The view changes nothing in the document: it says what the user did
 (:attr:`~LayoutView.changed`, :attr:`~LayoutView.remove_requested`, …) and the owner turns
@@ -35,10 +38,23 @@ that into undoable commands. Until it shows the layout again
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QMimeData,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    QSizeF,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
@@ -56,6 +72,7 @@ from PySide6.QtGui import (
     QPalette,
     QPen,
     QResizeEvent,
+    QShowEvent,
 )
 from PySide6.QtWidgets import QWidget
 
@@ -82,10 +99,11 @@ from curvis.charts.arrange import (
     snap_resize,
     touched,
 )
-from curvis.charts.axes import LetterCorner
+from curvis.charts.axes import SCREEN_DPI, LetterCorner
 from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.fonts import chart_font_info
+from curvis.charts.images import MM_PER_INCH, Crop
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.page import (
     PT_PER_MM,
@@ -127,6 +145,12 @@ MOVE_LETTER = "Move the letter of"
 """How a panel was changed whose letter was moved."""
 REZOOM_MS = 120
 """Graphs are drawn again for a new size of the window when it has not changed this long."""
+WHOLE_PX = 4_000_000
+"""A panel with more pixels than this is painted only where it is on screen."""
+PX_PER_MM = SCREEN_DPI / MM_PER_INCH
+"""Pixels per mm at a zoom of 100%."""
+_PART = ":part"
+"""After the id of a panel: the sharp picture of the part of its image on screen."""
 EMPTY_PAGE = "Drag graphs here from the list, or pick one there and press Enter."
 
 _HANDLES: tuple[Handle, ...] = (
@@ -198,13 +222,52 @@ class _Drawing:
         self.graph.drawn.connect(lambda: view.panel_drawn(panel_id))
         self.key: tuple[ChartSpec, ChartData | None, QSize, LetterCorner | None] | None = None
 
-    def needs(
+    def is_of(
         self, spec: ChartSpec, data: ChartData | None, size: QSize, corner: LetterCorner | None
     ) -> bool:
+        """Whether the graph was drawn like this last."""
         key = self.key
         if key is None or key[1] is not data:
+            return False
+        return key[2:] == (size, corner) and key[0] == spec
+
+    def needs(
+        self,
+        spec: ChartSpec,
+        data: ChartData | None,
+        size: QSize,
+        corner: LetterCorner | None,
+        seen: QRect | None,
+    ) -> bool:
+        """Whether it has to be drawn or painted again to show the part ``seen`` (None: all
+        of it)."""
+        if seen is not None and seen.isEmpty() and self.key is not None:
+            size = self.key[2]  # drawn at its new size when it comes on screen
+        if not self.is_of(spec, data, size, corner):
             return True
-        return key[2:] != (size, corner) or key[0] != spec
+        area = self.graph.area
+        if seen is None or seen.isEmpty():
+            return seen is None and area is not None
+        return area is not None and not area.contains(seen)
+
+
+@dataclass(frozen=True)
+class _Part:
+    """The part of an image that is drawn sharp."""
+
+    crop: Crop
+    """As shares of the whole image."""
+    size: tuple[int, int]
+    """In pixels."""
+    at: QRectF
+    """As shares of the panel."""
+    zoom: float
+
+
+def _with_room(seen: QRect, size: QSize) -> QRect:
+    """``seen`` with half of its size around it, within a panel of ``size``."""
+    dx, dy = seen.width() // 2, seen.height() // 2
+    return seen.adjusted(-dx, -dy, dx, dy).intersected(QRect(QPoint(0, 0), size))
 
 
 def image_files(data: QMimeData) -> tuple[str, ...]:
@@ -237,6 +300,8 @@ class LayoutView(QWidget):
     """(graph id, ChartPart or None, sources of the series pointed at)"""
     menu_requested = Signal(QPoint)
     """(where, on the screen)"""
+    reached = Signal(QRectF)
+    """(where, in this widget): the keyboard selected or moved something there."""
     rendered = Signal()
     """The annotations are shown as they are in the document (for their editor)."""
 
@@ -262,11 +327,15 @@ class LayoutView(QWidget):
         self.layout_: LayoutSpec | None = None
         self.zoom = 1.0
         """Pixels per mm."""
+        self.fixed_zoom: float | None = None
+        """The zoom asked for (1 = 96 pixels per inch); None: as large as fits."""
+        self._parts: dict[str, _Part] = {}
+        """By panel: the part of its image that is drawn sharp."""
         self.redrawn = 0
         """How many graphs were drawn (for the tests and benchmarks)."""
         self.pictures = pictures
         if pictures is not None:
-            pictures.ready.connect(self.panel_drawn)
+            pictures.ready.connect(lambda slot: self.panel_drawn(slot.removesuffix(_PART)))
         self._source = source
         self._new_size = new_size
         self._preview: dict[str, Panel] = {}
@@ -299,6 +368,7 @@ class LayoutView(QWidget):
             self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         if self.annotations is not None:
             self.annotations.selection_changed.connect(self._on_annotation_selected)
+            self.annotations.reached.connect(self.reached)
 
     # --- what is shown -------------------------------------------------------------------
 
@@ -314,7 +384,8 @@ class LayoutView(QWidget):
             self._drawings.pop(panel_id).graph.close()
         self._queue = [i for i in self._queue if i in ids]
         if self.pictures is not None:
-            self.pictures.keep(ids)
+            self._parts = {i: p for i, p in self._parts.items() if i in ids}
+            self.pictures.keep(ids | {i + _PART for i in self._parts})
         self._fit()
         self.show_values(self._values)
         self.refresh()
@@ -345,8 +416,12 @@ class LayoutView(QWidget):
         """Draw the panels again whose graph, data or size changed (only those of
         ``graph_id``, if given)."""
         corners = self._corners()
+        late = False
         for panel in self.panels:
-            if panel.image_id or (graph_id is not None and panel.graph_id != graph_id):
+            if panel.image_id:
+                late = late or self._part_is_late(panel)
+                continue
+            if graph_id is not None and panel.graph_id != graph_id:
                 continue
             found = self._source(panel.graph_id)
             if found is None:
@@ -356,10 +431,13 @@ class LayoutView(QWidget):
                 continue  # drawn when the new data is there
             if panel.id not in self._queue and (
                 drawing is None
-                or drawing.needs(found.spec, found.data, self._pixels(panel), corners.get(panel.id))
-            ):
+                or drawing.needs(
+                    found.spec, found.data, self._pixels(panel), corners.get(panel.id),
+                    self._seen(panel),
+                )
+            ):  # fmt: skip
                 self._queue.append(panel.id)
-        if (self._queue or self._unsettled) and not self._timer.isActive():
+        if (self._queue or self._unsettled or late) and not self._timer.isActive():
             self._timer.start(0)
 
     def close_drawings(self) -> None:
@@ -370,6 +448,7 @@ class LayoutView(QWidget):
         for drawn in self._drawings.values():
             drawn.graph.close()
         self._drawings = {}
+        self._parts = {}
         if self.pictures is not None:
             self.pictures.close()
 
@@ -391,7 +470,7 @@ class LayoutView(QWidget):
         if panel is not None and panel.image_id:
             if self.pictures is None:
                 return None
-            size = self._pixels(panel)
+            size = self._image_size(panel)
             return self.pictures.picture(
                 panel_id, panel.image_id, panel.crop, size.width(), size.height()
             )
@@ -607,6 +686,9 @@ class LayoutView(QWidget):
     def _fit(self) -> None:
         if self.layout_ is None:
             return
+        if self.fixed_zoom is not None:
+            self.zoom = self.fixed_zoom * PX_PER_MM
+            return
         across = (self.width() - 2 * MARGIN_PX) / self.layout_.width
         down = (self.height() - 2 * MARGIN_PX) / self.layout_.height
         self.zoom = max(0.1, min(across, down, MAX_ZOOM))
@@ -637,8 +719,114 @@ class LayoutView(QWidget):
         scale = self.zoom * self.devicePixelRatioF()
         return QSize(max(1, round(panel.width * scale)), max(1, round(panel.height * scale)))
 
+    def _seen(self, panel: Panel) -> QRect | None:
+        """The part of ``panel`` on screen, in its pixels, if only that is painted (None: it
+        is small enough to paint all of it)."""
+        size = self._pixels(panel)
+        if size.width() * size.height() <= WHOLE_PX:
+            return None
+        rect = self.rect_of(box_of(panel))
+        shown = self.visibleRegion().boundingRect().toRectF().intersected(rect)
+        if shown.isEmpty():
+            return QRect()
+        ratio = self.devicePixelRatioF()
+        shown.translate(-rect.topLeft())
+        in_pixels = QRectF(shown.topLeft() * ratio, shown.size() * ratio).toAlignedRect()
+        return in_pixels.intersected(QRect(QPoint(0, 0), size))
+
+    # --- images larger than the screen ---------------------------------------------------
+
+    def _image_size(self, panel: Panel) -> QSize:
+        """How large the picture of the whole image of ``panel`` is made: as it is shown, but
+        with no more pixels than it has itself, or than :data:`WHOLE_PX`."""
+        size, own = self._pixels(panel), self._own_pixels(panel)
+        share = min(1.0, math.sqrt(WHOLE_PX / (size.width() * size.height())))
+        if own is not None:
+            share = min(share, own[0] * panel.crop.width / size.width())
+        if share >= 1:
+            return size
+        return QSize(max(1, round(size.width() * share)), max(1, round(size.height() * share)))
+
+    def _own_pixels(self, panel: Panel) -> tuple[float, float] | None:
+        """The pixels of the whole image of ``panel`` (None: an SVG, sharp at any size)."""
+        image = self.pictures.find(panel.image_id) if self.pictures is not None else None
+        return None if image is None or image.format.is_vector else (image.width, image.height)
+
+    def _part_is_late(self, panel: Panel) -> bool:
+        """Whether another part of the image of ``panel`` is to be drawn sharp."""
+        seen, part = self._sharp_part(panel), self._parts.get(panel.id)
+        if seen is None:
+            return part is not None
+        if seen.isEmpty():
+            return False
+        size = self._pixels(panel)
+        if part is None or part.zoom != self.zoom:
+            return True
+        shares = QRectF(
+            seen.x() / size.width(), seen.y() / size.height(),
+            seen.width() / size.width(), seen.height() / size.height(),
+        )  # fmt: skip
+        return not part.at.adjusted(-1e-6, -1e-6, 1e-6, 1e-6).contains(shares)
+
+    def _sharp_part(self, panel: Panel) -> QRect | None:
+        """The part of the image of ``panel`` on screen, if the picture of the whole image is
+        not as sharp as it could be (None)."""
+        seen, own = self._seen(panel), self._own_pixels(panel)
+        if seen is None or self.pictures is None:
+            return None
+        width = self._image_size(panel).width()
+        if own is not None and width >= math.floor(own[0] * panel.crop.width):
+            return None  # it has no more pixels
+        return seen
+
+    def _update_parts(self) -> None:
+        """Have the parts of the images on screen drawn sharp."""
+        for panel in self.panels:
+            if not panel.image_id or not self._part_is_late(panel):
+                continue
+            seen = self._sharp_part(panel)
+            if seen is None:
+                self._parts.pop(panel.id, None)
+            else:
+                self._parts[panel.id] = self._new_part(panel, seen)
+            self.panel_drawn(panel.id)
+        if self.pictures is not None:
+            self.pictures.keep({p.id for p in self.panels} | {i + _PART for i in self._parts})
+
+    def _new_part(self, panel: Panel, seen: QRect) -> _Part:
+        size, crop = self._pixels(panel), panel.crop
+        area = _with_room(seen, size)
+        edges = [
+            crop.left + crop.width * area.x() / size.width(),
+            crop.top + crop.height * area.y() / size.height(),
+            crop.left + crop.width * (area.x() + area.width()) / size.width(),
+            crop.top + crop.height * (area.y() + area.height()) / size.height(),
+        ]
+        own = self._own_pixels(panel)
+        share = 1.0
+        if own is not None:  # cut between two pixels, so that it lies exactly on the whole
+            (w, h), limits = own, (crop.left, crop.top, crop.right, crop.bottom)
+            edges = [
+                max(math.floor(edges[0] * w) / w, limits[0]),
+                max(math.floor(edges[1] * h) / h, limits[1]),
+                min(math.ceil(edges[2] * w) / w, limits[2]),
+                min(math.ceil(edges[3] * h) / h, limits[3]),
+            ]
+            share = min(1.0, w * crop.width / size.width())
+        part = Crop(*edges)
+        at = QRectF(
+            (part.left - crop.left) / crop.width, (part.top - crop.top) / crop.height,
+            part.width / crop.width, part.height / crop.height,
+        )  # fmt: skip
+        pixels = (
+            max(1, round(at.width() * size.width() * share)),
+            max(1, round(at.height() * size.height() * share)),
+        )
+        return _Part(part, pixels, at, self.zoom)
+
     def _draw_next(self) -> None:
         """Draw the graph of the first panel waiting."""
+        self._update_parts()
         panels = {p.id: p for p in self.panels}
         corners = self._corners()
         while self._queue:
@@ -650,14 +838,20 @@ class LayoutView(QWidget):
             drawing = self._drawings.get(panel.id)
             if drawing is None:
                 drawing = self._drawings[panel.id] = _Drawing(self, panel.id)
-            corner = corners.get(panel.id)
-            if not drawing.needs(found.spec, found.data, size, corner):
+            corner, seen = corners.get(panel.id), self._seen(panel)
+            if not drawing.needs(found.spec, found.data, size, corner, seen):
                 continue
+            area = None
+            if seen is not None:  # off screen: laid out, for the panels that snap to it
+                area = _with_room(seen, size) if not seen.isEmpty() else QRect(0, 0, 1, 1)
+            if area is not None and drawing.is_of(found.spec, found.data, size, corner):
+                drawing.graph.move(area)
+                break
             drawing.key = (found.spec, found.data, size, corner)
             cm = (panel.width / 10, panel.height / 10)
             spec = replace(found.spec, aspect_ratio="custom", custom_size=cm)
             self.redrawn += 1
-            drawing.graph.draw(spec, found.data, size, hold=True, corner=corner)
+            drawing.graph.draw(spec, found.data, size, hold=True, corner=corner, area=area)
             if panel.id not in self._unsettled:
                 self._unsettled.append(panel.id)
             break
@@ -676,14 +870,63 @@ class LayoutView(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
         super().resizeEvent(event)
+        self._resized()
+
+    def _resized(self) -> None:
         zoom = self.zoom
         self._fit()
         if zoom == self.zoom or self.layout_ is None:
             return
-        drawn = bool(self._drawings)
+        drawn = bool(self._drawings) or any(p.image_id for p in self.panels)
         self.refresh()
         if drawn:  # their images are stretched until the window keeps its size
             self._timer.start(REZOOM_MS)
+        self.update()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        self.scrolled()
+
+    # --- for the zoom of the page (ui/page_zoom.py, ZoomedPage) ---------------------------
+
+    @property
+    def zoom_canvas(self) -> QWidget:
+        return self
+
+    @property
+    def zoom_margin(self) -> int:
+        return MARGIN_PX
+
+    @property
+    def zoom_share(self) -> float:
+        """The zoom now: 1 at 96 pixels per inch."""
+        return self.zoom / PX_PER_MM
+
+    def full_size(self) -> QSizeF | None:
+        """The page in pixels at 100% (None: no layout)."""
+        if self.layout_ is None:
+            return None
+        return QSizeF(self.layout_.width * PX_PER_MM, self.layout_.height * PX_PER_MM)
+
+    def zoom_to(self, share: float | None, size: QSize, *, hold: bool = False) -> None:
+        """Show the page at ``share`` (None: as large as fits) in a widget of ``size``. The
+        images of the panels are stretched until the zoom has not changed for a moment;
+        without ``hold`` they are drawn again right away."""
+        self.fixed_zoom = share
+        self.resize(size)
+        self._resized()
+        if not hold:
+            self.settle_zoom()
+
+    def settle_zoom(self) -> None:
+        """Draw the panels at the zoom reached."""
+        if self._timer.isActive():
+            self._timer.start(0)
+
+    def scrolled(self) -> None:
+        """Another part of the page is on screen."""
+        if any(self._seen(p) is not None for p in self.panels):
+            self.refresh()
 
     # --- painting ------------------------------------------------------------------------
 
@@ -732,10 +975,18 @@ class LayoutView(QWidget):
         if not rect.intersects(area):
             return
         image = self.image_of(panel.id)
-        if image is not None:
+        drawing = self._drawings.get(panel.id)
+        if drawing is not None and drawing.graph.area is not None:
+            self._paint_part(painter, rect, drawing)
+        elif image is not None:
             painter.drawImage(self._sharp(rect, image), image)
         else:
             painter.fillRect(rect, QColor(CURVIS.page))
+        part = self._parts.get(panel.id)
+        if part is not None and self.pictures is not None:
+            sharp = self.pictures.picture(panel.id + _PART, panel.image_id, part.crop, *part.size)
+            if sharp is not None:
+                painter.drawImage(self._place_part(rect, part.at), sharp)
         if panel.image_id:
             problem = self.pictures.problem(panel.id) if self.pictures is not None else ""
         else:
@@ -745,6 +996,37 @@ class LayoutView(QWidget):
             painter.setPen(QColor(CURVIS.ink))
             flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
             painter.drawText(rect.adjusted(8, 8, -8, -8), int(flags), problem)
+
+    @staticmethod
+    def _place_part(rect: QRectF, at: QRectF) -> QRectF:
+        """The part ``at`` (shares) of ``rect``."""
+        w, h = rect.width(), rect.height()
+        return QRectF(rect.x() + at.x() * w, rect.y() + at.y() * h, at.width() * w, at.height() * h)
+
+    def _paint_part(self, painter: QPainter, rect: QRectF, drawing: _Drawing) -> None:
+        """Paint the part of a graph that was drawn, over the last image of the whole graph
+        where that part does not cover what is on screen."""
+        graph = drawing.graph
+        if graph.area is None or graph.image is None or drawing.key is None:
+            return
+        area, size, ratio = graph.area, drawing.key[2], self.devicePixelRatioF()
+        width, height = size.width() / ratio, size.height() / ratio
+        if abs(width - rect.width()) <= 1 and abs(height - rect.height()) <= 1:
+            # At its size: on whole pixels, so that nothing is blurred.
+            left, top = round(rect.left() * ratio) / ratio, round(rect.top() * ratio) / ratio
+            rect = QRectF(left, top, width, height)
+        at = QRectF(
+            area.x() / size.width(), area.y() / size.height(),
+            area.width() / size.width(), area.height() / size.height(),
+        )  # fmt: skip
+        target = self._place_part(rect, at)
+        shown = self.visibleRegion().boundingRect().toRectF().intersected(rect)
+        if not target.adjusted(-1, -1, 1, 1).contains(shown):
+            if graph.whole is not None:
+                painter.drawImage(rect, graph.whole)
+            else:
+                painter.fillRect(rect, QColor(CURVIS.page))
+        painter.drawImage(target, graph.image)
 
     def _sharp(self, rect: QRectF, image: QImage) -> QRectF:
         """Where to draw ``image`` for ``rect``: on whole pixels when it has the size of the
@@ -1031,6 +1313,7 @@ class LayoutView(QWidget):
             start, x, y = self._nudge if self._nudge is not None else (self.selection, 0.0, 0.0)
             self._nudge = (start, x + dx * step, y + dy * step)
             self._show(moved(start, *self._nudge[1:]))
+            self.reached.emit(self.rect_of(box_of(self.selection[0])))
 
     def _letter_key(self, key: Qt.Key, shift: bool) -> None:
         """What Enter, Delete and the arrow keys do with the letter selected."""
@@ -1050,6 +1333,9 @@ class LayoutView(QWidget):
                 self._nudge = ((panel,), 0.0, 0.0)
             x, y = panel.x + panel.letter_x, panel.y + panel.letter_y
             self._show([self._with_letter_at(panel, x + dx * step, y + dy * step)])
+            box = self.letter_box(panel.id)
+            if box is not None:
+                self.reached.emit(self.rect_of(box))
 
     def keyReleaseEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt API)
         if not event.isAutoRepeat():
@@ -1103,8 +1389,10 @@ class LayoutView(QWidget):
             return False
         if ids[at] in panels:
             self.select([ids[at]])
+            self.reached.emit(self.rect_of(box_of(self.selection[0])))
         else:
             editor.select(ids[at])
+            editor.show_reached()
         return True
 
     # --- dropping a graph ----------------------------------------------------------------

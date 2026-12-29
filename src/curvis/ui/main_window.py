@@ -181,6 +181,11 @@ ONLY_ON_GRAPHS = "A line or band at axis values goes on a graph"
 THREE_PANELS = "Select three or more panels to distribute"
 NO_LAYOUT = "Show a layout first"
 NO_PANEL = "Select a panel first"
+NOTHING_TO_ZOOM = "Show a graph or a layout first"
+ZOOM_KEYS = {"view.zoom_in": "Ctrl+=", "view.zoom_out": "Ctrl+-", "view.zoom_fit": "Ctrl+0"}
+"""They are the keys of these actions only while a layout is shown or the graph is active."""
+DELETE_COLUMN_KEY = "Ctrl+-"
+"""It deletes columns only while the table is active."""
 ONE_PANEL = "Select one panel with a graph first"
 COPIED_GRAPH = "This graph is from another project, where its table is"
 NOTHING_LINKED = "There are no graphs from other projects"
@@ -286,6 +291,9 @@ class MainWindow(QMainWindow):
         self._pending_recoveries: dict[str, RecoveredCopy] = {}  # scheduler node -> copy
         self._sample_menu: QMenu | None = None
         self._table_actions_created = False
+        self._active = "table"
+        """What Ctrl+- and its like are for (:meth:`_share_keys`): "table", "graph", "layout"
+        or "" (nothing)."""
 
         self.launcher = LauncherWidget(self)
         self.tabs = QTabWidget(self)
@@ -322,6 +330,9 @@ class MainWindow(QMainWindow):
         self.tabs.currentChanged.connect(self._on_current_tab_changed)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
         self.settings.changed.connect(self._on_setting_changed)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.focusChanged.connect(self._on_focus_changed)
 
         self._refresh_recent()
         self._start_recovery()
@@ -541,8 +552,14 @@ class MainWindow(QMainWindow):
             "&Delete column",
             self._table_call(TableView.delete_selected_columns),
             category="Table",
-            shortcut="Ctrl+-",
+            shortcut=DELETE_COLUMN_KEY,
         )
+        for action_id, text, method in (
+            ("view.zoom_in", "Zoom &in", DocumentTab.zoom_in),
+            ("view.zoom_out", "Zoom &out", DocumentTab.zoom_out),
+            ("view.zoom_fit", "Zoom to &fit", DocumentTab.zoom_to_fit),
+        ):
+            r.register(action_id, text, self._tab_call(method), category="View")
         for role in ColumnRole:
             r.register(
                 f"table.role.{role.name.lower()}",
@@ -947,6 +964,8 @@ class MainWindow(QMainWindow):
                 a("table.move_table_right"),
             ],
         )
+        self._view_menu.insertSeparator(a("view.command_palette"))
+        self._view_menu.insertActions(a("view.command_palette"), [a(i) for i in ZOOM_KEYS])
         self._view_menu.insertSeparator(a("view.command_palette"))
         before = self._sample_menu.menuAction() if self._sample_menu else a("file.open")
         table_actions = [
@@ -1833,6 +1852,40 @@ class MainWindow(QMainWindow):
         if tab is self.current_tab:
             self._update_state()
 
+    def _on_focus_changed(self, _old: QWidget | None, now: QWidget | None) -> None:
+        if self._table_actions_created:
+            self._share_keys(now)
+
+    def _share_keys(self, focus: QWidget | None) -> None:
+        """Give Ctrl+- and its like to what is active: the zoom while a layout is shown or
+        the focus is in the Graph panel, *Delete column* while it is in the table. One action
+        at a time has them, so that a key can never do the other thing. While the focus is
+        in a menu, a toolbar or another window, nothing changes."""
+        tab = self.current_tab
+        active = self._active
+        if tab is not None and tab.current_layout_id is not None:
+            active = "layout"
+        elif tab is not None and focus is not None and tab.isAncestorOf(focus):
+            table = tab.table_view
+            if tab.graph_panel.isAncestorOf(focus):
+                active = "graph"
+            elif table is not None and (table is focus or table.isAncestorOf(focus)):
+                active = "table"
+            else:
+                active = ""
+        elif active == "layout":
+            active = "table"
+        if active == self._active:
+            return
+        self._active = active
+        a, zooms = self.registry.action, active in ("layout", "graph")
+        delete = a("table.delete_columns")
+        delete.setShortcut(QKeySequence())  # first, so that no two actions have the key
+        for action_id, keys in ZOOM_KEYS.items():
+            a(action_id).setShortcut(QKeySequence(keys if zooms else ""))
+        if active == "table":
+            delete.setShortcut(QKeySequence(DELETE_COLUMN_KEY))
+
     def _update_state(self) -> None:
         """Enable actions and set the window title for the current tab."""
         a = self.registry.action
@@ -1846,6 +1899,12 @@ class MainWindow(QMainWindow):
             self._update_table_tab_actions(tab, reasons)
             self._update_table_actions(tab, reasons)
             self._update_layout_actions(tab, reasons)
+            zoomable = tab is not None and tab.page_zoom is not None
+            for action_id in ZOOM_KEYS:
+                a(action_id).setEnabled(zoomable)
+                a(action_id).setToolTip("" if zoomable else NOTHING_TO_ZOOM)
+                reasons[action_id] = NOTHING_TO_ZOOM
+            self._share_keys(QApplication.focusWidget())
         stack = tab.document.undo_stack if tab is not None else None
         reasons["edit.undo"] = NOTHING_TO_UNDO if stack is not None else NO_PROJECT
         reasons["edit.redo"] = NOTHING_TO_REDO if stack is not None else NO_PROJECT
