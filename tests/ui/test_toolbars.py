@@ -3,13 +3,12 @@
 from collections.abc import Iterator
 
 import pytest
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence
-from PySide6.QtWidgets import QApplication, QMenu, QToolBar, QToolButton
+from PySide6.QtWidgets import QApplication, QToolBar, QToolButton
 from pytestqt.qtbot import QtBot
 
-from curvis.charts.builder import NEEDS_SURVIVAL, NEEDS_TWO_WAY, NEEDS_X
-from curvis.core import AddTable, SetCellValue
+from curvis.core import SetCellValue
 from curvis.settings import Settings
 from curvis.ui.main_window import (
     NO_PROJECT,
@@ -22,7 +21,6 @@ from curvis.ui.main_window import (
 from curvis.ui.theme import CurvisStyle, dark_palette, light_palette
 from curvis.ui.toolbar_icons import icon_colors, toolbar_icon
 from curvis.ui.toolbars import MAIN_BUTTONS, TABLE_BUTTONS
-from tests.unit.charts_tables import replicate_table
 
 
 @pytest.fixture(autouse=True)
@@ -159,50 +157,14 @@ def test_table_toolbar_shows_only_with_a_table(window: MainWindow) -> None:
     assert window.main_toolbar.isVisible()
 
 
-def test_plot_menu_lists_families_and_says_why_some_are_disabled(
-    window: MainWindow, qtbot: QtBot
-) -> None:
-    window.new_document()  # a blank table: X and Y columns without values
-    a = window.registry.action
-    plot = a("graph.plot")
-    menu = plot.menu()
-    assert isinstance(menu, QMenu)
-    assert [x.objectName() for x in menu.actions()] == [
-        "graph.new.xy",
-        "graph.new.bar",
-        "graph.new.survival",
-        "graph.new.interaction",
-    ]
-    assert not a("graph.new.xy").isEnabled()
-    assert a("graph.new.xy").text() == f"&XY\t{NEEDS_X}"
-    assert a("graph.new.xy").toolTip() == NEEDS_X
-    assert a("graph.new.bar").isEnabled()
-    assert a("graph.new.survival").toolTip() == NEEDS_SURVIVAL
-    assert a("graph.new.interaction").toolTip() == NEEDS_TWO_WAY
-    entry = next(e for e in window.registry.entries() if e.id == "graph.new.xy")
-    assert entry.text == "XY"  # the palette shows the name, not the reason
-
-    button = table_toolbar(window).widgetForAction(plot)
-    assert isinstance(button, QToolButton)
-    assert button.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup
-    seen: list[bool] = []
-
-    def close_menu() -> None:
-        seen.append(menu.isVisible())
-        menu.hide()
-
-    QTimer.singleShot(100, close_menu)
-    plot.trigger()  # from the menu bar or the palette: opens the family menu
-    qtbot.waitUntil(lambda: bool(seen))
-    assert seen == [True]
-
-
-def test_families_enable_for_a_table_with_xy_data(window: MainWindow) -> None:
-    tab = window.new_document()
-    tab.document.execute(AddTable(replicate_table(), 0))
-    a = window.registry.action
-    assert a("graph.new.xy").isEnabled() and a("graph.new.xy").text() == "&XY"
-    assert a("graph.new.xy").toolTip() == "XY"
+def test_plot_is_a_plain_button_that_opens_a_window(window: MainWindow) -> None:
+    window.new_document()
+    for action_id, name in (("graph.plot", "Plot"), ("graph.type", "Change graph type")):
+        action = window.registry.action(action_id)
+        assert action.menu() is None
+        entry = next(e for e in window.registry.entries() if e.id == action_id)
+        assert entry.text == f"{name}…"  # it opens a window
+    assert window.registry.action("graph.plot").toolTip() == "Plot"
 
 
 def test_narrow_window_moves_buttons_into_the_overflow_menu(
@@ -260,13 +222,16 @@ def _near(colors: list[QColor], target: QColor) -> bool:
     )
 
 
-def test_plot_arrow_sits_beside_the_text(window: MainWindow) -> None:
+def test_menu_arrow_sits_beside_the_text(window: MainWindow) -> None:
     window.new_document()
+    window.registry.action("layout.new").trigger()
     QApplication.processEvents()
-    button = table_toolbar(window).widgetForAction(window.registry.action("graph.plot"))
+    toolbar = window.findChild(QToolBar, "layoutToolbar")
+    assert toolbar is not None
+    button = toolbar.widgetForAction(window.registry.action("layout.letters"))
     image = button.grab().toImage()
     arrow = button.palette().color(button.palette().ColorRole.PlaceholderText)
-    text_end = 6 + 20 + 4 + button.fontMetrics().horizontalAdvance("Plot")
+    text_end = 6 + 20 + 4 + button.fontMetrics().horizontalAdvance("Letters")
     marks = [
         (x, y)
         for x in range(text_end, image.width())
@@ -275,7 +240,7 @@ def test_plot_arrow_sits_beside_the_text(window: MainWindow) -> None:
     ]
     assert marks, "no menu arrow in the secondary text colour after the text"
     xs, ys = [x for x, _ in marks], [y for _, y in marks]
-    assert min(xs) <= text_end + 6  # just after "Plot"
+    assert min(xs) <= text_end + 6  # just after "Letters"
     assert abs((min(ys) + max(ys)) / 2 - image.height() / 2) <= 2  # vertically centred
     background = image.pixelColor(1, 1)
     corner = [
@@ -308,7 +273,7 @@ def test_main_toolbar_is_made_at_first_show_and_comes_first(
 
 
 def test_buttons_of_the_graph_toolbar_are_equally_wide(window: MainWindow) -> None:
-    """Also those that open a menu (*Change graph type*, *Annotate graph*)."""
+    """Also those that open a menu (*Show comparisons*, *Annotate graph*)."""
     toolbar = window.new_document().graph_panel.toolbar
     widgets = [toolbar.widgetForAction(a) for a in buttons(toolbar)]
     assert sum(a.menu() is not None for a in buttons(toolbar)) >= 2

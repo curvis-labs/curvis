@@ -28,6 +28,7 @@ from curvis.core import AddTable
 from curvis.data import Table
 from curvis.ui.format_dialog import AXES, GRAPH, SERIES, FormatDialog
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot as make_graph
 from tests.ui.test_graph_panel import chart_of, settle
 from tests.ui.test_legend_place import draw, view_of
 from tests.unit.charts_tables import column_table, replicate_table, survival_table
@@ -128,7 +129,7 @@ def test_format_graph_opens_with_the_series_pointed_at(
 ) -> None:
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    make_graph(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart, panel = chart_of(tab), tab.graph_panel
     opened: list[tuple[int, list[str], int]] = []
@@ -155,7 +156,7 @@ def test_a_double_click_formats_what_is_under_the_pointer(
 ) -> None:
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    make_graph(tab, ChartFamily.XY)
     settle(qtbot, tab)
     window.show()
     chart = chart_of(tab)

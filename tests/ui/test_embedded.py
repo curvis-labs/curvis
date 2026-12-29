@@ -21,6 +21,7 @@ from curvis.ui.document_tab import DocumentTab
 from curvis.ui.embedded import COPIED, project_of
 from curvis.ui.main_window import MainWindow, SaveChoice
 from tests.ui.conftest import Prompts
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import column_table, replicate_table
 
@@ -50,7 +51,7 @@ def source(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     tab.document.execute(AddTable(replicate_table(), 0))
     tab.document.execute(AddTable(column_table(), 1))
     tab.select_table(tab.document.tables[0].id)
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     return tab
 
@@ -162,7 +163,7 @@ def test_copy_with_data(
 def page(source: DocumentTab, qtbot: QtBot) -> LayoutSpec:
     """A layout of the project with both of its graphs."""
     source.select_table(source.document.tables[1].id)
-    source.plot(ChartFamily.BAR)
+    plot(source, ChartFamily.BAR)
     settle(qtbot, source)
     first, second = source.document.graphs
     layout = LayoutSpec(

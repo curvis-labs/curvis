@@ -18,6 +18,7 @@ from curvis.ui import graph_clipboard
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.graph_clipboard import SVG_TYPE, mime_data, set_pasteboard
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
@@ -26,7 +27,7 @@ from tests.unit.charts_tables import replicate_table
 def tab(window: MainWindow, qtbot: QtBot) -> DocumentTab:
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     return tab
 

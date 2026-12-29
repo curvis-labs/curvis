@@ -528,6 +528,71 @@ def graph_document(family_name: str = "xy") -> tuple[Document, str]:
     return doc, spec.id
 
 
+def many_series_document(count: int = 8) -> Document:
+    """A time course of ``count`` series with three replicates each."""
+    from curvis.core import GroupColumns
+
+    times = [0.0, 2.0, 4.0, 6.0, 8.0]
+    columns = [Column.new("Time", ColumnRole.X, times, id="time", unit="h")]
+    names = ["Control", *(f"{3 * i} nM" for i in range(1, count))]
+    for i, name in enumerate(names):
+        for k in range(3):
+            values = [0.1 + t * (0.2 - 0.02 * i) * (1 + 0.05 * k) for t in times]
+            columns.append(Column.new(f"{name} {k + 1}", ColumnRole.Y, values, id=f"{i}-{k}"))
+    doc = Document()
+    doc.execute(AddTable(Table("Dose series", columns, id="t")))
+    for i, name in enumerate(names):
+        doc.execute(GroupColumns("t", [f"{i}-{k}" for k in range(3)], name))
+    doc.undo_stack.clear()
+    return doc
+
+
+def survival_document() -> Document:
+    """Two groups with a time and an event column each."""
+    groups = {
+        "Placebo": ([6, 9, 11, 14, 15, 18, 21, 24], [1, 1, 1, 1, 0, 1, 1, 1]),
+        "Treated": ([12, 19, 22, 27, 34, 38, 40, 40], [1, 1, 0, 1, 1, 0, 0, 0]),
+    }
+    columns = []
+    for name, (times, events) in groups.items():
+        columns.append(Column.new(name, ColumnRole.TIME, times, id=f"{name}-time", unit="days"))
+        columns.append(Column.new(f"{name} event", ColumnRole.EVENT, events, id=f"{name}-event"))
+    doc = Document()
+    doc.execute(AddTable(Table("Mice", columns, id="t")))
+    doc.undo_stack.clear()
+    return doc
+
+
+def _plot(
+    make_document: Callable[[], Document], kind: str = "", ticked: int | None = None
+) -> Callable[[Context], QDialog]:
+    """The Plot window for a new graph, on the type ``kind`` with ``ticked`` series."""
+
+    def make(ctx: Context) -> QDialog:
+        from curvis.charts.plot_types import Plotter, PlotType
+        from curvis.ui.plot_dialog import PlotDialog
+
+        doc = make_document()
+        dialog = PlotDialog(doc, Plotter(doc.table("t"), doc.analyses), scheduler=ctx.scheduler)
+        if kind:
+            dialog.types.choose(PlotType(kind))
+            dialog.types.tiles[PlotType(kind)].setFocus()
+        if ticked is not None:
+            dialog.series.tick(dialog.series.ticked()[ticked:], False)
+        return dialog
+
+    return make
+
+
+def _change_type(ctx: Context) -> QDialog:
+    from curvis.charts.plot_types import Plotter
+    from curvis.ui.plot_dialog import PlotDialog
+
+    doc, graph_id = graph_document()
+    plotter = Plotter(doc.table("t"), doc.analyses, current=doc.graph(graph_id))
+    return PlotDialog(doc, plotter, scheduler=ctx.scheduler)
+
+
 def _format(section: int) -> Callable[[Context], QDialog]:
     def make(ctx: Context) -> QDialog:
         from curvis.ui.format_dialog import FormatDialog
@@ -1060,6 +1125,12 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "apply_chain": _apply_chain,
     "delete_analysis": _delete_analysis,
     "delete_graph": _delete_graph,
+    "plot": _plot(grouped_document),
+    "plot_line_only": _plot(many_series_document, "line_only", 6),
+    "plot_clusters": _plot(two_way_document, "bar"),
+    "plot_survival": _plot(survival_document),
+    "plot_nothing_ticked": _plot(grouped_document, "", 0),
+    "plot_change_type": _change_type,
     "format_graph": _format(0),
     "format_axes": _format(1),
     "format_axis_ticks": _format_axis_ticks,

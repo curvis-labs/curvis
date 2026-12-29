@@ -30,6 +30,7 @@ from curvis.ui.main_window import MainWindow
 from tests.ole.compare import missed
 from tests.ole.container import WordDocument, stored_figure
 from tests.ole.registry import register, unregister
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.charts_tables import replicate_table
 
@@ -97,7 +98,7 @@ def copied(window: MainWindow, qtbot: QtBot, curvis: Curvis) -> Document:
     """A project whose graph is on the clipboard."""
     tab = window.new_document()
     tab.document.execute(AddTable(replicate_table(), 0))
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     messages: list[str] = []
     tab.message.connect(messages.append)

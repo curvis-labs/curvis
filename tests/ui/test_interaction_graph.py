@@ -9,11 +9,13 @@ from PySide6.QtCore import QPointF
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.builder import INTERACTION_ONLY, NEEDS_TWO_WAY
+from curvis.charts.plot_types import PlotType
 from curvis.charts.spec import ChartFamily
 from curvis.core import AddTable, add_analysis
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.format_dialog import FormatDialog
 from curvis.ui.main_window import MainWindow
+from tests.ui.helpers import plot
 from tests.ui.test_graph_panel import chart_of
 from tests.unit.charts_tables import two_way_analysis, two_way_table
 
@@ -41,14 +43,11 @@ def tab(window: MainWindow) -> DocumentTab:
 def test_interaction_is_offered_once_the_table_has_a_two_way_anova(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot
 ) -> None:
-    action = window.registry.action("graph.new.interaction")
-    assert not action.isEnabled()
-    assert action.toolTip() == NEEDS_TWO_WAY
+    plotter = tab.plotter()
+    assert plotter is not None and plotter.problem(PlotType.INTERACTION) == NEEDS_TWO_WAY
     table = tab.document.tables[0]
     tab.document.execute(add_analysis(tab.document, two_way_analysis(table)))
-    qtbot.waitUntil(action.isEnabled, timeout=5_000)
-
-    action.trigger()
+    plot(tab, PlotType.INTERACTION)
     settle_all(qtbot, tab)
     (graph,) = tab.document.graphs
     assert graph.family is ChartFamily.INTERACTION
@@ -62,16 +61,16 @@ def test_interaction_is_offered_once_the_table_has_a_two_way_anova(
     assert tip is not None and tip.splitlines()[0] == "Male · Dose: High"
 
     # An interaction graph keeps its type.
-    for action_id in ("graph.type.scatter", "graph.type.bar"):
-        type_action = window.registry.action(action_id)
-        assert not type_action.isEnabled()
-        assert type_action.toolTip() == INTERACTION_ONLY
+    plotter = tab.plotter(graph.id)
+    assert plotter is not None
+    for kind in (PlotType.SCATTER, PlotType.BAR, PlotType.KAPLAN_MEIER):
+        assert plotter.problem(kind) == INTERACTION_ONLY
 
 
 def test_format_lists_the_lines_by_category(tab: DocumentTab, qtbot: QtBot) -> None:
     table = tab.document.tables[0]
     tab.document.execute(add_analysis(tab.document, two_way_analysis(table)))
-    assert tab.plot(ChartFamily.INTERACTION)
+    assert plot(tab, ChartFamily.INTERACTION)
     settle_all(qtbot, tab)
     graph = tab.document.graphs[0]
     dialog = FormatDialog(tab.document, graph.id)
@@ -93,7 +92,7 @@ def test_deleting_the_anova_deletes_the_graph_after_asking(
     table = tab.document.tables[0]
     analysis = two_way_analysis(table)
     tab.document.execute(add_analysis(tab.document, analysis))
-    assert tab.plot(ChartFamily.INTERACTION)
+    assert plot(tab, ChartFamily.INTERACTION)
     asked: list[list[str]] = []
 
     def confirm(dialog: object) -> bool:

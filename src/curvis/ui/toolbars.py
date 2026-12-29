@@ -9,7 +9,6 @@
 - Main toolbar: icons only, the tooltip gives the name and shortcut. Table toolbar:
   icon with the menu text beside it (without "&" and "…").
 - A disabled button's tooltip says why (:func:`set_tooltips`).
-- Plot opens the chart-family menu.
 - Buttons that do not fit move into Qt's overflow menu (»), in order.
 """
 
@@ -115,12 +114,6 @@ RESULTS_BUTTONS: tuple[Button, ...] = (
     Button("analyze.delete", "delete_graph", "Delete analysis"),
 )
 """The Results panel's toolbar: icon-only, like the Graph panel's."""
-FAMILY_ICONS = {
-    "graph.new.xy": "chart_xy",
-    "graph.new.bar": "chart_bar",
-    "graph.new.survival": "chart_survival",
-    "graph.new.interaction": "chart_interaction",
-}
 
 
 def button_name(entry: RegisteredAction, button: Button | None = None) -> str:
@@ -159,7 +152,7 @@ def _fill(
         action.setIconText(button_name(entry, button))
         toolbar.addAction(action)
         # Toolbar buttons take no focus (not in the Tab order), and CurvisStyle makes
-        # them BUTTON_HEIGHT high, so only the Plot button needs a change here.
+        # them BUTTON_HEIGHT high; one with a menu opens it at once.
         if action.menu() is not None:
             widget = toolbar.widgetForAction(action)
             if isinstance(widget, QToolButton):
@@ -179,8 +172,6 @@ def build_table_toolbar(window: QMainWindow, registry: ActionRegistry) -> QToolB
     table = _make_toolbar(window, "Table toolbar", "tableToolbar")
     _fill(table, registry, TABLE_BUTTONS, Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     window.addToolBar(Qt.ToolBarArea.TopToolBarArea, table)
-    for action_id, icon in FAMILY_ICONS.items():
-        registry.action(action_id).setIcon(toolbar_icon(icon))
     return table
 
 
@@ -246,7 +237,7 @@ def set_tooltips(registry: ActionRegistry, reasons: Mapping[str, str]) -> None:
     buttons = toolbar_buttons()
     for entry in registry.entries():
         button = buttons.get(entry.id)
-        if button is None and not entry.id.startswith(("graph.new.", "graph.type.")):
+        if button is None:
             continue
         action = entry.action
         if not action.isEnabled():

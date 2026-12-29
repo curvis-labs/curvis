@@ -22,6 +22,7 @@ from curvis.ui.document_tab import GRAPH_TAB, RESULTS_TAB, DocumentTab
 from curvis.ui.graph_panel import EMPTY_TEXT
 from curvis.ui.main_window import MainWindow
 from curvis.ui.title_field import InlineTitleEditor
+from tests.ui.helpers import plot
 from tests.unit.charts_tables import column_table, replicate_table, sigmoid_table
 
 
@@ -57,7 +58,7 @@ def test_empty_state_until_a_graph_is_made(tab: DocumentTab) -> None:
 
 
 def test_plot_xy_from_the_menu(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> None:
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     assert tab.side_tabs.currentIndex() == GRAPH_TAB
     (graph,) = tab.document.graphs
@@ -72,7 +73,7 @@ def test_plot_xy_from_the_menu(window: MainWindow, tab: DocumentTab, qtbot: QtBo
 def test_graph_redraws_after_a_data_edit(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot
 ) -> None:
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     table = tab.document.tables[0]
     first = table.group_columns(table.replicate_groups[0].id)[0]
@@ -96,7 +97,7 @@ def click_legend(qtbot: QtBot, chart: ChartView, index: int) -> None:
 def test_legend_click_hides_a_series_as_an_undo_step(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot
 ) -> None:
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart = chart_of(tab)
     control = tab.document.tables[0].replicate_groups[0]
@@ -121,7 +122,7 @@ def point_scene_pos(chart: ChartView, series: int, index: int) -> QPointF:
 
 
 def test_hovering_a_point_shows_its_table_values(tab: DocumentTab, qtbot: QtBot) -> None:
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart = chart_of(tab)
     chart.resize(640, 480)
@@ -143,7 +144,7 @@ def test_hovering_a_point_shows_its_table_values(tab: DocumentTab, qtbot: QtBot)
 def test_tooltip_stays_while_the_pointer_rests(tab: DocumentTab, qtbot: QtBot) -> None:
     """Qt sends a tooltip event when the pointer rests; the graphics scene answers it by
     hiding tooltips no item set, so the chart answers it itself."""
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart = chart_of(tab)
     chart.resize(640, 480)
@@ -163,7 +164,7 @@ def test_tooltip_stays_while_the_pointer_rests(tab: DocumentTab, qtbot: QtBot) -
 
 
 def test_tooltip_on_a_log_axis_shows_the_typed_x(tab: DocumentTab, qtbot: QtBot) -> None:
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     graph = tab.document.graphs[0]
     log = replace(graph, x_axis=replace(graph.x_axis, scale=Scale.LOG))
@@ -188,7 +189,7 @@ def assert_page_fits(chart: ChartView) -> None:
 def test_a_smaller_page_fits_the_panel(tab: DocumentTab, qtbot: QtBot) -> None:
     """From a tall page to a wide one the zoom goes down; the axes, title and legend of
     the old zoom must not keep the layout taller than the panel (the page was cropped)."""
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart = chart_of(tab)
     chart.resize(500, 800)
@@ -201,7 +202,7 @@ def test_a_smaller_page_fits_the_panel(tab: DocumentTab, qtbot: QtBot) -> None:
 
 
 def test_a_narrower_panel_fits_the_page(tab: DocumentTab, qtbot: QtBot) -> None:
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     chart = chart_of(tab)
     chart.resize(1200, 800)
@@ -215,8 +216,7 @@ def test_a_narrower_panel_fits_the_page(tab: DocumentTab, qtbot: QtBot) -> None:
 def test_bar_and_box(window: MainWindow, qtbot: QtBot) -> None:
     tab = window.new_document()
     tab.document.execute(AddTable(column_table(), 0))
-    assert not window.registry.action("graph.new.xy").isEnabled()
-    window.registry.action("graph.new.bar").trigger()
+    plot(tab, ChartFamily.BAR)
     settle(qtbot, tab)
     chart = chart_of(tab)
     assert [c.name for c in chart._drawn.categories] == ["Control", "Treated"]
@@ -240,8 +240,8 @@ def test_bar_and_box(window: MainWindow, qtbot: QtBot) -> None:
 def test_a_new_fit_is_overlaid_on_the_xy_graphs(window: MainWindow, qtbot: QtBot) -> None:
     tab = window.new_document()
     tab.document.execute(AddTable(sigmoid_table(), 0))
-    tab.plot(ChartFamily.XY)
-    tab.plot(ChartFamily.BAR)
+    plot(tab, ChartFamily.XY)
+    plot(tab, ChartFamily.BAR)
     settle(qtbot, tab)
     table = tab.document.tables[0]
     fit = Analysis("hill_4pl", table.id, (table.replicate_groups[0].id,), Hill4Params())
@@ -267,7 +267,7 @@ def test_delete_graph_and_switch_panels(
         return QDialog.DialogCode.Accepted if len(asked) > 1 else QDialog.DialogCode.Rejected
 
     monkeypatch.setattr(DocumentTab, "_exec_dialog", exec_dialog)
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     window.registry.action("view.results").trigger()
     assert tab.side_tabs.currentIndex() == RESULTS_TAB
@@ -294,8 +294,8 @@ def combo_texts(tab: DocumentTab) -> list[str]:
 
 
 def two_graphs(window: MainWindow, tab: DocumentTab) -> None:
-    window.registry.action("graph.new.xy").trigger()
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     tab.document.undo_stack.clear()
     assert combo_texts(tab) == ["XY graph · Assay", "XY graph 2 · Assay"]
 
@@ -373,7 +373,7 @@ def test_rename_needs_a_graph(window: MainWindow, tab: DocumentTab) -> None:
     window._update_state()
     assert not window.registry.action("graph.rename").isEnabled()
     assert tab.graph_panel.context_menu() is None
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     window._update_state()
     assert window.registry.action("graph.rename").isEnabled()
 
@@ -384,7 +384,7 @@ def test_rename_needs_a_graph(window: MainWindow, tab: DocumentTab) -> None:
 def xy_graph(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> ChartView:
     window.resize(1200, 800)
     window.show()
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     settle(qtbot, tab)
     qtbot.wait(20)
     tab.document.undo_stack.clear()

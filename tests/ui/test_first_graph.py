@@ -16,6 +16,7 @@ from curvis.ui.export_dialog import ExportDialog
 from curvis.ui.main_window import MainWindow
 from curvis.ui.table import TableView
 from tests.ui import test_import_dialog
+from tests.ui.helpers import plot
 from tests.ui.test_import_dialog import wait_import
 
 importing = test_import_dialog.importing  # scripts the file dialog and the Import dialog
@@ -69,7 +70,7 @@ def test_csv_to_an_exported_dose_response_graph(
     qtbot.waitUntil(lambda: fit.id in engine.results, timeout=20_000)
     assert "EC50" in engine.results[fit.id].summary
 
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     (graph,) = tab.document.graphs
     assert graph.family is ChartFamily.XY
     assert graph.x_axis.scale is Scale.LOG  # concentrations: a log axis for the 4PL

@@ -14,12 +14,14 @@ from curvis.analysis.base import Analysis
 from curvis.analysis.compare.anova_analysis import AnovaParams
 from curvis.analysis.compare.ttest_analysis import TTestParams
 from curvis.analysis.result import PDisplay
-from curvis.charts.spec import ChartFamily, ChartVariant, Comparisons, PLabel
+from curvis.charts.plot_types import PlotType
+from curvis.charts.spec import ChartFamily, Comparisons, PLabel
 from curvis.core import AddTable, SetCellValue, add_analysis, remove_analysis
 from curvis.ui.document_tab import DocumentTab
 from curvis.ui.format_dialog import COMPARISONS_KEY, SERIES, FormatDialog
 from curvis.ui.main_window import HIDE_COMPARISONS, NO_COMPARISONS, MainWindow
 from curvis.ui.toolbars import GRAPH_BUTTONS
+from tests.ui.helpers import change_type, plot
 from tests.ui.test_graph_panel import settle
 from tests.unit.test_brackets import groups_table
 
@@ -45,7 +47,7 @@ def with_anova(qtbot: QtBot, window: MainWindow, tab: DocumentTab) -> str:
     tab.document.execute(
         add_analysis(tab.document, Analysis("one_way_anova", "t", ids, AnovaParams(), id="anova"))
     )
-    window.registry.action("graph.new.bar").trigger()
+    plot(tab, ChartFamily.BAR)
     wait_results(qtbot, tab)
     settle(qtbot, tab)
     graph_id = tab.current_graph_id
@@ -92,7 +94,7 @@ def test_show_comparisons_from_the_menu(qtbot: QtBot, window: MainWindow, tab: D
 def test_without_a_test_the_menu_says_what_to_run(
     qtbot: QtBot, window: MainWindow, tab: DocumentTab
 ) -> None:
-    window.registry.action("graph.new.bar").trigger()
+    plot(tab, ChartFamily.BAR)
     settle(qtbot, tab)
     assert menu_texts(window) == [NO_COMPARISONS]
     assert not window.comparisons_menu.actions()[0].isEnabled()
@@ -102,12 +104,12 @@ def test_only_upright_ungrouped_bar_family_graphs(
     qtbot: QtBot, window: MainWindow, tab: DocumentTab
 ) -> None:
     with_anova(qtbot, window, tab)
-    tab.change_graph_type(ChartVariant.HORIZONTAL_BAR)
+    change_type(tab, PlotType.HORIZONTAL_BAR)
     window._update_state()
     action = window.registry.action("graph.comparisons")
     assert not action.isEnabled()
     assert "upright" in action.toolTip()
-    tab.change_graph_type(ChartVariant.BOX)
+    change_type(tab, PlotType.BOX)
     window._update_state()
     assert action.isEnabled()
 
@@ -222,7 +224,7 @@ def test_format_dialog_offers_no_comparisons_on_a_histogram(
     qtbot: QtBot, window: MainWindow, tab: DocumentTab
 ) -> None:
     graph_id = with_anova(qtbot, window, tab)
-    tab.change_graph_type(ChartVariant.HISTOGRAM)
+    change_type(tab, PlotType.HISTOGRAM)
     dialog = open_format(qtbot, tab, graph_id)
     dialog.add_menu.aboutToShow.emit()
     assert not any(a.text().startswith("Comparisons") for a in dialog.add_menu.actions())
@@ -264,7 +266,7 @@ def with_survival_comparison(qtbot: QtBot, window: MainWindow, tab: DocumentTab)
     pairs = (table.columns[1].id, table.columns[2].id)
     analysis = Analysis("compare_survival", table.id, pairs, CompareSurvivalParams(), id="km")
     tab.document.execute(add_analysis(tab.document, analysis))
-    window.registry.action("graph.new.survival").trigger()
+    plot(tab, ChartFamily.SURVIVAL)
     wait_results(qtbot, tab)
     settle(qtbot, tab)
     graph_id = tab.current_graph_id

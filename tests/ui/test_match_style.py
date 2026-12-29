@@ -29,6 +29,7 @@ from curvis.ui.main_window import NOTHING_TO_MATCH, MainWindow
 from curvis.ui.match_style_dialog import GRAPH, NOTHING_TICKED, STYLE, MatchStyleDialog
 from curvis.ui.style_dialogs import EditStyleDialog, PickStyleDialog, SaveStyleDialog
 from curvis.ui.toolbars import GRAPH_BUTTONS
+from tests.ui.helpers import plot
 from tests.unit.charts_tables import replicate_table
 
 
@@ -50,9 +51,9 @@ def settle(qtbot: QtBot, tab: DocumentTab) -> None:
 
 def three_graphs(window: MainWindow, tab: DocumentTab, qtbot: QtBot) -> tuple[str, str, str]:
     """An XY graph with a style of its own, a bar graph and a second XY graph."""
-    window.registry.action("graph.new.xy").trigger()
-    window.registry.action("graph.new.bar").trigger()
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
+    plot(tab, ChartFamily.BAR)
+    plot(tab, ChartFamily.XY)
     xy, bar, xy2 = tab.document.graphs
     styled = xy.__class__(
         **{
@@ -91,11 +92,11 @@ def test_the_action_is_in_the_toolbar_menu_and_palette(
     action = window.registry.action("graph.match_style")
     assert action.shortcut() == QKeySequence("Ctrl+Shift+L")
     assert any(e.id == "graph.match_style" for e in window.registry.entries())
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     window._update_state()
     assert not action.isEnabled()
     assert NOTHING_TO_MATCH in action.toolTip()
-    window.registry.action("graph.new.xy").trigger()
+    plot(tab, ChartFamily.XY)
     window._update_state()
     assert action.isEnabled()
 
@@ -232,7 +233,7 @@ def test_styles_in_all_projects_are_kept_in_the_settings(
     assert settings.styles[0].name == "Poster 2027"
     # new graphs take it when the Settings say so
     settings.new_graph_style_id = saved.id
-    tab.plot(ChartFamily.XY)
+    plot(tab, ChartFamily.XY)
     assert tab.document.graphs[-1].frame is Frame.BOX
     dialog.pick_source(STYLE, saved.id)
     dialog.delete_style()  # asks first (answered by the second step)
@@ -310,7 +311,7 @@ def test_edit_style_changes_the_style_not_the_graphs(
 def test_edit_style_draws_a_sample_graph_without_graphs(
     window: MainWindow, tab: DocumentTab, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    window.registry.action("graph.new.bar").trigger()
+    plot(tab, ChartFamily.BAR)
     doc = tab.document
     doc.execute(save_style(doc, "Bars", extract_style(doc.graphs[0], {})))
     doc.graphs.clear()
