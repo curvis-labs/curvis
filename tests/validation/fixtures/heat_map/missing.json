@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "analysis": "heat_map",
+  "case": "missing",
+  "description": "Empty cells, a row and a column with one value, and an empty row and column.",
+  "generated_by": {
+    "script": "validation/r/scripts/heat_map.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "base": "4.6.1",
+      "jsonlite": "2.0.0"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [
+        [1, "NaN", 3, "NaN", 7]
+      ],
+      [
+        [2, 5, "NaN", "NaN", 4]
+      ],
+      [
+        ["NaN", "NaN", 6, "NaN", "NaN"]
+      ],
+      [
+        ["NaN", "NaN", "NaN", "NaN", "NaN"]
+      ],
+      [
+        [8, "NaN", 2.5, "NaN", 1]
+      ]
+    ]
+  },
+  "expected": {
+    "mean": [
+      [1, "NaN", 3, "NaN", 7],
+      [2, 5, "NaN", "NaN", 4],
+      ["NaN", "NaN", 6, "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      [8, "NaN", 2.5, "NaN", 1]
+    ],
+    "row_z": [
+      [-0.70436072506049896, "NaN", -0.44022545316281197, "NaN", 1],
+      [-0.44022545316281181, "NaN", "NaN", "NaN", 0],
+      ["NaN", "NaN", 1.1445861782233109, "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      [1.1445861782233109, "NaN", -0.70436072506049918, "NaN", -1]
+    ],
+    "column_z": [
+      [-0.87287156094396945, "NaN", -0.21821789023599231, "NaN", 1.0910894511799618],
+      [-1.0910894511799618, 0.87287156094396956, "NaN", "NaN", 0.21821789023599247],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      ["NaN", "NaN", "NaN", "NaN", "NaN"],
+      [1.1305390791153362, "NaN", -0.36177250531690769, "NaN", -0.76876657379842883]
+    ]
+  },
+  "kinds": {
+    "mean": "statistic",
+    "row_z": "statistic",
+    "column_z": "statistic"
+  }
+}
