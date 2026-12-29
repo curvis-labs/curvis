@@ -1118,7 +1118,8 @@ MAX_VECTOR_CELLS = 10_000
 def _draw_cells(ax: Axes, cells: Cells) -> None:
     """Coloured cells: as rectangles, which stay sharp at any size, or as an image when there
     are very many. Each rectangle reaches under its neighbours to the right and below, which
-    are drawn after it, so no line of the page shows between them."""
+    are drawn after it, so no line of the page shows between them (by more than one, as the
+    steps of the colour bar can be thinner than a pixel)."""
     from matplotlib.collections import PolyCollection
     from matplotlib.image import AxesImage
 
@@ -1137,7 +1138,7 @@ def _draw_cells(ax: Axes, cells: Cells) -> None:
     xs = np.linspace(cells.x0, cells.x1, columns + 1)
     ys = np.linspace(cells.y0, cells.y1, rows + 1)
     left, top = np.meshgrid(xs[:-1], ys[:-1])
-    under_x, under_y = 0.5 * (xs[1] - xs[0]), 0.5 * (ys[1] - ys[0])
+    under_x, under_y = 3 * (xs[1] - xs[0]), 3 * (ys[1] - ys[0])
     right, bottom = np.meshgrid(
         np.minimum(xs[1:] + under_x, cells.x1), np.minimum(ys[1:] + under_y, cells.y1)
     )
