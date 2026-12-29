@@ -38,6 +38,21 @@ its table. Removing a panel, or deleting the layout, keeps the graph in the proj
 
 A note in the side panel says when a panel reaches past the page, where it would be cut off.
 
+## Line up the plots
+
+Graphs whose panels share an edge have that side of their plots in line, with the axis lines and
+the axis titles, however wide their tick labels are. The graph that needs the most room sets it
+for the others. They stay in line when your data change.
+
+- **Line up plots** on the toolbar turns this on or off for the layout. It is on for new
+  layouts, and off for layouts made before Curvis 1.8.
+- To leave one graph out, for example because its long labels make the plots beside it too
+  small, select it and click **Line up with others** in the side panel, or right-click it.
+
+If two plots are not in line, check that their panels start or end at the same place: use
+**Align** or type the same **X** or **Y**. A plot that would keep less than a quarter of the width
+or height of its panel is left out by itself.
+
 ## Letters
 
 Panels are lettered by their place, row by row, so the letters change when you move a panel.

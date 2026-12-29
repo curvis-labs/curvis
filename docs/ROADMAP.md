@@ -609,17 +609,19 @@ Added Dec 28, 2026. *Align* and snapping line up panels, but the plots inside th
 - *Line up plots* turns it on or off for a layout, and *Line up with others* leaves out one panel.
 
 **Done when**
-- [ ] In a layout of four graphs with different tick labels, axis titles and legends, one of them with a right Y axis, the plot edges and axis titles that should line up are within 0.1 mm on screen and in every export format (image-diff test).
-- [ ] They still line up after an edit that makes the tick labels of one graph wider. Only the graphs whose room changed are drawn again, and the layout benchmark stays within its target.
-- [ ] A project from an older version opens with *Line up plots* off and looks as before; a new layout has it on.
-- [ ] Turning it on or off, for a layout or a panel, is one undo step and can be done from the keyboard.
+- [x] In a layout of four graphs with different tick labels, axis titles and legends, one of them with a right Y axis, the plot edges and axis titles that should line up are within 0.1 mm on screen and in every export format (image-diff test).
+- [x] They still line up after an edit that makes the tick labels of one graph wider. Only the graphs whose room changed are drawn again, and the layout benchmark stays within its target.
+- [x] A project from an older version opens with *Line up plots* off and looks as before; a new layout has it on.
+- [x] Turning it on or off, for a layout or a panel, is one undo step and can be done from the keyboard.
 
 **Decided (Dec 28, 2026)**
 - It is automatic and can be turned off: on for new layouts, off for existing ones. A command that lines the plots up once was not chosen, because they would drift apart when the data change.
 - Axis ranges are not changed.
 
-**Decisions to confirm**
-- One graph with long labels can take much of the plot of its neighbors. Is leaving out a panel by hand enough (recommended), or should there be a limit on how much a plot can shrink?
+**Decided (Dec 29, 2026)**
+- There is no setting for how much a plot can shrink: a graph whose long labels take too much of its neighbors is left out by hand. A plot always keeps at least a quarter of the width and height of its panel.
+- Projects are saved in format 40.
+
 ### Step 11.3 — Heat maps *(format change)*
 
 Comes before plates, which are shown as heat maps.
