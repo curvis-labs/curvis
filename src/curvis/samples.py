@@ -306,7 +306,10 @@ def figure() -> Document:
         for g in (dose, bar, growth, curves.graphs[0])
     ]
     places = ((0.0, 0.0), (92.0, 0.0), (0.0, 62.0), (92.0, 62.0))
-    panels = [Panel(g.id, x, y, 88.0, 58.0) for g, (x, y) in zip(graphs, places, strict=True)]
+    panels = [
+        Panel(g.id, x, y, 88.0, 58.0, line_up="figure")
+        for g, (x, y) in zip(graphs, places, strict=True)
+    ]
     return Document(
         name="Multi-panel figure",
         tables=[inhibition, viability, culture, curves.tables[0]],

@@ -668,19 +668,15 @@ def _column_scatter_clusters(data: dict[str, Any]) -> dict[str, Any]:
 
 @register_migration(39)
 def _line_up_plots(data: dict[str, Any]) -> dict[str, Any]:
-    """Format 40 stores whether a layout lines up the plots of its graphs, and which panels
-    take part (``line_up``). A format-39 layout does not, so it looks as it did; its panels
-    all would."""
+    """Format 40 stores which graphs on a layout have their plots lined up with each other
+    (``line_up``). None were in format 39."""
     document = data.get("document")
     layouts = document.get("layouts") if isinstance(document, dict) else None
     for layout in layouts if isinstance(layouts, list) else []:
-        if not isinstance(layout, dict):
-            continue
-        layout.setdefault("line_up", False)
-        panels = layout.get("panels")
+        panels = layout.get("panels") if isinstance(layout, dict) else None
         for panel in panels if isinstance(panels, list) else []:
             if isinstance(panel, dict):
-                panel.setdefault("line_up", True)
+                panel.setdefault("line_up", "")
     return data
 
 

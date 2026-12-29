@@ -9,6 +9,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from curvis.charts.arrange import can_line_up, in_line, lined_up_with_others
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.line_up import (
     MAX_ROUNDS,
@@ -18,14 +19,13 @@ from curvis.charts.line_up import (
     LineUp,
     PlotRoom,
     fits,
-    in_line,
     lined_up,
     taking_part,
 )
 
 
-def panel(name: str, x: float, y: float, w: float = 80.0, h: float = 50.0, **more: bool) -> Panel:
-    return Panel(f"g{name}", x, y, w, h, id=name, **more)  # type: ignore[arg-type]
+def panel(name: str, x: float, y: float, w: float = 80.0, h: float = 50.0) -> Panel:
+    return Panel(f"g{name}", x, y, w, h, line_up="one", id=name)
 
 
 A, B = panel("a", 0, 0), panel("b", 90, 0)
@@ -91,12 +91,35 @@ def test_titles_start_on_one_line() -> None:
 def test_who_takes_part() -> None:
     layout = LayoutSpec("F", panels=FOUR)
     assert taking_part(layout) == FOUR
-    assert taking_part(replace(layout, line_up=False)) == ()
-    left_out = replace(layout, panels=(A, replace(B, line_up=False), C))
-    assert [p.id for p in taking_part(left_out)] == ["a", "c"]
-    image = Panel("", 0, 60, 80, 50, id="i", image_id="gel")
-    assert taking_part(replace(layout, panels=(A, image))) == ()
+    alone = tuple(replace(p, line_up="") for p in FOUR)
+    assert taking_part(replace(layout, panels=alone)) == ()
+    left_out = replace(layout, panels=(A, alone[1], C, D))
+    assert [p.id for p in taking_part(left_out)] == ["a", "c", "d"]
     assert taking_part(replace(layout, panels=(A, panel("x", 95, 63, 70, 40)))) == ()
+
+
+def test_each_set_of_graphs_is_on_its_own() -> None:
+    """A with C, and B with D: A and B share edges but were not lined up with each other."""
+    right = [replace(p, line_up="two") for p in (B, D)]
+    panels = (A, right[0], C, right[1])
+    assert names(in_line(panels, "left")) == [{"a", "c"}, {"b", "d"}]
+    assert in_line(panels, "top") == []
+    needs = {i: PlotRoom(10.0 * n, 10.0 * n, 5, 5) for n, i in enumerate("abcd", 1)}
+    least, _ = lined_up(panels, needs)
+    assert [least[i].left for i in "abcd"] == [30, 40, 30, 40]
+    assert all(least[i].top == 0 for i in "abcd")
+
+
+def test_which_graphs_can_be_lined_up() -> None:
+    image = Panel("", 0, 60, 80, 50, id="i", image_id="gel")
+    assert can_line_up((A, replace(C, line_up="")))  # whatever they were lined up with
+    assert not can_line_up((A,)) and not can_line_up((A, image))
+    assert not can_line_up((A, panel("x", 95, 63, 70, 40)))
+    layout = LayoutSpec("F", panels=(A, B, replace(C, line_up=""), replace(D, line_up="two")))
+    assert lined_up_with_others(layout, "ab") and lined_up_with_others(layout, "a")
+    assert not lined_up_with_others(layout, "abc") and not lined_up_with_others(layout, "c")
+    assert not lined_up_with_others(layout, "d")  # nobody is left in its set
+    assert not lined_up_with_others(layout, "")
 
 
 def test_a_plot_keeps_a_quarter_of_its_panel() -> None:

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from curvis.charts.annotations import Align
-from curvis.charts.arrange import Direction, free_place
+from curvis.charts.arrange import Direction, can_line_up, free_place, lined_up_with_others
 from curvis.charts.images import ProjectImage
 from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize, Panel
 from curvis.charts.spec import AnnotationKind
@@ -22,7 +22,6 @@ from curvis.core import (
     add_layout,
     change_layout,
     import_images,
-    line_up_plots,
     new_layout_name,
     remove_image,
     remove_layout,
@@ -272,31 +271,27 @@ class LayoutActions:
 
     # --- lining up the plots -------------------------------------------------------------
 
+    @property
+    def line_up_state(self) -> tuple[int, bool, bool]:
+        """How many graphs are selected, whether their plots can be lined up with each other,
+        and whether they are."""
+        layout, page = self.current_layout, self.layout_page
+        if layout is None or page is None:
+            return 0, False, False
+        chosen = [p for p in page.selection if p.graph_id]
+        return (
+            len(chosen),
+            can_line_up(chosen),
+            lined_up_with_others(layout, [p.id for p in chosen]),
+        )
+
     def toggle_line_up(self) -> bool:
-        """Line up the plots of the layout shown, or stop that."""
-        layout = self.current_layout
-        if layout is None:
+        """Line up the plots of the graphs selected, or stop that if they are lined up."""
+        page = self.layout_page
+        if page is None:
             return False
-        return self._execute(line_up_plots(self.document, layout.id, not layout.line_up))
-
-    @property
-    def _panels_to_line_up(self) -> tuple[Panel, ...]:
-        """The panels selected that show a graph."""
-        page = self.layout_page if self._layout_id is not None else None
-        return tuple(p for p in page.selection if p.graph_id) if page is not None else ()
-
-    @property
-    def line_up_states(self) -> tuple[int, bool]:
-        """How many graphs are selected, and whether all of them line up with others."""
-        chosen = self._panels_to_line_up
-        return len(chosen), bool(chosen) and all(p.line_up for p in chosen)
-
-    def toggle_panels_line_up(self) -> bool:
-        """Let the graphs selected line up with others, or leave them out if they all do."""
-        page, chosen = self.layout_page, self._panels_to_line_up
-        if page is None or not chosen:
-            return False
-        return page.set_lined_up([p.id for p in chosen], not self.line_up_states[1])
+        _count, can, lined_up = self.line_up_state
+        return (can or lined_up) and page.set_lined_up([p.id for p in page.selection], not lined_up)
 
     # --- the letters of the panels -------------------------------------------------------
 

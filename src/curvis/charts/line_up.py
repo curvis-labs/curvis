@@ -1,6 +1,7 @@
 """Lining up the plots of a layout (SPEC.md, Layouts, Lined-up plots).
 
-Graphs whose panels share an edge have that side of their plots in line. Each renderer
+Graphs that were lined up with each other (:attr:`~curvis.charts.layout.Panel.line_up`) have
+the sides of their plots in line where their panels share an edge. Each renderer
 measures how much room a graph needs on each side of its plot (a :class:`PlotRoom`),
 :func:`lined_up` says how much each has to leave at least so that they are in line, and the
 renderer draws them again with that. More room on one side can take more on another (a title
@@ -15,9 +16,10 @@ Plain functions on plain data, no Qt and no Matplotlib. Rooms are in points.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from curvis.charts.arrange import SIDES, beside, in_line
 from curvis.charts.axes import MIN_PLOT_SHARE, PAGE_PAD_PT
 from curvis.charts.data import ChartData
 from curvis.charts.layout import LayoutSpec, Panel
@@ -31,8 +33,6 @@ from curvis.charts.legend import (
 from curvis.charts.spec import ChartSpec
 
 PT_PER_MM = 72 / 25.4
-SAME_EDGE_MM = 0.05
-"""Panels whose edges are this close share them (they are typed in tenths of a millimetre)."""
 SAME_ROOM_PT = 0.05
 """Rooms that differ by less are the same (0.02 mm)."""
 MOST_SHARE = 1.0 - MIN_PLOT_SHARE
@@ -69,33 +69,13 @@ class PlotRoom:
 
 NO_ROOM = PlotRoom()
 _TITLES = {"left": "left_title", "right": "right_title", "bottom": "bottom_title"}
-_SIDES = ("left", "top", "right", "bottom")
-_FIELDS = (*_SIDES, *_TITLES.values())
+_FIELDS = (*SIDES, *_TITLES.values())
 _OPPOSITE = (("left", "right"), ("top", "bottom"))
-
-
-def _edge(panel: Panel, side: str) -> float:
-    return {"left": panel.x, "top": panel.y, "right": panel.right, "bottom": panel.bottom}[side]
-
-
-def in_line(panels: Iterable[Panel], side: str) -> list[list[Panel]]:
-    """The panels that share their edge at ``side``, two or more in each list."""
-    groups: list[list[Panel]] = []
-    for panel in sorted(panels, key=lambda p: _edge(p, side)):
-        if groups and _edge(panel, side) - _edge(groups[-1][0], side) <= SAME_EDGE_MM:
-            groups[-1].append(panel)
-        else:
-            groups.append([panel])
-    return [g for g in groups if len(g) > 1]
 
 
 def taking_part(layout: LayoutSpec) -> tuple[Panel, ...]:
     """The panels of ``layout`` whose plots line up with those of others."""
-    if not layout.line_up:
-        return ()
-    panels = [p for p in layout.panels if p.graph_id and p.line_up]
-    beside = {p.id for side in _SIDES for group in in_line(panels, side) for p in group}
-    return tuple(p for p in panels if p.id in beside)
+    return beside([p for p in layout.panels if p.graph_id and p.line_up])
 
 
 def fits(panel: Panel, room: PlotRoom) -> bool:
@@ -138,7 +118,7 @@ def _least(
     panels: Sequence[Panel], needs: Mapping[str, PlotRoom], out: set[tuple[str, str]]
 ) -> dict[str, PlotRoom]:
     found: dict[str, dict[str, float]] = {p.id: {} for p in panels}
-    for side in _SIDES:
+    for side in SIDES:
         title = _TITLES.get(side)
         for group in in_line([p for p in panels if (p.id, side) not in out], side):
             own = [needs[p.id] for p in group]
@@ -197,7 +177,7 @@ class LineUp:
 def _with_least(need: PlotRoom, least: PlotRoom) -> PlotRoom:
     """``need``, but no less than ``least`` on any side. A title goes along with its side:
     otherwise the distance that it is moved by would be added in every round."""
-    values = {s: max(getattr(need, s), getattr(least, s)) for s in _SIDES}
+    values = {s: max(getattr(need, s), getattr(least, s)) for s in SIDES}
     for title in _TITLES.values():
         own, asked = getattr(need, title), getattr(least, title)
         if own is not None and asked is not None:
@@ -309,7 +289,6 @@ __all__ = (
     "estimated_room",
     "fits",
     "fitted_ends",
-    "in_line",
     "lined_up",
     "panel_spec",
     "taking_part",

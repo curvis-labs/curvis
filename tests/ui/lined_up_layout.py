@@ -81,6 +81,13 @@ def _named(graph_id: str, graph: tuple[ChartSpec, ChartData]) -> tuple[ChartSpec
 
 def lined_up_content() -> LayoutContent:
     """The four graphs, two by two, without letters."""
-    panels = tuple(Panel(f"g{i}", *place, *SIZE, id=f"p{i}") for i, place in enumerate(PLACES))
+    panels = tuple(
+        Panel(f"g{i}", *place, *SIZE, line_up="all", id=f"p{i}") for i, place in enumerate(PLACES)
+    )
     layout = LayoutSpec("Figure 1", 180, 120, panels, letter_style=LetterStyle.NONE)
     return LayoutContent(layout, graphs())
+
+
+def lined_up(layout: LayoutSpec, group: str) -> LayoutSpec:
+    """``layout`` with all its graphs lined up ("" for none)."""
+    return replace(layout, panels=tuple(replace(p, line_up=group) for p in layout.panels))

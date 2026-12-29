@@ -15,7 +15,7 @@ from curvis.charts.layout import LetterStyle, Panel
 from curvis.charts.render_mpl.layout_export import LayoutContent
 from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
 from tests.ui.layout_diff import DPI, IMAGE_COLORS, exported, layout_content, screen
-from tests.ui.lined_up_layout import lined_up_content
+from tests.ui.lined_up_layout import lined_up, lined_up_content
 from tests.ui.test_image_diff import FAILED, PLOT_THRESHOLD
 from tests.unit import graph_type_cases
 
@@ -68,6 +68,12 @@ def corners() -> LayoutContent:
     return replace(content, layout=layout, graphs=graphs)
 
 
+def corners_lined_up() -> LayoutContent:
+    """Long Y axis titles whose lines depend on the room that the other graphs need."""
+    content = corners()
+    return replace(content, layout=lined_up(content.layout, "all"))
+
+
 def more_types() -> LayoutContent:
     """The graph types and options of step 11.2c. Without annotations: where two histograms
     overlap, their mixed color is close to that of the rectangle."""
@@ -87,6 +93,7 @@ CASES = {
     "corners": corners,
     "more_types": more_types,
     "lined_up": lined_up_content,
+    "corners_lined_up": corners_lined_up,
 }
 
 

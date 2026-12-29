@@ -426,7 +426,7 @@ class LayoutPage(AnnotationTools, QWidget):
         return self._run(lambda i: letter_panels(self.document, i, panel_ids, lettered))
 
     def set_lined_up(self, panel_ids: Sequence[str], on: bool) -> bool:
-        """Let the plots of panels line up with others, or leave them out."""
+        """Line up the plots of panels with each other, or leave them out."""
         return self._run(lambda i: line_up_panels(self.document, i, panel_ids, on))
 
     def move_letter(self) -> bool:
@@ -527,16 +527,17 @@ class LayoutPage(AnnotationTools, QWidget):
         if self.selected_image_panel is not None:
             menu.addAction(a["layout.crop_image"])
         elif len(chosen) == 1:
-            menu.addActions([a["graph.format"], a["layout.go_to_graph"]])
+            menu.addActions([a["graph.format"], a["layout.go_to_graph"], a["layout.line_up"]])
         elif chosen:
             align = menu.addMenu("&Align")
             align.addActions([a[i] for i in ALIGN_IDS])
+            align.addSeparator()
+            align.addAction(a["layout.line_up"])
             distribute = menu.addMenu("&Distribute")
             distribute.addActions([a[i] for i in DISTRIBUTE_IDS])
         else:
             menu.addAction(a["layout.page_setup"])
             menu.addAction(a["layout.text"])
-            menu.addAction(a["layout.line_up"])
             menu.addAction(a["layout.add_from_project"])
             menu.addAction(a["layout.import_image"])
         if self.selected_image_panel is None:
@@ -547,7 +548,6 @@ class LayoutPage(AnnotationTools, QWidget):
                 menu.addAction(a["layout.move_letter"])
             if any(p.letter_moved for p in chosen):
                 menu.addAction(a["layout.reset_letter"])
-            menu.addAction(a["layout.line_up_panels"])
             menu.addSeparator()
             menu.addAction(a["layout.remove_panels"])
         menu.addSeparator()

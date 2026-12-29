@@ -28,10 +28,9 @@ or earlier.
 - **Export data…** (File menu) writes tables, results and graphs to an Excel workbook, with a
   sheet for each table and each analysis, or the tables to CSV files. Numbers keep all their
   digits. In a workbook, excluded values are struck through; in CSV they are empty.
-- **Plots line up on layouts.** Graphs whose panels share an edge have their plots, axis lines
-  and axis titles in line, whatever the width of their tick labels, on screen and in exports.
-  **Line up plots** on the layout toolbar turns it on or off, and **Line up with others** leaves
-  out one graph. It is on for new layouts; layouts you already have look as before.
+- **Line up plots on layouts.** Select graphs and click **Line up plots**, after the **Align**
+  buttons: their plots, axis lines and axis titles are then in line, whatever the width of their
+  tick labels, on screen and in exports. They stay in line when the data change.
 
 ### Changed
 

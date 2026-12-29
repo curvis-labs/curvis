@@ -112,10 +112,10 @@ ONE_IDS = {
     "layout.crop_image": (0, 0),
     "layout.remove_panels": (1, 0),
     "layout.letter_panels": (1, 1),
-    "layout.line_up_panels": (2, 0),
+    "layout.line_up": (2, 0),
 }
-"""The buttons under the place and size of one panel, and their row and column. A graph has
-the first two, an image the third."""
+"""The buttons under the place and size of one panel, and their row and column. An image
+has *Crop image* in place of what is for graphs."""
 
 
 class Pictures(QObject):
@@ -543,7 +543,8 @@ class LayoutPanel(QWidget):
         self.several = QWidget(self)
         self._rows = QGridLayout(self.several)
         self._rows.setContentsMargins(0, 0, 0, 0)
-        self._rows.setSpacing(4)
+        self._rows.setHorizontalSpacing(1)  # seven buttons beside the longest label
+        self._rows.setVerticalSpacing(4)
         layout.addWidget(self.several)
         self.actions_row = QWidget(self)
         self._buttons = QGridLayout(self.actions_row)
@@ -573,12 +574,14 @@ class LayoutPanel(QWidget):
             for column, action_id in enumerate(ids, 1):
                 button = self._button(actions[action_id], self.several)
                 self._rows.addWidget(button, row, column)
-        self._rows.setColumnStretch(len(ALIGN_IDS) + 1, 1)
+        line_up = self._button(actions["layout.line_up"], self.several)
+        self._rows.addWidget(line_up, 0, len(ALIGN_IDS) + 1)
+        self._rows.setColumnStretch(len(ALIGN_IDS) + 2, 1)
         for action_id, place in ONE_IDS.items():
             button = self._button(actions[action_id], self.actions_row)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self._buttons.addWidget(button, *place, Qt.AlignmentFlag.AlignLeft)
-            if action_id in ("graph.format", "layout.go_to_graph"):
+            if action_id in ("graph.format", "layout.go_to_graph", "layout.line_up"):
                 self._graph_buttons.append(button)
             elif action_id == "layout.crop_image":
                 self._image_buttons.append(button)

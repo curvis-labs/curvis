@@ -191,7 +191,6 @@ def test_what_can_be_done_with_an_image(
         "&Crop image…",
         "&Letter the panel",
         "Mo&ve letter",
-        "Line up with &others",
         "Re&move from layout",
         "Cop&y layout",
         *(["Copy &with data"] if ole.AVAILABLE else []),

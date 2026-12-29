@@ -606,20 +606,21 @@ Added Dec 28, 2026. Graphs and layouts are always fitted to the window, which ma
 Added Dec 28, 2026. *Align* and snapping line up panels, but the plots inside them start at different places when their tick labels differ in width, and move when the data change. Now the plots, axis lines and axis titles of graphs in line on the page line up, and stay so (SPEC.md, Layouts, Lined-up plots).
 
 - Each side of the plot gets the same room in all graphs whose panels share that edge; the graph that needs the most sets it. Axis titles share a line, too.
-- *Line up plots* turns it on or off for a layout, and *Line up with others* leaves out one panel.
+- The graphs to line up are selected: *Line up plots* is one of the *Align* actions.
 
 **Done when**
 - [x] In a layout of four graphs with different tick labels, axis titles and legends, one of them with a right Y axis, the plot edges and axis titles that should line up are within 0.1 mm on screen and in every export format (image-diff test).
 - [x] They still line up after an edit that makes the tick labels of one graph wider. Only the graphs whose room changed are drawn again, and the layout benchmark stays within its target.
-- [x] A project from an older version opens with *Line up plots* off and looks as before; a new layout has it on.
-- [x] Turning it on or off, for a layout or a panel, is one undo step and can be done from the keyboard.
+- [x] Nothing is lined up in a new layout or in a project from an older version, which looks as before.
+- [x] Lining up the graphs selected, or taking them out again, is one undo step and can be done from the keyboard.
 
 **Decided (Dec 28, 2026)**
-- It is automatic and can be turned off: on for new layouts, off for existing ones. A command that lines the plots up once was not chosen, because they would drift apart when the data change.
+- Graphs that were lined up stay so when the data change. A command that lines the plots up only once was not chosen, because they would drift apart.
 - Axis ranges are not changed.
 
 **Decided (Dec 29, 2026)**
-- There is no setting for how much a plot can shrink: a graph whose long labels take too much of its neighbors is left out by hand. A plot always keeps at least a quarter of the width and height of its panel.
+- The graphs are selected, and *Line up plots* is with the *Align* actions. A switch for the whole layout, on for new ones, was built first and replaced by this.
+- There is no setting for how much a plot can shrink. A plot always keeps at least a quarter of the width and height of its panel.
 - Projects are saved in format 40.
 
 ### Step 11.3 — Heat maps *(format change)*

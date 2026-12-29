@@ -40,18 +40,21 @@ A note in the side panel says when a panel reaches past the page, where it would
 
 ## Line up the plots
 
-Graphs whose panels share an edge have that side of their plots in line, with the axis lines and
-the axis titles, however wide their tick labels are. The graph that needs the most room sets it
-for the others. They stay in line when your data change.
+**Align** lines up panels. The plots in them can still start at different places, because one
+graph has wider tick labels than another. To line up the plots, the axis lines and the axis
+titles too:
 
-- **Line up plots** on the toolbar turns this on or off for the layout. It is on for new
-  layouts, and off for layouts made before Curvis 1.8.
-- To leave one graph out, for example because its long labels make the plots beside it too
-  small, select it and click **Line up with others** in the side panel, or right-click it.
+1. Select the graphs with Shift+click. Their panels need an edge in common: use **Align** first
+   if they do not.
+2. Click **Line up plots**, after the **Align** buttons in the side panel or under **Align** in
+   the right-click menu.
 
-If two plots are not in line, check that their panels start or end at the same place: use
-**Align** or type the same **X** or **Y**. A plot that would keep less than a quarter of the width
-or height of its panel is left out by itself.
+The graph that needs the most room sets it for the others, and they stay in line when your data
+change. You can line up some graphs with each other and others among themselves.
+
+To take a graph out again, for example because its long labels make the other plots too small,
+select it and click **Line up plots** once more. A plot that would keep less than a quarter of
+the width or height of its panel stays out by itself.
 
 ## Letters
 

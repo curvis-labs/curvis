@@ -12,10 +12,12 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from curvis.charts.arrange import lined_up_with_others
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.spec import Anchor, Annotation
 from curvis.core.commands import Command, CommandError
 from curvis.core.graph_commands import annotated, graph_name, without_annotations
+from curvis.data.ids import new_id
 from curvis.data.names import name_key
 
 if TYPE_CHECKING:
@@ -224,31 +226,30 @@ def letter_panels(
     )
 
 
-def line_up_plots(doc: Document, layout_id: str, on: bool) -> Command:
-    """A command that lines up the plots of a layout, or stops that."""
-    layout = _layout(doc, layout_id)
-    if layout.line_up is on:
-        raise CommandError("The layout has not changed.")
-    verb = "Line up" if on else "Stop lining up"
-    return SetLayout(replace(layout, line_up=on), f"{verb} the plots of '{layout.name}'")
-
-
 def line_up_panels(doc: Document, layout_id: str, panel_ids: Collection[str], on: bool) -> Command:
-    """A command that lets the plots of panels line up with others, or leaves them out."""
+    """A command that lines up the plots of panels with each other, or leaves them out of
+    those they were lined up with. A graph is lined up with one set of others at a time."""
     layout = _layout(doc, layout_id)
-    changed = [
-        replace(p, line_up=on)
-        for p in layout.panels
-        if p.id in panel_ids and p.graph_id and p.line_up is not on
-    ]
-    if not changed:
+    chosen = [p for p in layout.panels if p.id in panel_ids and p.graph_id]
+    if on:
+        if len(chosen) < 2:
+            raise CommandError("Two or more graphs are needed to line up their plots.")
+        if lined_up_with_others(layout, [p.id for p in chosen]):
+            raise CommandError("Nothing has changed.")
+    group = new_id() if on else ""
+    new = {p.id: replace(p, line_up=group) for p in chosen if p.line_up != group}
+    # Who is left alone is lined up with nobody.
+    after = [new.get(p.id, p) for p in layout.panels]
+    groups = [p.line_up for p in after]
+    new |= {
+        p.id: replace(p, line_up="") for p in after if p.line_up and groups.count(p.line_up) < 2
+    }
+    if not new:
         raise CommandError("Nothing has changed.")
-    what = _panels_name(doc, changed)
+    verb = "Line up the plots of" if on else "Stop lining up"
     return SetLayout(
-        _with_panels(layout, changed),
-        f"Line up {what} with others on '{layout.name}'"
-        if on
-        else f"Do not line up {what} on '{layout.name}'",
+        _with_panels(layout, list(new.values())),
+        f"{verb} {_panels_name(doc, chosen)} on '{layout.name}'",
     )
 
 

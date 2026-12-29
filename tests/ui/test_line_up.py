@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QApplication, QToolBar
+from PySide6.QtWidgets import QApplication, QToolButton
 from pytestqt.qtbot import QtBot
 
 from curvis.charts.images import MM_PER_INCH
@@ -21,10 +21,10 @@ from curvis.charts.render_mpl.layout_export import LayoutContent
 from curvis.charts.render_qt.layout_view import LayoutView, Source
 from curvis.charts.spec import ChartVariant
 from curvis.ui.document_tab import DocumentTab
-from curvis.ui.main_window import GRAPH_PANEL, NOT_LINED_UP, MainWindow
+from curvis.ui.main_window import NO_SHARED_EDGE, TWO_GRAPHS, MainWindow
 from tests.ole.player import play
 from tests.ui import layout_diff
-from tests.ui.lined_up_layout import SIZE, curve_table, drawn, graphs, lined_up_content
+from tests.ui.lined_up_layout import SIZE, curve_table, drawn, graphs, lined_up, lined_up_content
 from tests.ui.test_layout_page import LEFT, NONE, at, figure, page_of, tab, undo_steps
 from tests.ui.test_layout_page import drawn as drawn_page
 
@@ -142,7 +142,7 @@ def test_the_measure_sees_plots_out_of_line(
     sharp: None, qapp: QApplication, tmp_path: Path
 ) -> None:
     content = lined_up_content()
-    content = replace(content, layout=replace(content.layout, line_up=False))
+    content = replace(content, layout=lined_up(content.layout, ""))
     page, dpi = pictures(content, "png", tmp_path)
     a, b, c, d = (measure(page, dpi, p.x, p.y) for p in content.layout.panels)
     assert not near(a.left, c.left)
@@ -231,16 +231,16 @@ def test_an_edit_that_changes_no_room_draws_one_graph(shown: Shown) -> None:
     assert shown.in_line()
 
 
-def test_off_for_the_layout_or_one_panel(shown: Shown) -> None:
-    lined = shown.plots()
-    shown.show(lambda x: replace(x, line_up=False))
+def test_without_lining_up_and_with_one_panel_left_out(shown: Shown) -> None:
+    before = shown.plots()
+    shown.show(lambda x: lined_up(x, ""))
     alone = shown.plots()
     assert not shown.in_line()
-    assert all(near(alone[i][0], lined[i][0]) for i in ("p0",))  # it needed the most
+    assert all(near(alone[i][0], before[i][0]) for i in ("p0",))  # it needed the most
 
     def without_p1(layout: LayoutSpec) -> LayoutSpec:
-        p1 = layout.panels[1]
-        return replace(layout.with_panels([replace(p1, line_up=False)]), line_up=True)
+        layout = lined_up(layout, "all")
+        return layout.with_panels([replace(layout.panels[1], line_up="")])
 
     shown.show(without_p1)
     now = shown.plots()
@@ -250,9 +250,9 @@ def test_off_for_the_layout_or_one_panel(shown: Shown) -> None:
 
 
 def test_a_panel_moved_out_of_line_gets_its_room_back(shown: Shown) -> None:
-    shown.show(lambda x: replace(x, line_up=False))
+    shown.show(lambda x: lined_up(x, ""))
     alone = shown.plots()
-    shown.show(lambda x: replace(x, line_up=True))
+    shown.show(lambda x: lined_up(x, "all"))
     assert shown.in_line()
     shown.show(lambda x: x.with_panels([replace(x.panels[1], x=91.0, y=1.0, height=56.0)]))
     now = shown.plots()
@@ -270,52 +270,81 @@ def test_a_new_size_of_the_window_keeps_them_in_line(shown: Shown) -> None:
 # --- the actions -----------------------------------------------------------------------------
 
 
-def test_line_up_plots_is_one_undo_step(
-    window: MainWindow, qtbot: QtBot, figure: DocumentTab
-) -> None:
-    action = window.registry.action("layout.line_up")
-    assert action.isEnabled() and action.isChecked()  # a new layout
-    action.trigger()
+def groups(figure: DocumentTab) -> list[set[str]]:
+    """The graphs lined up with each other."""
     layout = figure.current_layout
-    assert layout is not None and not layout.line_up and not action.isChecked()
-    assert undo_steps(figure) == 1
-    figure.document.undo()
-    assert action.isChecked()
+    assert layout is not None
+    found: dict[str, set[str]] = {}
+    for panel in layout.panels:
+        if panel.line_up:
+            found.setdefault(panel.line_up, set()).add(panel.graph_id)
+    return sorted(found.values(), key=min)
 
 
-def test_a_panel_is_left_out_with_line_up_with_others(
+def test_the_graphs_selected_are_lined_up_in_one_undo_step(
     window: MainWindow, qtbot: QtBot, figure: DocumentTab
 ) -> None:
-    page, action = page_of(figure), window.registry.action("layout.line_up_panels")
-    assert not action.isEnabled() and action.toolTip() == GRAPH_PANEL
-    first, second = page.view.panels[:2]
-    page.view.select([first.id])
+    page, action = page_of(figure), window.registry.action("layout.line_up")
+    assert groups(figure) == []  # a new layout
+    assert not action.isEnabled() and action.toolTip() == TWO_GRAPHS
+    a, b, c, d = (p.id for p in page.view.panels)
+    page.view.select([a])
+    assert not action.isEnabled() and action.toolTip() == TWO_GRAPHS
+    page.view.select([a, c])
+    assert action.isEnabled() and not action.isChecked()
+    action.trigger()
+    assert groups(figure) == [{"g0", "g2"}] and action.isChecked()
+    assert undo_steps(figure) == 1
+    page.view.select([b, d])
+    assert action.isEnabled() and not action.isChecked()
+    action.trigger()
+    assert groups(figure) == [{"g0", "g2"}, {"g1", "g3"}]
+    page.view.select([a, b, c, d])
+    assert not action.isChecked()  # two sets
+    action.trigger()
+    assert groups(figure) == [{"g0", "g1", "g2", "g3"}]
+    page.view.select([b])  # one graph can be left out again
     assert action.isEnabled() and action.isChecked()
-    assert action in page.context_menu().actions()
     action.trigger()
-    assert [p.line_up for p in page.view.panels] == [False, True, True, True]
-    assert undo_steps(figure) == 1 and not action.isChecked()
+    assert groups(figure) == [{"g0", "g2", "g3"}] and not action.isChecked()
+    figure.document.undo()
+    assert len(groups(figure)[0]) == 4
+
+
+def test_graphs_without_a_shared_edge_say_what_to_do(
+    window: MainWindow, figure: DocumentTab
+) -> None:
+    page, action = page_of(figure), window.registry.action("layout.line_up")
+    first, *_others, last = page.view.panels
+    page.view.select([first.id, last.id])  # from corner to corner
+    assert not action.isEnabled() and action.toolTip() == NO_SHARED_EDGE
+
+
+def test_line_up_plots_is_with_the_align_actions(window: MainWindow, figure: DocumentTab) -> None:
+    page, action = page_of(figure), window.registry.action("layout.line_up")
+    first, second = page.view.panels[:2]
     page.view.select([first.id, second.id])
-    assert not action.isChecked()  # one of them is out
-    action.trigger()
-    assert all(p.line_up for p in page.view.panels) and action.isChecked()
-    window.registry.action("layout.line_up").trigger()
-    assert not action.isEnabled() and action.toolTip() == NOT_LINED_UP
-
-
-def test_the_actions_are_found_with_the_keyboard(window: MainWindow, figure: DocumentTab) -> None:
-    page = page_of(figure)
-    page.view.select([])
-    line_up = window.registry.action("layout.line_up")
-    assert line_up in page.context_menu().actions()  # Shift+F10 or the menu key
-    toolbar = window.findChild(QToolBar, "layoutToolbar")
-    assert toolbar is not None and line_up in toolbar.actions()
-    commands = {e.id for e in window.registry.entries()}
-    assert {"layout.line_up", "layout.line_up_panels"} <= commands
+    buttons = [b for b in page.panel.several.findChildren(QToolButton) if b.isVisibleTo(page.panel)]
+    assert action in [b.defaultAction() for b in buttons]
+    row = page.panel.actions_row.findChildren(QToolButton)
+    [alone] = [b for b in row if b.defaultAction() is action]
+    assert not alone.isVisibleTo(page.panel)  # not twice
+    menus = [m.menu() for m in page.context_menu().actions() if m.menu() is not None]
+    align = next(m for m in menus if m.title() == "&Align")
+    assert action in align.actions()  # with the keyboard: Shift+F10 or the menu key
+    page.view.select([first.id])
+    assert alone.isVisibleTo(page.panel)
+    assert action in page.context_menu().actions()
+    entry = next(e for e in window.registry.entries() if e.id == "layout.line_up")
+    assert entry.category == "Align"
 
 
 def test_other_plots_stay_still_while_a_panel_is_dragged(qtbot: QtBot, figure: DocumentTab) -> None:
     page = page_of(figure)
+    page.view.select([p.id for p in page.view.panels])
+    assert figure.toggle_line_up()
+    page.view.select([])
+    figure.document.undo_stack.clear()
     view = drawn_page(qtbot, figure, 4)
     first, second = view.panels[:2]
     images = {p.id: view.image_of(p.id) for p in view.panels}

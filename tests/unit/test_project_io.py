@@ -1602,29 +1602,23 @@ def test_moved_letters_round_trip_and_version_36_has_none(tmp_path: Path) -> Non
 
 
 def test_lined_up_plots_round_trip_and_version_39_has_none(tmp_path: Path) -> None:
-    """Format 40 stores whether the plots of a layout line up. Older layouts look as they did."""
+    """Format 40 stores which graphs on a layout are lined up. None were before."""
     from curvis.charts.layout import LayoutSpec, Panel
 
     path = tmp_path / "v39.cvp"
     document = _graph_document()
     graph_id = document.graphs[0].id
-    panels = (
-        Panel(graph_id, 10.0, 5.0, 80.0, 40.0, line_up=False),
-        Panel(graph_id, 95.0, 5.0, 80.0, 40.0),
-    )
-    document.layouts = [LayoutSpec("Figure 1", panels=panels), LayoutSpec("F 2", line_up=False)]
+    places = ((10.0, "one"), (95.0, "one"), (180.0, ""))
+    panels = tuple(Panel(graph_id, x, 5.0, 80.0, 40.0, line_up=group) for x, group in places)
+    document.layouts = [LayoutSpec("Figure 1", panels=panels)]
     save(document, path)
     assert load(path).layouts == document.layouts
 
     def to_v39(data: dict[str, Any]) -> None:
         data["schema_version"] = 39
-        for layout in data["document"]["layouts"]:
-            del layout["line_up"]
-            for panel in layout["panels"]:
-                del panel["line_up"]
+        for panel in data["document"]["layouts"][0]["panels"]:
+            del panel["line_up"]
 
     _rewrite(path, to_v39)
-    first, second = load(path).layouts
-    assert not first.line_up and not second.line_up
-    # Switched on, it lines up all of them.
-    assert first.panels == tuple(dataclasses.replace(p, line_up=True) for p in panels)
+    [layout] = load(path).layouts
+    assert layout.panels == tuple(dataclasses.replace(p, line_up="") for p in panels)
