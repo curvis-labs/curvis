@@ -224,6 +224,34 @@ def letter_panels(
     )
 
 
+def line_up_plots(doc: Document, layout_id: str, on: bool) -> Command:
+    """A command that lines up the plots of a layout, or stops that."""
+    layout = _layout(doc, layout_id)
+    if layout.line_up is on:
+        raise CommandError("The layout has not changed.")
+    verb = "Line up" if on else "Stop lining up"
+    return SetLayout(replace(layout, line_up=on), f"{verb} the plots of '{layout.name}'")
+
+
+def line_up_panels(doc: Document, layout_id: str, panel_ids: Collection[str], on: bool) -> Command:
+    """A command that lets the plots of panels line up with others, or leaves them out."""
+    layout = _layout(doc, layout_id)
+    changed = [
+        replace(p, line_up=on)
+        for p in layout.panels
+        if p.id in panel_ids and p.graph_id and p.line_up is not on
+    ]
+    if not changed:
+        raise CommandError("Nothing has changed.")
+    what = _panels_name(doc, changed)
+    return SetLayout(
+        _with_panels(layout, changed),
+        f"Line up {what} with others on '{layout.name}'"
+        if on
+        else f"Do not line up {what} on '{layout.name}'",
+    )
+
+
 def reset_letters(doc: Document, layout_id: str, panel_ids: Collection[str]) -> Command:
     """A command that puts letters that were moved back in the corners of their panels."""
     layout = _layout(doc, layout_id)

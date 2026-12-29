@@ -67,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 39
+SCHEMA_VERSION = 40
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -663,6 +663,24 @@ def _column_scatter_clusters(data: dict[str, Any]) -> dict[str, Any]:
     for graph in graphs if isinstance(graphs, list) else []:
         if isinstance(graph, dict) and graph.get("variant") == "column_scatter":
             graph["grouping"] = "none"
+    return data
+
+
+@register_migration(39)
+def _line_up_plots(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 40 stores whether a layout lines up the plots of its graphs, and which panels
+    take part (``line_up``). A format-39 layout does not, so it looks as it did; its panels
+    all would."""
+    document = data.get("document")
+    layouts = document.get("layouts") if isinstance(document, dict) else None
+    for layout in layouts if isinstance(layouts, list) else []:
+        if not isinstance(layout, dict):
+            continue
+        layout.setdefault("line_up", False)
+        panels = layout.get("panels")
+        for panel in panels if isinstance(panels, list) else []:
+            if isinstance(panel, dict):
+                panel.setdefault("line_up", True)
     return data
 
 

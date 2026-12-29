@@ -24,6 +24,8 @@ from curvis.core import (
     delete_layout_annotations,
     layouts_anchored_on,
     letter_panels,
+    line_up_panels,
+    line_up_plots,
     new_layout_name,
     remove_graph,
     remove_layout,
@@ -202,6 +204,38 @@ def test_panels_are_left_out_of_the_letters() -> None:
     assert [p.lettered for p in doc.layouts[0].panels] == [False, False, True, True]
     with pytest.raises(CommandError):
         letter_panels(doc, layout.id, ids, False)
+
+
+def test_plots_are_lined_up_or_not() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    assert layout.line_up and all(p.line_up for p in layout.panels)  # a new layout
+    with pytest.raises(CommandError):
+        line_up_plots(doc, layout.id, True)
+    off = line_up_plots(doc, layout.id, False)
+    assert off.summary == "Stop lining up the plots of 'Figure 1'"
+    check_undo(doc, off)
+    assert not doc.layouts[0].line_up
+    on = line_up_plots(doc, layout.id, True)
+    assert on.summary == "Line up the plots of 'Figure 1'"
+    check_undo(doc, on)
+    assert doc.layouts[0] == layout
+
+
+def test_panels_are_left_out_of_lining_up() -> None:
+    doc = document()
+    layout = doc.layouts[0]
+    ids = [p.id for p in layout.panels[:2]]
+    command = line_up_panels(doc, layout.id, ids, False)
+    assert command.summary == "Do not line up 2 panels on 'Figure 1'"
+    check_undo(doc, command)
+    assert [p.line_up for p in doc.layouts[0].panels] == [False, False, True, True]
+    with pytest.raises(CommandError):
+        line_up_panels(doc, layout.id, ids, False)
+    back = line_up_panels(doc, layout.id, ids, True)
+    assert back.summary == "Line up 2 panels with others on 'Figure 1'"
+    check_undo(doc, back)
+    assert doc.layouts[0] == layout
 
 
 def test_a_moved_letter_goes_with_its_panel_and_back() -> None:
