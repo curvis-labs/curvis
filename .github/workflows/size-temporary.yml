@@ -12,7 +12,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run python scripts/size_temporary.py
+      - run: uv run pytest -q tests/ui/test_dialog_design.py tests/ui/test_format_dialog.py
         env:
           QT_QPA_PLATFORM: windows
           PYTHONIOENCODING: utf-8
