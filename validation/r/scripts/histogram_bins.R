@@ -15,16 +15,25 @@
 #     the same (no range to split) the Auto bins are used instead.
 #   - A bin width w from a start s: edges s, s + w, s + 2w ... up to the first edge at or
 #     above the largest value. Values below s are left out and counted in n_outside.
-# - Counts use cut() and are checked against hist()$counts wherever hist() accepts the
-#   edges (they span every value).
+# - A value within 1e-7 of a bin width of an edge is on that edge, as in hist() (its fuzz).
+#   Decimal edges are not exact: 3 * 0.3 is slightly below 0.9, and 0.9 still belongs to
+#   the bin that ends there. This also decides the last edge of width bins, so a largest
+#   value on an edge does not add an empty bin. (With 1 or 2 bins hist() takes 1e-7 of the
+#   range of the values instead of the bin width.)
+# - Counts use cut() on the edges moved by that much, and are checked against hist()$counts
+#   wherever hist() accepts the edges (they span every value).
+
+fuzz <- 1e-7  # of a bin width; the default of hist()
 
 auto_breaks <- function(x) pretty(range(x), n = nclass.Sturges(x), min.n = 1)
 
 count_bins <- function(values, breaks) {
   x <- values[!is.na(values)]
-  bins <- cut(x, breaks, right = TRUE, include.lowest = TRUE)
+  off <- fuzz * (breaks[2] - breaks[1])
+  edges <- breaks + c(-off, rep(off, length(breaks) - 1L))
+  bins <- cut(x, edges, right = TRUE, include.lowest = TRUE)
   counts <- as.integer(table(bins))
-  if (length(x) > 0L && min(x) >= breaks[1] && max(x) <= breaks[length(breaks)]) {
+  if (length(x) > 0L && min(x) >= edges[1] && max(x) <= edges[length(edges)]) {
     stopifnot(identical(counts, as.integer(hist(x, breaks = breaks, plot = FALSE)$counts)))
   }
   list(counts = counts, n_outside = as.integer(sum(is.na(bins))))
@@ -44,8 +53,7 @@ histogram_fixture <- function(case, description, groups, bins = "auto", start = 
       b
     },
     width = {
-      m <- max(1, ceiling((max(pooled) - start) / width))
-      if (start + m * width < max(pooled)) m <- m + 1
+      m <- max(1, ceiling((max(pooled) - start) / width - fuzz))
       start + width * (0:m)
     }
   )
@@ -144,4 +152,37 @@ histogram_fixture(
 histogram_fixture(
   "width_max_on_edge", "The largest value lies on an edge.",
   list(c(1, 2, 3, 4, 5, 6)), bins = "width", width = 1, start = 1
+)
+
+histogram_fixture(
+  "width_decimal", "Bins 0.3 wide with a value on every edge: one in each bin.",
+  list(c(0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0)),
+  bins = "width", width = 0.3, start = 0
+)
+
+histogram_fixture(
+  "width_decimal_start", "Bins 0.1 wide from 0.1; the largest value is on the third edge.",
+  list(c(0.1, 0.15, 0.2, 0.3, 0.4), c(0.05, 0.1 + 0.2, 0.35)),
+  bins = "width", width = 0.1, start = 0.1
+)
+
+histogram_fixture(
+  "width_near_edge", "Values 1e-6 of a bin width past an edge are in the next bin.",
+  list(c(0.3 + 3e-7, 0.6, 0.6 - 3e-7, 0.9 + 3e-7, 1.4)),
+  bins = "width", width = 0.3, start = 0
+)
+
+histogram_fixture(
+  "width_all_on_start", "Every value is on the first edge: one bin.",
+  list(c(5, 5, 5)), bins = "width", width = 1, start = 5
+)
+
+histogram_fixture(
+  "count_decimal", "9 bins from 0.1 to 1, with values on the edges.",
+  list(c(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1)), bins = "count", count = 9L
+)
+
+histogram_fixture(
+  "auto_decimal", "Auto bins 0.2 wide, with values on the edges.",
+  list(rep(c(0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6), 1:8))
 )

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "analysis": "histogram_bins",
+  "case": "width_decimal",
+  "description": "Bins 0.3 wide with a value on every edge: one in each bin.",
+  "generated_by": {
+    "script": "validation/r/scripts/histogram_bins.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [0.29999999999999999, 0.59999999999999998, 0.90000000000000002, 1.2, 1.5, 1.8, 2.1000000000000001, 2.3999999999999999, 2.7000000000000002, 3]
+    ],
+    "bins": "width",
+    "width": 0.29999999999999999,
+    "start": 0
+  },
+  "expected": {
+    "breaks": [0, 0.29999999999999999, 0.59999999999999998, 0.89999999999999991, 1.2, 1.5, 1.7999999999999998, 2.1000000000000001, 2.3999999999999999, 2.6999999999999997, 3],
+    "counts": [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    ],
+    "n_outside": [0]
+  },
+  "kinds": {
+    "breaks": "statistic",
+    "counts": "exact",
+    "n_outside": "exact"
+  }
+}

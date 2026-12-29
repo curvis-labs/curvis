@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "analysis": "histogram_bins",
+  "case": "width_near_edge",
+  "description": "Values 1e-6 of a bin width past an edge are in the next bin.",
+  "generated_by": {
+    "script": "validation/r/scripts/histogram_bins.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "graphics": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [0.3000003, 0.59999999999999998, 0.59999970000000002, 0.90000029999999998, 1.3999999999999999]
+    ],
+    "bins": "width",
+    "width": 0.29999999999999999,
+    "start": 0
+  },
+  "expected": {
+    "breaks": [0, 0.29999999999999999, 0.59999999999999998, 0.89999999999999991, 1.2, 1.5],
+    "counts": [
+      [0, 3, 0, 1, 1]
+    ],
+    "n_outside": [0]
+  },
+  "kinds": {
+    "breaks": "statistic",
+    "counts": "exact",
+    "n_outside": "exact"
+  }
+}

@@ -7,7 +7,8 @@
 - :func:`histogram_bins`: bin edges and counts. Auto is ``hist()``'s default
   (:func:`pretty` with Sturges' number of classes); a number of bins splits the range
   into exactly that many; a width from a start counts the values from the start on.
-  Bins hold their right edge, and the first also its left one. Validated in
+  Bins hold their right edge, and the first also its left one; a value within
+  :data:`EDGE_FUZZ` of an edge is on it, as in ``hist()``. Validated in
   ``histogram_bins``.
 
 Pure NumPy: the scheduler runs these with the rest of :func:`curvis.charts.data.compute`.
@@ -30,6 +31,9 @@ GRID_POINTS = 101
 """Points on which a violin's outline is computed."""
 CUT = 3.0
 """Bandwidths an untrimmed violin reaches past the smallest and largest value."""
+EDGE_FUZZ = 1e-7
+"""How far from a bin edge, in bin widths, a value still lies on it (``hist()``'s
+``fuzz``): decimal edges are not exact, 3 × 0.3 is slightly below 0.9."""
 _SQRT_2PI = math.sqrt(2.0 * math.pi)
 _KDE_CHUNK = 1 << 20
 """Largest values × grid points summed at once (memory of the KDE)."""
@@ -229,18 +233,20 @@ def histogram_breaks(
     if mode is BinMode.COUNT and low != high:
         return r_seq(low, high, count + 1)
     if mode is BinMode.WIDTH:
-        m = max(1, math.ceil((high - start) / width))
-        if start + m * width < high:
-            m += 1
+        m = max(1, math.ceil((high - start) / width - EDGE_FUZZ))
         return start + width * np.arange(m + 1, dtype=np.float64)
     return pretty(low, high, n=sturges(len(pooled)), min_n=1)
 
 
 def bin_counts(values: FloatArray, breaks: FloatArray) -> tuple[npt.NDArray[np.int64], int]:
-    """Values per bin (a, b], the first [a, b], and how many lie outside the bins."""
+    """Values per bin (a, b], the first [a, b], and how many lie outside the bins. The
+    bins are equally wide; values within :data:`EDGE_FUZZ` of an edge are on it."""
     x = values[~np.isnan(values)]
-    index = np.searchsorted(breaks, x, side="left")
-    index[x == breaks[0]] = 1
+    fuzz = EDGE_FUZZ * float(breaks[1] - breaks[0])
+    edges = breaks + fuzz
+    edges[0] = breaks[0] - fuzz
+    index = np.searchsorted(edges, x, side="left")
+    index[x == edges[0]] = 1
     inside = (index >= 1) & (index < len(breaks))
     counts = np.bincount(index[inside] - 1, minlength=len(breaks) - 1).astype(np.int64)
     return counts, int((~inside).sum())
@@ -270,6 +276,7 @@ def histogram_bins(
 
 __all__ = (
     "CUT",
+    "EDGE_FUZZ",
     "GRID_POINTS",
     "BinMode",
     "Histogram",
