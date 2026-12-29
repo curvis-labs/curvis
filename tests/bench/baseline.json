@@ -2020,6 +2020,18 @@
           "median": 0.029548358999988977
         }
       ]
+    },
+    {
+      "name": "test_layout_zoom_step",
+      "fullname": "tests/bench/test_layout.py::test_layout_zoom_step",
+      "stats": {
+        "min": 0.0078
+      },
+      "runs": [
+        {
+          "min": 0.0078
+        }
+      ]
     }
   ]
 }
