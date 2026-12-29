@@ -611,6 +611,15 @@ class MixedCombo(QComboBox):
         return self._values[data] if isinstance(data, int) and data >= 0 else None
 
 
+class SectionStack(QStackedWidget):
+    """The options of the sections. Its height does not depend on its width: with a wrapped
+    note on a page, Qt would take the preferred height of the page as the least one, and
+    Windows makes a window as high as that."""
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt API)
+        return False
+
+
 class FormatDialog(QDialog):
     """Format the graph ``graph_id`` of ``document``.
 
@@ -709,7 +718,7 @@ class FormatDialog(QDialog):
         # Every option of a section is on the left, in boxes, none of them collapsed; the
         # preview fills the right on every section, so it never moves (DESIGN.md §12).
         left, right = columns(body)
-        self.left_stack = QStackedWidget()
+        self.left_stack = SectionStack()
         self.left_stack.addWidget(self._build_graph())
         self.left_stack.addWidget(self._build_axes_page())
         self.left_stack.addWidget(self._build_series_page())

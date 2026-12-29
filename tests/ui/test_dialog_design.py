@@ -49,7 +49,7 @@ from curvis.ui.dialogs import (
     FittedStack,
     secondary_label,
 )
-from curvis.ui.format_dialog import FORMAT_HEIGHT, FORMAT_MINIMUM_HEIGHT
+from curvis.ui.format_dialog import FORMAT_HEIGHT, FORMAT_MINIMUM_HEIGHT, FormatDialog
 from curvis.ui.theme import dark_palette, light_palette
 from tests.ui.dialog_samples import SAMPLES, Context, settle
 
@@ -109,6 +109,9 @@ WORKBENCH = {
     "format_before_after",
     "format_before_after_series",
     "format_axes",
+    "format_bar_series",
+    "format_histogram",
+    "format_column_scatter_series",
     "format_axis_ticks",
     "format_series",
     "format_colors",
@@ -288,6 +291,21 @@ def test_workbench_dialogs_have_the_design_sizes(
     own = {"analyze": ANALYZE_MINIMUM, "plot": PLOT_MINIMUM}
     expected = own.get(name.split("_")[0], WORKBENCH_MINIMUM)
     assert dialog.minimumSize() == expected
+
+
+@pytest.mark.parametrize("name", sorted(n for n in SAMPLES if n.startswith("format_")))
+def test_a_note_does_not_make_the_format_dialog_higher(
+    name: str, qtbot: QtBot, context: Context, qapp: QApplication
+) -> None:
+    """Windows makes a window as high as its layout says it must be for its width."""
+    dialog = open_sample(name, qtbot, context, qapp)
+    assert isinstance(dialog, FormatDialog)
+    for section in range(dialog.tabs.count()):
+        dialog.set_section(section)
+        settle(dialog, context, qapp)
+        layout = dialog.layout()
+        assert layout is not None
+        assert layout.minimumHeightForWidth(dialog.width()) <= dialog.minimumHeight(), section
 
 
 @pytest.mark.parametrize("name", SAMPLES)
