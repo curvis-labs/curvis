@@ -315,3 +315,11 @@ def test_deleted_marks_ignore_case_and_escape_brackets() -> None:
 def test_malformed_deleted_marks(text: str, message: str) -> None:
     with pytest.raises(FormulaError, match=message.replace("[", r"\[")):
         parse(text)
+
+
+def test_rename_constants_changes_only_whole_names() -> None:
+    from curvis.formula.rewrite import rename_constants
+
+    text = "Km*[Km] + Kmax / (  km + LOG10(Km) )"
+    assert rename_constants(text, {"Km": "Km_2"}) == "Km_2*[Km] + Kmax / (  km + LOG10(Km_2) )"
+    assert rename_constants("Km *", {"Km": "x"}) == "Km *"  # it does not parse

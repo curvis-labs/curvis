@@ -36,6 +36,7 @@ from curvis.charts.spec import (
 from curvis.charts.style import SavedStyle
 from curvis.core import (
     LAST_TABLE,
+    NO_CHAIN,
     AddTable,
     Command,
     CommandError,
@@ -97,6 +98,7 @@ class TableState:
     analysis_id: str | None
 
 
+ONLY_TABLE = "This project has only one table. Add another one first."
 SELECT_A_NUMBER = "Select one number in the results first"
 NOT_INTERPOLATED = "Turn on Interpolate unknowns in a curve fit first"
 
@@ -271,6 +273,11 @@ class DocumentTab(
         self.table_tabs.rename_requested.connect(self.rename_tab)
         self.table_tabs.close_requested.connect(self.close_tab)
         self.table_tabs.move_requested.connect(self.move_table)
+        self.table_tabs.duplicate_requested.connect(
+            lambda table_id, with_data: self.duplicate_table(table_id, with_data=with_data)
+        )
+        self.table_tabs.apply_requested.connect(self.apply_to_table)
+        self.table_tabs.apply_problem = self.apply_problem
         self._layout.addWidget(self.placeholder, 1)
         self._layout.addWidget(self.splitter, 1)
         self._layout.addWidget(self.table_tabs, 0)
@@ -1291,6 +1298,65 @@ class DocumentTab(
         )
         table = Table.blank(new_table_name(self.document))
         return self._execute(AddTable(table, index))
+
+    def _names_in_equations(self) -> set[str]:
+        """Names a new constant must not take: those of the global constants, and every name
+        in the equations saved for all projects."""
+        from curvis.core import equation_names
+
+        names = {c.name for c in self._global_constants()}
+        return names | equation_names(self._equations())
+
+    def duplicate_table(self, table_id: str | None = None, *, with_data: bool = True) -> bool:
+        """Add a copy of ``table_id`` (default: the selected table) after it, with its
+        calculated columns, analyses and graphs, and select it (one undo step)."""
+        from curvis.core import duplicate_table
+
+        table_id = table_id or self._table_id
+        if table_id is None:
+            return False
+        try:
+            command = duplicate_table(
+                self.document, table_id, with_data=with_data, reserved=self._names_in_equations()
+            )
+        except CommandError as exc:
+            self.message.emit(str(exc))
+            return False
+        return self._execute(command)
+
+    def apply_problem(self, table_id: str | None = None) -> str:
+        """Why Apply to another table cannot be used, or an empty text."""
+        from curvis.core import has_chain
+
+        table_id = table_id or self._table_id
+        if table_id is None or not has_chain(self.document, table_id):
+            return NO_CHAIN
+        return "" if len(self.document.tables) > 1 else ONLY_TABLE
+
+    def apply_to_table(self, table_id: str | None = None) -> bool:
+        """Ask for another table, and put the calculated columns, analyses and graphs of
+        ``table_id`` (default: the selected table) on it (one undo step)."""
+        table_id = table_id or self._table_id
+        problem = self.apply_problem(table_id)
+        if table_id is None or problem:
+            self.message.emit(problem)
+            return False
+        from curvis.ui.apply_chain_dialog import ApplyChainDialog, summary
+
+        dialog = ApplyChainDialog(self.document, table_id, self._names_in_equations(), self)
+        try:
+            if self._exec_dialog(dialog) != QDialog.DialogCode.Accepted:
+                return False
+            target, plan = dialog.target, dialog.plan
+        finally:
+            dialog.deleteLater()
+        if target is None or plan is None or plan.command is None:
+            return False
+        if not self._execute(plan.command):
+            return False
+        self.select_table(target.id)
+        self.message.emit(f"Added {summary(plan)} to “{target.name}”.")
+        return True
 
     def close_table(self, table_id: str | None = None) -> bool:
         """Delete ``table_id`` (default: the selected table), with its calculated

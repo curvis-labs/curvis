@@ -162,6 +162,10 @@ class TableTabs(QWidget):
     new_layout_requested = Signal()
     rename_requested = Signal(str)
     close_requested = Signal(str)
+    duplicate_requested = Signal(str, bool)
+    """Copy the table (id), with its data or without."""
+    apply_requested = Signal(str)
+    """Put the analyses and graphs of the table (id) on another one."""
     move_requested = Signal(str, int)
     """Move the table (id) to this position."""
 
@@ -186,6 +190,8 @@ class TableTabs(QWidget):
         self._layouts: frozenset[str] = frozenset()
         """The ids that are layouts."""
         self._closable_tables = False
+        self.apply_problem: Callable[[str], str] = lambda _table_id: ""
+        """Why the chain of a table cannot go on another one, or an empty text."""
         self.bar.currentChanged.connect(self._on_current_changed)
         self.bar.tabBarDoubleClicked.connect(self._on_double_click)
         self.bar.tabCloseRequested.connect(
@@ -266,12 +272,27 @@ class TableTabs(QWidget):
         return self.editor
 
     def context_menu(self, index: int) -> QMenu:
-        """The menu of the tab at ``index``: Rename, Close table… (or Delete layout…), New
-        table, New layout."""
+        """The menu of the tab at ``index``: Rename, the ways to reuse a table, Close table…
+        (or Delete layout…), New table, New layout."""
         table_id = self.bar.table_id(index)
         menu = QMenu(self)
         menu.addAction("&Rename", lambda: self.rename_requested.emit(table_id))
         is_layout = table_id in self._layouts
+        if not is_layout:
+            menu.addAction(
+                "D&uplicate table", lambda: self.duplicate_requested.emit(table_id, True)
+            )
+            menu.addAction(
+                "Duplicate table &without data",
+                lambda: self.duplicate_requested.emit(table_id, False),
+            )
+            apply = menu.addAction(
+                "&Apply to another table…", lambda: self.apply_requested.emit(table_id)
+            )
+            problem = self.apply_problem(table_id)
+            apply.setEnabled(not problem)
+            apply.setToolTip(problem)
+            menu.setToolTipsVisible(True)
         close = menu.addAction(
             "&Delete layout…" if is_layout else "&Close table…",
             lambda: self.close_requested.emit(table_id),

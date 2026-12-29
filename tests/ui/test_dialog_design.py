@@ -73,6 +73,7 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QPlainTextE
 NO_MNEMONIC_NEEDED = {"Set role A", "Set role B", "Preview with", "Export…", "Right Y axis"}
 
 WORKBENCH = {
+    "apply_chain",
     "import",
     "import_excel",
     "import_prism",

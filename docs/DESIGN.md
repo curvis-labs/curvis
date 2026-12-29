@@ -350,12 +350,25 @@ Mockup: `docs/mockups/table-tabs.html`.
   disabled with the reason “A project needs at least one table.”
 - **Renaming and order.** Double-click a tab to rename it in place: Enter keeps the name, Esc
   cancels, and a name already used keeps the old name and says so in the status bar. The
-  context menu has *Rename*, *Close table…* and *New table*. Tabs can be dragged to reorder.
+  context menu has *Rename*, *Duplicate table*, *Duplicate table without data*, *Apply to another
+  table…*, *Close table…* and *New table*. Tabs can be dragged to reorder.
 - **Layouts** (since 1.7, section 14) are tabs after the tables, with the layout icon before
   the name. They are renamed as tables are, stay in the order they were made, and
   always come after the tables. The context menu has *Delete layout…* for *Close table…*, and
   every tab's menu also has *New layout*. The *New layout* button (`new_layout.svg`: a page
   with panels, and a plus) is right of the one for tables and adds a layout with one click.
+- **Reusing a table** (since 1.8). *Duplicate table*, *Duplicate table without data* and *Apply to
+  another table…* are in the File menu under *Rename table*, too. Duplicating asks nothing; the
+  copy is selected. *Apply to another table…* is disabled with a reason for a table without
+  calculated columns, analyses and graphs, or when it is the only table.
+- **Apply to another table dialog**: a workbench dialog without choice tabs. *Apply to* on top
+  starts at the table with the most columns of the same name. Under it (stretch 3) is a list with
+  a row per column or replicate group: its name and role, a list to pick the match, and how it was
+  matched, with ⚠ for a match by place and for *No match*. Picking a column that another row has
+  swaps the two. The mouse wheel scrolls the list and never changes a match. At the bottom
+  (stretch 2) is what comes of it: *Added*, *Left out* with the reason in `PlaceholderText`, and
+  *Not used in “<table>”*. The feedback line sums it up and says how many matches to check;
+  *Apply* is disabled when nothing can be added.
 - **Keyboard.** Ctrl+Page Down and Ctrl+Page Up select the next and previous tab.
 
 ## 9. Renaming in the column header

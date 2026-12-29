@@ -837,6 +837,24 @@ class MainWindow(QMainWindow):
             category="File",
         )
         r.register(
+            "table.duplicate",
+            "D&uplicate table",
+            self._tab_call(DocumentTab.duplicate_table),
+            category="File",
+        )
+        r.register(
+            "table.duplicate_empty",
+            "Duplicate table without &data",
+            self._tab_call(functools.partial(DocumentTab.duplicate_table, with_data=False)),
+            category="File",
+        )
+        r.register(
+            "table.apply",
+            "&Apply to another table…",
+            self._tab_call(DocumentTab.apply_to_table),
+            category="File",
+        )
+        r.register(
             "table.move_table_left",
             "Move table le&ft",
             self._tab_call(functools.partial(DocumentTab.move_selected_table, step=-1)),
@@ -963,7 +981,11 @@ class MainWindow(QMainWindow):
         )
         self._view_menu.insertSeparator(a("view.command_palette"))
         before = self._sample_menu.menuAction() if self._sample_menu else a("file.open")
-        self._file_menu.insertActions(before, [a("table.new"), a("table.rename"), a("layout.new")])
+        table_actions = [
+            a(f"table.{name}")
+            for name in ("new", "rename", "duplicate", "duplicate_empty", "apply")
+        ]
+        self._file_menu.insertActions(before, [*table_actions, a("layout.new")])
         self._file_menu.insertAction(a("file.close"), a("table.close"))
         self._ensure_main_toolbar()  # first in the row
         self.table_toolbar = build_table_toolbar(self, self.registry)
@@ -1930,15 +1952,26 @@ class MainWindow(QMainWindow):
         ids = tab.tab_ids() if tab is not None else []
         shown = tab.current_tab_id if tab is not None else None
         at = ids.index(shown) if shown in ids else -1
+        apply_problem = tab.apply_problem() if tab is not None else ""
         states = {
             "table.close": (len(tables) > 1, LAST_TABLE),
+            "table.duplicate": (index >= 0, NO_TABLE),
+            "table.duplicate_empty": (index >= 0, NO_TABLE),
+            "table.apply": (tab is not None and not apply_problem, apply_problem),
             "table.next": (0 <= at < len(ids) - 1, LAST_TAB_SELECTED),
             "table.previous": (at > 0, FIRST_TAB_SELECTED),
             "table.move_table_left": (index > 0, FIRST_TABLE_SELECTED),
             "table.move_table_right": (0 <= index < len(tables) - 1, LAST_TABLE_SELECTED),
         }
         if on_layout:
-            for action_id in ("table.close", "table.move_table_left", "table.move_table_right"):
+            for action_id in (
+                "table.close",
+                "table.duplicate",
+                "table.duplicate_empty",
+                "table.apply",
+                "table.move_table_left",
+                "table.move_table_right",
+            ):
                 states[action_id] = (False, NO_TABLE)
         for action_id, (enabled, reason) in states.items():
             action = a(action_id)

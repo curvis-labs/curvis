@@ -524,21 +524,23 @@ Planned Dec 27, 2026. Most lab work repeats the same experiment. Curvis can now 
 - CSV has a choice between 1.5 with commas and 1,5 with semicolons, which starts on the decimal mark in Settings.
 - Speed targets for 100,000 rows × 5 columns: CSV < 1 s, Excel < 5 s, both in a worker process.
 
-### Step 11.2 — Reuse an analysis chain *(format change)*
+### Step 11.2 — Reuse an analysis chain
 
 - *Duplicate table* with its calculated columns, analyses and graphs, either with its data or empty, ready for new data.
 - *Apply to another table*: put a table's calculated columns, analyses and graphs on an existing table. Columns are matched by name, then by role and place, and the match is shown before anything is added.
 - Everything that points inside the chain points to the new table: comparisons on graphs, calculated values in annotations (step 10.4b), constants from results (step 10.4c) and user-defined fits.
 
 **Done when**
-- [ ] For every analysis and graph type, a duplicated chain gives the same results as one built by hand on the same data.
-- [ ] A column without a match is reported by name; nothing is silently matched to another column.
-- [ ] The whole action is one undo step.
+- [x] For every analysis and graph type, a duplicated chain gives the same results as one built by hand on the same data.
+- [x] A column without a match is reported by name; nothing is silently matched to another column.
+- [x] The whole action is one undo step.
 
-**Decisions to confirm**
-- Does a chain stay independent after it is copied (recommended), or follow later changes to the original?
-- Is a copy between projects needed now, or a template file that starts a new project?
-- What happens to a project constant that takes its value from the copied analysis: a second constant (recommended), or the same one?
+**Decided (Dec 28, 2026)**
+- A copy is independent: later changes to the original do not change it.
+- A chain is reused within one project. A copy between projects and a template file are left for later.
+- A constant that takes its value from a copied analysis gets a second constant, which the copy uses. Typed and global constants are shared.
+- What needs a column without a match is left out and reported; an analysis is never run on fewer groups. The number of replicates may differ.
+- Copies are ordinary tables, analyses and graphs, so the file format does not change (it stays 38).
 
 ### Step 11.2b — Plot window
 

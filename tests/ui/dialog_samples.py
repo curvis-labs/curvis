@@ -361,6 +361,33 @@ def _close_table(_ctx: Context) -> QDialog:
     return CloseTableDialog(table.name, [analysis], [graph])
 
 
+def _apply_chain(_ctx: Context) -> QDialog:
+    """A table whose names differ: matches by place, something left out and not used."""
+    from curvis.analysis.base import Analysis, get, load_builtin
+    from curvis.charts.builder import default_spec
+    from curvis.charts.spec import ChartFamily
+    from curvis.core import AddColumn, add_analysis
+    from curvis.ui.apply_chain_dialog import ApplyChainDialog
+
+    load_builtin()
+    doc = grouped_document()
+    table = doc.tables[0]
+    for type_id in ("hill_4pl", "t_test"):
+        kind = get(type_id)
+        inputs = tuple(g.id for g in table.replicate_groups[:2])
+        doc.execute(add_analysis(doc, Analysis(type_id, "t", inputs, kind.default_params())))
+    doc.execute(add_graph(doc, default_spec(table, ChartFamily.XY)))
+    standard = Column.new("Standard", ColumnRole.Y, [float(i) for i in range(8)], id="standard")
+    doc.execute(AddColumn("t", standard))
+    line = get("linear_regression")
+    doc.execute(add_analysis(doc, Analysis(line.id, "t", ("standard",), line.default_params())))
+    columns = [Column.new("Dose", ColumnRole.X, [1.0, 2.0])]
+    columns += [Column.new(n, ColumnRole.Y, [1.0, 2.0]) for n in ("Control", "Compound 7")]
+    columns.append(Column.new("Notes", ColumnRole.TEXT, ["a", "b"]))
+    doc.execute(AddTable(Table("Plate 2", columns, id="plate2")))
+    return ApplyChainDialog(doc, "t")
+
+
 def _close_table_plain(_ctx: Context) -> QDialog:
     return CloseTableDialog("Viability")
 
@@ -1030,6 +1057,7 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "palette": _palette,
     "close_table": _close_table,
     "close_table_plain": _close_table_plain,
+    "apply_chain": _apply_chain,
     "delete_analysis": _delete_analysis,
     "delete_graph": _delete_graph,
     "format_graph": _format(0),

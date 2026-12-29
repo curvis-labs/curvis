@@ -31,6 +31,29 @@ with the same cells selected and scrolled to the same place (until the project i
   analyses and graphs, after a warning that lists them. Undo brings it back. A project
   always keeps at least one table.
 
+## Repeating an experiment
+
+You set up the calculated columns, analyses and graphs once and use them again for the next
+plate. The three ways to do so are in the **File** menu and when you right-click a table's
+tab. Each is one undo step.
+
+- **Duplicate table** adds a copy of the table with everything on it.
+- **Duplicate table without data** adds the same table with empty columns. Type, paste or
+  import the new data, and the results and graphs fill in.
+- **Apply to another table…** puts the calculated columns, analyses and graphs of the
+  selected table on a table you already have.
+
+![Matching the columns of two tables](images/apply-chain.png)
+
+Pick the table under **Apply to**. The list shows which column goes with which: first the ones
+with the same name, then the others by role and place. Those are marked, so check them. Pick
+another column if a match is wrong, or **No match**. Below the list you see what will be added,
+and what is left out and why. An analysis that needs a column without a match is left out, and
+never run on fewer groups. The number of replicates may differ.
+
+A copy is independent: changing the original later does not change it. If a constant takes its
+value from a copied analysis, the copy gets a constant of its own, such as `Km_2`.
+
 ## Toolbars
 
 The main toolbar has New project, Open project, Save project, Undo and Redo. The table
