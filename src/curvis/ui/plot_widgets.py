@@ -85,7 +85,7 @@ class TypeTile(QAbstractButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         metrics = self.fontMetrics()
-        width = max(TILE_WIDTH, metrics.horizontalAdvance(self.text()) + TILE_PADDING)
+        width = max(TILE_WIDTH, metrics.horizontalAdvance(self.text()) + 2 * TILE_PADDING)
         return QSize(width, PICTURE.height() + metrics.height() + 3 * TILE_PADDING)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)

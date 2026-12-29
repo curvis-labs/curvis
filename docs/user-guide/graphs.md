@@ -12,7 +12,8 @@ type that suits the table, so clicking **Plot** in it makes a sensible graph.
 | **Groups** | Bar, horizontal bar, stacked bar, column scatter, before-after, box and violin |
 | **Distribution** | Histogram and QQ plot |
 | **Survival** | Kaplan-Meier step curves with confidence bands and censor marks |
-| **Results of an analysis** | Interaction, the means of a two-way ANOVA; residual plot, how far each point is from its fitted curve |
+| **Whole table** | [Heat map](#heat-maps) |
+| **Results of an analysis** | Interaction, the means of a two-way ANOVA; residual plot, how far each point is from its fitted curve; [correlation matrix](#heat-maps) |
 
 Types the table cannot draw are grayed out, with the reason (a scatter needs an X column with
 values). The preview follows what you choose:
@@ -35,7 +36,8 @@ Everything else is in the [Format dialog](#the-format-dialog).
 **Change graph type** (Graph panel toolbar, or the Graph menu) opens the same window for the
 graph shown. Its title, colors, axes and other formatting are kept, and one Undo takes the
 change back. A series you untick is removed from the graph, not from the table. Survival,
-interaction and residual graphs keep their type; make another graph with **Plot** instead.
+interaction and residual graphs, heat maps and correlation matrices keep their type; make
+another graph with **Plot** instead.
 
 ### Stacked bars
 
@@ -61,6 +63,46 @@ line, and a note says how many there are.
 
 **Show mean** adds the mean and error bars of the complete pairs. The lines are thin at first;
 change their style and width under **Series** in the Format dialog.
+
+### Heat maps
+
+A heat map draws a table as a grid of colored cells, for example genes by samples. Each series
+is a column, and the first row of the table is at the top.
+
+![A heat map in the Plot window](images/plot-heat-map.png)
+
+- **Row names** picks the column that names the rows. At the start this is a Text column, else
+  X, else the row numbers.
+- **Columns** is there for tables with replicates: the mean of each group, or every replicate as
+  its own column.
+- **Scale values** turns the values of each row or column into z-scores: how many standard
+  deviations a value is above or below the mean of its row or column. Use *Per row* to compare
+  the pattern of genes with very different levels. The table keeps its values, and the tooltip
+  shows both.
+- **Show the values** writes the number in each cell. If the numbers do not fit, make the graph
+  larger; a note under the graph says so.
+
+An empty or excluded cell has a diagonal line, so it does not look like a low value. Rest the
+pointer on a cell to see its value, or why it has none. A row or column has no z-scores if it
+has fewer than 2 values or if all its values are the same.
+
+A **correlation matrix** shows the r of every pair of variables. First run a
+[correlation](analyses.md) of three or more variables; then choose **Correlation matrix**
+under *Results of an analysis*.
+
+![A correlation matrix in the Plot window](images/plot-correlation-matrix.png)
+
+Change the colors in the [Format dialog](#the-format-dialog), under **Colors and text**:
+
+- Viridis, Magma and Blues go from low to high. Blue-red and Purple-green go in two directions
+  from a **Middle**, such as 0 for z-scores. All can be told apart with color blindness.
+- The **Color bar** button under **Axes** sets its title, range, tick step and number format.
+  Values outside a range you type get the color of the end, and that end of the bar is pointed.
+
+To compare heat maps, give them the same colors with
+[Match style](#matching-the-style-of-other-graphs) and *One range that fits all the graphs*.
+
+![The colors of a heat map in the Format dialog](images/format-heat-map-colors.png)
 
 ## The Graph panel
 
@@ -218,7 +260,7 @@ series) opens the dialog on those options. Do so on a point, line or bar, or rig
 legend entry, to open it with that series selected.
 
 **Graph**: the name (shown in the graph list), the title, the graph type (XY and bar graphs can change between the types of
-their family; survival and interaction graphs keep theirs), the page size (Tall 4 × 6 cm,
+their family; survival and interaction graphs and heat maps keep theirs), the page size (Tall 4 × 6 cm,
 Wide 9 × 6 cm, Square 6 × 6 cm, or your own width and height), whether the graph shows
 a legend, and its **Legend place**: outside the plot, or inside it. Bar-family graphs of categories choose how they are grouped: clustered by
 replicate group (colored by category) or by category (colored by replicate group), and
@@ -329,7 +371,8 @@ as they are, unless you pick *Same as the source* or *One range that fits all th
 which gives every ticked graph (and the source graph) the same range. What a graph cannot
 take, such as error bands on a bar graph or a log scale on an axis with values at or below
 0, is skipped, and the line under the preview says so. A right-hand Y axis takes the look of
-the source's, if both graphs have one; series stay on the axis they are on. Data, titles, series names, fitted
+the source's, if both graphs have one; series stay on the axis they are on. Color scales and
+color bars are matched between heat maps. Data, titles, series names, fitted
 curves, comparisons and the annotations themselves never change.
 
 **Save as style…** keeps the look of a graph under a name, in this project or for all

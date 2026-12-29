@@ -20,6 +20,9 @@ or earlier.
   Wilcoxon signed-rank test match them, with the mean if you like.
 - **More options for graphs:** every replicate as its own symbol on XY graphs, column scatter in
   clusters, histograms in percent or cumulative, and survival in percent.
+- **Heat maps** of a table, with z-scores per row or column if you like, and **correlation
+  matrices** of a correlation analysis. They have five color scales that work with color
+  blindness, a color bar, and optional values in the cells. Empty and excluded cells are marked.
 - **Zoom** graphs and layouts from 25% to 400%, with a slider under them, Ctrl+wheel, a pinch,
   or Ctrl+=, Ctrl+- and Ctrl+0. Ctrl+- now deletes columns only while the table is active.
 - **Repeat an experiment without setting it up again.** **Duplicate table** copies a table with

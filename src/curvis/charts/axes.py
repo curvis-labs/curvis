@@ -561,9 +561,10 @@ def _heat_map_layout(
     plot_w = page_w * (1.0 - legend[0]) - left - right - 4 * PAGE_PAD_PT
     beside = COLOR_BAR_GAP_PT + COLOR_BAR_PT if spec.show_legend else 0.0
     cells_w = max(plot_w - beside, 0.1 * page_w)
+    shown = spec.show_legend and heat is not None  # its room is kept for the results
     unit = n_columns / cells_w  # X units per point
     end = n_columns - 0.5
-    bar = (end + COLOR_BAR_GAP_PT * unit, end + beside * unit) if spec.show_legend else None
+    bar = (end + COLOR_BAR_GAP_PT * unit, end + beside * unit) if shown else None
     high = bar[1] if bar is not None else end
     x = AxisLayout(-0.5, high, tuple(Tick(float(i), name) for i, name in enumerate(columns)))
     x_room = Room((high + 0.5) / unit, text, True, char_em(spec, TextElement.TICK_LABELS))
@@ -577,7 +578,7 @@ def _heat_map_layout(
 
     y_room = replace(y_room, length=plot_size(spec, AxesLayout(x, y, {}))[1])
     y = replace(y, major=y.major[:: _every(rows, y_room.length / n_rows, NAME_PITCH_EM * text)])
-    y2 = _axis(bar_axis, span, room=y_room) if spec.show_legend else None
+    y2 = _axis(bar_axis, span, room=y_room) if shown else None
     return AxesLayout(x, y, {}, y2=y2, right_room=right / page_w, color_bar=bar)
 
 

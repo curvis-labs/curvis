@@ -640,12 +640,15 @@ Comes before plates, which are shown as heat maps.
 - Empty and excluded cells look different from low values.
 
 **Done when**
-- [ ] Heat maps draw and export the same in both renderers (image-diff test), also on layouts and with Match style.
-- [ ] A 384-cell heat map redraws within the graph redraw target; a target for large ones is agreed and added to `tests/bench`.
+- [x] Heat maps draw and export the same in both renderers (image-diff test), also on layouts and with Match style.
+- [x] A 384-cell heat map redraws within the graph redraw target; a target for large ones is agreed and added to `tests/bench`.
 
-**Decisions to confirm**
-- Clustering of rows and columns with dendrograms: leave out for now (recommended)?
-- Scaling per row or column (z-scores): in the graph, or as calculated columns?
+**Decided (Dec 29, 2026)**
+- Clustering of rows and columns with dendrograms is left out for now.
+- Z-scores per row or column are an option of the graph, not calculated columns, which would double every table.
+- Replicates are drawn as the mean of their group by default; an option draws each as its own column.
+- A heat map of 100,000 cells (1,000 × 100) has the same target as other graphs: redrawn in less than 50 ms.
+- Projects are saved in format 41.
 
 ### Step 11.4 — Plate layouts *(format change)*
 

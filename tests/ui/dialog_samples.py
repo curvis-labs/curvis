@@ -573,7 +573,12 @@ def _plot(
         from curvis.ui.plot_dialog import PlotDialog
 
         doc = make_document()
-        dialog = PlotDialog(doc, Plotter(doc.table("t"), doc.analyses), scheduler=ctx.scheduler)
+        results = {}
+        for analysis in doc.analyses:
+            data = analysis.analysis_type.gather(doc.table("t").included(), analysis)
+            results[analysis.id] = analysis.analysis_type.run(data, analysis.params)
+        plotter = Plotter(doc.table("t"), doc.analyses)
+        dialog = PlotDialog(doc, plotter, scheduler=ctx.scheduler, results=results)
         if kind:
             dialog.types.choose(PlotType(kind))
             dialog.types.tiles[PlotType(kind)].setFocus()

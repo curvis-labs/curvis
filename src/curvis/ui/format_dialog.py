@@ -1927,7 +1927,10 @@ class FormatDialog(QDialog):
         self.text_size.setSingleStep(0.5)
         self.text_size.setSuffix(" pt")
         self.text_size.setMaximumWidth(FIELD_WIDTH)
-        form.addRow(buddy_label("Chart text si&ze", self.text_size), self.text_size)
+        size_label = buddy_label("Chart text si&ze", self.text_size)
+        form.addRow(size_label, self.text_size)
+        # Its fields are in line with those under it.
+        self.color_scale.scale_label.setMinimumWidth(size_label.sizeHint().width())
         outer.addWidget(self.color_scale)
         outer.addLayout(form)
         outer.addWidget(self._build_text_styles())
@@ -1985,7 +1988,10 @@ class FormatDialog(QDialog):
             bold, italic = QCheckBox(), QCheckBox()
             bold.setAccessibleName(f"{element.label} bold")
             italic.setAccessibleName(f"{element.label} italic")
-            grid.addWidget(buddy_label(mnemonics[element], size), row, 0)
+            label = buddy_label(mnemonics[element], size)
+            grid.addWidget(label, row, 0)
+            if element is TextElement.LEGEND:
+                self._legend_style_row = (label, size, bold, italic)
             grid.addWidget(size, row, 1)
             grid.addWidget(bold, row, 2, Qt.AlignmentFlag.AlignCenter)
             grid.addWidget(italic, row, 3, Qt.AlignmentFlag.AlignCenter)
@@ -2210,6 +2216,8 @@ class FormatDialog(QDialog):
         # The palette's text and page colours stay the graph's own.
         self._colors_form.setRowVisible(self._scheme_row, not heat)
         self.scheme_note.setVisible(not heat)
+        for widget in self._legend_style_row:
+            widget.setVisible(not heat)
         self.options.setVisible(not heat)
         with QSignalBlocker(self.font_combo):
             self.font_combo.setCurrentIndex(max(0, self.font_combo.findData(spec.font)))
