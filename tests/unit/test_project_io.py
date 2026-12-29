@@ -1608,7 +1608,10 @@ def test_lined_up_plots_round_trip_and_version_39_has_none(tmp_path: Path) -> No
     path = tmp_path / "v39.cvp"
     document = _graph_document()
     graph_id = document.graphs[0].id
-    panels = (Panel(graph_id, 10.0, 5.0, 80.0, 40.0, line_up=False), Panel(graph_id, 95.0, 5.0))
+    panels = (
+        Panel(graph_id, 10.0, 5.0, 80.0, 40.0, line_up=False),
+        Panel(graph_id, 95.0, 5.0, 80.0, 40.0),
+    )
     document.layouts = [LayoutSpec("Figure 1", panels=panels), LayoutSpec("F 2", line_up=False)]
     save(document, path)
     assert load(path).layouts == document.layouts
