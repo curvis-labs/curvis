@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
 
 class ChartFamily(StrEnum):
-    """The chart families of the Plot menu, in its order."""
+    """The chart families: what a graph draws of its table."""
 
     XY = "xy"
     BAR = "bar"
