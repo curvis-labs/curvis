@@ -12,7 +12,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from curvis.charts.arrange import lined_up_with_others
+from curvis.charts.arrange import lined_up_together
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.spec import Anchor, Annotation
 from curvis.core.commands import Command, CommandError
@@ -234,7 +234,7 @@ def line_up_panels(doc: Document, layout_id: str, panel_ids: Collection[str], on
     if on:
         if len(chosen) < 2:
             raise CommandError("Two or more graphs are needed to line up their plots.")
-        if lined_up_with_others(layout, [p.id for p in chosen]):
+        if lined_up_together(layout, [p.id for p in chosen]):
             raise CommandError("Nothing has changed.")
     group = new_id() if on else ""
     new = {p.id: replace(p, line_up=group) for p in chosen if p.line_up != group}

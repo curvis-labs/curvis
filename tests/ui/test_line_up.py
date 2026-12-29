@@ -303,10 +303,16 @@ def test_the_graphs_selected_are_lined_up_in_one_undo_step(
     assert not action.isChecked()  # two sets
     action.trigger()
     assert groups(figure) == [{"g0", "g1", "g2", "g3"}]
-    page.view.select([b])  # one graph can be left out again
-    assert action.isEnabled() and action.isChecked()
+    assert action.isChecked()
+    page.view.select([b])  # nothing to do for one graph
+    assert not action.isEnabled() and not action.isChecked()
+    page.view.select([a, c, d])  # one of the four is not selected: these three without it
+    assert action.isEnabled() and not action.isChecked()
     action.trigger()
-    assert groups(figure) == [{"g0", "g2", "g3"}] and not action.isChecked()
+    assert groups(figure) == [{"g0", "g2", "g3"}] and action.isChecked()
+    action.trigger()
+    assert groups(figure) == [] and not action.isChecked()
+    figure.document.undo()
     figure.document.undo()
     assert len(groups(figure)[0]) == 4
 
@@ -326,15 +332,14 @@ def test_line_up_plots_is_with_the_align_actions(window: MainWindow, figure: Doc
     page.view.select([first.id, second.id])
     buttons = [b for b in page.panel.several.findChildren(QToolButton) if b.isVisibleTo(page.panel)]
     assert action in [b.defaultAction() for b in buttons]
-    row = page.panel.actions_row.findChildren(QToolButton)
-    [alone] = [b for b in row if b.defaultAction() is action]
-    assert not alone.isVisibleTo(page.panel)  # not twice
+    assert len([b for b in buttons if b.defaultAction() is action]) == 1
     menus = [m.menu() for m in page.context_menu().actions() if m.menu() is not None]
     align = next(m for m in menus if m.title() == "&Align")
     assert action in align.actions()  # with the keyboard: Shift+F10 or the menu key
     page.view.select([first.id])
-    assert alone.isVisibleTo(page.panel)
-    assert action in page.context_menu().actions()
+    row = page.panel.actions_row.findChildren(QToolButton)
+    assert action not in [b.defaultAction() for b in row]
+    assert action not in page.context_menu().actions()
     entry = next(e for e in window.registry.entries() if e.id == "layout.line_up")
     assert entry.category == "Align"
 

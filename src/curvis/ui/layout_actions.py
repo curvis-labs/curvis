@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from curvis.charts.annotations import Align
-from curvis.charts.arrange import Direction, can_line_up, free_place, lined_up_with_others
+from curvis.charts.arrange import Direction, can_line_up, free_place, lined_up_together
 from curvis.charts.images import ProjectImage
 from curvis.charts.layout import LayoutSpec, LetterStyle, PageSize, Panel
 from curvis.charts.spec import AnnotationKind
@@ -282,7 +282,7 @@ class LayoutActions:
         return (
             len(chosen),
             can_line_up(chosen),
-            lined_up_with_others(layout, [p.id for p in chosen]),
+            lined_up_together(layout, [p.id for p in chosen]),
         )
 
     def toggle_line_up(self) -> bool:

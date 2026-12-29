@@ -553,10 +553,11 @@ are disabled with a reason.
   handles (8 px squares, as annotations have) when it is the only one. While a panel is dragged,
   thin lines show what it snapped to (6 px reach).
 - **Lined-up plots.** *Line up plots* comes after the six *Align* buttons, and last in the *Align*
-  submenu of the right-click menu. It lines up the plots of the graphs selected, and stays
-  pressed while they are lined up; one graph is taken out with the same button. It is disabled
-  with a reason for fewer than two graphs, and when their panels share no edge. While a panel is
-  dragged or resized, the plots of the others stay still, and line up when it is let go.
+  submenu of the right-click menu. It lines up the plots of the graphs selected, and is pressed
+  when exactly the graphs lined up with each other are selected; then it lines them up no more.
+  It is disabled with a reason for fewer than two graphs, and when their panels share no edge.
+  While a panel is dragged or resized, the plots of the others stay still, and line up when it is
+  let go.
 - **Letters** are drawn in the upper left corner of the panels, over them. *Letter the panel*
   (side panel and right-click menu) leaves a panel out, and the next one gets its letter.
   The Y axis of a graph stays 2 pt away from its letter: the plot shrinks at its top, only as
@@ -575,8 +576,7 @@ are disabled with a reason.
 - **Side panel.** *Graphs* with a filter beside it, then a list of cards by table: a picture,
   the name, and “On this page” in `PlaceholderText`. A card is dragged onto the page; Enter or a
   double-click puts it in the first free place. Under it is what is selected: one panel has *X*,
-  *Y*, *Width* and *Height* in mm, *Format graph*, *Go to graph*, *Line up plots* and *Remove
-  from layout*;
+  *Y*, *Width* and *Height* in mm, *Format graph*, *Go to graph* and *Remove from layout*;
   several have *Align* and *Distribute* (icon buttons, tooltip with the name) and *Remove from
   layout*. A selected annotation shows its name and how to move or change it.
 - **Images.** *Import image* (icon button beside the filter) or files dropped on the page. They

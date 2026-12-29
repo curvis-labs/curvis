@@ -527,7 +527,7 @@ class LayoutPage(AnnotationTools, QWidget):
         if self.selected_image_panel is not None:
             menu.addAction(a["layout.crop_image"])
         elif len(chosen) == 1:
-            menu.addActions([a["graph.format"], a["layout.go_to_graph"], a["layout.line_up"]])
+            menu.addActions([a["graph.format"], a["layout.go_to_graph"]])
         elif chosen:
             align = menu.addMenu("&Align")
             align.addActions([a[i] for i in ALIGN_IDS])

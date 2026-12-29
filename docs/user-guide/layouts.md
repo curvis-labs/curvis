@@ -52,9 +52,10 @@ titles too:
 The graph that needs the most room sets it for the others, and they stay in line when your data
 change. You can line up some graphs with each other and others among themselves.
 
-To take a graph out again, for example because its long labels make the other plots too small,
-select it and click **Line up plots** once more. A plot that would keep less than a quarter of
-the width or height of its panel stays out by itself.
+To leave a graph out again, for example because its long labels make the other plots too small,
+select the others and click **Line up plots**. To stop lining up, select the graphs that are
+lined up and click it once more. A plot that would keep less than a quarter of the width or
+height of its panel stays out by itself.
 
 ## Letters
 

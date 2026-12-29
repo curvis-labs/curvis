@@ -612,7 +612,7 @@ Added Dec 28, 2026. *Align* and snapping line up panels, but the plots inside th
 - [x] In a layout of four graphs with different tick labels, axis titles and legends, one of them with a right Y axis, the plot edges and axis titles that should line up are within 0.1 mm on screen and in every export format (image-diff test).
 - [x] They still line up after an edit that makes the tick labels of one graph wider. Only the graphs whose room changed are drawn again, and the layout benchmark stays within its target.
 - [x] Nothing is lined up in a new layout or in a project from an older version, which looks as before.
-- [x] Lining up the graphs selected, or taking them out again, is one undo step and can be done from the keyboard.
+- [x] Lining up the graphs selected, or stopping that, is one undo step and can be done from the keyboard.
 
 **Decided (Dec 28, 2026)**
 - Graphs that were lined up stay so when the data change. A command that lines the plots up only once was not chosen, because they would drift apart.

@@ -112,10 +112,9 @@ ONE_IDS = {
     "layout.crop_image": (0, 0),
     "layout.remove_panels": (1, 0),
     "layout.letter_panels": (1, 1),
-    "layout.line_up": (2, 0),
 }
-"""The buttons under the place and size of one panel, and their row and column. An image
-has *Crop image* in place of what is for graphs."""
+"""The buttons under the place and size of one panel, and their row and column. A graph has
+the first two, an image the third."""
 
 
 class Pictures(QObject):
@@ -581,7 +580,7 @@ class LayoutPanel(QWidget):
             button = self._button(actions[action_id], self.actions_row)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             self._buttons.addWidget(button, *place, Qt.AlignmentFlag.AlignLeft)
-            if action_id in ("graph.format", "layout.go_to_graph", "layout.line_up"):
+            if action_id in ("graph.format", "layout.go_to_graph"):
                 self._graph_buttons.append(button)
             elif action_id == "layout.crop_image":
                 self._image_buttons.append(button)

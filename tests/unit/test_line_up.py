@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from curvis.charts.arrange import can_line_up, in_line, lined_up_with_others
+from curvis.charts.arrange import can_line_up, in_line, lined_up_together
 from curvis.charts.layout import LayoutSpec, Panel
 from curvis.charts.line_up import (
     MAX_ROUNDS,
@@ -116,10 +116,13 @@ def test_which_graphs_can_be_lined_up() -> None:
     assert not can_line_up((A,)) and not can_line_up((A, image))
     assert not can_line_up((A, panel("x", 95, 63, 70, 40)))
     layout = LayoutSpec("F", panels=(A, B, replace(C, line_up=""), replace(D, line_up="two")))
-    assert lined_up_with_others(layout, "ab") and lined_up_with_others(layout, "a")
-    assert not lined_up_with_others(layout, "abc") and not lined_up_with_others(layout, "c")
-    assert not lined_up_with_others(layout, "d")  # nobody is left in its set
-    assert not lined_up_with_others(layout, "")
+    assert lined_up_together(layout, "ab")
+    assert not lined_up_together(layout, "a")  # it takes two
+    assert not lined_up_together(layout, "abc") and not lined_up_together(layout, "c")
+    assert not lined_up_together(layout, "d")
+    more = replace(layout, panels=(A, B, C))
+    assert not lined_up_together(more, "ab")  # c is in their set, too
+    assert not lined_up_together(layout, "")
 
 
 def test_a_plot_keeps_a_quarter_of_its_panel() -> None:

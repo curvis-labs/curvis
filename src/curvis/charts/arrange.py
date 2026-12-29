@@ -324,11 +324,14 @@ def can_line_up(panels: Iterable[Panel]) -> bool:
     return bool(beside([replace(p, line_up="") for p in panels if p.graph_id]))
 
 
-def lined_up_with_others(layout: LayoutSpec, panel_ids: Iterable[str]) -> bool:
-    """Whether the panels ``panel_ids`` were all lined up with each other (one: with any)."""
-    groups = [p.line_up for p in layout.panels if p.graph_id and p.line_up]
-    chosen = {p.line_up for p in layout.panels if p.id in set(panel_ids) and p.graph_id}
-    return len(chosen) == 1 and all(groups.count(g) > 1 for g in chosen)
+def lined_up_together(layout: LayoutSpec, panel_ids: Iterable[str]) -> bool:
+    """Whether the graphs in the panels ``panel_ids`` are lined up with each other, and with no
+    others."""
+    wanted = set(panel_ids)
+    chosen = {p.id: p.line_up for p in layout.panels if p.id in wanted and p.graph_id}
+    group = next(iter(chosen.values()), "")
+    members = {p.id for p in layout.panels if p.graph_id and p.line_up == group}
+    return bool(group) and len(chosen) > 1 and members == chosen.keys()
 
 
 def beside(panels: Sequence[Panel]) -> tuple[Panel, ...]:
