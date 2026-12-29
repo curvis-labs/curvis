@@ -21,7 +21,8 @@
 # - percent: of the values of the group that are in the bins; cumulative: the sum up to and
 #   including the bin. A group without values in the bins has 0 in each of them.
 # - The edges are those of histogram_bins.R for a bin width: start, start + width ... up to
-#   the first one at or above the largest value, and at least one bin.
+#   the first one at or above the largest value, and at least one bin. A value within 1e-7
+#   of a bin width of an edge is on that edge, as in hist().
 #
 # before_after - groups of the same length, matched value by value:
 # - The lines join the values of a row, up to a missing one. Means and error bars are those
@@ -144,15 +145,17 @@ relative_fixture <- function(case, description, groups, width, start) {
   stopifnot(width > 0, any(!is.na(pooled)))
   top <- max(pooled, na.rm = TRUE)
   stopifnot(is.finite(top), top >= start)
-  bins <- max(1, ceiling((top - start) / width))
-  if (start + bins * width < top) bins <- bins + 1  # a decimal width, rounded down
-  breaks <- start + width * (0:bins)
+  fuzz <- 1e-7  # of a bin width, as in histogram_bins.R
+  breaks <- start + width * (0:max(1, ceiling((top - start) / width - fuzz)))
   rows <- lapply(groups, function(v) {
-    v <- v[!is.na(v) & v >= breaks[1]]
+    v <- v[!is.na(v) & v >= breaks[1] - fuzz * width]
     counts <- hist(v, breaks = breaks, plot = FALSE)$counts
     percent <- if (sum(counts) == 0) rep(0, length(counts)) else 100 * counts / sum(counts)
     # The cumulative percentages are the empirical distribution function at the right edges.
-    if (length(v) > 0L) stopifnot(near(100 * ecdf(v)(breaks[-1]), cumsum(percent), 1e-12))
+    if (length(v) > 0L) {
+      at_edges <- ecdf(v)(breaks[-1] + fuzz * width)
+      stopifnot(near(100 * at_edges, cumsum(percent), 1e-12))
+    }
     list(count = as.integer(counts), percent = percent,
          cumulative_count = as.integer(cumsum(counts)), cumulative_percent = cumsum(percent))
   })
@@ -194,6 +197,10 @@ relative_fixture(
   list(c(-3, -1), c(1, 3, 5)), width = 2, start = 0
 )
 relative_fixture("constant", "Equal values.", list(rep(3.3, 6)), width = 1, start = 3)
+relative_fixture(
+  "decimal_width", "Bins 0.3 wide with values on the edges.",
+  list(c(0.3, 0.6, 0.6, 0.9, 1.2, 1.5), c(0.1, 0.9, 1.8)), width = 0.3, start = 0
+)
 relative_fixture(
   "all_on_start", "Every value is on the first edge: one bin.",
   list(c(5, 5, 5)), width = 1, start = 5
