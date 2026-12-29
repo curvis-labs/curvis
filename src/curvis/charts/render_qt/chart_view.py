@@ -66,6 +66,7 @@ from curvis.charts.annotations import Box, PageFrame, TextLine, text_lines, text
 from curvis.charts.axes import (
     AXIS_WIDTH_PT,
     BAND_ALPHA,
+    CM_PER_INCH,
     FONT_ASCENT_EM,
     FONT_DESCENT_EM,
     GRID_WIDTH_PT,
@@ -108,6 +109,7 @@ from curvis.charts.legend import (
     legend_names,
     p_text_corner,
 )
+from curvis.charts.line_up import NO_ROOM, PlotRoom, fitted_ends
 from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
 from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.annotations import AnnotationsItem
@@ -459,6 +461,9 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
     label_angle = 0.0
     label_gap = 0.0
     """Pixels between the tick labels and the axis title."""
+    title_start = 0.0
+    """How far from the plot the axis title starts at least, in pixels: on a layout, in line
+    with the titles of other graphs."""
     em = 0.0
     """Pixels per em of the tick labels."""
     title_em = 0.0
@@ -551,10 +556,20 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
             return 0.0
         return self._baseline_shift(self.label.font(), self.title_em)
 
-    def _title_room(self) -> float:
+    def _with_title(self, labels: float) -> float:
+        """The depth of the axis with its title, whose ticks and labels take ``labels``."""
         if not self.label.isVisible():
-            return 0.0
-        return self._title_line() + self.label_gap
+            return labels
+        return max(labels + self.label_gap, self.title_start) + self._title_line()
+
+    @property
+    def own_title_start(self) -> float | None:
+        """How far from the plot the axis title starts without :attr:`title_start`, in pixels
+        (None: the axis has no title)."""
+        if not self.isVisible() or not self.label.isVisible():
+            return None
+        depth = self._labels_depth() if self.orientation == "bottom" else self._labels_reach()
+        return depth + self.label_gap
 
     def _updateWidth(self) -> None:  # noqa: N802 (pyqtgraph API)
         if self.orientation not in SIDES:
@@ -562,25 +577,32 @@ class ChartAxis(pg.AxisItem):  # type: ignore[misc]
         if self.fixedWidth is not None or not self.isVisible():
             super()._updateWidth()
             return
-        shown = self.style["showValues"] and not self.blank
-        w = (self.textWidth + self.style["tickTextOffset"][0]) if shown else 0
-        w += self._title_room() + (0 if self.blank else max(0, self.style["tickLength"]))
+        w = self._with_title(self._labels_reach())
         self.setMaximumWidth(w)
         self.setMinimumWidth(w)
+
+    def _labels_reach(self) -> float:
+        """How far from the plot the ticks and labels of an upright axis reach."""
+        shown = self.style["showValues"] and not self.blank
+        w = (self.textWidth + self.style["tickTextOffset"][0]) if shown else 0
+        return float(w + (0 if self.blank else max(0, self.style["tickLength"])))
 
     def _updateHeight(self) -> None:  # noqa: N802 (pyqtgraph API)
         if self.orientation != "bottom" or self.fixedHeight is not None or not self.isVisible():
             super()._updateHeight()
             return
-        shown = self.style["showValues"]
-        # Level labels take a line of Matplotlib's; turned ones reach as deep as their
-        # turned lines do (_turn).
-        text = self.textHeight if self.label_angle or not self.em else self._line()
-        h = (text + self.style["tickTextOffset"][1]) if shown else 0
-        h += max(0, self.style["tickLength"]) + self._title_room()
+        h = self._with_title(self._labels_depth())
         self.setMaximumHeight(h)
         self.setMinimumHeight(h)
         self.picture = None
+
+    def _labels_depth(self) -> float:
+        """How far under the plot the ticks and labels of the X axis reach."""
+        # Level labels take a line of Matplotlib's; turned ones reach as deep as their
+        # turned lines do (_turn).
+        text = self.textHeight if self.label_angle or not self.em else self._line()
+        h = (text + self.style["tickTextOffset"][1]) if self.style["showValues"] else 0
+        return float(h + max(0, self.style["tickLength"]))
 
     def _updateMaxTextSize(self, x: int) -> None:  # noqa: N802 (pyqtgraph API)
         if self._text_size is not None:  # generateDrawSpecs sets it when it is known
@@ -1200,6 +1222,15 @@ class ChartView(QWidget):
         fits the page (:meth:`_fit_y_title`)."""
         self.corner: LetterCorner | None = None
         """What the letter of a layout covers of the page, in points."""
+        self.least: PlotRoom | None = None
+        """The room to leave round the plot at least, on a layout, to line it up with others
+        (None: the graph is on its own)."""
+        self.taken = (0.0, 0.0)
+        """The shares of the page that the plot gives up for that, for its tick labels."""
+        self._kept_free = (0.0, 0.0, 0.0, 0.0)
+        """The room kept free round the plot and its axes for :attr:`least` and a long Y axis
+        title: left, top, right, bottom, in pixels."""
+        self._leaving_room = False
         self._y_lines: dict[str, tuple[tuple[Run, ...], ...]] = {}
         """The lines the title of each Y axis is drawn in (:meth:`_wrap_y_title`)."""
         for name in ("bottom", *SIDES):
@@ -1248,11 +1279,21 @@ class ChartView(QWidget):
     # --- rendering -------------------------------------------------------------------
 
     def render_chart(
-        self, spec: ChartSpec, data: ChartData | None, corner: LetterCorner | None = None
+        self,
+        spec: ChartSpec,
+        data: ChartData | None,
+        corner: LetterCorner | None = None,
+        least: PlotRoom | None = None,
+        taken: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         """Draw ``spec`` with ``data`` (None: the frame and titles only), its Y axis out of
-        ``corner`` (points)."""
-        self.corner = corner
+        ``corner`` (points). On a layout it leaves the room ``least``, and its tick labels fit
+        a plot that gives up the shares ``taken`` of the page
+        (:mod:`curvis.charts.line_up`)."""
+        self.corner, self.taken = corner, taken
+        if (least is None) != (self.least is None):
+            self._free_room()
+        self.least = least
         if data is not None:
             spec = spec.looked_up(data.anchored)
         page_changed = self.spec is None or self.spec.page_size_cm != spec.page_size_cm
@@ -1268,10 +1309,19 @@ class ChartView(QWidget):
                 self.layout_ = layout
                 self._update_xy(spec, warp_data(data, layout))
                 self._apply_layout(spec, self.layout_)
+                self._start_titles()
                 self._fit_y_title()
                 self._show_annotations()
                 return
         self._redraw()
+
+    def make_room(self, least: PlotRoom | None) -> None:
+        """Leave the room ``least`` round the plot of the graph shown."""
+        if (least is None) != (self.least is None):
+            self._free_room()
+        self.least = least
+        self._start_titles()
+        self._fit_y_title()
 
     def forget(self) -> None:
         """Do not draw the graph shown again for a new size: another one comes next."""
@@ -1283,7 +1333,7 @@ class ChartView(QWidget):
     ) -> tuple[AxesLayout, LegendLayout | None]:
         """The axes and the legend (None: no legend) of ``spec`` drawing ``data``."""
         self._legend_full = legend_names(spec, data) if self._legend_wanted(spec) else []
-        return graph_layout(spec, data, self._legend_full)
+        return graph_layout(spec, data, self._legend_full, self.taken)
 
     def _redraw(self) -> None:
         spec, data = self.spec, self.data
@@ -1490,6 +1540,7 @@ class ChartView(QWidget):
         ink = QColor(colors.ink)
         widget.setBackground(QColor(colors.page))
         self._set_margins()
+        self._start_titles()
         self._y_lines = {}  # the Y axis titles on one line, as set below
         widget.ci.setSpacing(0)
         styles = spec.text_styles
@@ -1635,6 +1686,9 @@ class ChartView(QWidget):
         The room goes round the plot item, so the graph title moves down with the plot
         and a legend below it stays where it is. With a Y axis on each side, both titles
         get the room they need. The left axis stays out of :attr:`corner`, too."""
+        if self.least is not None:
+            self._leave_room()
+            return
         top, bottom = self._title_fit
         wanted = (0.0, 0.0)
         for name in SIDES:
@@ -1662,29 +1716,146 @@ class ChartView(QWidget):
         self._title_fit = wanted
         self.plot_item.layout.setContentsMargins(0, wanted[0], 0, wanted[1])
 
+    # --- in line with the other graphs of a layout ---------------------------------------
+
+    def _start_titles(self) -> None:
+        """Start the axis titles as far from the plot as :attr:`least` says."""
+        for name in ("bottom", *SIDES):
+            start = getattr(self.least, f"{name}_title", None) or 0.0
+            axis = self._axis(name)
+            if axis.title_start != start * self._point:
+                axis.title_start = start * self._point
+                axis._adjustSize()
+                axis.resizeEvent()
+
+    @property
+    def _point(self) -> float:
+        """Pixels per point, of the page as wide as it is (:meth:`_px` goes by whole pixels)."""
+        if self.spec is None:
+            return 1.0
+        return float(self.plot_widget.width() / (self.spec.page_size_cm[0] / CM_PER_INCH * 72))
+
+    def _free_room(self) -> None:
+        """Keep no room free round the plot."""
+        self._kept_free = (0.0, 0.0, 0.0, 0.0)
+        self._title_fit = (0.0, 0.0)
+        self.plot_item.layout.setContentsMargins(0, 0, 0, 0)
+
+    def _leave_room(self) -> PlotRoom:
+        """Give the plot exactly the room :attr:`least`, or what the graph needs if that is
+        more, as the export does (``render_mpl.figure``). Returns what it needs."""
+        if self._leaving_room or self.spec is None or self.least is None:
+            return NO_ROOM
+        self._leaving_room = True
+        try:
+            for _ in range(4):  # a title in more lines takes more room
+                self.plot_widget.ci.layout.activate()
+                self.plot_item.layout.activate()
+                own, room = self._rooms(self.least)
+                kept = tuple(max(0.0, r - n) for r, n in zip(room, own[1], strict=True))
+                if all(abs(a - b) < 0.01 for a, b in zip(kept, self._kept_free, strict=True)):
+                    break
+                self._kept_free = (kept[0], kept[1], kept[2], kept[3])
+                self.plot_item.layout.setContentsMargins(*kept)
+            return own[0]
+        finally:
+            self._leaving_room = False
+
+    def _rooms(self, least: PlotRoom) -> tuple[tuple[PlotRoom, tuple[float, ...]], list[float]]:
+        """What the graph needs round its plot in points, the same with the axis titles where
+        they are now, in pixels, and the room to leave, in pixels."""
+        point = self._point
+        page, plot = self.plot_widget.ci.geometry(), self.plot_item.vb.sceneBoundingRect()
+        now = (
+            plot.left() - page.left(),
+            plot.top() - page.top(),
+            page.right() - plot.right(),
+            page.bottom() - plot.bottom(),
+        )
+        left, top, right, bottom = (a - b for a, b in zip(now, self._kept_free, strict=True))
+        asked = [v * point for v in (least.left, least.top, least.right, least.bottom)]
+        ends = max(top, asked[1]), max(bottom, asked[3])
+        shrink = self._title_shrink(page.height(), *ends)
+        needed, given = fitted_ends((top, bottom), (asked[1], asked[3]), shrink)
+        starts = {name: self._axis(name).own_title_start for name in ("bottom", *SIDES)}
+        moved = {
+            name: max(0.0, self._axis(name).title_start - start) if start is not None else 0.0
+            for name, start in starts.items()
+        }
+        room = PlotRoom(
+            (left - moved["left"]) / point,
+            needed[0] / point,
+            (right - moved["right"]) / point,
+            (needed[1] - moved["bottom"]) / point,
+            **{f"{n}_title": s / point if s is not None else None for n, s in starts.items()},
+        )
+        return (room, (left, top, right, bottom)), [
+            max(left, asked[0]), given[0], max(right, asked[2]), given[1],
+        ]  # fmt: skip
+
+    def _title_shrink(
+        self, height: float, top: float, bottom: float
+    ) -> Callable[[float, float], tuple[float, float]]:
+        """How much the plot has to shrink over and under it for its Y axis titles and for
+        :attr:`corner`, given the room there, all in pixels. The titles are broken into lines
+        for the room ``top`` and ``bottom``."""
+        pad = self._px(PAGE_PAD_PT)
+        titles: list[tuple[float, float]] = []
+        for name in SIDES:
+            axis = self._side_axis(name)
+            label = self._axis(name).label
+            if axis is None or not axis.title or not label.isVisible():
+                continue
+            covered = self._px(self.corner.height) if self.corner and name == "left" else 0.0
+            free = max(pad, covered)
+            self._wrap_y_title(name, axis, height - pad - free, height - bottom - max(top, free))
+            titles.append((label.boundingRect().width(), free))  # turned: its width is its height
+        corner = self._over_corner()
+
+        def shrink(over: float, under: float) -> tuple[float, float]:
+            start, end = over, height - under
+            middle = (start + end) / 2
+            high, low = corner(over, end - start), 0.0
+            for length, free in titles:
+                found = fit_centred_title(
+                    (start, end), (middle - length / 2, middle + length / 2), (free, height - pad)
+                )
+                high, low = max(high, found[0]), max(low, found[1])
+            return high, low
+
+        return shrink
+
+    @property
+    def needed(self) -> PlotRoom:
+        """The room the graph needs round its plot by itself, in points, while it is drawn to
+        line up with others (:attr:`least`)."""
+        return self._leave_room()
+
     def _clear_corner(self) -> float:
         """How much lower the plot has to start so that the labels of the left axis, and its
         title in several lines, stay out of :attr:`corner`
         (:func:`~curvis.charts.axes.clear_corner`)."""
-        if self.corner is None or self.spec is None:
-            return 0.0
-        page = self.plot_widget.ci.geometry()
-        plot = self.plot_item.vb.sceneBoundingRect()
-        axis = self._axis("left")
-        left, top = plot.left(), plot.top() - self._title_fit[0]
+        page, plot = self.plot_widget.ci.geometry(), self.plot_item.vb.sceneBoundingRect()
+        top = plot.top() - self._title_fit[0]
         height = plot.bottom() + self._title_fit[1] - top
+        return self._over_corner()(top - page.top(), height)
+
+    def _over_corner(self) -> Callable[[float, float], float]:
+        """:meth:`_clear_corner`, given the room over the plot and its height."""
+        if self.corner is None or self.spec is None:
+            return lambda _top, _height: 0.0
+        page = self.plot_widget.ci.geometry()
+        axis = self._axis("left")
+        left = self.plot_item.vb.sceneBoundingRect().left()
         if self.spec.y_axis.show_labels and not axis.blank:
             left = axis.sceneBoundingRect().left()
             if self.spec.y_axis.title and axis.label.isVisible():
                 left += axis.label.boundingRect().height()  # turned: its height is its width
         if self.spec.y_axis.title and len(self._y_lines.get("left", ())) > 1:
             left = page.left()  # they are as long as the plot is high
-        return clear_corner(
-            self.corner.scaled(self._px(1.0)),
-            left - page.left(),
-            top - axis.overflow[0] - page.top(),
-            height,
-        )
+        corner, start = self.corner.scaled(self._px(1.0)), left - page.left()
+        reach = axis.overflow[0]
+        return lambda top, height: clear_corner(corner, start, top - reach, height)
 
     def _side_axis(self, name: str) -> AxisSpec | None:
         """The spec of the Y axis on side ``name`` (None: the graph draws none there)."""

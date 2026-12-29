@@ -87,6 +87,7 @@ from curvis.charts.colors import CURVIS
 from curvis.charts.data import ChartData
 from curvis.charts.fonts import chart_font_info
 from curvis.charts.layout import LayoutSpec, Panel
+from curvis.charts.line_up import NO_ROOM, Estimates, LineUp, PlotRoom, fits, taking_part
 from curvis.charts.page import (
     PT_PER_MM,
     letter_corners,
@@ -161,6 +162,10 @@ _ADD = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
 _PLAIN = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
 
 
+type Shares = tuple[float, float]
+"""Of the width and the height of a panel."""
+
+
 @dataclass(frozen=True)
 class Source:
     """What a panel draws: its graph and the latest plot data of it."""
@@ -196,15 +201,22 @@ class _Drawing:
     def __init__(self, view: LayoutView, panel_id: str) -> None:
         self.graph = GraphImage(view)
         self.graph.drawn.connect(lambda: view.panel_drawn(panel_id))
-        self.key: tuple[ChartSpec, ChartData | None, QSize, LetterCorner | None] | None = None
+        self.graph.settled.connect(lambda: view.panel_settled(panel_id))
+        self.key: tuple[ChartSpec, ChartData | None, QSize, LetterCorner | None, Shares] | None
+        self.key = None
 
     def needs(
-        self, spec: ChartSpec, data: ChartData | None, size: QSize, corner: LetterCorner | None
+        self,
+        spec: ChartSpec,
+        data: ChartData | None,
+        size: QSize,
+        corner: LetterCorner | None,
+        taken: Shares,
     ) -> bool:
         key = self.key
         if key is None or key[1] is not data:
             return True
-        return key[2:] != (size, corner) or key[0] != spec
+        return key[2:] != (size, corner, taken) or key[0] != spec
 
 
 def image_files(data: QMimeData) -> tuple[str, ...]:
@@ -278,6 +290,12 @@ class LayoutView(QWidget):
         self._queue: list[str] = []
         self._unsettled: list[str] = []
         """Panels drawn once, to be checked when all of them show the new data."""
+        self._settling: set[str] = set()
+        """Panels being checked."""
+        self._line_up = LineUp()
+        self._estimates = Estimates()
+        self._taken: dict[str, Shares] = {}
+        """What the plots give up to line up, by the id of their panel."""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._draw_next)
@@ -312,6 +330,7 @@ class LayoutView(QWidget):
         ids = {p.id for p in layout.panels} if layout is not None else set()
         for panel_id in [i for i in self._drawings if i not in ids]:
             self._drawings.pop(panel_id).graph.close()
+            self._settling.discard(panel_id)
         self._queue = [i for i in self._queue if i in ids]
         if self.pictures is not None:
             self.pictures.keep(ids)
@@ -345,6 +364,8 @@ class LayoutView(QWidget):
         """Draw the panels again whose graph, data or size changed (only those of
         ``graph_id``, if given)."""
         corners = self._corners()
+        self._line_up.start()
+        self._estimate()
         for panel in self.panels:
             if panel.image_id or (graph_id is not None and panel.graph_id != graph_id):
                 continue
@@ -356,17 +377,23 @@ class LayoutView(QWidget):
                 continue  # drawn when the new data is there
             if panel.id not in self._queue and (
                 drawing is None
-                or drawing.needs(found.spec, found.data, self._pixels(panel), corners.get(panel.id))
-            ):
+                or drawing.needs(
+                    found.spec, found.data, self._pixels(panel), corners.get(panel.id),
+                    self._shares(panel.id),
+                )
+            ):  # fmt: skip
                 self._queue.append(panel.id)
         if (self._queue or self._unsettled) and not self._timer.isActive():
             self._timer.start(0)
+        self._line_up_plots()  # other panels can be in line now
 
     def close_drawings(self) -> None:
         """Let go of the graphs drawn (the layout is not shown any more)."""
         self._timer.stop()
         self._queue = []
         self._unsettled = []
+        self._settling = set()
+        self._line_up = LineUp()
         for drawn in self._drawings.values():
             drawn.graph.close()
         self._drawings = {}
@@ -384,7 +411,8 @@ class LayoutView(QWidget):
     def is_drawn(self) -> bool:
         """Whether every panel shows its graph as it is."""
         images = self.pictures is None or self.pictures.is_idle
-        return images and not self._queue and not self._unsettled and not self._timer.isActive()
+        waiting = self._queue or self._unsettled or self._settling
+        return images and not waiting and not self._timer.isActive()
 
     def image_of(self, panel_id: str) -> QImage | None:
         panel = next((p for p in self.panels if p.id == panel_id), None)
@@ -650,14 +678,17 @@ class LayoutView(QWidget):
             drawing = self._drawings.get(panel.id)
             if drawing is None:
                 drawing = self._drawings[panel.id] = _Drawing(self, panel.id)
-            corner = corners.get(panel.id)
-            if not drawing.needs(found.spec, found.data, size, corner):
+            corner, taken = corners.get(panel.id), self._shares(panel.id)
+            if not drawing.needs(found.spec, found.data, size, corner, taken):
                 continue
-            drawing.key = (found.spec, found.data, size, corner)
+            drawing.key = (found.spec, found.data, size, corner, taken)
             cm = (panel.width / 10, panel.height / 10)
             spec = replace(found.spec, aspect_ratio="custom", custom_size=cm)
             self.redrawn += 1
-            drawing.graph.draw(spec, found.data, size, hold=True, corner=corner)
+            drawing.graph.draw(
+                spec, found.data, size, hold=True, corner=corner, least=self._least(panel),
+                taken=taken,
+            )  # fmt: skip
             if panel.id not in self._unsettled:
                 self._unsettled.append(panel.id)
             break
@@ -667,7 +698,65 @@ class LayoutView(QWidget):
             waiting, self._unsettled = self._unsettled, []
             for panel_id in waiting:
                 if panel_id in self._drawings:
+                    self._settling.add(panel_id)
                     self._drawings[panel_id].graph.settle()
+
+    # --- lining up the plots (curvis.charts.line_up) -------------------------------------
+
+    def _in_line(self) -> tuple[Panel, ...]:
+        """The panels whose plots line up. While panels are dragged, the others stay as they
+        are: it goes by where the panels are in the document."""
+        return taking_part(self.layout_) if self.layout_ is not None else ()
+
+    def _shares(self, panel_id: str) -> Shares:
+        return self._taken.get(panel_id, (0.0, 0.0))
+
+    def _estimate(self) -> None:
+        """Work out how much the plots give up, for their tick labels."""
+        graphs = {}
+        panels = self._in_line()
+        for graph_id in {p.graph_id for p in panels}:
+            found = self._source(graph_id)
+            if found is not None and found.waiting:
+                return  # when the new data is there
+            if found is not None and found.data is not None:
+                graphs[graph_id] = (found.spec, found.data)
+        self._taken = self._estimates.shares_taken(panels, graphs)
+
+    def _least(self, panel: Panel) -> PlotRoom | None:
+        """The room the graph in ``panel`` leaves at least (None: it is not in line)."""
+        if all(p.id != panel.id for p in self._in_line()):
+            return None
+        least = self._line_up.of(panel.id)
+        return least if fits(panel, least) else NO_ROOM  # it is being made smaller
+
+    def panel_settled(self, panel_id: str) -> None:
+        """A graph is drawn as it stays, unless it has to line up with others."""
+        self._settling.discard(panel_id)
+        self._line_up_plots()
+
+    def _line_up_plots(self) -> None:
+        """Once every graph is drawn: draw those again whose plot is not in line."""
+        dragged = self._drag is not None and self._drag.moving
+        if self._queue or self._unsettled or self._settling or dragged:
+            return
+        panels = [
+            p for p in self._in_line()
+            if (d := self._drawings.get(p.id)) is not None and d.key is not None
+            and d.key[1] is not None
+        ]  # fmt: skip
+        ids = {p.id for p in panels}
+        for panel_id, drawn in self._drawings.items():
+            if (panel_id in ids) != (drawn.graph.chart.least is not None):
+                drawn.graph.chart.make_room(NO_ROOM if panel_id in ids else None)
+                self._settling.add(panel_id)
+        needs = {i: self._drawings[i].graph.chart.needed for i in ids}
+        changed = self._line_up.update(panels, needs) & self._drawings.keys()
+        self._settling |= changed
+        for panel_id in tuple(self._settling):
+            self.redrawn += 1
+            least = self._line_up.of(panel_id) if panel_id in ids else None
+            self._drawings[panel_id].graph.make_room(least)
 
     def panel_drawn(self, panel_id: str) -> None:
         panel = next((p for p in self.panels if p.id == panel_id), None)

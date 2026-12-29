@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from curvis.charts.annotations import Box
 from curvis.charts.axes import LetterCorner
 from curvis.charts.data import ChartData
+from curvis.charts.line_up import PlotRoom
 from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.chart_view import ChartView
 from curvis.charts.spec import ChartSpec
@@ -59,20 +60,30 @@ class GraphImage(QObject):
         size: QSize,
         hold: bool = False,
         corner: LetterCorner | None = None,
+        least: PlotRoom | None = None,
+        taken: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         """Draw ``spec`` with ``data`` on ``size`` pixels, which must have the aspect of its
         page. With ``hold`` it is painted once, and again only after :meth:`settle`.
-        The graph stays out of ``corner`` (points)."""
+        The graph stays out of ``corner`` (points), and leaves the room ``least`` in a plot
+        that gives up the shares ``taken`` of the page (:mod:`curvis.charts.line_up`)."""
         chart = self.chart
         if chart.size() != size:
             chart.forget()  # drawn once, at its new size
             chart.resize(size)
         if not chart.isVisible():
             chart.show()
-        chart.render_chart(spec, data, corner)
+        chart.render_chart(spec, data, corner, least, taken)
         self._rounds = 0
         self._held = hold
         self._timer.stop()
+        self._paint()
+
+    def make_room(self, least: PlotRoom | None) -> None:
+        """Leave the room ``least`` round the plot of the graph drawn, and paint it again."""
+        self.chart.make_room(least)
+        self._rounds = 0
+        self._held = False
         self._paint()
 
     def settle(self) -> None:
