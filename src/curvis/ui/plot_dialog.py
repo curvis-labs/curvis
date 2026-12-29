@@ -45,6 +45,7 @@ from curvis.charts.plot_types import (
 from curvis.charts.spec import GROUPABLE_VARIANTS, POINTS_VARIANTS, ChartFamily, ChartSpec
 from curvis.core import Document
 from curvis.ui.dialogs import (
+    PLOT_MINIMUM,
     SECTION_SPACING,
     SPACING,
     DialogSkeleton,
@@ -55,8 +56,9 @@ from curvis.ui.dialogs import (
     set_tab_order,
     size_workbench,
 )
-from curvis.ui.format_dialog import GROUPING_LABELS, MixedCombo
+from curvis.ui.format_dialog import MixedCombo, grouping_labels
 from curvis.ui.plot_widgets import SeriesPicker, TypeGrid
+from curvis.ui.value_options import ValueOptions
 
 if TYPE_CHECKING:
     from curvis.compute import Scheduler
@@ -104,7 +106,7 @@ class PlotDialog(QDialog):
             "Change graph type" if changing else f"Plot {plotter.table.name}".rstrip()
         )
         self._build("Change" if changing else "Plot")
-        size_workbench(self)
+        size_workbench(self, PLOT_MINIMUM)
         if scheduler is not None:
             scheduler.finished.connect(self._on_job_finished)
         self.types.set_problems({k: plotter.problem(k) for k in PlotType})
@@ -149,6 +151,7 @@ class PlotDialog(QDialog):
         )
         self.clusters.activated.connect(lambda _i: self._choose("grouping", self.clusters.value()))
         self.show_points.toggled.connect(lambda on: self._choose("show_points", on))
+        self.values.chosen.connect(self._choose)
         self.show_bands.toggled.connect(lambda on: self._choose("show_bands", on))
         set_tab_order(
             [
@@ -156,6 +159,7 @@ class PlotDialog(QDialog):
                 self.preview,
                 self.series,
                 self.analysis,
+                *self.values.widgets,
                 self.error_bars,
                 self.clusters,
                 self.show_points,
@@ -177,6 +181,15 @@ class PlotDialog(QDialog):
         self._compact(self.analysis)
         self.analysis_label = buddy_label("&Analysis", self.analysis)
         form.addRow(self.analysis_label, self.analysis)
+        self.values = ValueOptions(
+            form,
+            show_as="Sho&w as",
+            points="P&oints",
+            cumulative="C&umulative",
+            mean="Show &mean",
+            indent=False,
+            parent=self,
+        )
         self.error_bars = MixedCombo()
         self._compact(self.error_bars)
         self.error_label = buddy_label("&Error bars", self.error_bars)
@@ -184,8 +197,7 @@ class PlotDialog(QDialog):
         self.clusters = MixedCombo()
         self._compact(self.clusters)
         factor = self.plotter.table.category_factor or "category"
-        for grouping, text in GROUPING_LABELS.items():
-            self.clusters.add_choice(text.format(factor=factor), grouping)
+        self._factor = factor
         form.addRow(buddy_label("&Clusters", self.clusters), self.clusters)
         self.show_points = QCheckBox("Show individual &values")
         self.show_points.setToolTip("Draw each value as a symbol over the bar, box or violin")
@@ -296,6 +308,7 @@ class PlotDialog(QDialog):
                     form.setRowVisible(row, False)
                 form.setRowVisible(self.show_points, False)
                 form.setRowVisible(self.show_bands, False)
+                self.values.load(None, self.plotter.table)
             return  # nothing is ticked: the options stay as they were
         table = self.plotter.table
         choices = error_choices(spec, table)
@@ -316,7 +329,12 @@ class PlotDialog(QDialog):
             self.error_bars.setToolTip("" if choices else f"{NO_ERROR_BARS}.")
         clustered = spec.variant in GROUPABLE_VARIANTS and can_cluster(spec, table)
         form.setRowVisible(self.clusters, clustered)
+        with QSignalBlocker(self.clusters):
+            self.clusters.clear_choices()
+            for grouping, text in grouping_labels(spec.variant, self._factor).items():
+                self.clusters.add_choice(text, grouping)
         self.clusters.set_value(spec.grouping)
+        self.values.load(spec, table)
         form.setRowVisible(self.show_points, spec.variant in POINTS_VARIANTS)
         form.setRowVisible(self.show_bands, spec.family is ChartFamily.SURVIVAL)
         for box, on in ((self.show_points, spec.show_points), (self.show_bands, spec.show_bands)):

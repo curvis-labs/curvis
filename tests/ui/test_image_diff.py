@@ -67,6 +67,7 @@ from curvis.charts.spec import (
     TickDirection,
     YAxis,
 )
+from curvis.charts.style import ALL_PARTS, apply_style, extract_style
 from curvis.data import Column, ColumnRole, Table
 from curvis.ui.theme import dark_palette, light_palette
 from tests.ui.image_diff import (
@@ -81,6 +82,7 @@ from tests.ui.image_diff import (
     qimage_to_pil,
     save_pair,
 )
+from tests.unit import graph_type_cases
 from tests.unit.charts_tables import (
     DOSES,
     SPECTRA_NAMES,
@@ -1055,6 +1057,26 @@ def _check(spec: ChartSpec, data: ChartData, name: str, *, mask_legend: bool = F
         pytest.fail(
             f"{report} (thresholds {PLOT_THRESHOLD}, {PAGE_THRESHOLD}); see {path}\n" + diff.details
         )
+
+
+@pytest.mark.parametrize("graph", graph_type_cases.GRAPHS)
+def test_more_graph_types_match(graph: str, theme: str) -> None:
+    """Stacked bars, before-after and the options for what values show (step 11.2c)."""
+    spec, data = graph_type_cases.drawn(graph)
+    _check(spec, data, f"{graph}-{theme}")
+
+
+@pytest.mark.parametrize("graph", ["stacked-100-values", "before-after-mean", "line-replicates"])
+def test_more_graph_types_match_after_match_style(graph: str, qapp: QApplication) -> None:
+    """In the text sizes, colors and axes of another graph."""
+    table, spec = graph_type_cases.GRAPHS[graph]()
+    source, _data = _styled("bar" if spec.variant.family is ChartFamily.BAR else "scatter")
+    source = with_palette(source, _palette()[0].palette)
+    style = extract_style(source, {s.source: s.source for s in source.series})
+    names = {s.source: s.source for s in spec.series}
+    matched = apply_style(spec, style, ALL_PARTS, names).spec
+    assert matched != spec
+    _check(matched, graph_type_cases.data_of(table, matched), f"{graph}-matched")
 
 
 @pytest.mark.parametrize("graph", GRAPHS)

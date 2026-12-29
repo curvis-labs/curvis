@@ -42,6 +42,7 @@ from curvis.core import CalculationKind
 from curvis.settings import Settings
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
+    PLOT_MINIMUM,
     WORKBENCH_MINIMUM,
     WORKBENCH_SIZE,
     DialogSkeleton,
@@ -86,6 +87,10 @@ WORKBENCH = {
     "plot_line_only",
     "plot_clusters",
     "plot_survival",
+    "plot_stacked",
+    "plot_before_after",
+    "plot_histogram",
+    "plot_replicates",
     "plot_nothing_ticked",
     "plot_change_type",
     "apply_chain",
@@ -99,6 +104,10 @@ WORKBENCH = {
     "analyze_advanced",
     "analyze_nothing_ticked",
     "format_graph",
+    "format_stacked",
+    "format_stacked_series",
+    "format_before_after",
+    "format_before_after_series",
     "format_axes",
     "format_axis_ticks",
     "format_series",
@@ -276,7 +285,8 @@ def test_workbench_dialogs_have_the_design_sizes(
         assert dialog.size() == QSize(WORKBENCH_SIZE.width(), max(FORMAT_HEIGHT, minimum.height()))
         return
     assert dialog.size() == WORKBENCH_SIZE
-    expected = ANALYZE_MINIMUM if name.startswith("analyze") else WORKBENCH_MINIMUM
+    own = {"analyze": ANALYZE_MINIMUM, "plot": PLOT_MINIMUM}
+    expected = own.get(name.split("_")[0], WORKBENCH_MINIMUM)
     assert dialog.minimumSize() == expected
 
 

@@ -16,6 +16,7 @@ from curvis.charts.render_mpl.layout_export import LayoutContent
 from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
 from tests.ui.layout_diff import DPI, IMAGE_COLORS, exported, layout_content, screen
 from tests.ui.test_image_diff import FAILED, PLOT_THRESHOLD
+from tests.unit import graph_type_cases
 
 GRAPHS_THRESHOLD = 0.05
 """Largest miss allowed for the graphs (measured: at most 0.0094). Lower than for a graph
@@ -66,7 +67,25 @@ def corners() -> LayoutContent:
     return replace(content, layout=layout, graphs=graphs)
 
 
-CASES = {"figure": figure, "overlapping": overlapping, "corners": corners}
+def more_types() -> LayoutContent:
+    """The graph types and options of step 11.2c. Without annotations: where two histograms
+    overlap, their mixed color is close to that of the rectangle."""
+    content = layout_content()
+    names = ("stacked-100-values", "before-after-mean", "scatter-replicates", "histogram-percent")
+    graphs = {}
+    for i, name in enumerate(names):
+        spec, data = graph_type_cases.drawn(name)
+        graphs[f"g{i}"] = replace(spec, id=f"g{i}"), data
+    layout = replace(content.layout, annotations=())
+    return replace(content, layout=layout, graphs=graphs)
+
+
+CASES = {
+    "figure": figure,
+    "overlapping": overlapping,
+    "corners": corners,
+    "more_types": more_types,
+}
 
 
 @pytest.fixture(scope="module", params=CASES)

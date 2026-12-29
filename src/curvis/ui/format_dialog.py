@@ -91,15 +91,24 @@ from curvis.charts.builder import (
     with_fit,
     with_grouping,
     with_palette,
+    with_value_options,
     with_y_axis,
 )
 from curvis.charts.colors import SCHEMES, ColorScheme
-from curvis.charts.data import ChartData, anchored_values, compute, data_key, gather
+from curvis.charts.data import (
+    ChartData,
+    anchored_values,
+    compute,
+    data_key,
+    draws_replicates,
+    gather,
+)
 from curvis.charts.fonts import FONTS
 from curvis.charts.legend_labels import LegendItem, label_runs, with_legend_label
 from curvis.charts.parts import ChartPart
 from curvis.charts.plot_types import (
     CHANGEABLE,
+    STACKED_SPREADS,
     PlotType,
     plot_type,
     type_problem,
@@ -129,6 +138,8 @@ from curvis.charts.spec import (
     MIN_TEXT_SIZE,
     POINTS_VARIANTS,
     SECOND_AXIS_VARIANTS,
+    VALUES_VARIANTS,
+    ZERO_VARIANTS,
     AreaFill,
     AxisSpec,
     BinMode,
@@ -180,6 +191,7 @@ from curvis.ui.dialogs import (
 )
 from curvis.ui.title_field import TitleField
 from curvis.ui.toolbar_icons import toolbar_icon
+from curvis.ui.value_options import ValueOptions
 from curvis.ui.value_picker import ValueSource
 
 if TYPE_CHECKING:
@@ -229,9 +241,14 @@ LEGEND_POSITION_TIP = (
 BOX_NOTE = "Box plots and violins use only the color and legend of a series."
 HISTOGRAM_NOTE = "Histograms use only the color and legend of a series."
 SCATTER_NOTE = "A column scatter uses the symbol, color, error bars and legend of a series."
+STACKED_NOTE = "Stacked bars use the color, error bars and legend of a series."
+STACKED_PERCENT_NOTE = "Stacked bars as 100% have no error bars."
+BEFORE_AFTER_NOTE = "The lines go to the next series, in the line style and width of a series."
+REPLICATES_NOTE = "Series that show every replicate have no error bars."
 SURVIVAL_NOTE = "Survival curves are steps; Size sets the length of the ticks at censored times."
 CATEGORY_AXIS_NOTE = "This axis shows the series by name."
 COUNT_AXIS_NOTE = "This axis counts the values in each bin."
+SHARE_AXIS_NOTE = "This axis shows the percentage of a series' values in each bin."
 LEVEL_AXIS_NOTE = "The X axis of an interaction graph shows the levels of the first factor."
 BAR_LOG_NOTE = "Bars start at 0, which a log axis cannot show."
 HISTOGRAM_LOG_NOTE = "Histogram bins are equally wide, so this axis stays linear."
@@ -266,6 +283,18 @@ GROUPING_LABELS = {
     Grouping.BY_SERIES: "By series, colored by {factor}",
     Grouping.BY_CATEGORY: "By {factor}, colored by series",
 }
+STACK_LABELS = {
+    Grouping.BY_SERIES: "By series, stacked by {factor}",
+    Grouping.BY_CATEGORY: "By {factor}, stacked by series",
+}
+
+
+def grouping_labels(variant: ChartVariant, factor: str) -> dict[Grouping, str]:
+    """The choices of *Clusters*. Each cluster of a stacked bar is a bar, so it has one."""
+    labels = STACK_LABELS if variant is ChartVariant.STACKED_BAR else GROUPING_LABELS
+    return {grouping: text.format(factor=factor) for grouping, text in labels.items()}
+
+
 BIN_LABELS = {BinMode.AUTO: "Auto", BinMode.COUNT: "Number of bins", BinMode.WIDTH: "Bin width"}
 GROUPING_NEEDS_CATEGORIES = "Put series in category groups to cluster them."
 
@@ -845,8 +874,7 @@ class FormatDialog(QDialog):
         factor = self.table.category_factor or "category"
         self.grouping = QComboBox()
         _compact(self.grouping)
-        for choice, text in GROUPING_LABELS.items():
-            self.grouping.addItem(text.format(factor=factor), choice)
+        self._factor = factor
         self.grouping_label = buddy_label("Cl&usters", self.grouping)
         form.addRow(self.grouping_label, self.grouping)
         has_categories = any(s.category_id is not None for s in _table_series(self.table)) and bool(
@@ -862,6 +890,15 @@ class FormatDialog(QDialog):
             "Off: the outline reaches three bandwidths further, as R's density() does"
         )
         form.addRow("", self.violin_trim)
+        self.values = ValueOptions(
+            form,
+            show_as="S&how as",
+            points="P&oints",
+            cumulative="Cum&ulative",
+            mean="Show m&ean",
+            indent=True,
+            parent=self,
+        )
         self.bin_mode = QComboBox()
         for mode, text in BIN_LABELS.items():
             self.bin_mode.addItem(text, mode)
@@ -893,6 +930,7 @@ class FormatDialog(QDialog):
         self._width_row = width_row
         self.grouping.activated.connect(lambda _i: self._on_grouping_chosen())
         self.show_points.toggled.connect(lambda on: self._edit(show_points=on))
+        self.values.chosen.connect(self._on_value_option)
         self.violin_trim.toggled.connect(lambda on: self._edit(violin_trim=on))
         self.bin_mode.activated.connect(lambda _i: self._edit_bins())
         self.bin_count.valueChanged.connect(lambda _v: self._edit_bins())
@@ -905,11 +943,23 @@ class FormatDialog(QDialog):
         variant = self.spec.variant
         form = self.graph_form
         form.setRowVisible(self.grouping, variant in GROUPABLE_VARIANTS)
+        with QSignalBlocker(self.grouping):
+            self.grouping.clear()
+            for choice, text in grouping_labels(variant, self._factor).items():
+                self.grouping.addItem(text, choice)
+            self.grouping.setCurrentIndex(max(0, self.grouping.findData(self.spec.grouping)))
+        self.values.load(self.spec, self.table)
         form.setRowVisible(self.show_points, variant in POINTS_VARIANTS)
         form.setRowVisible(self.violin_trim, variant is ChartVariant.VIOLIN)
         histogram = variant is ChartVariant.HISTOGRAM
         form.setRowVisible(self._bins_row, histogram)
         form.setRowVisible(self._width_row, histogram)
+
+    def _on_value_option(self, name: str, on: bool) -> None:
+        """The titles, ranges and series options that depend on it follow."""
+        self._apply(with_value_options(self.spec, self.table, **{name: on}))
+        self._load()
+        self._on_section_changed(self.tabs.currentIndex())
 
     def _build_axes_page(self) -> QWidget:
         """The axis chooser, then the chosen axis' options and the graph's lines."""
@@ -1984,6 +2034,7 @@ class FormatDialog(QDialog):
                 self.grouping,
                 self.show_points,
                 self.violin_trim,
+                *self.values.widgets,
                 self.bin_mode,
                 self.bin_count,
                 self.bin_width,
@@ -2086,8 +2137,6 @@ class FormatDialog(QDialog):
         self._fill_schemes()
         with QSignalBlocker(self.font_combo):
             self.font_combo.setCurrentIndex(max(0, self.font_combo.findData(spec.font)))
-        with QSignalBlocker(self.grouping):
-            self.grouping.setCurrentIndex(max(0, self.grouping.findData(spec.grouping)))
         with QSignalBlocker(self.show_points):
             self.show_points.setChecked(spec.show_points)
         with QSignalBlocker(self.violin_trim):
@@ -2171,7 +2220,7 @@ class FormatDialog(QDialog):
             and variant not in DISTRIBUTION_VARIANTS
             and key == category_key
         ) or levels_x
-        bars = variant in (ChartVariant.BAR, ChartVariant.HORIZONTAL_BAR) and not categorical
+        bars = variant in ZERO_VARIANTS and not categorical
         for widget in (self.axis_from, self.axis_to, self.linear, self.log):
             widget.setEnabled(not categorical)
         number_only: tuple[QWidget, ...] = (
@@ -2200,9 +2249,8 @@ class FormatDialog(QDialog):
         elif bars:
             first = BAR_LOG_NOTE
         elif histogram:
-            first = (
-                f"{COUNT_AXIS_NOTE} {HISTOGRAM_LOG_NOTE}" if key == "y_axis" else HISTOGRAM_LOG_NOTE
-            )
+            count = SHARE_AXIS_NOTE if self.spec.histogram_percent else COUNT_AXIS_NOTE
+            first = f"{count} {HISTOGRAM_LOG_NOTE}" if key == "y_axis" else HISTOGRAM_LOG_NOTE
         elif qq:
             first = QQ_LOG_NOTE
         elif residual_y:
@@ -2374,18 +2422,28 @@ class FormatDialog(QDialog):
         box = variant in (ChartVariant.BOX, ChartVariant.VIOLIN)
         histogram = variant is ChartVariant.HISTOGRAM
         qq = variant is ChartVariant.QQ_PLOT
-        scatter = variant is ChartVariant.COLUMN_SCATTER
+        scatter = variant in VALUES_VARIANTS
+        joined = variant is ChartVariant.BEFORE_AFTER
+        stacked = variant is ChartVariant.STACKED_BAR
+        replicates = any(
+            draws_replicates(self.spec, s) and self._has_replicates(s.source) for s in styles
+        )
         points = scatter or qq or (self.spec.show_points and variant in POINTS_VARIANTS)
         survival = self.spec.family is ChartFamily.SURVIVAL
         for widget in (self.symbol, self.symbol_size, self.line_style, self.line_width):
-            widget.setEnabled(not category)
+            widget.setEnabled(not category or joined)
         self.symbol.setEnabled((not category or points) and not survival)
         self.symbol_size.setEnabled(not category or points)
         has_errors = not box and not survival and not histogram and not qq
+        has_errors &= not (stacked and self.spec.stacked_percent)
+        has_errors &= not joined or self.spec.show_mean
+        has_errors &= not replicates
         self.error_bars.setEnabled(has_errors)
         drawn = has_errors and any(s.error_bars is not ErrorBars.NONE for s in styles)
         for widget in self._error_style_widgets():
             widget.setEnabled(drawn)
+        if stacked:
+            self.error_direction.setEnabled(False)  # always away from 0
         self.error_show_as.setEnabled(drawn and self.spec.family is ChartFamily.XY)
         if self._shows_band(styles):
             # A band has no lines or caps.
@@ -2395,8 +2453,16 @@ class FormatDialog(QDialog):
             note = HISTOGRAM_NOTE
         elif qq:
             note = QQ_NOTE
+        elif joined:
+            note = BEFORE_AFTER_NOTE
         elif scatter:
             note = SCATTER_NOTE
+        elif stacked:
+            note = STACKED_PERCENT_NOTE if self.spec.stacked_percent else STACKED_NOTE
+            if points:
+                note = f"{note} {POINTS_NOTE}"
+        elif replicates:
+            note = REPLICATES_NOTE
         elif category:
             note = BOX_NOTE if box else CATEGORY_NOTE
             if points:
@@ -2566,6 +2632,8 @@ class FormatDialog(QDialog):
     def _error_choices(self, styles: Sequence[SeriesSpec]) -> list[ErrorBars]:
         if self.spec.family is ChartFamily.INTERACTION:
             return [ErrorBars.NONE, ErrorBars.SD, ErrorBars.SEM]
+        if self.spec.variant is ChartVariant.STACKED_BAR:
+            return list(STACKED_SPREADS)
         choices = [
             ErrorBars.NONE,
             ErrorBars.SD,
@@ -2579,6 +2647,9 @@ class FormatDialog(QDialog):
         ):
             choices.append(ErrorBars.ERROR_COLUMN)
         return choices
+
+    def _has_replicates(self, source: str) -> bool:
+        return any(g.id == source for g in self.table.replicate_groups)
 
     def _error_column(self, source: str) -> str | None:
         if not any(c.id == source for c in self.table.columns):
@@ -3028,6 +3099,8 @@ class FormatDialog(QDialog):
             color=self.spec.palette.series_color(index),
             line_style=self.spec.series[-1].line_style if self.spec.series else style.line_style,
         )
+        if self.spec.variant is ChartVariant.BEFORE_AFTER and self.spec.series:
+            style = replace(style, line_width=self.spec.series[-1].line_width)
         if self.spec.family is ChartFamily.BAR and style.error_bars is ErrorBars.ERROR_COLUMN:
             style = replace(style, error_bars=ErrorBars.SD, error_column=None)
         self._apply(replace(self.spec, series=(*self.spec.series, style)))
