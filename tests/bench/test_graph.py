@@ -96,10 +96,11 @@ class GraphBench:
         band: bool = False,
         fill: bool = False,
         values: bool = False,
+        table: Table | None = None,
         **changes: bool,
     ) -> None:
         self.doc = Document()
-        self.table = big_table()
+        self.table = big_table() if table is None else table
         self.doc.execute(AddTable(self.table))
         spec: ChartSpec = default_spec(self.table, family)
         spec = replace(spec, variant=variant, **changes)  # type: ignore[arg-type]
@@ -159,6 +160,7 @@ class GraphBench:
         self.wait()
         self._values = count()
         self.column = self.table.columns[1].id
+        self.row = self.table.n_rows // 2
         chart = self.panel.chart
         assert chart is not None
         self.viewport = chart.plot_widget.viewport()
@@ -176,7 +178,7 @@ class GraphBench:
 
     def edit_and_redraw(self) -> None:
         value = 50.0 + next(self._values) % 7
-        self.doc.execute(SetCellValue(self.table.id, self.column, ROWS // 2, value))
+        self.doc.execute(SetCellValue(self.table.id, self.column, self.row, value))
         painted = self.paints.count
         self.wait()
         # Until the graph is on screen: the app's own repaint, as after a real edit.
@@ -198,9 +200,10 @@ def run_redraw(
     band: bool = False,
     fill: bool = False,
     values: bool = False,
+    table: Table | None = None,
     **changes: bool,
 ) -> None:
-    bench = GraphBench(scheduler, family, variant, band, fill, values, **changes)
+    bench = GraphBench(scheduler, family, variant, band, fill, values, table, **changes)
     try:
         benchmark.pedantic(bench.edit_and_redraw, rounds=30, warmup_rounds=3)
         chart = bench.panel.chart
@@ -245,3 +248,28 @@ def test_bar_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> Non
 def test_box_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
     """Box plot of the same 4 groups."""
     run_redraw(benchmark, scheduler, ChartFamily.BAR, ChartVariant.BOX)
+
+
+def heat_table(rows: int, columns: int) -> Table:
+    """Named rows × ``columns`` Y columns."""
+    values = np.random.default_rng(1).normal(5, 2, (rows, columns))
+    names = Column.new("Gene", ColumnRole.TEXT, [f"Gene {i + 1}" for i in range(rows)])
+    cells = [
+        Column.new(f"Sample {j + 1}", ColumnRole.Y, values[:, j], id=f"s{j}")
+        for j in range(columns)
+    ]
+    return Table("Expression", [names, *cells])
+
+
+@pytest.mark.parametrize(("rows", "columns"), [(16, 24), (1_000, 100)], ids=["384", "100000"])
+def test_heat_map_redraw_after_data_edit(
+    benchmark: Any, scheduler: Scheduler, rows: int, columns: int
+) -> None:
+    """Heat map: a plate of 384 cells, and 1,000 genes × 100 samples (step 11.3)."""
+    run_redraw(
+        benchmark,
+        scheduler,
+        ChartFamily.HEAT_MAP,
+        ChartVariant.HEAT_MAP,
+        table=heat_table(rows, columns),
+    )

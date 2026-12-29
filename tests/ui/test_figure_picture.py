@@ -25,6 +25,7 @@ from tests.ole.compare import DPI, missed
 from tests.ole.player import play, records
 from tests.ui import test_image_diff as graphs
 from tests.ui import test_layout_image_diff as layouts
+from tests.unit import heat_map_cases
 from tests.unit.test_layout_export import plain, with_images
 
 type Case = tuple[ChartSpec, ChartData]
@@ -37,6 +38,7 @@ CASES: dict[str, Callable[[], Case]] = {
     **{f"band-{c}": lambda c=c: graphs._band(c) for c in graphs.BAND_CASES},  # type: ignore[misc]
     **{f"fill-{c}": lambda c=c: graphs._fill(c) for c in graphs.FILL_CASES},  # type: ignore[misc]
     **{f"notes-{c}": lambda c=c: graphs._annotated(c) for c in graphs.ANNOTATION_CASES},  # type: ignore[misc]
+    **{f"heat-map-{c}": build for c, build in heat_map_cases.GRAPHS.items()},
 }
 PICTURE = 81
 FAILED = Path("build/image-diff")

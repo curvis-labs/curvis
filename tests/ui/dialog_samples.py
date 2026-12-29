@@ -818,6 +818,53 @@ def _format_interaction_series(ctx: Context) -> QDialog:
     return dialog
 
 
+def heat_map_document(matrix: bool = False) -> tuple[Document, str]:
+    """A table of genes × samples with a correlation, and a heat map of either."""
+    from curvis.charts.builder import correlation_spec, default_spec
+    from curvis.charts.spec import ChartFamily
+    from curvis.core import add_analysis, add_graph
+    from tests.unit.heat_map_cases import correlation_of, expression_table
+
+    table = expression_table()
+    doc = Document()
+    doc.execute(AddTable(table))
+    analysis = correlation_of(table)
+    doc.execute(add_analysis(doc, analysis))
+    heat_map = default_spec(table, ChartFamily.HEAT_MAP)
+    spec = correlation_spec(table, analysis) if matrix else heat_map
+    doc.execute(add_graph(doc, spec))
+    doc.undo_stack.clear()
+    return doc, spec.id
+
+
+def _format_heat_map(section: int, matrix: bool = False) -> Callable[[Context], QDialog]:
+    def make(ctx: Context) -> QDialog:
+        from curvis.ui.format_dialog import AXES, FormatDialog
+
+        doc, graph_id = heat_map_document(matrix)
+        dialog = FormatDialog(doc, graph_id, scheduler=ctx.scheduler)
+        dialog.set_section(section)
+        if section == AXES:
+            dialog.axes_list.setCurrentRow(2)
+        return dialog
+
+    return make
+
+
+def _edit_heat_map_style(ctx: Context) -> QDialog:
+    from curvis.charts.style import extract_style
+    from curvis.core import save_style
+    from curvis.ui.format_dialog import COLORS
+    from curvis.ui.style_dialogs import EditStyleDialog
+
+    doc, graph_id = heat_map_document()
+    doc.execute(save_style(doc, "Expression", extract_style(doc.graph(graph_id), {})))
+    graphs = [(graph_id, "Heat map")]
+    dialog = EditStyleDialog(doc, doc.styles[0], graphs, scheduler=ctx.scheduler)
+    dialog.set_section(COLORS)
+    return dialog
+
+
 def _format_bad_range(ctx: Context) -> QDialog:
     from curvis.ui.format_dialog import AXES, FormatDialog
 
@@ -1133,6 +1180,15 @@ SAMPLES: dict[str, Callable[[Context], QDialog]] = {
     "plot_before_after": _plot(two_way_document, "before_after"),
     "plot_histogram": _plot(grouped_document, "histogram"),
     "plot_replicates": _plot(many_series_document, "points_line"),
+    "plot_heat_map": _plot(lambda: heat_map_document()[0], "heat_map"),
+    "plot_correlation_matrix": _plot(lambda: heat_map_document()[0], "correlation_matrix"),
+    "format_heat_map": _format_heat_map(0),
+    "format_heat_map_color_bar": _format_heat_map(1),
+    "format_heat_map_columns": _format_heat_map(2),
+    "format_heat_map_colors": _format_heat_map(3),
+    "format_correlation_matrix": _format_heat_map(0, True),
+    "format_correlation_matrix_colors": _format_heat_map(3, True),
+    "format_edit_heat_map_style": _edit_heat_map_style,
     "plot_nothing_ticked": _plot(grouped_document, "", 0),
     "plot_change_type": _change_type,
     "format_graph": _format(0),

@@ -121,6 +121,11 @@ REFERENCES: dict[str, Reference] = {
         "stats::cor.test, stats::cor",
         "Describe",
     ),
+    "heat_map": Reference(
+        "Heat map values (replicate means, z-scores per row and per column)",
+        "base::rowMeans, base::scale",
+        "Describe",
+    ),
     "t_test": Reference(
         "Unpaired t test, Welch's t test, paired t test", "stats::t.test", "Compare groups"
     ),

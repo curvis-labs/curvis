@@ -412,7 +412,7 @@ class AxisChooser(QWidget):
     def set_color_bar(self) -> None:
         """Offer the colour bar of a heat map in place of a right-hand Y axis."""
         self.set_right_axis(False)
-        self.buttons[2].setText("Color &bar")
+        self.buttons[2].setText("Color bar")
         self.buttons[2].setAccessibleName("Color bar")
         self.buttons[2].setVisible(True)
 
@@ -831,13 +831,13 @@ class FormatDialog(QDialog):
         found = matrix_analyses if matrix else two_way_analyses
         for analysis in found(self.table, self.document.analyses):
             self.anova_combo.addItem(self._labels[analysis.id], analysis.id)
-        self.anova_label = buddy_label("A&nalysis" if matrix else "A&NOVA", self.anova_combo)
+        self.anova_label = buddy_label("&Analysis" if matrix else "A&NOVA", self.anova_combo)
         form.addRow(self.anova_label, self.anova_combo)
         interaction = self.original.family is ChartFamily.INTERACTION
         form.setRowVisible(self.anova_combo, interaction or matrix)
         self.cells = CellOptions(
             form,
-            row_names="Ro&w names",
+            row_names="&Row names",
             columns="Col&umns",
             scaling="Scal&e values",
             values="Show the &values",
