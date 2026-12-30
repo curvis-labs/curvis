@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "analysis": "dilution",
+  "case": "no_fit",
+  "description": "Standards that all read the same: no fit, so nothing to multiply.",
+  "generated_by": {
+    "script": "validation/r/scripts/plate.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [15.625, 31.25, 62.5, 125, 250, 500, 1000, "NaN", "NaN"],
+    "y": [
+      [1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 0.80000000000000004]
+    ],
+    "dilution": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", 10, 10],
+    "model": "4pl",
+    "weighting": "none",
+    "means": false,
+    "extrapolate": false,
+    "x_is_log": false
+  },
+  "expected": {
+    "unknown_row": [7, 8],
+    "n": [1, 1],
+    "y": [1.2, 0.80000000000000004],
+    "status": [5, 5],
+    "x": ["NaN", "NaN"],
+    "x_ci_lower": ["NaN", "NaN"],
+    "x_ci_upper": ["NaN", "NaN"],
+    "sample_x": ["NaN", "NaN"],
+    "sample_ci_lower": ["NaN", "NaN"],
+    "sample_ci_upper": ["NaN", "NaN"],
+    "n_solutions": [0, 0],
+    "solutions": [],
+    "sample_solutions": []
+  },
+  "kinds": {
+    "unknown_row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "sample_x": "parameter",
+    "sample_ci_lower": "ci",
+    "sample_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter",
+    "sample_solutions": "parameter"
+  }
+}
