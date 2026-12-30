@@ -125,9 +125,10 @@ def test_file_menu_order_with_a_project_open(window: MainWindow) -> None:
     file_menu = window.menuBar().actions()[0].menu()
     assert isinstance(file_menu, QMenu)
     texts = [a.text() for a in file_menu.actions() if not a.isSeparator()]
-    assert texts[:9] == [
+    assert texts[:10] == [
         "&New project",
         "New &table",
+        "New &plate…",
         "&Rename table",
         "D&uplicate table",
         "Duplicate table without &data",

@@ -126,6 +126,12 @@ REFERENCES: dict[str, Reference] = {
         "base::rowMeans, base::scale",
         "Describe",
     ),
+    "plate": Reference(
+        "Plates (mean blank, the table a plate gives, and its unknowns in the well and in the "
+        "original sample)",
+        "base::mean, stats::aggregate; the 4PL and interpolation as below",
+        "Describe",
+    ),
     "t_test": Reference(
         "Unpaired t test, Welch's t test, paired t test", "stats::t.test", "Compare groups"
     ),
@@ -337,6 +343,11 @@ REFERENCES: dict[str, Reference] = {
         "polynomial, 4PL, 5PL, exponential decay, Gaussian and a typed equation)",
         "stats::uniroot on minpack.lm::nlsLM fits, checked against the inverted equations, "
         "polyroot, Fieller's formula and drc::ED(type = absolute)",
+        "Fit a curve",
+    ),
+    "dilution": Reference(
+        "Interpolated unknowns times their dilution factor (X and 95% CI; also for log10(X))",
+        "base R on the interpolation fixtures' method",
         "Fit a curve",
     ),
     "area_under_curve": Reference(
