@@ -58,6 +58,7 @@ from curvis.ui.layout_actions import LayoutActions, on_layouts
 from curvis.ui.layout_export import LayoutExportActions
 from curvis.ui.linked_actions import LinkedActions
 from curvis.ui.page_zoom import PageZoom
+from curvis.ui.plate.actions import PlateActions
 from curvis.ui.results_panel import ResultsPanel
 from curvis.ui.style_actions import StyleActions
 from curvis.ui.table import TableModel, TableView, ViewPosition
@@ -77,11 +78,13 @@ if TYPE_CHECKING:
     from curvis.compute.analysis_engine import AnalysisEngine
     from curvis.compute.calc_engine import CalcEngine
     from curvis.compute.graph_engine import GraphEngine
+    from curvis.data.plate import PlateLayout
     from curvis.ui.add_from_project_dialog import OtherProject
     from curvis.ui.analyze_dialog import AnalyzeDialog
     from curvis.ui.calculate_dialog import CalculateDialog
     from curvis.ui.constants_dialog import ResultValues
     from curvis.ui.embedded import DocumentFigure
+    from curvis.ui.plate.pane import PlatePane
 
 RESULTS_PANEL_WIDTH = 520
 """Starting width of the Results and Graph panels."""
@@ -97,6 +100,17 @@ class TableState:
     position: ViewPosition
     graph_id: str | None
     analysis_id: str | None
+    plate: PlateState | None = None
+
+
+@dataclass(frozen=True)
+class PlateState:
+    """What was shown of a table's plate."""
+
+    shown: bool
+    by_reading: bool
+    anchor: tuple[int, int]
+    current: tuple[int, int]
 
 
 ONLY_TABLE = "This project has only one table. Add another one first."
@@ -111,7 +125,13 @@ def interpolation_problem(analysis: Analysis | None) -> str | None:
 
 
 class DocumentTab(
-    QWidget, StyleActions, LayoutActions, LayoutExportActions, DataExportActions, LinkedActions
+    QWidget,
+    StyleActions,
+    LayoutActions,
+    LayoutExportActions,
+    DataExportActions,
+    LinkedActions,
+    PlateActions,
 ):
     """The tab of one document: the view of its selected table, or a placeholder.
 
@@ -154,10 +174,14 @@ class DocumentTab(
         decimal_comma: Callable[[], bool] = lambda: False,
         p_display: PDisplay = DEFAULT_P_DISPLAY,
         other_projects: Callable[[], Sequence[OtherProject]] = list,
+        plate_layouts: Callable[[], list[PlateLayout]] = list,
+        set_plate_layouts: Callable[[list[PlateLayout]], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.document = document
         self._other_projects = other_projects
+        self._plate_layouts = plate_layouts
+        self._set_plate_layouts = set_plate_layouts
         self._updates = None
         self._asked_to_update = False
         self._graph_defaults = graph_defaults
@@ -222,6 +246,8 @@ class DocumentTab(
             self.analysis_engine = AnalysisEngine(document, self.engine, self)
             self.graph_engine = GraphEngine(document, self.engine, self.analysis_engine, self)
         self.table_view: TableView | None = None
+        self.plate_pane: PlatePane | None = None
+        """Holds the plate and ``table_view`` while the table shown has a plate."""
         self.placeholder = QLabel("This project has no tables yet.", self)
         self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.placeholder.setEnabled(False)
@@ -271,6 +297,7 @@ class DocumentTab(
         self.table_tabs.current_changed.connect(self.select_tab)
         self.table_tabs.new_layout_requested.connect(self.new_layout)
         self.table_tabs.new_requested.connect(self.new_table)
+        self.table_tabs.new_plate_requested.connect(self.new_plate)
         self.table_tabs.rename_requested.connect(self.rename_tab)
         self.table_tabs.close_requested.connect(self.close_tab)
         self.table_tabs.move_requested.connect(self.move_table)
@@ -613,9 +640,12 @@ class DocumentTab(
         return True
 
     def copy(self) -> None:
-        """Copy the selection of the Results panel when it has the focus, else of the table."""
+        """Copy the selection of the Results panel when it has the focus, else of the plate or
+        the table."""
         if self.results_panel.has_focus_inside():
             self.results_panel.copy_selection()
+        elif self.shown_plate is not None:
+            self.copy_readings()
         elif self.table_view is not None:
             self.table_view.copy_selection()
 
@@ -1283,8 +1313,19 @@ class DocumentTab(
 
     @property
     def shown_table_view(self) -> TableView | None:
-        """The table view, or None while a layout is shown in its place."""
-        return self.table_view if self.current_layout_id is None else None
+        """The table view, or None while a layout or its plate is shown in its place."""
+        if self.current_layout_id is not None or self.shown_plate is not None:
+            return None
+        return self.table_view
+
+    @property
+    def shows_table(self) -> bool:
+        """Whether a table is shown, or its plate: what can be plotted and analyzed."""
+        return self.table_view is not None and self.current_layout_id is None
+
+    def _main_widget(self) -> QWidget | None:
+        """The plate or the table view, whichever is shown."""
+        return self.table_view if self.plate_pane is None else self.plate_pane.main_widget
 
     def tab_ids(self) -> list[str]:
         """The ids of the tabs along the bottom: the tables, then the layouts."""
@@ -1450,7 +1491,7 @@ class DocumentTab(
 
         # The view shown when the field closes: selecting a table replaces the view, and
         # edit_name itself selects ``table_id``.
-        editor = self.table_tabs.edit_name(table_id, commit, lambda: self.table_view)
+        editor = self.table_tabs.edit_name(table_id, commit, self._main_widget)
         return editor is not None
 
     def move_selected_table(self, step: int = 1) -> bool:
@@ -1501,6 +1542,7 @@ class DocumentTab(
         if wanted != self._shown_table_id():
             self._show_table(wanted)
         else:
+            self._sync_plate()
             self._sync_tabs()
         self._follow_layouts(event)
         self._follow_linked(event)
@@ -1513,7 +1555,7 @@ class DocumentTab(
         shown = (
             (page.view, page.panel)
             if page is not None and self.current_layout_id is not None
-            else (self.table_view, self.side_tabs.currentWidget())
+            else (self.plate_pane or self.table_view, self.side_tabs.currentWidget())
         )
         panes: list[QWidget] = [w for w in (*shown, self.table_tabs) if w is not None]
         panes = [p for p in panes if p.isVisible()]
@@ -1531,6 +1573,8 @@ class DocumentTab(
         if here < 0:
             here = 0 if step < 0 else len(panes) - 1  # outside every pane: start from the ends
         target = panes[(here + step) % len(panes)]
+        if target is self.plate_pane and self.plate_pane is not None:
+            target = self.plate_pane.main_widget
         first_focusable(target).setFocus(Qt.FocusReason.TabFocusReason)
 
     def _sync_tabs(self) -> None:
@@ -1544,6 +1588,7 @@ class DocumentTab(
             [(t.id, t.name) for t in tables],
             self.current_tab_id,
             [(x.id, x.name) for x in self.document.layouts],
+            [t.id for t in tables if t.plate is not None],
         )
 
     def _show_panes(self) -> None:
@@ -1562,6 +1607,7 @@ class DocumentTab(
                 self.table_view.position(),
                 self.graph_panel.current_id,
                 self.results_panel.current_id,
+                self._plate_state(),
             )
             sizes = self.splitter.sizes()
             if len(sizes) == 2 and sizes[1] > 0:
@@ -1570,6 +1616,10 @@ class DocumentTab(
             self.table_view.setParent(None)
             self.table_view.deleteLater()
             self.table_view = None
+            if self.plate_pane is not None:
+                self.plate_pane.setParent(None)
+                self.plate_pane.deleteLater()
+                self.plate_pane = None
         self._table_id = table_id
         if table_id is not None:
             model = TableModel(self.document, table_id, decimal_places=self._decimal_places)
@@ -1581,7 +1631,13 @@ class DocumentTab(
             self.table_view.calculate_requested.connect(self.calculate)
             self.table_view.edit_calculation_requested.connect(self.edit_calculation)
             self.table_view.selection_changed.connect(self.state_changed)
-            self.splitter.insertWidget(0, self.table_view)
+            plate = model.table.plate
+            if plate is not None:
+                from curvis.ui.plate.pane import PlatePane
+
+                self.plate_pane = PlatePane(plate, self.table_view, self)
+                self._connect_plate(self.plate_pane)
+            self.splitter.insertWidget(0, self.plate_pane or self.table_view)
             self.splitter.setStretchFactor(0, 1)
             self.splitter.setStretchFactor(1, 0)
             total = max(self.width(), 2 * self._side_width)
@@ -1589,11 +1645,26 @@ class DocumentTab(
         state = self._views.get(table_id) if table_id is not None else None
         if state is not None and self.table_view is not None:
             self.table_view.restore_position(state.position)
+            self._restore_plate(state.plate)
         self._show_panes()
         self._sync_tabs()
         self.results_panel.set_table(table_id, state.analysis_id if state else None)
         self.graph_panel.set_table(table_id, state.graph_id if state else None)
         self.state_changed.emit()
+
+    def _plate_state(self) -> PlateState | None:
+        pane = self.plate_pane
+        if pane is None:
+            return None
+        view = pane.view
+        return PlateState(pane.plate_shown, view.by_reading, view.anchor, view.current)
+
+    def _restore_plate(self, state: PlateState | None) -> None:
+        if self.plate_pane is not None and state is not None:
+            self.plate_pane.view.select(state.anchor, state.current)
+            self.plate_pane.show_readings(state.by_reading)
+            if not state.shown:
+                self.plate_pane.show_plate(False)
 
 
 def first_focusable(container: QWidget) -> QWidget:
@@ -1618,6 +1689,9 @@ def is_empty_table(table: Table) -> bool:
     """True for a table without values in any column (it closes without asking)."""
     import numpy as np
 
+    plate = table.plate
+    if plate is not None and not plate.is_empty:
+        return False
     for column in table.columns:
         if column.role.is_numeric:
             if not bool(np.isnan(column.values).all()):

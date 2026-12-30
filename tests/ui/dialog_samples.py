@@ -1113,7 +1113,68 @@ def _equation(equation: str | None, place_settings: bool = False) -> Callable[[C
     return make
 
 
+def _plate(name: str, option: str = "") -> Callable[[Context], QDialog]:
+    """The dialogs of plates, on a plate with standards and samples."""
+
+    def build(_ctx: Context) -> QDialog:
+        from curvis.charts.style import StyleLocation
+        from curvis.data.plate import Plate
+        from curvis.data.plate_fill import Block, SeriesOf, dilution_series
+        from curvis.ui.plate import dialogs as d
+
+        block = Block(0, 0, 7, 3) if option != "one_well" else Block(0, 0, 0, 0)
+        plate = Plate.of_size(96)
+        series = dilution_series(plate, Block(0, 0, 7, 1), SeriesOf.STANDARD, 1000, 2)
+        plate = plate.with_wells(series)
+        kept = [
+            d.KeptLayout(plate.layout("ELISA, duplicates"), StyleLocation.PROJECT),
+            d.KeptLayout(Plate.of_size(384).layout("Screen"), StyleLocation.SETTINGS),
+        ]
+        if name == "number":
+            return d.NumberSamplesDialog(plate, block)
+        if name == "series":
+            dialog = d.DilutionSeriesDialog(plate, block)
+            if option not in ("", "one_well"):
+                dialog.set_series(SeriesOf(option))
+            return dialog
+        if name == "new":
+            new = d.NewPlateDialog("Plate 1", ["Data 1"], kept, lambda: None)
+            if option == "layout":
+                new.layout_combo.setCurrentIndex(1)
+            return new
+        if name == "save":
+            taken = {StyleLocation.PROJECT: ["ELISA"], StyleLocation.SETTINGS: []}
+            save_as = "ELISA" if option == "replace" else "Cytokines"
+            return d.SavePlateLayoutDialog(save_as, taken)
+        if name == "manage":
+            shown = kept if not option else []
+            return d.ManagePlateLayoutsDialog(lambda: shown, lambda _k: None, lambda _k: None)
+        if name == "rename":
+            return d.RenameDialog("ELISA", lambda _n: option or None)
+        if name == "unit":
+            return d.ChangeUnitDialog(plate, option)
+        return d.OtherUnitDialog()
+
+    return build
+
+
 SAMPLES: dict[str, Callable[[Context], QDialog]] = {
+    "plate_number_samples": _plate("number"),
+    "plate_number_samples_one_well": _plate("number", "one_well"),
+    "plate_dilution_series": _plate("series"),
+    "plate_dilution_series_sample": _plate("series", "sample"),
+    "plate_dilution_series_diluted": _plate("series", "diluted"),
+    "plate_new": _plate("new"),
+    "plate_new_layout": _plate("new", "layout"),
+    "plate_save_layout": _plate("save"),
+    "plate_save_layout_replace": _plate("save", "replace"),
+    "plate_manage_layouts": _plate("manage"),
+    "plate_manage_layouts_none": _plate("manage", "none"),
+    "plate_rename_layout": _plate("rename"),
+    "plate_rename_layout_taken": _plate("rename", "There is already a plate layout of that name."),
+    "plate_change_unit": _plate("unit", "ng/mL"),
+    "plate_change_unit_other_kind": _plate("unit", "nM"),
+    "plate_other_unit": _plate("other"),
     "page_setup": _page_setup,
     "layout_letters": _layout_text(0),
     "crop_image": _crop_image(),

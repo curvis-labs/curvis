@@ -197,7 +197,8 @@ def _without_headings(rows: list[list[str]], plate: Plate) -> list[list[str]]:
             numbers.pop()
         corner_ok = skip == 0 or parse_reading(head[0]) is None
         in_order = numbers == [str(i) for i in range(1, len(numbers) + 1)]
-        if len(rows) > 1 and corner_ok and len(numbers) > 1 and in_order:
+        # "1 2" alone, without a corner, can also be two readings.
+        if len(rows) > 1 and corner_ok and len(numbers) > (1 if skip else 2) and in_order:
             rows = rows[1:]
             break
     firsts = [r[0].strip().upper() for r in rows]

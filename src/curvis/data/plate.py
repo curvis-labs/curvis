@@ -154,6 +154,11 @@ class Plate:
         return cls(rows, columns, unit=unit)
 
     @property
+    def is_empty(self) -> bool:
+        """Nothing is in the wells, and there are no readings."""
+        return all(w == EMPTY_WELL for w in self.wells) and all(y is None for y in self.readings)
+
+    @property
     def size(self) -> int:
         return self.rows * self.columns
 

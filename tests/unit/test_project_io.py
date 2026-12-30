@@ -238,6 +238,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         "images",
         "linked",
         "styles",
+        "plate_layouts",
         "equations",
         "settings",
     }

@@ -65,6 +65,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from curvis.core.commands import FROM_PLATE
 from curvis.data import ColumnRole, NodeKind
 from curvis.ui.table.bulk_rename import BulkRenameDialog
 from curvis.ui.table.clipboard import from_tsv, to_tsv
@@ -318,7 +319,7 @@ class TableView(QTableView):
         # Calculated columns get a background of their own.
         calculated = palette.color(group, QPalette.ColorRole.AlternateBase)
         for c, x, w in cols:
-            if model.is_calculated_column(c):
+            if model.is_read_only(c):
                 painter.fillRect(x, y0, w, bottom - y0, calculated)
 
         # Selected cells.
@@ -429,6 +430,14 @@ class TableView(QTableView):
                 self.error.emit(
                     f"Column '{column.name}' is calculated. Edit its calculation to change it."
                 )
+            return False
+        if index.isValid() and self.model().is_plate_column(index.column()):
+            if trigger in (
+                triggers.DoubleClicked,
+                triggers.EditKeyPressed,
+                triggers.AnyKeyPressed,
+            ):
+                self.error.emit(FROM_PLATE)
             return False
         self.cell_delegate.enter_mode = trigger == triggers.AnyKeyPressed
         return super().edit(index, trigger, event)  # type: ignore[arg-type]  # Qt allows null
@@ -599,6 +608,7 @@ class TableView(QTableView):
         return self._insert_column(model.n_data_columns, None)
 
     def _insert_column(self, position: int, beside: int | None) -> bool:
+        position = self.model().insert_place(position)
         if not self.model().insert_column(position, beside=beside):
             return False
         index = self.model().index(max(self.currentIndex().row(), 0), position)
