@@ -65,7 +65,7 @@ from curvis.analysis.base import (
     runnable,
 )
 from curvis.core import Document
-from curvis.data import ColumnRole, Table
+from curvis.data import ColumnRole, Table, full_names
 from curvis.ui.analyze_options import EquationPanel, FixedTable, ParameterTable, XRangeEditor
 from curvis.ui.dialogs import (
     ANALYZE_MINIMUM,
@@ -302,7 +302,7 @@ class ParamsForm(QWidget):
     ) -> QWidget:
         default = f.default
         widget: QWidget
-        if self.infos[f.name].from_inputs:
+        if self.infos[f.name].from_inputs or self.infos[f.name].editor == "column":
             combo = QComboBox()
             combo.currentIndexChanged.connect(self.changed)
             widget = combo
@@ -362,6 +362,25 @@ class ParamsForm(QWidget):
                 for value, text in choices:
                     combo.addItem(text, value)
                 combo.setCurrentIndex(max(0, combo.findData(self._wanted.get(name, ""))))
+
+    def set_columns(self, columns: Sequence[tuple[str, str]]) -> None:
+        """The columns as (id, name) for the parameters that pick one, after "None". Each
+        keeps its value; a column that is gone shows as none."""
+        for name, info in self.infos.items():
+            if info.editor != "column":
+                continue
+            combo = self.fields[name]
+            assert isinstance(combo, QComboBox)
+            value = combo.currentData() or ""
+            with QSignalBlocker(combo):
+                combo.clear()
+                for item, text in [("", "None"), *columns]:
+                    combo.addItem(text, item)
+                combo.setCurrentIndex(max(0, combo.findData(value)))
+
+    def choose_column(self, name: str, column_id: str) -> None:
+        """Choose a column for a parameter that picks one (none if it is not listed)."""
+        self._set(name, column_id)
 
     def set_point_count(self, count: tuple[int, int] | None) -> None:
         if self.x_range is not None:
@@ -825,6 +844,7 @@ class AnalyzeDialog(QDialog):
         for kinds in self.types.values():
             for kind in kinds:
                 form = ParamsForm(kind)
+                self._offer_columns(form)
                 form.changed.connect(self._update)
                 if form.advanced is not None:
                     form.advanced.toggled.connect(lambda _shown: self.options.updateGeometry())
@@ -958,6 +978,19 @@ class AnalyzeDialog(QDialog):
                 item.setCheckState(0, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
         self._checked = set(self.checked_inputs())
         self._update()
+
+    def _offer_columns(self, form: ParamsForm) -> None:
+        """List the table's columns for the dilution factors. On a table that a plate fills
+        its own column is chosen."""
+        if "dilution" not in form.fields:
+            return
+        from curvis.analysis.fit.analyses import dilution_columns
+
+        names = full_names(self.table)
+        by_id = dict(zip((c.id for c in self.table.columns), names, strict=True))
+        form.set_columns([(c.id, by_id[c.id]) for c in dilution_columns(self.table)])
+        if self.table.plate is not None:
+            form.choose_column("dilution", self.table.plate.links.get("dilution", ""))
 
     def params(self) -> Params | None:
         kind = self.analysis_type

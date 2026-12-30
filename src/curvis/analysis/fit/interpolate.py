@@ -302,3 +302,34 @@ class Interpolator:
         if w is Weighting.SD2:
             return u.sd**2 if u.sd > 0 else math.nan
         return 1.0
+
+
+@dataclass(frozen=True)
+class InSample:
+    """An interpolated X in the original sample: what the diluted sample in the well held,
+    times its dilution factor. NaN without a usable factor."""
+
+    x: float = math.nan
+    lower: float = math.nan
+    upper: float = math.nan
+    solutions: tuple[float, ...] = ()
+
+
+def usable_factor(factor: float) -> bool:
+    return math.isfinite(factor) and factor > 0
+
+
+def in_sample(r: Interpolated, factor: float, x_is_log: bool = False) -> InSample:
+    """``r`` in the original sample, for a sample that was diluted ``factor`` times. With X
+    typed as log10 of the concentration, log10 of the factor is added. The factor is taken
+    as exact, so the limits are multiplied by it too.
+
+    Validated against ``validation/r/scripts/plate.R``."""
+    if not usable_factor(factor):
+        return InSample(solutions=(math.nan,) * len(r.solutions))
+
+    def scaled(x: float) -> float:
+        return x + math.log10(factor) if x_is_log else x * factor
+
+    solutions = tuple(scaled(x) for x in r.solutions)
+    return InSample(scaled(r.x), scaled(r.lower), scaled(r.upper), solutions)

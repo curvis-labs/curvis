@@ -790,11 +790,10 @@ class DocumentTab(
             self.message.emit(str(exc))
             return False
         written = sum(any(x == x for x in s.x) for s in found)
-        self.message.emit(
-            "Interpolated X written to a new column."
-            if written == 1
-            else f"Interpolated X written to {written} new columns."
-        )
+        where = "a new column" if written == 1 else f"{written} new columns"
+        diluted = any(s.in_sample for s in found)
+        times = ", multiplied by the dilution factor" if diluted else ""
+        self.message.emit(f"Interpolated X written to {where}{times}.")
         return True
 
     def delete_graph(self, graph_id: str | None = None) -> bool:

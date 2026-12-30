@@ -216,8 +216,9 @@ def _places(ref: ValueRef, result: Result, key: Callable[[str], str]) -> list[_P
         if not columns:
             continue
         for r, labels in enumerate(section.rows):
-            if len(labels) == len(ref.row) and all(
-                _is(stored, label, key) for stored, label in zip(ref.row, labels, strict=True)
+            # A link made before the rows got one more label (the sample's name) has fewer.
+            if len(labels) >= len(ref.row) and all(
+                _is(stored, label, key) for stored, label in zip(ref.row, labels, strict=False)
             ):
                 places.extend((s, r, c) for c in columns)
     return places

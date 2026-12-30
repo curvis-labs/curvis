@@ -163,14 +163,17 @@ class ParamInfo:
     enabled_when: tuple[str, str | bool] | None = None
     """(other parameter, value): the field is enabled only while the other parameter has
     that value."""
-    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare", "number"] = ""
+    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare", "number", "column"] = (
+        ""
+    )
     """A text parameter edited with its own widget instead of a text field: "x_range"
     (two number fields, written "low to high"), "fixed" (a table of the model's
     parameters, written "name = value, …") or "equation" (a user-defined equation with
     its parameter settings, as JSON; see :mod:`curvis.analysis.fit.user`), "shared"
     (the *Share* column of the parameter table, written "name, name") or "compare" (the
     comparison of a curve fit: a parameter name, "all" or "") or "number" (a short field
-    for one number, empty when it is not known)."""
+    for one number, empty when it is not known) or "column" (a numeric column of the table,
+    by its id; "" for none)."""
     section: Literal["", "weighting", "interpolate", "diagnostics"] = ""
     """A collapsed section of its own (not advanced): "weighting" (a curve fit's
     weighting and points), "interpolate" (its unknowns) or "diagnostics" (its tests of the
@@ -190,7 +193,9 @@ def param(
     maximum: float | None = None,
     from_inputs: bool = False,
     enabled_when: tuple[str, str | bool] | None = None,
-    editor: Literal["", "x_range", "fixed", "equation", "shared", "compare", "number"] = "",
+    editor: Literal[
+        "", "x_range", "fixed", "equation", "shared", "compare", "number", "column"
+    ] = "",
     section: Literal["", "weighting", "interpolate", "diagnostics"] = "",
 ) -> Any:
     """A parameters dataclass field with its default and how the dialog shows it."""
@@ -365,6 +370,11 @@ class AnalysisInputs:
     (:attr:`AnalysisType.uses_constants`)."""
     x_excluded: tuple[int, ...] = ()
     """Rows whose X value is excluded: missing in :attr:`x`, but not empty in the table."""
+    row_names: tuple[str, ...] = ()
+    """The text of each row in the table's first Text column, for a curve fit that
+    interpolates; empty for a table without one."""
+    dilution: FloatArray | None = None
+    """The dilution factor of each row, for a curve fit that multiplies by it."""
 
 
 def series_choices(table: Table) -> list[InputChoice]:

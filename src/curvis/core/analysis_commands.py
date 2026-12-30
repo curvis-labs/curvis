@@ -86,6 +86,8 @@ class SetAnalysis(Command):
 
 
 INTERPOLATED_X = "Interpolated X"
+IN_SAMPLE = "Interpolated X in the sample"
+"""The name for values that are multiplied by the dilution factor."""
 
 
 def write_interpolated(
@@ -109,7 +111,9 @@ def write_interpolated(
     for s in written:
         values = np.full(table.n_rows, np.nan)
         values[list(s.rows)] = s.x
-        name = INTERPOLATED_X if len(series) == 1 else f"{INTERPOLATED_X} ({s.name})"
+        name = IN_SAMPLE if s.in_sample else INTERPOLATED_X
+        if len(series) > 1:
+            name += f" ({s.name})"
         name = unique_name(name, taken)
         taken.append(name)
         commands.append(AddColumn(table_id, Column.new(name, ColumnRole.X, values, unit=unit)))

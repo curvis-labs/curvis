@@ -11,6 +11,7 @@ from curvis.data.column import Column, included_values, resized, trimmed_exclusi
 from curvis.data.groups import CategoryGroup, ReplicateGroup
 from curvis.data.ids import new_id
 from curvis.data.layout import column_by_full_name, full_name, layout_error
+from curvis.data.plate import Plate
 from curvis.data.roles import ColumnRole
 
 DEFAULT_CATEGORY_FACTOR = "Category"
@@ -33,6 +34,8 @@ class Table:
     left_out: Mapping[str, frozenset[int]] = field(default_factory=dict, compare=False, repr=False)
     """In a copy made by :meth:`included`: the rows of each column (by id) whose value is
     missing because it is excluded."""
+    plate: Plate | None = None
+    """The plate that fills the first columns of the table, if it has one."""
 
     @classmethod
     def blank(cls, name: str = "Data 1") -> "Table":
@@ -40,6 +43,18 @@ class Table:
         columns = [Column.new("X", ColumnRole.X)]
         columns += [Column.new(n, ColumnRole.Y) for n in BLANK_Y_COLUMNS]
         return cls(name, columns)
+
+    @property
+    def plate_columns(self) -> list[Column]:
+        """The columns that the plate fills: always the first ones of the table."""
+        if self.plate is None:
+            return []
+        ids = set(self.plate.links.values())
+        return [c for c in self.columns if c.id in ids]
+
+    def from_plate(self, column_id: str) -> bool:
+        """True if the plate fills the column ``column_id``."""
+        return self.plate is not None and column_id in self.plate.links.values()
 
     @property
     def n_rows(self) -> int:
@@ -130,6 +145,7 @@ class Table:
             self.id,
             self.category_factor,
             left_out,
+            self.plate,
         )
 
     def check(self, *, check_names: bool = True) -> None:

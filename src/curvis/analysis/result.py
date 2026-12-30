@@ -283,6 +283,8 @@ class InterpolatedSeries:
     name: str
     rows: tuple[int, ...]
     x: tuple[float, ...]
+    in_sample: bool = False
+    """The X are those of the undiluted samples (multiplied by their dilution factors)."""
 
 
 @dataclass(frozen=True)

@@ -1892,6 +1892,100 @@ def interpolation(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     return {k: np.asarray(v, dtype=np.float64) for k, v in out.items()}
 
 
+def _read_unknowns(
+    inputs: Mapping[str, Any], x: Any, columns: Any, factors: Any
+) -> dict[str, npt.ArrayLike]:
+    """The unknowns of one series (rows without an X), in the well and in the sample."""
+    import numpy as np
+
+    from curvis.analysis.fit.interpolate import Interpolator, in_sample, unknown_rows
+    from curvis.analysis.fit.weighting import Weighting, fit_weighted
+
+    keys = ("unknown_row", "n", "y", "status", "x", "x_ci_lower", "x_ci_upper", "sample_x",
+            "sample_ci_lower", "sample_ci_upper", "n_solutions", "solutions",
+            "sample_solutions")  # fmt: skip
+    out: dict[str, list[float]] = {k: [] for k in keys}
+    unknowns = unknown_rows(x, columns) if len(x) else []
+    if unknowns:
+        x_is_log = bool(inputs["x_is_log"])
+        weighting = Weighting(inputs["weighting"])
+        part = {**inputs, "x": x, "y": [columns], "at": [], "fixed": {}, "x_min": -np.inf,
+                "x_max": np.inf}  # fmt: skip
+        fitter, tables, _model, _at, _extra = _weighted_setup(part)
+        view = fit_weighted(lambda w, s: fitter([], w, s), weighting, tables).fit.series[0]
+        read = Interpolator(
+            view if view.ok else None, tables[0], inputs["model"] == "4pl", x_is_log, weighting,
+            bool(inputs["means"]), bool(inputs["extrapolate"]),
+        )  # fmt: skip
+        for u in unknowns:
+            r = read(u)
+            s = in_sample(r, float(factors[u.row]), x_is_log)
+            row = (u.row, u.n, u.y, int(r.status), r.x, r.lower, r.upper, s.x, s.lower, s.upper,
+                   len(r.solutions))  # fmt: skip
+            for key, value in zip(keys, row, strict=False):
+                out[key].append(float(value))
+            out["solutions"] += r.solutions
+            out["sample_solutions"] += s.solutions
+    return {k: np.asarray(v, dtype=np.float64) for k, v in out.items()}
+
+
+@adapter("dilution")
+def dilution(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/plate.R: unknowns of a typed table with dilution factors."""
+    return _read_unknowns(inputs, inputs["x"], inputs["y"], inputs["dilution"])
+
+
+@adapter("plate")
+def plate(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/plate.R: the table of a plate, and its unknowns."""
+    import math
+
+    import numpy as np
+
+    from curvis.data.plate import Plate, Well, WellRole, filled
+
+    def cell(v: float) -> float | None:
+        return None if math.isnan(v) else float(v)
+
+    wells = tuple(
+        Well(WellRole(r), str(n), cell(c), cell(d))
+        for r, n, c, d in zip(inputs["role"], inputs["name"], inputs["concentration"],
+                              inputs["dilution"], strict=True)
+    )  # fmt: skip
+    made = Plate(
+        int(inputs["rows"]), int(inputs["columns"]), wells,
+        tuple(cell(v) for v in inputs["reading"]),
+        frozenset(i for i, out in enumerate(inputs["left_out"]) if out),
+        subtract_blank=bool(inputs["subtract_blank"]),
+    )  # fmt: skip
+    table = filled(made)
+    columns = {c.key: c for c in table.columns}
+    readings = [c for c in table.columns if c.group == "reading"]
+
+    def numbers(values: Any) -> Any:
+        return np.array([np.nan if v is None else float(v) for v in values], dtype=np.float64)
+
+    x, factors = numbers(columns["concentration"].values), numbers(columns["dilution"].values)
+    values = [numbers(c.values) for c in readings]
+    used = [
+        numbers([None if w is None else r not in c.excluded for r, w in enumerate(c.wells)])
+        for c in readings
+    ]
+    seen = [np.where(u == 1, v, np.nan) for u, v in zip(used, values, strict=True)]
+    n = table.n_rows
+    return {
+        "blank_mean": [made.blank.mean],
+        "blank_n": [made.blank.n],
+        "table_rows": [n],
+        "table_well": np.concatenate([numbers(c.wells) for c in readings]) if n else [],
+        "table_x": x,
+        "table_dilution": factors,
+        "table_value": np.concatenate(values) if n else [],
+        "table_used": np.concatenate(used) if n else [],
+        **_read_unknowns(inputs, x, seen, factors),
+    }
+
+
 @adapter("profile_likelihood")
 def profile_likelihood(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/profile_likelihood.R: the profile-likelihood intervals of every

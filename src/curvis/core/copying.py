@@ -32,6 +32,7 @@ _ID_KEYS = frozenset(
         "analysis_id",
         "inputs",
         "control",
+        "dilution",
         "a_columns",
         "b_columns",
         "row_names",

@@ -34,6 +34,7 @@ from curvis.analysis.base import (
     register,
     rows_match_x,
     series_choices,
+    x_column_id,
 )
 from curvis.analysis.fit.sketch import (
     FloatArray,
@@ -44,7 +45,7 @@ from curvis.analysis.fit.sketch import (
     half_time,
 )
 from curvis.analysis.result import Cell, FittedCurve, Kind, Result, ResultColumn, ResultTable
-from curvis.data import Table
+from curvis.data import Column, ColumnRole, Table
 
 if TYPE_CHECKING:
     from curvis.analysis.fit.dose_response import DoseResponseFit
@@ -129,6 +130,15 @@ class FitParams(Params):
         section="interpolate",
         enabled_when=("interpolate", True),
     )
+    dilution: str = param(
+        "",
+        "Multiply by dilu&tion",
+        editor="column",
+        section="interpolate",
+        enabled_when=("interpolate", True),
+    )
+    """The id of the column with the dilution factor of each unknown ("": none), since
+    format 42 (step 11.4)."""
     runs_test: bool = param(False, "R&uns test", section="diagnostics")
     replicates_test: bool = param(False, "Re&plicates test (lack of fit)", section="diagnostics")
     residual_normality: bool = param(False, "Normalit&y of residuals", section="diagnostics")
@@ -223,6 +233,23 @@ def polynomial_sketch(degree: int) -> Sketch:
     return Sketch(values, (0.0, 10.0))
 
 
+def dilution_columns(table: Table) -> list[Column]:
+    """The columns that can hold dilution factors: the numeric ones, without the X that the
+    fit uses."""
+    x = x_column_id(table)
+    return [c for c in table.columns if c.role is not ColumnRole.TEXT and c.id != x]
+
+
+def _interpolation_columns(table: Table, params: Params) -> tuple[Column | None, Column | None]:
+    """What a fit reads to report its unknowns: the names of the rows (the first Text column)
+    and the dilution factors. None for one it does not use, or that the table has not."""
+    if not getattr(params, "interpolate", False):
+        return None, None
+    names = next((c for c in table.columns if c.role is ColumnRole.TEXT), None)
+    wanted = getattr(params, "dilution", "")
+    return names, next((c for c in dilution_columns(table) if c.id == wanted), None)
+
+
 class CurveFit(AnalysisType):
     """Base class of the curve fits: each ticked series against the X column."""
 
@@ -266,6 +293,7 @@ class CurveFit(AnalysisType):
             error = _error_column(table, choice.column_ids)
             if error is not None:
                 reads.append(error)
+        reads += [c.id for c in _interpolation_columns(table, analysis.params) if c is not None]
         return list(dict.fromkeys(reads))
 
     def gather(self, table: Table, analysis: Analysis) -> AnalysisInputs:
@@ -279,7 +307,20 @@ class CurveFit(AnalysisType):
                 None if error is None else np.array(table.column(error).values, dtype=np.float64)
             )
             series.append(replace(s, error=values))
-        return replace(data, series=tuple(series))
+        names, factors = _interpolation_columns(table, analysis.params)
+        params = analysis.params
+        assert isinstance(params, FitParams)
+        dilution = None
+        if factors is not None:
+            dilution = np.array(factors.values, dtype=np.float64)
+        elif params.interpolate and params.dilution:  # the column is gone: no factors
+            dilution = np.full(table.n_rows, np.nan)
+        return replace(
+            data,
+            series=tuple(series),
+            row_names=() if names is None else tuple(str(v or "") for v in names.values),
+            dilution=dilution,
+        )
 
     def shareable(self, params: Params) -> list[tuple[str, str]]:
         """The parameters that can be shared or compared, as (name, display name), in
