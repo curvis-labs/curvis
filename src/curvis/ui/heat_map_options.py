@@ -67,10 +67,6 @@ class CellOptions(QObject):
         super().__init__(parent)
         self._form = form
         self.row_names = QComboBox()
-        self.row_names.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.row_names.setMinimumContentsLength(10)
         self.row_names.setToolTip("The column that names the rows: a Text column, or X")
         self.columns = QComboBox()
         self.columns.addItem("Mean of each group", False)
@@ -83,8 +79,12 @@ class CellOptions(QObject):
             "z-score: how many standard deviations a value is above or below the mean of its "
             "row or column"
         )
-        for combo in (self.columns, self.scaling):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        # They take the width there is, so that they do not set that of the window.
+        for combo in (self.row_names, self.columns, self.scaling):
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            combo.setMinimumContentsLength(10)
         self.show_values = QCheckBox(values)
         self.show_values.setToolTip("Write the value of each cell in it")
         form.addRow(buddy_label(row_names, self.row_names), self.row_names)
