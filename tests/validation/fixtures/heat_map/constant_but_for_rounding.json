@@ -9,7 +9,8 @@
     "platform": "x86_64-conda-linux-gnu",
     "packages": {
       "base": "4.6.1",
-      "jsonlite": "2.0.0"
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
     }
   },
   "inputs": {

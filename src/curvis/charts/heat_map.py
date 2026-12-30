@@ -196,6 +196,38 @@ def cell_values(columns: Sequence[Sequence[FloatArray]]) -> FloatArray:
     return np.column_stack([c[0] if len(c) == 1 else row_stats(c).mean for c in columns])
 
 
+def replicate_sizes(columns: Sequence[Sequence[FloatArray]]) -> FloatArray:
+    """The largest replicate behind each cell, as an absolute value (NaN: there is none)."""
+    if not columns:
+        return np.empty((0, 0))
+    return np.column_stack([np.fmax.reduce([np.abs(v) for v in c]) for c in columns])
+
+
+def z_scores(cells: FloatArray, sizes: FloatArray, *, by_row: bool) -> FloatArray:
+    """Each cell minus the mean of its row (or column), divided by its SD with n - 1.
+
+    A row or column has none (NaN) with fewer than 2 values, with an infinite value, or when
+    its values are equal but for rounding: the SD is then at most 10 epsilon times the largest
+    replicate behind them (``sizes``). Means are rounded in proportion to their replicates,
+    which are much larger than the means when positive and negative ones cancel out.
+    """
+    axis = 1 if by_row else 0
+    known = ~np.isnan(cells)
+    infinite = np.any(np.isinf(cells), axis=axis, keepdims=True)
+    values = np.where(known & ~infinite, cells, 0.0)
+    n = np.count_nonzero(known, axis=axis, keepdims=True)
+    largest = np.max(np.where(known, sizes, 0.0), axis=axis, keepdims=True, initial=0.0)
+    mean = np.sum(values, axis=axis, keepdims=True) / np.maximum(n, 1)
+    away = np.where(known, values - mean, 0.0)
+    # The mean is rounded too; what that leaves is taken off again.
+    away -= np.where(known, np.sum(away, axis=axis, keepdims=True) / np.maximum(n, 1), 0.0)
+    sd = np.sqrt(np.sum(away * away, axis=axis, keepdims=True) / np.maximum(n - 1, 1))
+    none = (n < 2) | infinite | (sd <= 10 * np.finfo(np.float64).eps * largest)
+    scores: FloatArray = np.full(cells.shape, np.nan)
+    np.divide(away, sd, out=scores, where=known & ~none)
+    return scores
+
+
 def compute_heat(inputs: HeatInputs, scaling: Scaling) -> tuple[HeatData, list[str]]:
     """The cells of a table to colour, and what to say about them."""
     cells = cell_values(inputs.columns)
@@ -207,7 +239,7 @@ def compute_heat(inputs: HeatInputs, scaling: Scaling) -> tuple[HeatData, list[s
     notes: list[str] = []
     values = cells
     if scaling is not Scaling.NONE and cells.size:
-        values = z_scores(cells, by_row=scaling is Scaling.ROW)
+        values = z_scores(cells, replicate_sizes(inputs.columns), by_row=scaling is Scaling.ROW)
         lost = (state == Cell.VALUE) & np.isnan(values)
         state[lost] = Cell.NO_SCORE
         n = int(np.count_nonzero(lost.any(axis=1 if scaling is Scaling.ROW else 0)))
@@ -272,7 +304,3 @@ def color_range(spec: ChartSpec, data: HeatData | None) -> tuple[float, float]:
         else:
             low = high - (abs(high) * 0.1 or 1.0)
     return low, high
-
-
-def z_scores(cells: FloatArray, *, by_row: bool) -> FloatArray:
-    raise NotImplementedError("waits for the review of validation/r/scripts/heat_map.R")

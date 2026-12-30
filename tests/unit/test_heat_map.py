@@ -49,7 +49,7 @@ from curvis.charts.style import (
     style_to_json,
 )
 from curvis.charts.tooltips import describe_heat_cell
-from curvis.data import Column, ColumnRole, Table
+from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 from tests.unit.charts_tables import replicate_table
 from tests.unit.heat_map_cases import (
     GRAPHS,
@@ -139,6 +139,46 @@ def test_hidden_and_missing_series() -> None:
     assert found is not None and found.columns[0] == "Sample 2"
     gone = replace(spec, series=(replace(first, source="gone"), *rest))
     assert drawn(table, gone)[1].notes == ("1 series is no longer in the table.",)
+
+
+# --- z-scores (against R: tests/validation/fixtures/heat_map) --------------------------------
+
+
+def test_z_scores_keep_the_values_for_the_tooltip() -> None:
+    found = heat(expression_table(), scaling=Scaling.ROW)
+    np.testing.assert_allclose(np.nanmean(found.values, axis=1), 0, atol=1e-12)
+    np.testing.assert_allclose(np.nanstd(found.values, axis=1, ddof=1), 1)
+    assert found.state[3, 2] == Cell.EMPTY and found.state[1, 4] == Cell.EXCLUDED
+    tip = describe_heat_cell(found, 0, 1)
+    assert "z-score" in tip and f"{found.cells[0, 1]:g}" in tip
+
+
+def test_rows_without_z_scores_are_empty_and_counted() -> None:
+    inf = math.inf
+    columns = ([4.0, 1.0, 1.0, 0.1], [4.0, inf, math.nan, 0.5], [4.0, 3.0, math.nan, 0.9])
+    table = Table("T", [Column.new(f"C{i}", ColumnRole.Y, c) for i, c in enumerate(columns)])
+    spec = look(default_spec(table, ChartFamily.HEAT_MAP), scaling=Scaling.ROW)
+    data = drawn(table, spec)[1]
+    assert data.heat is not None
+    n, e = Cell.NO_SCORE, Cell.EMPTY
+    assert data.heat.state.tolist() == [[n, n, n], [n, n, n], [n, e, e], [0, 0, 0]]
+    assert any(note.startswith("3 rows have no z-scores") for note in data.notes)
+    np.testing.assert_allclose(data.heat.values[3], [-1, 0, 1], atol=1e-12)
+    assert "z-score" in describe_heat_cell(data.heat, 0, 0)
+
+
+def test_replicates_that_cancel_out_give_no_z_scores() -> None:
+    """Means that are 0 but for rounding are equal, however small their rounding is."""
+    groups = [ReplicateGroup(n, id=n) for n in "ab"]
+    cells = {"a": (1.1, -0.4, -0.7), "b": (0.5, -0.2, -0.3)}
+    columns = [
+        Column.new(f"{g}{i}", ColumnRole.Y, [v, v + 1000 * (g == "a")], group_id=g)
+        for g, values in cells.items()
+        for i, v in enumerate(values)
+    ]
+    found = heat(Table("T", columns, groups), scaling=Scaling.ROW)
+    assert found.cells[0, 0] != found.cells[0, 1]
+    assert np.all(found.state[0] == Cell.NO_SCORE) and np.all(found.state[1] == Cell.VALUE)
 
 
 # --- correlation matrices ------------------------------------------------------------------

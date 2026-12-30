@@ -9,9 +9,9 @@ import numpy as np
 
 from curvis.analysis.base import Analysis, get
 from curvis.analysis.result import Result
-from curvis.charts.builder import correlation_spec, default_spec
+from curvis.charts.builder import correlation_spec, default_spec, with_scaling
 from curvis.charts.data import ChartData, compute, gather
-from curvis.charts.spec import ChartFamily, ChartSpec, HeatMapSpec, NumberFormat
+from curvis.charts.spec import ChartFamily, ChartSpec, HeatMapSpec, NumberFormat, Scaling
 from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 
 NAN = float("nan")
@@ -114,8 +114,19 @@ GRAPHS: dict[str, Callable[[], tuple[ChartSpec, ChartData]]] = {
     "titles": _titles,
     "matrix": _matrix,
     "matrix-values": lambda: _matrix(show_values=True),
+    "z-scores-row": lambda: _z_scores(Scaling.ROW),
+    "z-scores-column": lambda: _z_scores(Scaling.COLUMN),
     "small-cells": lambda: _many(60, 40),
 }
+
+
+def _z_scores(scaling: Scaling) -> tuple[ChartSpec, ChartData]:
+    table = expression_table()
+    columns = [c for c in table.columns if c.id != "s6"]
+    columns.append(Column.new("One value", ColumnRole.Y, [2.0] + [NAN] * 7, id="s6"))
+    table = Table("Expression", columns, id="t")
+    spec = with_scaling(default_spec(table, ChartFamily.HEAT_MAP), scaling, table)
+    return drawn(table, look(spec, show_values=True))
 
 
 def _hidden(found: tuple[ChartSpec, ChartData]) -> tuple[ChartSpec, ChartData]:

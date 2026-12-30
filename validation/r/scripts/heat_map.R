@@ -13,9 +13,14 @@
 # - column_z: the same per column, as scale().
 # - A row or column has no z-scores (NaN) when it has fewer than 2 values, when one of them
 #   is infinite, or when they are all equal. Means that differ only by rounding, such as
-#   those of 0.1, 0.2, 0.3 and of 0.2, 0.2, 0.2, count as equal: the SD is then at most
-#   10 * .Machine$double.eps times the largest value, the limit that t.test() uses for
-#   "essentially constant" data. scale() alone would blow that rounding up to z-scores of 1.
+#   those of 0.6, 0, 0 and of 0.2, 0.2, 0.2, count as equal: the SD is then at most
+#   10 * .Machine$double.eps times the largest replicate (as an absolute value) behind them,
+#   a limit like the one that t.test() uses for "essentially constant" data. It is the
+#   largest replicate and not the largest mean, because a mean is rounded in proportion to
+#   its replicates, which are much larger when positive and negative ones cancel out.
+#   scale() alone would blow that rounding up to z-scores of about 1.
+# - A cell whose replicates include both Inf and -Inf has no mean, so it counts as empty and
+#   the rest of its row and column still have z-scores.
 #
 # The z-scores are of the cells, so with replicates they are z-scores of the group means:
 # the SD is that between the means, not between the replicates.
@@ -28,25 +33,30 @@ heat_map_fixture <- function(case, description, groups) {
     if (length(g) == 1L) stopifnot(near(g[[1]], means, 0))  # one column is taken as it is
     means
   }))
+  # The largest replicate behind each cell.
+  sizes <- do.call(cbind, lapply(groups, function(g) {
+    do.call(pmax, c(lapply(g, abs), na.rm = TRUE))
+  }))
 
   # Along the columns of m. scale() leaves out missing values and divides by the SD with
   # n - 1.
-  z_scores <- function(m) {
+  z_scores <- function(m, size) {
     z <- matrix(as.vector(scale(m)), nrow(m), ncol(m))
     z[is.na(z)] <- NaN
     for (j in seq_len(ncol(m))) {
       v <- m[!is.na(m[, j]), j]
+      largest <- max(0, size[!is.na(m[, j]), j])
       if (length(v) < 2L || any(is.infinite(v)) ||
-            sd(v) <= 10 * .Machine$double.eps * max(abs(v))) {
+            sd(v) <= 10 * .Machine$double.eps * largest) {
         z[, j] <- NaN
         next
       }
-      rounding <- 1 + max(abs(v)) / sd(v)  # a mean is rounded in proportion to the values
+      rounding <- 1 + largest / sd(v)  # a mean is rounded in proportion to its replicates
       stopifnot(
         # The definition, and what z-scores are: mean 0 and SD 1.
         near((m[, j] - mean(v)) / sd(v), z[, j], 1e-14, scale = rounding),
         near(0, mean(z[, j], na.rm = TRUE), 1e-14, scale = rounding),
-        near(1, sd(z[, j], na.rm = TRUE), 1e-12)
+        near(1, sd(z[, j], na.rm = TRUE), 1e-12, scale = rounding)
       )
     }
     z
@@ -57,9 +67,13 @@ heat_map_fixture <- function(case, description, groups) {
     case = case,
     description = description,
     inputs = list(groups = groups),
-    expected = list(mean = cells, row_z = t(z_scores(t(cells))), column_z = z_scores(cells)),
+    expected = list(
+      mean = cells,
+      row_z = t(z_scores(t(cells), t(sizes))),
+      column_z = z_scores(cells, sizes)
+    ),
     kinds = c(mean = "statistic", row_z = "statistic", column_z = "statistic"),
-    packages = "base"
+    packages = c("base", "stats")
   )
 }
 
@@ -83,7 +97,7 @@ heat_map_fixture(
   )
 )
 heat_map_fixture(
-  "n_two", "n = 2: two rows by two columns, so every z-score is ±1/sqrt(2).",
+  "n_two", "n = 2: two rows by two columns, so every z-score is +-1/sqrt(2).",
   list(list(c(1, 4)), list(c(2.5, 3)))
 )
 heat_map_fixture(
@@ -111,6 +125,17 @@ heat_map_fixture(
     list(c(0.1, 1), c(0.2, 2), c(0.3, 4)),
     list(c(0.2, 3), c(0.2, 5), c(0.2, 4)),
     list(c(0.6, 2), c(0, 2), c(0, 3))
+  )
+)
+heat_map_fixture(
+  "zero_but_for_rounding",
+  "Group means that are 0 or differ from it by rounding: no z-scores in that row.",
+  list(
+    # The mean of the first row is 2^-53 / 3 with and without extended precision, so that it
+    # can be compared. That of 0.1, 0.2, -0.3 depends on it.
+    list(c(1.1, 1), c(-0.4, 2), c(-0.7, 4)),
+    list(c(0.5, 3), c(-0.2, 5), c(-0.3, 4)),
+    list(c(0, 2), c(0, 2), c(0, 3))
   )
 )
 heat_map_fixture(

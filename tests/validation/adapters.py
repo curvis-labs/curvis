@@ -1059,6 +1059,45 @@ def stacked_bar(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     }
 
 
+@adapter("heat_map")
+def heat_map(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
+    """validation/r/scripts/heat_map.R: the cells of a heat map and their z-scores per row and
+    per column, through the graph's own plot data (curvis.charts.data.compute)."""
+    from dataclasses import replace
+
+    import numpy as np
+
+    from curvis.charts.builder import default_spec
+    from curvis.charts.data import compute, gather
+    from curvis.charts.spec import ChartFamily, Scaling
+    from curvis.data import Column, ColumnRole, ReplicateGroup, Table
+
+    groups = [ReplicateGroup(f"G{i + 1}") for i in range(len(inputs["groups"]))]
+    columns = [
+        Column.new(f"{group.name} {k + 1}", ColumnRole.Y, values, group_id=group.id)
+        for group, replicates in zip(groups, inputs["groups"], strict=True)
+        for k, values in enumerate(replicates)
+    ]
+    # Empty rows at the end are no rows of a heat map: a name keeps them.
+    names = [f"Row {i + 1}" for i in range(len(columns[0].values))]
+    table = Table("T", [Column.new("Name", ColumnRole.TEXT, names), *columns], groups)
+    spec = default_spec(table, ChartFamily.HEAT_MAP)
+    # A new heat map leaves out empty series; here every group is a column.
+    spec = replace(spec, series=tuple(replace(spec.series[0], source=g.id) for g in groups))
+
+    def values(scaling: Scaling) -> npt.NDArray[np.float64]:
+        scaled = replace(spec, heat_map=replace(spec.heat_map, scaling=scaling))
+        heat = compute(gather(table, scaled, {})).heat
+        assert heat is not None
+        return heat.values.T  # the fixture has a list for each column
+
+    return {
+        "mean": values(Scaling.NONE),
+        "row_z": values(Scaling.ROW),
+        "column_z": values(Scaling.COLUMN),
+    }
+
+
 @adapter("relative_histogram")
 def relative_histogram(inputs: Mapping[str, Any]) -> Mapping[str, npt.ArrayLike]:
     """validation/r/scripts/graph_shares.R: what a histogram draws, through the plot data."""

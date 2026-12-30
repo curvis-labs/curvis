@@ -36,6 +36,7 @@ from curvis.charts.spec import (
     ChartVariant,
     FitOverlay,
     LegendLabel,
+    Scaling,
 )
 from curvis.compute import Scheduler
 from curvis.compute.analysis_engine import AnalysisEngine
@@ -268,7 +269,7 @@ def every_graph() -> Document:
     )
     doc.analyses.append(correlated)
     heat_map = default_spec(genes, ChartFamily.HEAT_MAP)
-    by_gene = replace(heat_map.heat_map, row_names="gene")
+    by_gene = replace(heat_map.heat_map, row_names="gene", scaling=Scaling.ROW)
     doc.graphs += [replace(heat_map, heat_map=by_gene), correlation_spec(genes, correlated)]
     doc.graphs = [replace(g, id=new_id()) for g in doc.graphs]
     return doc
