@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Curvis plate layouts</title><style>
 :root,:root[data-theme="light"]{--window:#f4f6f8;--text:#1d3557;--base:#fff;--altbase:#e0f2f1;--secondary:#667085;--link:#007a7a;--hl:#007a7a;--hlt:#fff;--button:#e9edf2;--border:#c3cad4;--ctl:#77869a;--grid:#cdd3da;--disabled:#9aa3b0;--error:#b3261e;--tipb:#1d3557;--canvas:#d5dbe3;--note:#1d3557;--mark:#c2410c;--hover:rgba(29,53,87,.14);--press:rgba(29,53,87,.25);
---std:#bfe3e0;--smp:#dbe6f6;--ctlr:#e7dbf3;--blk:#dfe2e7;--seltab:#bfdede;--estd:transparent;--ectl:transparent;--eblk:transparent;--ramp:#f7fbff,#c6dbef,#6aaed6,#2070b4,#08306b}
+--std:#bfe3e0;--smp:#dbe6f6;--ctlr:#fae0b8;--blk:#dfe2e7;--seltab:#bfdede;--wt:var(--text);--bt:var(--text);--ramp:#f7fbff,#c6dbef,#6aaed6,#2070b4,#08306b}
 :root[data-theme="dark"]{--window:#152840;--text:#f4f6f8;--base:#0f1f33;--altbase:#1c3a4a;--secondary:#9aa8bc;--link:#00a6a6;--hl:#00a6a6;--hlt:#0f1f33;--button:#1d3557;--border:#2e4a70;--ctl:#98a0a9;--grid:#3e4c5d;--disabled:#5e7491;--error:#ff8080;--tipb:#1d3557;--canvas:#08111d;--note:#c8d2de;--mark:#ff922b;--hover:rgba(244,246,248,.14);--press:rgba(244,246,248,.25);
---std:#113540;--smp:#16293f;--ctlr:#292b47;--blk:#212c3b;--seltab:#0b4150;--estd:#2bb5ae;--ectl:#a592dc;--eblk:#8593a8;--ramp:#14273d,#16384f,#17505f,#1a6a72,#22868a,#38a39f,#62beb4,#97d8cb,#d3f1e8}
+--std:#0a7d74;--smp:#2b4f8c;--ctlr:#9c5a10;--blk:#c3cad4;--wt:#fff;--bt:#10233d;--seltab:#0b4150;--ramp:#14273d,#16384f,#17505f,#1a6a72,#22868a,#38a39f,#62beb4,#97d8cb,#d3f1e8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--canvas);color:var(--note);font:13px/1.4 Inter,system-ui,"Segoe UI","Helvetica Neue",Arial,sans-serif}
 header.page{padding:20px 24px 4px 32px;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
@@ -42,7 +42,17 @@ svg .a{stroke:var(--link)}.tb:disabled svg .a{stroke:var(--disabled)}
 .pl td .v{display:block;text-align:right;font-variant-numeric:tabular-nums}
 .pl td .n{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl td .r{position:absolute;left:4px;top:2px;font-size:10px;font-weight:700;opacity:.85}
-:is(td,i).std{--e:var(--estd)}:is(td,i).ctlr{--e:var(--ectl)}:is(td,i).blk{--e:var(--eblk)}td:is(.std,.ctlr,.blk){background-image:linear-gradient(90deg,var(--e) 3px,transparent 3px)!important}[data-theme=dark] .pl td:not([style*=background]) .r,[data-theme=dark] .legend i{color:var(--e);opacity:1}[data-theme=dark] .pl td:is(.std,.ctlr,.blk) .r{left:7px}[data-theme=dark] .pl:not(.s384) td:is(.std,.ctlr,.blk){padding-left:7px}.pl.s384 td{background-image:none!important}[data-theme=dark] .legend i{border-left:3px solid var(--e,var(--grid))}
+[data-theme=dark][data-tone="2"]{--smp:#1d3557}
+[data-theme=dark][data-tone="3"]{--std:#8fdcd2;--smp:#b4cbf3;--ctlr:#f5c98f;--blk:#8f9aab;--wt:#10233d}
+:is(td,i):is(.std,.smp,.ctlr,.blk){color:var(--wt)}
+:is(td,i).blk{color:var(--bt)}
+[data-theme=dark][data-tone="2"] :is(td,i).smp{color:var(--text)}
+[data-theme=dark] .pl td.sel{box-shadow:inset 0 0 0 100px color-mix(in srgb,#fff 24%,transparent)}
+[data-theme=dark][data-tone="3"] .pl td.sel{box-shadow:inset 0 0 0 100px color-mix(in srgb,#0f1f33 26%,transparent)}
+[data-theme=dark] .pl td.cur{outline:3px solid #fff;outline-offset:-3px}
+[data-theme=dark][data-tone="3"] .pl td.cur{outline-color:#0f1f33}
+.pl td.rep{outline-color:currentColor}
+[data-theme=dark] .pl td.bad .n{color:#ffd0d0}[data-theme=dark] .pl td.bad:not(.std,.smp,.ctlr,.blk) .n{color:var(--error)}[data-theme=dark][data-tone="3"] .pl td.bad:is(.std,.smp,.ctlr,.blk) .n{color:#a01616}
 .std{background:var(--std)}.smp{background:var(--smp)}.ctlr{background:var(--ctlr)}.blk{background:var(--blk)}
 .pl td.out .v{text-decoration:line-through;font-style:italic}
 .pl td.out::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - .7px),currentColor calc(50% - .7px),currentColor calc(50% + .7px),transparent calc(50% + .7px));opacity:.55;pointer-events:none}
@@ -80,7 +90,7 @@ u{text-underline-offset:2px}
 .grap{background:#fff;display:block;margin:10px auto}
 </style></head><body>
 <header class="page"><h1>Plate layouts</h1><p>Step 11.4, mockup for review. The first window works: select wells, type readings, change roles, open the dialogs, and undo. The curve is fixed here, so the concentrations in the results are examples and their intervals are drawn roughly.</p>
-<div class="seg" role="group" aria-label="Theme"><button data-set="light">Light</button><button data-set="dark">Dark</button></div></header>
+<div class="seg" role="group" aria-label="Theme"><button data-set="light">Light</button><button data-set="dark">Dark</button></div><div class="seg" id="tone" role="group" aria-label="Dark colors"><button data-tone-set="1">1 Strong</button><button data-tone-set="2">2 Strong, plain samples</button><button data-tone-set="3">3 Pastel</button></div></header>
 <section id="s1"><h2>1. An ELISA plate in a project</h2><p>The plate and the table it fills share one tab. Select wells with the mouse or Shift+arrows and set them all at once under the plate. The dashed outline marks the replicates of the current well.</p><div class="win main" id="w1"></div></section>
 <section id="s2"><h2>2. Filling many wells at once</h2><p>Both work on the selected wells, and the preview shows what each well gets. Try the fields.</p><div class="row"><div id="d1"></div><div id="d2"></div></div></section>
 <section id="s3"><h2>3. Readings as colors, and wells with a problem</h2><p>“Readings” colors the wells by value, which makes edge effects easy to see. A well that is not complete stays out of the table and says why.</p><div class="win" id="p1" style="width:826px;margin-bottom:24px"></div><div class="win" id="p2" style="width:826px"></div></section>
@@ -236,5 +246,5 @@ by('d3').append(newDlg());by('d4').append(saveDlg());by('d5').append(unitDlg(P()
 const APP2=new App(by('w2'),P({view:'table',side:'graph'}));
 /* tooltips + theme */
 let tip;document.addEventListener('mousemove',e=>{const d=e.target.closest?.('.pl td');tip?.remove();tip=null;if(!d)return;const a=d.closest('.win');const p=a._p||(a.id==='w1'?APP1.p:APP2.p);if(!p||e.buttons)return;tip=document.createElement('div');tip.className='tip';tip.textContent=desc(p,+d.dataset.r,+d.dataset.c);document.body.append(tip);tip.style.left=Math.min(innerWidth-220,e.clientX+14)+'px';tip.style.top=e.clientY+16+'px'});
-document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>theme(b.dataset.set));function theme(t){document.documentElement.dataset.theme=t;document.querySelectorAll('[data-set]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===t));APP1.draw();APP2.draw();stills();d384()}theme(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>theme(b.dataset.set));const tone=n=>{document.documentElement.dataset.tone=n;document.querySelectorAll('[data-tone-set]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.toneSet===n))};document.querySelectorAll('[data-tone-set]').forEach(b=>b.onclick=()=>{tone(b.dataset.toneSet);theme('dark')});tone('1');function theme(t){document.documentElement.dataset.theme=t;document.querySelectorAll('[data-set]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===t));APP1.draw();APP2.draw();stills();d384()}theme(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 </script></body></html>
