@@ -3,7 +3,9 @@ dialogs and saved plate layouts (step 11.4)."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -13,7 +15,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from pytestqt.qtbot import QtBot
 
-from curvis.core import AddTable, plate_table
+from curvis.analysis.base import Analysis
+from curvis.analysis.fit.analyses import Hill4Params
+from curvis.charts.builder import default_spec
+from curvis.charts.spec import ChartFamily
+from curvis.core import AddTable, SetPlate, add_analysis, add_graph, plate_table
+from curvis.data import Column, ColumnRole, ReplicateGroup, Table
 from curvis.data.plate import DEFAULT_UNIT, Plate, Well, WellRole
 from curvis.data.plate_fill import Block, SeriesOf, dilution_series, number_samples
 from curvis.ui.command_palette import CommandPalette
@@ -616,3 +623,181 @@ def test_manage_plate_layouts(window: MainWindow, qtbot: QtBot) -> None:
     dialog.delete_button.click()
     assert gone == ["Six"] and dialog.list.count() == 0
     assert not dialog.delete_button.isEnabled()
+
+
+# --- fits and graphs ------------------------------------------------------------------------
+
+
+def typed_table(plate: Plate) -> Table:
+    """The same data as a user would type them: blanks taken off by hand, one row per
+    standard and sample, the readings side by side."""
+    blanks = [
+        r
+        for i, (w, r) in enumerate(zip(plate.wells, plate.readings, strict=True))
+        if w.role is WellRole.BLANK and r is not None and i not in plate.left_out
+    ]
+    blank = sum(blanks) / len(blanks) if plate.subtract_blank else 0.0
+    rows: dict[tuple[Any, ...], list[float]] = {}
+    for role in (WellRole.STANDARD, WellRole.SAMPLE):
+        for i, well in enumerate(plate.wells):
+            if well.role is role:
+                reading = plate.readings[i]
+                assert reading is not None
+                key = (role, well.name, well.concentration, well.dilution)
+                rows.setdefault(key, []).append(
+                    math.nan if i in plate.left_out else reading - blank
+                )
+    a, b = (Column.new(f"R{k + 1}", ColumnRole.Y, [r[k] for r in rows.values()]) for k in (0, 1))
+    standard = [k[0] is WellRole.STANDARD for k in rows]
+    table = Table(
+        "Typed",
+        [
+            Column.new("Name", ColumnRole.TEXT, [k[1] for k in rows]),
+            Column.new(
+                "Conc",
+                ColumnRole.X,
+                [k[2] if s else math.nan for k, s in zip(rows, standard, strict=True)],
+            ),
+            Column.new(
+                "Factor",
+                ColumnRole.X,
+                [math.nan if s else k[3] for k, s in zip(rows, standard, strict=True)],
+                id="factor",
+            ),
+            a,
+            b,
+        ],
+        id="typed",
+    )
+    table.replicate_groups.append(ReplicateGroup("Reading", id="typed_reading"))
+    a.group_id = b.group_id = "typed_reading"
+    return table
+
+
+def fit_of(tab: DocumentTab, table: Table, series: str, dilution: str) -> str:
+    params = Hill4Params(interpolate=True, dilution=dilution)
+    analysis = Analysis("hill_4pl", table.id, (series,), params, id=f"fit of {table.name}")
+    tab.document.execute(add_analysis(tab.document, analysis))
+    return analysis.id
+
+
+def unknowns(tab: DocumentTab, analysis_id: str) -> list[list[Any]]:
+    """The rows of *Interpolated unknowns*, without the names of the series and the sample."""
+    engine = tab.analysis_engine
+    assert engine is not None
+    result = engine.results[analysis_id]
+    table = next(t for t in result.tables if t.title == "Interpolated unknowns")
+    return [[getattr(v, "value", v) for v in row] for row in table.rows]
+
+
+def numbers(rows: list[list[Any]]) -> list[list[float]]:
+    return [[v for v in row if isinstance(v, int | float)] for row in rows]
+
+
+@pytest.fixture
+def fitted(window: MainWindow, qtbot: QtBot) -> tuple[DocumentTab, Callable[[], None]]:
+    tab = add_plate(window, replace(elisa(), subtract_blank=True))
+
+    def settle() -> None:
+        qtbot.waitUntil(lambda: not tab.is_computing, timeout=20_000)
+        window.scheduler.wait_idle()
+        qtbot.waitUntil(lambda: not tab.is_computing, timeout=20_000)
+
+    return tab, settle
+
+
+def test_a_plate_gives_the_same_as_the_data_typed(
+    fitted: tuple[DocumentTab, Callable[[], None]],
+) -> None:
+    """From readings pasted on a plate layout to concentrations in the samples."""
+    tab, settle = fitted
+    pane = pane_of(tab)
+    # Paste the readings, as they come from the reader.
+    plate = pane.plate
+    grid = "\n".join(
+        "\t".join(
+            "" if (v := plate.readings[plate.index(r, c)]) is None else repr(v) for c in range(4)
+        )
+        for r in range(8)
+    )
+    tab.document.execute(SetPlate(tab.current_table_id or "", plate.without_readings(), "Clear"))
+    pane.view.select((0, 0))
+    assert tab.paste_readings(grid) is not False
+    assert pane.plate.readings == plate.readings
+
+    table = tab.current_table
+    assert table is not None and table.plate is not None
+    links = table.plate.links
+    typed = typed_table(plate)
+    tab.document.execute(AddTable(typed))
+    first = fit_of(tab, table, links["group:reading"], links["dilution"])
+    second = fit_of(tab, typed, "typed_reading", "factor")
+    settle()
+    one, two = numbers(unknowns(tab, first)), numbers(unknowns(tab, second))
+    assert len(one) == 8 and all(len(r) >= 6 for r in one)
+    for r, s in zip(one, two, strict=True):
+        assert r == pytest.approx(s, rel=1e-9, nan_ok=True)
+
+
+def test_changes_on_the_plate_reach_the_fit_and_the_graph(
+    window: MainWindow, fitted: tuple[DocumentTab, Callable[[], None]]
+) -> None:
+    tab, settle = fitted
+    pane = pane_of(tab)
+    table = tab.current_table
+    assert table is not None and table.plate is not None and tab.graph_engine is not None
+    links = table.plate.links
+    fit = fit_of(tab, table, links["group:reading"], links["dilution"])
+    spec = default_spec(table, ChartFamily.XY, tab.document.analyses)
+    tab.document.execute(add_graph(tab.document, spec))
+    settle()
+    graphs = tab.graph_engine
+    start, drawn = unknowns(tab, fit), graphs.data[spec.id]
+
+    # A dilution factor: only that sample changes, in the original sample.
+    pane.view.select((0, 2), (0, 3))
+    tab.document.execute(
+        SetPlate(
+            table.id,
+            pane.plate.with_wells(
+                {
+                    16: Well(WellRole.SAMPLE, "Sample 1", None, 20.0),
+                    24: Well(WellRole.SAMPLE, "Sample 1", None, 20.0),
+                }
+            ),
+            "Dilution",
+        )
+    )
+    settle()
+    now = unknowns(tab, fit)
+    assert now[0] != start[0] and repr(now[1:]) == repr(start[1:])
+
+    # A name: the row keeps its numbers and has the new name.
+    trigger(window, "edit.undo")
+    pane.name.setFocus()
+    pane.name.selectAll()
+    QTest.keyClicks(pane.name, "Serum")
+    press(pane.name, K.Key_Return)
+    settle()
+    now = unknowns(tab, fit)
+    assert "Serum" in now[0] and repr(numbers(now)) == repr(numbers(start))
+
+    # Leaving a standard out changes the curve, the concentrations and the points drawn.
+    trigger(window, "edit.undo")
+    pane.view.select((2, 0))
+    trigger(window, "plate.leave_out")
+    settle()
+    assert repr(unknowns(tab, fit)[3]) != repr(start[3])
+    assert repr(graphs.data[spec.id]) != repr(drawn)
+
+    # A sample that becomes empty is no unknown any more.
+    pane.view.select((7, 2), (7, 3))
+    trigger(window, "plate.role.empty")
+    settle()
+    assert len(unknowns(tab, fit)) == len(start) - 1
+
+    # Undo gives back exactly what was there.
+    trigger(window, "edit.undo")
+    trigger(window, "edit.undo")
+    settle()
+    assert repr(unknowns(tab, fit)) == repr(start)

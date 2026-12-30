@@ -659,14 +659,17 @@ Comes before plates, which are shown as heat maps.
 - A layout can be saved and used for the next plate.
 
 **Done when**
-- [ ] An ELISA plate goes from pasted readings to interpolated concentrations, with the same results as the same data typed in a table.
-- [ ] Changing a well's role, or excluding a well, updates the table, the fits and the graphs.
-- [ ] Every action in the plate view can be done from the keyboard.
+- [x] An ELISA plate goes from pasted readings to interpolated concentrations, with the same results as the same data typed in a table.
+- [x] Changing a well's role, or excluding a well, updates the table, the fits and the graphs.
+- [x] Every action in the plate view can be done from the keyboard.
 
-**Decisions to confirm**
-- Is the plate a document of its own that feeds a table (recommended), or another view of one?
-- 6-, 24- and 48-well plates too?
-- Percent of control and Z′ on the plate, or later?
+**Decided (Dec 30, 2026)**
+- A plate is an object of its own that fills a table; both share a tab.
+- Plates of 6, 12, 24, 48, 96 and 384 wells.
+- Percent of control and Z′ come later. A plate has one standard curve.
+- Samples have a dilution factor, typed as a plain number, and curve fits can multiply by it.
+- The concentration unit can be chosen, and changing it can convert the numbers.
+- Projects are saved in format 42.
 
 ### Step 11.5 — Plate-reader import
 

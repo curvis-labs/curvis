@@ -29,8 +29,13 @@ UNWEIGHTED = {
     "residual_normality": False,
 }
 """What format 25 adds to the parameters of a curve fit saved before it."""
-NOT_INTERPOLATED = {"interpolate": False, "interpolation_ci": True, "extrapolate": False}
-"""What format 26 adds to the parameters of a curve fit saved before it."""
+NOT_INTERPOLATED = {
+    "interpolate": False,
+    "interpolation_ci": True,
+    "extrapolate": False,
+    "dilution": "",
+}
+"""What formats 26 and 42 add to the parameters of a curve fit saved before them."""
 BEFORE = Path(__file__).parents[1] / "data" / "projects" / "before_analyze_redesign.cvp"
 
 

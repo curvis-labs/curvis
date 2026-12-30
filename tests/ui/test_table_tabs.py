@@ -354,6 +354,7 @@ def test_tab_context_menu(project: DocumentTab) -> None:
         "&Apply to another table…",
         "&Close table…",
         "&New table",
+        "New &plate…",
         "New &layout",
     ]
     rename = menu.actions()[0]
