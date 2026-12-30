@@ -248,3 +248,11 @@ A third page has graphs that make room for their letter: long Y axis titles, on 
 several, and tick labels in the corner (graphs at most 0.0034).
 Qt reads no clip paths, so that panels are cut off in an SVG is checked in
 `tests/unit/test_layout_export.py`.
+
+Step 11.3 added heat maps (`tests/ui/test_heat_map.py`). Their colours are not a few key
+colours, so each cell and each step of the colour bar is looked up at its place, on screen and
+in the exported PNG, TIFF, SVG and PDF: a cell may differ by 3 of 255 from its own colour, a step
+of the colour bar by 12. No cell differs. The texts are compared by the page measure as before.
+A map of one colour is checked to have no lines between its cells in SVG and PDF. The Word
+picture (EMF) and a layout of three heat maps lined up with a line graph are compared in
+`test_figure_picture.py` and `test_layout_image_diff.py`.

@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "analysis": "heat_map",
+  "case": "n_two",
+  "description": "n = 2: two rows by two columns, so every z-score is +-1/sqrt(2).",
+  "generated_by": {
+    "script": "validation/r/scripts/heat_map.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "base": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [
+        [1, 4]
+      ],
+      [
+        [2.5, 3]
+      ]
+    ]
+  },
+  "expected": {
+    "mean": [
+      [1, 4],
+      [2.5, 3]
+    ],
+    "row_z": [
+      [-0.70710678118654757, 0.70710678118654746],
+      [0.70710678118654757, -0.70710678118654746]
+    ],
+    "column_z": [
+      [-0.70710678118654757, 0.70710678118654757],
+      [-0.70710678118654746, 0.70710678118654746]
+    ]
+  },
+  "kinds": {
+    "mean": "statistic",
+    "row_z": "statistic",
+    "column_z": "statistic"
+  }
+}

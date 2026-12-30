@@ -32,7 +32,7 @@ from PySide6.QtGui import QImage
 from curvis.charts.data import ChartData
 from curvis.charts.render_mpl.export import render_image
 from curvis.charts.render_qt.chart_view import render_page
-from curvis.charts.spec import ChartSpec
+from curvis.charts.spec import ChartFamily, ChartSpec
 
 COLOR_DISTANCE = 60
 """A pixel has a key colour when it is nearest to it and closer than this (Euclidean
@@ -80,8 +80,10 @@ def draw_both(spec: ChartSpec, data: ChartData | None) -> tuple[Image.Image, Box
 
 
 def key_colors(spec: ChartSpec) -> list[tuple[int, int, int]]:
-    """The ink and the colours of the shown series and of the annotations."""
-    hexes = {spec.palette.ink, *(s.color for s in spec.series if s.visible)}
+    """The ink and the colours of the shown series and of the annotations. A heat map has no
+    colours of series; tests/ui/test_heat_map.py compares its cells."""
+    shown = [s.color for s in spec.series if s.visible]
+    hexes = {spec.palette.ink, *(() if spec.family is ChartFamily.HEAT_MAP else shown)}
     hexes |= {a.style.color for a in spec.annotations if a.style.color is not None}
     return [_rgb(h) for h in sorted(hexes)]
 

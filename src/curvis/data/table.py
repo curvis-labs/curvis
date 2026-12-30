@@ -4,6 +4,7 @@ Groups follow the rules in :mod:`curvis.data.layout`: a replicate group's column
 next to each other, and so do the groups of a category.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from curvis.data.column import Column, included_values, resized, trimmed_exclusions
@@ -29,6 +30,9 @@ class Table:
     id: str = field(default_factory=new_id)
     category_factor: str = DEFAULT_CATEGORY_FACTOR
     """Name of the second factor, whose levels are the category groups (e.g. "Sex")."""
+    left_out: Mapping[str, frozenset[int]] = field(default_factory=dict, compare=False, repr=False)
+    """In a copy made by :meth:`included`: the rows of each column (by id) whose value is
+    missing because it is excluded."""
 
     @classmethod
     def blank(cls, name: str = "Data 1") -> "Table":
@@ -105,8 +109,13 @@ class Table:
         if not self.has_exclusions:
             return self
         columns = []
+        left_out = {}
         for column in self.columns:
             if column.excluded:
+                values = column.values
+                left_out[column.id] = frozenset(
+                    r for r in column.excluded if values[r] == values[r]
+                )
                 copy = Column.__new__(Column)  # skip coerce_values: the array is right
                 copy.__dict__.update(column.__dict__)
                 copy.values = included_values(column)
@@ -120,6 +129,7 @@ class Table:
             self.category_groups,
             self.id,
             self.category_factor,
+            left_out,
         )
 
     def check(self, *, check_names: bool = True) -> None:

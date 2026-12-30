@@ -13,6 +13,7 @@ class ChartPart(Enum):
     X_AXIS = "X axis"
     Y_AXIS = "Y axis"
     Y2_AXIS = "right Y axis"
+    COLOR_BAR = "color bar"
 
 
 __all__ = ("ChartPart",)

@@ -27,6 +27,9 @@ compare the two renderers.
   everything drawn: bars from 0, boxes and violins whole, and individual values.
   Interaction graphs put the levels of the first factor at 0, 1, 2 … (from −0.5 to
   n − 0.5); their Y range is that of XY graphs.
+- **Heat maps.** Columns are centred on X = 0, 1, 2 … and rows on Y = 0, 1, 2 …, the first
+  at the top. The colour bar stands in the plot too, right of the cells, as high as they
+  are, and its axis is the right-hand Y axis. Names that do not fit are left out evenly.
 - **Histograms.** X spans the bins exactly; Y the counts from 0.
 
 Pure functions, no Qt and no Matplotlib: the renderers and the tests import it freely.
@@ -46,6 +49,7 @@ from curvis.charts.brackets import Bracket, category_top, place_brackets, settle
 from curvis.charts.data import CategoryData, ChartData, comparisons_drawn, value_axis_scale
 from curvis.charts.fonts import FONTS, chart_font_info
 from curvis.charts.grouping import Entry, grouped_layout
+from curvis.charts.heat_map import color_range
 from curvis.charts.richtext import Run, Script, merge, plain_text
 from curvis.charts.spec import (
     DEFAULT_AXIS_WIDTH_PT,
@@ -107,13 +111,11 @@ GRID_INK_SHARE = 0.2
 """Gridlines are this share of the ink on the page colour: light, behind the data."""
 
 
-def grid_color(ink: str, page: str) -> str:
-    """The colour of gridlines: ``GRID_INK_SHARE`` of ``ink`` over ``page`` (#rrggbb)."""
+def grid_color(ink: str, page: str, share: float = GRID_INK_SHARE) -> str:
+    """The colour of gridlines: ``share`` of ``ink`` over ``page`` (#rrggbb)."""
     a = [int(ink[i : i + 2], 16) for i in (1, 3, 5)]
     b = [int(page[i : i + 2], 16) for i in (1, 3, 5)]
-    mixed = (
-        round(GRID_INK_SHARE * x + (1 - GRID_INK_SHARE) * y) for x, y in zip(a, b, strict=True)
-    )
+    mixed = (round(share * x + (1 - share) * y) for x, y in zip(a, b, strict=True))
     return "#" + "".join(f"{v:02x}" for v in mixed)
 
 
@@ -226,6 +228,8 @@ class AxesLayout:
     """The sources of the series on it."""
     right_room: float = 0.0
     """The share of the page width the right-hand axis takes from the plot, roughly."""
+    color_bar: tuple[float, float] | None = None
+    """Heat maps: the left and right edge of the colour bar on the X axis (None: hidden)."""
     flipped: bool = False
     """:meth:`of` a series whose values run the other way than those of the left axis:
     larger values have smaller plot coordinates."""
@@ -450,6 +454,8 @@ def axes_layout(
 def _axes_layout(
     spec: ChartSpec, data: ChartData | None, legend: tuple[float, float]
 ) -> AxesLayout:
+    if spec.family is ChartFamily.HEAT_MAP:
+        return _heat_map_layout(spec, data, legend)
     if spec.family is ChartFamily.BAR:
         if spec.variant is ChartVariant.HISTOGRAM:
             return _histogram_layout(spec, data, legend)
@@ -506,6 +512,74 @@ def _two_axes_layout(
         y = replace(y, major=(), minor=())
     y2 = _axis(spec.y2_axis, ranges[1], room=y_room)
     return AxesLayout(x, y, {}, y2=y2, right=right, right_room=right_room)
+
+
+COLOR_BAR_PT = 10.0
+"""Width of a heat map's colour bar."""
+COLOR_BAR_GAP_PT = 8.0
+"""Space between the cells and the colour bar."""
+NAME_PITCH_EM = 1.0
+"""Space that a line of text takes among the names of rows or columns, in ems."""
+THINNING = (1, 2, 5)
+"""Names that do not all fit are shown every 1, 2, 5, 10, 20, 50 …"""
+
+
+def _every(names: Sequence[str], pitch: float, need: float) -> int:
+    """Which names of a heat map's rows or columns to show, ``pitch`` points apart, when
+    each needs ``need`` points: every how many."""
+    for decade in range(10):
+        for step in THINNING:
+            every: int = step * 10**decade
+            if every * pitch >= need or every >= len(names):
+                return every
+    return max(len(names), 1)  # pragma: no cover
+
+
+def _heat_map_layout(
+    spec: ChartSpec, data: ChartData | None, legend: tuple[float, float]
+) -> AxesLayout:
+    """The rows and columns of a heat map, and its colour bar on the right."""
+    heat = data.heat if data is not None else None
+    columns: Sequence[str] = heat.columns if heat is not None else ()
+    rows: Sequence[str] = heat.rows if heat is not None else ()
+    n_columns, n_rows = max(len(columns), 1), max(len(rows), 1)
+    page_w, page_h = (size / CM_PER_INCH * 72.0 for size in spec.page_size_cm)
+    text = spec.tick_pt
+    y_room = _room(spec, legend, horizontal=False)
+    bar_axis = replace(spec.y2_axis, gridlines=Gridlines.NONE)
+    span = color_range(spec, heat)
+    # Across: what the row names, the colour bar and its axis leave for the cells.
+    row_ticks = tuple(Tick(float(i), name) for i, name in enumerate(rows))
+    y = _shorten_side(
+        AxisLayout(-0.5, n_rows - 0.5, row_ticks, reversed=True), spec, LABEL_WIDTH_SHARE * page_w
+    )
+    char = char_em(spec, TextElement.TICK_LABELS) * text
+    ticks = TICK_LENGTH_PT * 0.8 + spec.tick_length_pt
+    names = max((len(t.label) for t in y.major), default=0) if spec.y_axis.show_labels else 0
+    left = ticks + names * char + (1.2 * spec.axis_title_pt + 4.0 if spec.y_axis.title else 0.0)
+    right = right_axis_width(spec, _axis(bar_axis, span, room=y_room)) if spec.show_legend else 0.0
+    plot_w = page_w * (1.0 - legend[0]) - left - right - 4 * PAGE_PAD_PT
+    beside = COLOR_BAR_GAP_PT + COLOR_BAR_PT if spec.show_legend else 0.0
+    cells_w = max(plot_w - beside, 0.1 * page_w)
+    shown = spec.show_legend and heat is not None  # its room is kept for the results
+    unit = n_columns / cells_w  # X units per point
+    end = n_columns - 0.5
+    bar = (end + COLOR_BAR_GAP_PT * unit, end + beside * unit) if shown else None
+    high = bar[1] if bar is not None else end
+    x = AxisLayout(-0.5, high, tuple(Tick(float(i), name) for i, name in enumerate(columns)))
+    x_room = Room((high + 0.5) / unit, text, True, char_em(spec, TextElement.TICK_LABELS))
+    angle = label_angle(spec.x_axis, x, x_room)
+    x = _shorten(replace(x, label_angle=angle), x_room, page_h)
+    widest = max((len(t.label) for t in x.major), default=0) * char
+    need = {0.0: widest + 0.5 * text, 45.0: ANGLED_PITCH_EM * text}.get(angle, NAME_PITCH_EM * text)
+    x = replace(x, major=x.major[:: _every(columns, 1 / unit, need)])
+    # Down: what the column names leave.
+    from curvis.charts.legend import plot_size  # reads this module
+
+    y_room = replace(y_room, length=plot_size(spec, AxesLayout(x, y, {}))[1])
+    y = replace(y, major=y.major[:: _every(rows, y_room.length / n_rows, NAME_PITCH_EM * text)])
+    y2 = _axis(bar_axis, span, room=y_room) if shown else None
+    return AxesLayout(x, y, {}, y2=y2, right_room=right / page_w, color_bar=bar)
 
 
 def right_axis_width(spec: ChartSpec, y2: AxisLayout) -> float:

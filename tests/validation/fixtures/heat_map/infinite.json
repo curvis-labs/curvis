@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "analysis": "heat_map",
+  "case": "infinite",
+  "description": "An infinite value: no z-scores in its row or column.",
+  "generated_by": {
+    "script": "validation/r/scripts/heat_map.R",
+    "r_version": "R version 4.6.1 (2026-06-24)",
+    "platform": "x86_64-conda-linux-gnu",
+    "packages": {
+      "base": "4.6.1",
+      "jsonlite": "2.0.0",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "groups": [
+      [
+        [1, 2, 4]
+      ],
+      [
+        [3, "Inf", 5]
+      ],
+      [
+        [2, 6, 9]
+      ]
+    ]
+  },
+  "expected": {
+    "mean": [
+      [1, 2, 4],
+      [3, "Inf", 5],
+      [2, 6, 9]
+    ],
+    "row_z": [
+      [-1, "NaN", -0.7559289460184544],
+      [1, "NaN", -0.3779644730092272],
+      [0, "NaN", 1.1338934190276817]
+    ],
+    "column_z": [
+      [-0.87287156094396956, -0.21821789023599247, 1.0910894511799618],
+      ["NaN", "NaN", "NaN"],
+      [-1.0440737953277488, 0.094915799575249801, 0.94915799575249882]
+    ]
+  },
+  "kinds": {
+    "mean": "statistic",
+    "row_z": "statistic",
+    "column_z": "statistic"
+  }
+}

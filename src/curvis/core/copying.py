@@ -34,6 +34,7 @@ _ID_KEYS = frozenset(
         "control",
         "a_columns",
         "b_columns",
+        "row_names",
     ]
 )
 

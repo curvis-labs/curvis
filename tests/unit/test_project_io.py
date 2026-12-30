@@ -225,7 +225,7 @@ def test_project_json_layout(tmp_path: Path) -> None:
         assert zf.namelist() == ["project.json", "tables/0.arrow"]
         data = json.loads(zf.read("project.json"))
     assert data["format"] == "curvis-project"
-    assert data["schema_version"] == SCHEMA_VERSION == 40
+    assert data["schema_version"] == SCHEMA_VERSION == 41
     assert set(data["document"]) == {
         "id",
         "name",
@@ -400,7 +400,7 @@ def test_newer_version(tmp_path: Path) -> None:
 
 
 def test_migrations_cover_every_older_version() -> None:
-    assert SCHEMA_VERSION == 40
+    assert SCHEMA_VERSION == 41
     assert sorted(project.MIGRATIONS) == list(range(1, SCHEMA_VERSION))
 
 

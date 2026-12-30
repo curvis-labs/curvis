@@ -85,7 +85,7 @@ class TypeTile(QAbstractButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         metrics = self.fontMetrics()
-        width = max(TILE_WIDTH, metrics.horizontalAdvance(self.text()) + TILE_PADDING)
+        width = max(TILE_WIDTH, metrics.horizontalAdvance(self.text()) + 2 * TILE_PADDING)
         return QSize(width, PICTURE.height() + metrics.height() + 3 * TILE_PADDING)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
@@ -168,7 +168,8 @@ def section_reason(problems: Mapping[PlotType, str | None], kinds: Sequence[Plot
         if len(reasons) == 1:
             return reasons[0]
         if all(r.startswith("Needs a ") for r in reasons):
-            return "Needs " + " or ".join(r.removeprefix("Needs ") for r in reasons)
+            *first, last = (r.removeprefix("Needs ") for r in reasons)
+            return f"Needs {', '.join(first)} or {last}"
     return ", ".join(f"{k.label}: {r[0].lower()}{r[1:]}" for k, r in found.items())
 
 
@@ -195,9 +196,8 @@ class TypeGrid(QWidget):
                 row.addLayout(self._section(name, kinds, stretch=last), int(last))
             layout.addLayout(row)
         layout.addStretch(1)
-        width = max(t.sizeHint().width() for t in self.tiles.values())
         for tile in self.tiles.values():
-            tile.setFixedWidth(width)
+            tile.setFixedWidth(tile.sizeHint().width())
         self._group.buttonClicked.connect(self._on_clicked)
 
     def _section(self, name: str, kinds: Sequence[PlotType], stretch: bool) -> QVBoxLayout:

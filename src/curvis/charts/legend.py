@@ -94,6 +94,8 @@ LEGEND_CLEAR_PT = 4.0
 """An inside legend keeps at least this far from the data, in points."""
 PLOT_ESTIMATE_SHARE = 0.95
 """The estimated plot area is shrunk by this factor, to err towards a smaller plot."""
+CELLS_ESTIMATE_SHARE = 0.96
+"""The same for the cells of a heat map, whose names and values need a closer estimate."""
 
 
 class LegendPlace(StrEnum):
@@ -437,6 +439,13 @@ def plot_size(spec: ChartSpec, layout: AxesLayout) -> tuple[float, float]:
     the page minus the title, the tick labels and the axis titles."""
     width, height = _page_pt(spec)
     left, top, right, bottom = plot_margins(spec, layout)
+    if spec.family is ChartFamily.HEAT_MAP:
+        # Whether names and values fit in its cells takes a closer estimate.
+        return (
+            max(width - left - right, 0.1 * width) * CELLS_ESTIMATE_SHARE - layout.taken[0] * width,
+            max(height - top - bottom, 0.1 * height) * CELLS_ESTIMATE_SHARE
+            - layout.taken[1] * height,
+        )
     plot_w = (width - left - right) * PLOT_ESTIMATE_SHARE
     plot_h = (height - top - bottom) * PLOT_ESTIMATE_SHARE
     # What the plot gives up on a layout comes off the plot.

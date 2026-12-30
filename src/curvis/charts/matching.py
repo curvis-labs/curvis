@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from curvis.charts.axes import axes_layout
 from curvis.charts.builder import error_column_of, graph_series_names
 from curvis.charts.data import ChartData, data_key
-from curvis.charts.spec import ChartSpec, Scale
+from curvis.charts.spec import ChartFamily, ChartSpec, Scale
 from curvis.charts.style import (
     SKIP_REASONS,
     GraphStyle,
@@ -124,20 +124,23 @@ def plan_match(
     if range_mode is RangeMode.SOURCE and source is not None:
         ranges = axis_ranges(source)
         for target in targets:
-            spec, notes = with_ranges(changed[target.id], ranges)
+            spec, notes = with_ranges(_with_middle(changed[target.id], source), ranges)
             changed[target.id] = spec
             skipped[target.id] += notes
     elif range_mode is RangeMode.FIT_ALL:
         group = [changed[t.id] for t in targets]
         if source is not None:
             group.append(source)
+        # The same value has the same colour on all only around one middle.
+        first = source if source is not None else group[0]
+        group = [_with_middle(spec, first) for spec in group]
         fitted = _fit_all(group, data)
         for spec in group:
             new, notes = with_ranges(spec, fitted)
             if spec.id in changed:
                 changed[spec.id] = new
                 skipped[spec.id] += notes
-            elif new != spec:
+            elif new != source:
                 changed[spec.id] = new
     for graph_id, spec in changed.items():
         if graph_id in matched:
@@ -149,6 +152,16 @@ def plan_match(
         tuple(specs),
         {k: tuple(dict.fromkeys(v)) for k, v in skipped.items()},
     )
+
+
+def _with_middle(spec: ChartSpec, like: ChartSpec) -> ChartSpec:
+    """``spec`` with the middle of the colours of ``like``, if both are heat maps with a
+    diverging colour scale."""
+    if ChartFamily.HEAT_MAP is spec.family is like.family and (
+        spec.heat_map.diverging and like.heat_map.diverging
+    ):
+        return replace(spec, heat_map=replace(spec.heat_map, middle=like.heat_map.middle))
+    return spec
 
 
 def _fit_all(specs: Sequence[ChartSpec], data: DataFor) -> dict[str, Range]:

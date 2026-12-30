@@ -151,8 +151,9 @@ def test_unavailable_types_say_why(qtbot: QtBot) -> None:
         "Needs an X column with values",
         "Stacked bar: needs series in category groups",
         "",
+        "",
         "Needs a Time + Event pair",
-        "Needs a two-way ANOVA or a curve fit",
+        "Needs a two-way ANOVA, a curve fit or a correlation of three or more variables",
     ]
     assert dialog.kind is PlotType.BAR
 
@@ -175,7 +176,7 @@ def test_a_table_with_nothing_to_plot_says_so(qtbot: QtBot) -> None:
 def test_every_type_can_be_chosen_with_the_arrow_keys(qtbot: QtBot) -> None:
     dialog = open_plot(qtbot, sample_document())
     usable = [k for k, tile in dialog.types.tiles.items() if tile.isEnabled()]
-    assert len(usable) == 11 and dialog.kind is usable[0]
+    assert len(usable) == 12 and dialog.kind is usable[0]
     seen = []
     for _ in usable:
         focus = dialog.focusWidget()

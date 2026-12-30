@@ -21,6 +21,7 @@ from curvis.analysis.base import Analysis, get, load_builtin, types
 from curvis.analysis.fit.user import ParameterSetting, UserEquation, equation_to_text
 from curvis.analysis.fit.user_analysis import UserFitParams, user_equation
 from curvis.charts.builder import (
+    correlation_spec,
     default_spec,
     new_comparisons,
     residual_spec,
@@ -35,6 +36,7 @@ from curvis.charts.spec import (
     ChartVariant,
     FitOverlay,
     LegendLabel,
+    Scaling,
 )
 from curvis.compute import Scheduler
 from curvis.compute.analysis_engine import AnalysisEngine
@@ -80,6 +82,7 @@ from curvis.data import (
 from curvis.io.project import load, save
 from curvis.samples import SAMPLES, sample
 from tests.unit.charts_tables import two_way_table
+from tests.unit.heat_map_cases import expression_table
 from tests.unit.test_linked_projects import plain
 
 LEGACY = Path(__file__).parents[1] / "data" / "projects" / "legacy" / "format-37.cvp"
@@ -258,6 +261,16 @@ def every_graph() -> Document:
     )
     doc.graphs.append(replace(stacked, show_points=True))
     doc.graphs.append(replace(stacked, stacked_percent=True))
+    doc.tables.append(Table("Genes", expression_table().columns))
+    genes = doc.tables[-1]
+    kind = get("correlation")
+    correlated = Analysis(
+        "correlation", genes.id, kind.default_inputs(genes), kind.default_params()
+    )
+    doc.analyses.append(correlated)
+    heat_map = default_spec(genes, ChartFamily.HEAT_MAP)
+    by_gene = replace(heat_map.heat_map, row_names="gene", scaling=Scaling.ROW)
+    doc.graphs += [replace(heat_map, heat_map=by_gene), correlation_spec(genes, correlated)]
     doc.graphs = [replace(g, id=new_id()) for g in doc.graphs]
     return doc
 

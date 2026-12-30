@@ -26,6 +26,9 @@ draw these, so the two cannot place a mark differently.
 - **QQ plots**: each value (X) against the value a normal distribution predicts for it
   (Y), as symbols in the series' colour, with the line of identity over them in ink.
 
+- **Heat maps**: a grid of coloured cells and the colour bar, a pale diagonal line through
+  each empty cell, and optionally the values as text.
+
 A horizontal graph is laid out upright and its coordinates swapped at the end.
 
 Symbols of one column are spread like a dot plot: values closer than a symbol's height
@@ -38,13 +41,15 @@ Pure: no Qt and no Matplotlib.
 
 from __future__ import annotations
 
+import itertools
 import math
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import numpy.typing as npt
 
+from curvis.analysis.result import format_number
 from curvis.charts.axes import (
     AXIS_SHARE,
     AXIS_WIDTH_PT,
@@ -56,19 +61,31 @@ from curvis.charts.axes import (
     SCATTER_WIDTH,
     VIOLIN_WIDTH,
     AxesLayout,
+    Tick,
+    axes_layout,
+    char_em,
+    grid_color,
     grouped_entries,
     is_grouped,
+    label_ticks,
 )
+from curvis.charts.color_scales import STEPS, colors_at, luminance, rgb_of, shares
 from curvis.charts.data import CategoryData, ChartData
 from curvis.charts.grouping import grouped_layout
+from curvis.charts.heat_map import Cell, HeatData, color_range
 from curvis.charts.spec import (
     HORIZONTAL_VARIANTS,
     VALUES_VARIANTS,
+    ChartFamily,
     ChartSpec,
     ChartVariant,
+    Frame,
     LineStyle,
+    NumberFormat,
+    Scaling,
     SeriesSpec,
     Symbol,
+    TextElement,
 )
 
 type FloatArray = npt.NDArray[np.float64]
@@ -141,6 +158,31 @@ class Label:
 
 
 @dataclass(frozen=True)
+class Cells:
+    """A grid of coloured cells between ``x0`` and ``x1``, and ``y0`` and ``y1``, each as
+    wide and as high as the others."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    colors: npt.NDArray[np.uint8]
+    """Rows × columns × (red, green, blue): the first row at ``y0``, the first column at
+    ``x0``."""
+
+
+@dataclass(frozen=True)
+class CellText:
+    """The values written in the cells of a heat map, each centred on its point."""
+
+    xs: FloatArray
+    ys: FloatArray
+    texts: tuple[str, ...]
+    colors: tuple[str, ...]
+    size_pt: float
+
+
+@dataclass(frozen=True)
 class LegendEntry:
     name: str
     """The entry's own name (a label typed for it: curvis.charts.legend_labels)."""
@@ -175,10 +217,11 @@ class Hit:
 
 @dataclass
 class Marks:
-    """Drawn in this order: polygons and rectangles, lines, points, then the lines
+    """Drawn in this order: cells, polygons and rectangles, lines, points, then the lines
     that go over the points (a column scatter's mean and error bars, comparison
-    brackets) and the labels (the brackets' text)."""
+    brackets) and the labels (the brackets' text) or the text of the cells."""
 
+    cells: list[Cells] = field(default_factory=list)
     shapes: list[Rect | Polygon] = field(default_factory=list)
     lines: list[Lines] = field(default_factory=list)
     points: list[Points] = field(default_factory=list)
@@ -186,10 +229,13 @@ class Marks:
     labels: list[Label] = field(default_factory=list)
     legend: list[LegendEntry] = field(default_factory=list)
     hits: list[Hit] = field(default_factory=list)
+    cell_text: CellText | None = None
 
 
 def bar_marks(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
-    """The marks of a bar-family graph (in plot coordinates of ``layout``)."""
+    """The marks of a bar-family graph or a heat map (in plot coordinates of ``layout``)."""
+    if spec.family is ChartFamily.HEAT_MAP:
+        return _heat_map(spec, data, layout)
     if spec.variant is ChartVariant.HISTOGRAM:
         return _histogram(spec, data)
     if spec.variant is ChartVariant.QQ_PLOT:
@@ -504,6 +550,183 @@ def _qq(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
 # --- legend ------------------------------------------------------------------------------
 
 
+LINED_CELL_PT = 4.0
+"""Empty cells at least this wide and high get a diagonal line; smaller ones are grey."""
+EMPTY_LINE_PT = 0.5
+MIN_CELL_TEXT_PT = 5.0
+"""Values in the cells are not smaller than this: then they are not drawn."""
+CELL_TEXT_WIDTH = 0.9
+"""They take at most this share of the width of a cell."""
+CELL_BASELINE_EM = 0.36
+"""How far under the middle of a cell the baseline of its value is: half a digit's height."""
+TIP_SHARE = 0.03
+"""The pointed end of a colour bar with values beyond it, as a share of its height."""
+
+
+def cell_size(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> tuple[float, float]:
+    """The width and height of a heat map's cells in points, estimated from the page."""
+    from curvis.charts.legend import plot_size  # reads this module
+
+    width, height = plot_size(spec, layout)
+    return width / (layout.x.high - layout.x.low), height / (layout.y.high - layout.y.low)
+
+
+def cell_texts(spec: ChartSpec, heat: HeatData) -> tuple[FloatArray, FloatArray, list[str]]:
+    """The values to write in the cells of ``heat``: their columns, rows and texts, in the
+    number format of the colour bar (Auto: :func:`_format_all`)."""
+    rows, columns = np.nonzero(heat.state == Cell.VALUE)
+    values = heat.values[rows, columns].tolist()
+    if spec.y2_axis.number_format is NumberFormat.AUTO:
+        scored = bool(heat.symbol) or heat.scaling is not Scaling.NONE
+        texts = _format_all(values, scored)
+    else:
+        ticks = label_ticks([Tick(v, "") for v in values], spec.y2_axis, log=False)
+        # An exponent cannot be raised in a cell's plain text: "1.50e-03".
+        texts = [f"{v:.2e}" if t.runs else t.label for v, t in zip(values, ticks, strict=True)]
+    return columns.astype(np.float64), rows.astype(np.float64), texts
+
+
+def _format_all(values: Sequence[float], scored: bool) -> list[str]:
+    """``values`` with the same decimals: 2 for scores, else as many as give the largest 3
+    digits. Very large or small ones as 1.50e+06."""
+    if scored:
+        spec = ".2f"
+    else:
+        largest = max((abs(v) for v in values if math.isfinite(v)), default=0.0)
+        if largest == 0:
+            spec = ".0f"
+        elif 1e-3 <= largest < 1e5:
+            spec = f".{max(0, 2 - math.floor(math.log10(largest)))}f"
+        else:
+            spec = ".2e"
+    texts = [format(v, spec) if math.isfinite(v) else format_number(v) for v in values]
+    return [t if t.strip("-0.") else t.lstrip("-") for t in texts]  # no -0.00
+
+
+def cell_text_size(spec: ChartSpec, texts: Sequence[str], size: tuple[float, float]) -> float:
+    """The size in points of the values in cells of ``size``: that of the tick labels, or
+    smaller to fit. 0: they do not fit."""
+    longest = max((len(t) for t in texts), default=0)
+    if longest == 0:
+        return 0.0
+    char = char_em(spec, TextElement.TICK_LABELS)
+    fits = min(size[0] * CELL_TEXT_WIDTH / (longest * char), size[1] / 1.2, spec.tick_pt)
+    return fits if fits >= MIN_CELL_TEXT_PT else 0.0
+
+
+VALUES_DO_NOT_FIT = "The cells are too small to show their values."
+
+
+def heat_map_notes(spec: ChartSpec, data: ChartData | None) -> list[str]:
+    """What to say about a heat map as it is drawn at its size."""
+    if data is None or data.heat is None or not spec.heat_map.show_values:
+        return []
+    if spec.family is not ChartFamily.HEAT_MAP or not data.heat.values.size:
+        return []
+    layout = axes_layout(spec, data, (0.0, 0.0))
+    size = cell_size(spec, data, layout)
+    if _too_small(spec, size):
+        return [VALUES_DO_NOT_FIT]
+    texts = cell_texts(spec, data.heat)[2]
+    return [] if not texts or cell_text_size(spec, texts, size) else [VALUES_DO_NOT_FIT]
+
+
+def _too_small(spec: ChartSpec, size: tuple[float, float]) -> bool:
+    """Whether not even one character fits in a cell (so that no text needs to be made)."""
+    return not cell_text_size(spec, "0", size)
+
+
+def _heat_map(spec: ChartSpec, data: ChartData, layout: AxesLayout) -> Marks:
+    """The cells, the lines through empty ones, the values and the colour bar."""
+    marks = Marks()
+    heat = data.heat
+    if heat is None or heat.values.size == 0:
+        return marks
+    look = spec.heat_map
+    ink, page = spec.palette.ink, spec.palette.page
+    low, high = color_range(spec, heat)
+    middle = look.middle if look.diverging else None
+    colors = colors_at(
+        shares(heat.values, low, high, middle), look.color_scale, look.reverse_colors
+    )
+    n_rows, n_columns = heat.values.shape
+    size = cell_size(spec, data, layout)
+    blank = heat.state != Cell.VALUE
+    if blank.any():
+        lined = min(size) >= LINED_CELL_PT
+        colors[blank] = rgb_of(page if lined else grid_color(ink, page, EMPTY_INK_SHARE))
+        if lined:
+            at = np.argwhere(blank)
+            segments = tuple(
+                ((j - 0.5, i + 0.5), (j + 0.5, i - 0.5)) for i, j in at.astype(float).tolist()
+            )
+            marks.lines.append(
+                Lines(segments, grid_color(ink, page, EMPTY_INK_SHARE), EMPTY_LINE_PT)
+            )
+    edges = (-0.5, -0.5, n_columns - 0.5, n_rows - 0.5)
+    marks.cells.append(Cells(*edges, colors))
+    outlines = [_outline(*edges)]
+    if layout.color_bar is not None:
+        x0, x1 = layout.color_bar
+        steps = np.linspace(high, low, 2 * STEPS + 1)
+        centres = (steps[:-1] + steps[1:]) / 2
+        bar = colors_at(shares(centres, low, high, middle), look.color_scale, look.reverse_colors)
+        marks.cells.append(Cells(x0, edges[1], x1, edges[3], bar[:, None, :]))
+        # The value at each end is on the bar's side of it: reversed, the highest is below.
+        shown = heat.values[~blank]
+        beyond = [bool(np.any(shown > high)), bool(np.any(shown < low))]
+        if spec.y2_axis.reversed:
+            marks.cells[-1] = replace(marks.cells[-1], colors=bar[::-1, None, :])
+            beyond.reverse()
+        outlines.append(_bar_outline(marks, x0, x1, edges[1], edges[3], beyond, page))
+    if spec.frame is Frame.BOX:
+        for outline in outlines:
+            marks.over.append(Lines(outline, ink, spec.axis_width_pt))
+    if look.show_values and not _too_small(spec, size):
+        xs, ys, texts = cell_texts(spec, heat)
+        text_size = cell_text_size(spec, texts, size)
+        if text_size:
+            on = luminance(colors[ys.astype(np.intp), xs.astype(np.intp)])
+            pair = luminance([rgb_of(ink), rgb_of(page)])
+            # The WCAG contrast of the ink and of the page's colour with each cell.
+            contrast = [(np.maximum(on, own) + 0.05) / (np.minimum(on, own) + 0.05) for own in pair]
+            inked = (contrast[0] >= contrast[1]).tolist()
+            marks.cell_text = CellText(
+                xs, ys, tuple(texts), tuple(ink if i else page for i in inked), text_size
+            )
+    return marks
+
+
+EMPTY_INK_SHARE = 0.5
+"""How much of the ink the line through an empty cell has."""
+
+
+def _outline(x0: float, y0: float, x1: float, y1: float) -> tuple[tuple[Point, Point], ...]:
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+    return tuple(itertools.pairwise(corners))
+
+
+def _bar_outline(
+    marks: Marks, x0: float, x1: float, top: float, bottom: float, beyond: list[bool], page: str
+) -> tuple[tuple[Point, Point], ...]:
+    """The outline of a colour bar. An end with values ``beyond`` it (at the top, at the
+    bottom) is pointed: its corners get the colour of the ``page``."""
+    centre = (x0 + x1) / 2
+    corners: list[Point] = []
+    for tip, end, inside in zip(beyond, (top, bottom), (1, -1), strict=True):
+        ends = (x0, x1) if inside == 1 else (x1, x0)
+        if not tip:
+            corners += [(ends[0], end), (ends[1], end)]
+            continue
+        base = end + inside * TIP_SHARE * (bottom - top)
+        corners += [(ends[0], base), (centre, end), (ends[1], base)]
+        for x in ends:
+            marks.shapes.append(
+                Polygon(np.array([x, centre, x]), np.array([end, end, base]), page, 1.0, page, 0.6)
+            )
+    return tuple(itertools.pairwise([*corners, corners[0]]))
+
+
 def _category_legend(marks: Marks, spec: ChartSpec, data: ChartData, layout: AxesLayout) -> None:
     if not spec.show_legend:
         return
@@ -607,7 +830,12 @@ def _swapped(marks: Marks) -> Marks:
     points = [Points(p.ys, p.xs, p.symbol, p.size_pt, p.color) for p in marks.points]
     hits = [Hit(h.y0, h.x0, h.y1, h.x1, h.source, h.bin) for h in marks.hits]
     return Marks(
-        shapes, swap(marks.lines), points, swap(marks.over), legend=marks.legend, hits=hits
+        shapes=shapes,
+        lines=swap(marks.lines),
+        points=points,
+        over=swap(marks.over),
+        legend=marks.legend,
+        hits=hits,
     )
 
 

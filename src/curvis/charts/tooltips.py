@@ -19,7 +19,8 @@ from curvis.charts.data import (
     SurvivalCurveData,
     XYSeriesData,
 )
-from curvis.charts.spec import ChartVariant, ErrorBars
+from curvis.charts.heat_map import Cell, HeatData
+from curvis.charts.spec import ChartVariant, ErrorBars, Scaling
 
 _INTEGER_LIMIT = 1e15
 
@@ -85,6 +86,32 @@ def describe_cell(data: XYSeriesData, index: int, level: str, factor: str = "") 
     if data.error_bars in (ErrorBars.SD, ErrorBars.SEM) and not math.isnan(error):
         lines.append(f"{data.error_bars.label}: {computed(error)}")
     lines.append(f"n: {int(data.n[index])}")
+    return "\n".join(lines)
+
+
+def describe_heat_cell(heat: HeatData, row: int, column: int) -> str:
+    """The tooltip of a cell of a heat map or a correlation matrix."""
+    names = heat.rows[row], heat.columns[column]
+    state = Cell(int(heat.state[row, column]))
+    value, n = float(heat.values[row, column]), heat.n
+    count = int(n[row, column]) if n is not None else 1
+    if heat.symbol:
+        lines = [names[0] if row == column else f"{names[0]} and {names[1]}"]
+        if state is Cell.NO_RESULT:
+            return "\n".join([*lines, f"{heat.symbol}: not computed", f"n: {count}"])
+        return "\n".join([*lines, f"{heat.symbol}: {computed(value)}", f"n: {count}"])
+    lines = [f"{names[1]} · {names[0] or f'row {row + 1}'}"]
+    if state in (Cell.EMPTY, Cell.EXCLUDED):
+        return "\n".join([*lines, "No value" if state is Cell.EMPTY else "Excluded"])
+    cell = float(heat.cells[row, column])
+    if n is None:
+        lines.append(f"Value: {typed(cell)}")
+    else:
+        lines.append(f"Mean: {computed(cell)}")
+    if heat.scaling is not Scaling.NONE:
+        lines.append(f"z-score: {computed(value) if state is Cell.VALUE else 'none'}")
+    if n is not None:
+        lines.append(f"n: {count}")
     return "\n".join(lines)
 
 

@@ -67,7 +67,7 @@ from curvis.data import (
 )
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 40
+SCHEMA_VERSION = 41
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -677,6 +677,14 @@ def _line_up_plots(data: dict[str, Any]) -> dict[str, Any]:
         for panel in panels if isinstance(panels, list) else []:
             if isinstance(panel, dict):
                 panel.setdefault("line_up", "")
+    return data
+
+
+@register_migration(40)
+def _heat_maps(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 41 adds heat maps and correlation matrices, with their options in the
+    ``heat_map`` of a graph. Format 40 has none, and a graph without the key gets the
+    defaults, which other graph types do not use."""
     return data
 
 

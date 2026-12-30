@@ -517,6 +517,14 @@ the tabs *Graph*, *Axes*, *Series*, *Colors and text* and *Annotations*, with tw
   now is listed as "?", and the line under the options says so. Bold and italic are the format
   buttons of the text field only.
 
+- **Heat maps** (since 1.8). Options that no heat map has are left out, not disabled: the
+  series options, the legend place and the color scheme. *Series* is then only the list of
+  columns. *Graph* has *Row names*, *Columns*, *Scale values* and *Show the values*, the same rows
+  as in the Plot window (`src/curvis/ui/heat_map_options.py`). On *Axes*, *Color bar* takes the
+  place of the right-hand Y axis; a line says why the two axes of names have no range.
+  *Colors and text* starts with *Color scale*: a list with a picture of each scale, *Reverse*,
+  and *Middle* for a diverging one.
+
 ## 13. Match style dialog
 
 Mockup: `docs/mockups/match-style.html`. A workbench dialog (section 1) without choice tabs,
@@ -646,7 +654,7 @@ as “Plot Growth” with the button *Plot*, and *Change graph type* as “Chang
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Types** are tiles of 89 px with a 64 × 38 px picture over the name, five in a row; a
+- **Types** are tiles of 89 px, or as wide as their name, with a 64 × 38 px picture over it, five in a row; a
   section with more goes on in a second row. The
   pictures (`src/curvis/ui/icons/plot_types/`) have the two tones of the toolbar icons. The
   chosen tile has a 2 px `Highlight` outline on `AlternateBase`. The left column is as wide as

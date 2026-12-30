@@ -322,6 +322,21 @@ class CurveP:
 
 
 @dataclass(frozen=True)
+class CorrelationMatrix:
+    """The coefficients of a correlation matrix, for its heat map. ``r`` and ``n`` are the
+    square matrices row by row: r is 1 on the diagonal and NaN for a pair without a
+    coefficient, n the number of pairs (on the diagonal, of values)."""
+
+    ids: tuple[str, ...]
+    """The variables, as in the analysis' inputs."""
+    names: tuple[str, ...]
+    r: tuple[float, ...]
+    n: tuple[int, ...]
+    symbol: str = "r"
+    """"r", or "rs" for Spearman's."""
+
+
+@dataclass(frozen=True)
 class Result:
     """What an analysis found."""
 
@@ -348,6 +363,8 @@ class Result:
     one-way ANOVA's post-hoc test, Dunn's test), in the order the results list them."""
     curve_p: CurveP | None = None
     """The P value a survival graph shows (Compare survival curves, when its test ran)."""
+    matrix: CorrelationMatrix | None = None
+    """The matrix of a correlation of three or more variables, for its heat map."""
     check_normality: bool = False
     """The test assumes each group comes from a normal distribution: the Results panel
     offers to run normality tests of the same groups (unpaired t tests, ordinary one-way

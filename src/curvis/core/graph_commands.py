@@ -89,7 +89,11 @@ class SetGraph(Command):
 
 
 def _family(graph: ChartSpec) -> str:
-    return "XY" if graph.family is ChartFamily.XY else graph.family.label.lower()
+    """What the change log calls ``graph``: "bar graph", "heat map"."""
+    if graph.family is ChartFamily.HEAT_MAP:
+        return graph.variant.label.lower()
+    name = "XY" if graph.family is ChartFamily.XY else graph.family.label.lower()
+    return f"{name} graph"
 
 
 def add_graph(doc: Document, graph: ChartSpec) -> Command:
@@ -98,7 +102,7 @@ def add_graph(doc: Document, graph: ChartSpec) -> Command:
         table = doc.table(graph.table_id).name
     except KeyError:
         table = "?"
-    return SetGraph(graph, f"Plot '{table}': {_family(graph)} graph")
+    return SetGraph(graph, f"Plot '{table}': {_family(graph)}")
 
 
 def edit_graph(doc: Document, graph: ChartSpec, summary: str = "Format graph") -> Command:
@@ -116,7 +120,7 @@ def remove_graph(doc: Document, graph_id: str) -> Command:
         graph = doc.graph(graph_id)
     except KeyError:
         raise CommandError("There is no such graph.") from None
-    return SetGraph(graph, f"Delete {_family(graph)} graph", remove=True)
+    return SetGraph(graph, f"Delete {_family(graph)}", remove=True)
 
 
 MAX_GRAPH_NAME = 80
@@ -130,10 +134,11 @@ def default_graph_names(graphs: list[ChartSpec]) -> dict[str, str]:
     counts: dict[str, int] = {}
     names: dict[str, str] = {}
     for graph in graphs:
-        family = graph.family.label
+        heat = graph.family is ChartFamily.HEAT_MAP
+        family = graph.variant.label if heat else f"{graph.family.label} graph"
         counts[family] = counts.get(family, 0) + 1
         number = f" {counts[family]}" if counts[family] > 1 else ""
-        names[graph.id] = f"{family} graph{number}"
+        names[graph.id] = f"{family}{number}"
     return names
 
 

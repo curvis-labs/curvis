@@ -37,6 +37,9 @@ Statistics shown on graphs:
 - Interaction: the cell means of the graph's two-way ANOVA with their SD or SEM, as the
   analysis reports them (validated in ``two_way_anova``). The levels of the first factor
   are at X = 0, 1, 2 …; each line is one level of the second factor (a category group).
+- Heat map: the values of the table, the mean of each group or z-scores, or the
+  coefficients of a correlation matrix (:mod:`curvis.charts.heat_map`, validated in
+  ``heat_map``).
 
 On a log axis the coordinates are log10 values; points at or below 0 cannot be drawn
 there and are left out, with a note. The values for tooltips stay as typed.
@@ -58,6 +61,7 @@ from curvis.analysis.compare.samples import complete_mask
 from curvis.analysis.result import (
     DEFAULT_P_DISPLAY,
     CellMeans,
+    CorrelationMatrix,
     CurveP,
     FittedCurve,
     PairP,
@@ -68,6 +72,13 @@ from curvis.analysis.result import (
     stars,
 )
 from curvis.analysis.survival.km import KaplanMeier, kaplan_meier
+from curvis.charts.heat_map import (
+    HeatData,
+    HeatInputs,
+    compute_heat,
+    matrix_heat,
+    table_inputs,
+)
 from curvis.charts.spec import (
     COMPARISON_VARIANTS,
     GROUPABLE_VARIANTS,
@@ -150,10 +161,22 @@ class ChartInputs:
     """Residual plots: the fit's residuals (None: it has no result)."""
     anchored: LookedUp | None = None
     """The calculated values the annotations use."""
+    heat: HeatInputs | None = None
+    """Heat maps: the cells of the table."""
+    matrix: CorrelationMatrix | None = None
+    """Correlation matrices: that of the analysis (None: it has none)."""
 
 
-_JOINED = frozenset({ChartVariant.STACKED_BAR, ChartVariant.BEFORE_AFTER})
-"""Variants whose series are drawn relative to the others of their cluster."""
+_JOINED = frozenset(
+    {
+        ChartVariant.STACKED_BAR,
+        ChartVariant.BEFORE_AFTER,
+        ChartVariant.HEAT_MAP,
+        ChartVariant.CORRELATION_MATRIX,
+    }
+)
+"""Variants whose series are drawn relative to the others shown: hiding one changes the
+data."""
 
 
 def draws_replicates(spec: ChartSpec, style: SeriesSpec) -> bool:
@@ -185,6 +208,7 @@ def data_key(spec: ChartSpec) -> object:
         tuple(s.visible for s in spec.series) if spec.variant in _JOINED else None,
         tuple(draws_replicates(spec, s) for s in spec.series),
         tuple(getattr(spec, name) for name in VALUE_OPTIONS),
+        (spec.heat_map.row_names, spec.heat_map.every_replicate, spec.heat_map.scaling),
         frozenset(spec.value_refs),
     )
 
@@ -221,6 +245,11 @@ def _gather(
         return _gather_interaction(table, spec, results)
     if spec.variant is ChartVariant.RESIDUALS:
         return _gather_residuals(spec, results)
+    if spec.variant is ChartVariant.CORRELATION_MATRIX:
+        return _gather_matrix(spec, results)
+    if spec.family is ChartFamily.HEAT_MAP:
+        heat, gone = table_inputs(table, spec)
+        return ChartInputs(spec, None, (), missing=gone, heat=heat)
     if spec.family is ChartFamily.SURVIVAL:
         return _gather_survival(table, spec, results, p_display)
     by_source = {s.group_id or s.column_ids[0]: s for s in series(table)}
@@ -296,6 +325,16 @@ def _gather_residuals(spec: ChartSpec, results: Mapping[str, Result]) -> ChartIn
     return ChartInputs(spec, None, (), missing=missing, notes=notes, residuals=result.residuals)
 
 
+def _gather_matrix(spec: ChartSpec, results: Mapping[str, Result]) -> ChartInputs:
+    result = results.get(spec.analysis_id or "")
+    if result is None:
+        return ChartInputs(spec, None, (), notes=(NO_CORRELATION_RESULT,))
+    if result.matrix is None:
+        return ChartInputs(spec, None, (), notes=(NO_MATRIX,))
+    missing = sum(1 for s in spec.series if s.source not in result.matrix.ids)
+    return ChartInputs(spec, None, (), missing=missing, matrix=result.matrix)
+
+
 def _gather_survival(
     table: Table,
     spec: ChartSpec,
@@ -328,6 +367,10 @@ def _gather_survival(
 
 NO_FIT_RESULT = "The curve fit this graph draws has no results. Check it in the Results panel."
 NO_RESIDUALS = "The curve fit this graph draws has no fitted curve, so no residuals."
+NO_CORRELATION_RESULT = (
+    "The correlation this graph draws has no results. Check it in the Results panel."
+)
+NO_MATRIX = "The correlation this graph draws has two variables. A matrix needs three or more."
 NO_TWO_WAY_RESULT = (
     "The two-way ANOVA this graph draws has no results. Check it in the Results panel."
 )
@@ -558,6 +601,8 @@ class ChartData:
     p_text: str = ""
     """Survival graphs with comparisons: the P value text drawn in a corner of the plot,
     the test on one line and the P value under it ("Log-rank\nP = 0.012"), or "" for none."""
+    heat: HeatData | None = None
+    """Heat maps and correlation matrices: their cells (None: there are none)."""
     zero_line: bool = False
     """Residual plots: draw a line at Y = 0."""
     anchored: LookedUp | None = None
@@ -728,6 +773,15 @@ def _compute(inputs: ChartInputs) -> ChartData:
     if inputs.missing:
         many = inputs.missing != 1
         notes.append(f"{inputs.missing} series {'are' if many else 'is'} no longer in the table.")
+    if spec.family is ChartFamily.HEAT_MAP:
+        heat: HeatData | None = None
+        if inputs.matrix is not None:
+            shown = [s.source for s in spec.series if s.visible]
+            heat = matrix_heat(inputs.matrix, shown)
+        elif inputs.heat is not None:
+            heat, found = compute_heat(inputs.heat, spec.heat_map.scaling)
+            notes += found
+        return ChartData(spec.family, spec.variant, notes=tuple(notes), heat=heat)
     if spec.family is ChartFamily.INTERACTION:
         xy, dropped, levels = _interaction(inputs)
         if dropped:

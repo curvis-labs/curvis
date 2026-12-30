@@ -6,6 +6,9 @@
   table are laid over it, and the X axis is logarithmic when a dose-response fit uses
   concentrations.
 - **Bar**: one bar per series, the mean of all its values with SD error bars.
+- **Heat map**: a column of cells for each series, coloured by the values. A correlation
+  matrix (:func:`correlation_spec`) draws the variables of a correlation. Both keep their
+  type.
 - **Interaction**: the cell means of the table's latest two-way ANOVA, with the levels
   of the first factor on the X axis and one line per level of the second factor (the
   category groups), with SD error bars. An interaction graph keeps its type.
@@ -33,6 +36,7 @@ import numpy as np
 
 from curvis.analysis.base import Analysis, Family, rows_match_x, x_column_id
 from curvis.charts.axes import is_grouped
+from curvis.charts.color_scales import BLUE_RED, VIRIDIS
 from curvis.charts.colors import CURVIS, ColorScheme, recolored
 from curvis.charts.grouping import Entry, grouped_layout
 from curvis.charts.legend_labels import LegendItem
@@ -51,12 +55,15 @@ from curvis.charts.spec import (
     Comparisons,
     ErrorBars,
     FitOverlay,
+    Frame,
     GraphDefaults,
     Grouping,
+    HeatMapSpec,
     LabelAngle,
     LineStyle,
     PLabel,
     Scale,
+    Scaling,
     SeriesSpec,
     Symbol,
     YAxis,
@@ -71,6 +78,7 @@ NEEDS_X = "Needs an X column with values"
 NEEDS_Y = "Needs a Y column"
 NEEDS_SURVIVAL = "Needs a Time + Event pair"
 NEEDS_TWO_WAY = "Needs a two-way ANOVA"
+NEEDS_MATRIX = "Needs a correlation of three or more variables"
 
 DOSE_RESPONSE_TYPES = (
     "hill_4pl",
@@ -83,9 +91,14 @@ DOSE_RESPONSE_TYPES = (
 
 
 TWO_WAY = "two_way_anova"
+CORRELATION = "correlation"
 INTERACTION_ONLY = "An interaction graph keeps its type"
 RESIDUALS_ONLY = "A residual plot keeps its type"
 SURVIVAL_ONLY = "A survival graph keeps its type"
+HEAT_MAP_ONLY = "A heat map keeps its type"
+MATRIX_ONLY = "A correlation matrix keeps its type"
+CORRELATION_TITLE = "Correlation coefficient"
+Z_SCORE_TITLE = "z-score"
 SURVIVAL_Y_TITLE = "Survival probability"
 HISTOGRAM_Y_TITLE = "Number of values"
 SURVIVAL_PERCENT_TITLE = "Percent survival"
@@ -102,6 +115,17 @@ QQ_Y_TITLE = "Predicted"
 def two_way_analyses(table: Table, analyses: Sequence[Analysis]) -> list[Analysis]:
     """The two-way ANOVAs of ``table`` among ``analyses``, oldest first."""
     return [a for a in analyses if a.table_id == table.id and a.type == TWO_WAY]
+
+
+def matrix_analyses(table: Table, analyses: Sequence[Analysis]) -> list[Analysis]:
+    """The correlations of ``table`` with three or more variables, oldest first."""
+    return [
+        a
+        for a in analyses
+        if a.table_id == table.id
+        and a.type == CORRELATION
+        and len(a.analysis_type.selected(table, a.inputs)) > 2
+    ]
 
 
 def first_factor_name(analysis: Analysis) -> str:
@@ -121,7 +145,7 @@ def family_problem(
         if not rows_match_x(table):
             return NEEDS_X
         return None if series(table) else NEEDS_Y
-    if family is ChartFamily.BAR:
+    if family in (ChartFamily.BAR, ChartFamily.HEAT_MAP):
         return None if series(table) else NEEDS_Y
     if family is ChartFamily.SURVIVAL:
         return None if survival_pairs(table) else NEEDS_SURVIVAL
@@ -275,12 +299,84 @@ def survival_series(
 def graph_series_names(table: Table, spec: ChartSpec) -> dict[str, str]:
     """What ``spec`` can draw from ``table``, by source: its category groups for an
     interaction graph, its Time + Event pairs for a survival graph, its series
-    otherwise."""
+    otherwise (with its X column for a correlation matrix)."""
     if spec.family is ChartFamily.INTERACTION:
         return {c.id: c.name for c in table.category_groups}
     if spec.family is ChartFamily.SURVIVAL:
         return {p.source: p.name for p in survival_pairs(table)}
-    return {series_source(s): s.name for s in series(table)}
+    names = {series_source(s): s.name for s in series(table)}
+    if spec.variant is ChartVariant.CORRELATION_MATRIX:
+        x_id = x_column_id(table)
+        if x_id is not None:
+            return {x_id: table.column(x_id).name, **names}
+    return names
+
+
+def cell_series(sources: Sequence[str], palette: ColorScheme) -> tuple[SeriesSpec, ...]:
+    """The series ``sources`` of a heat map. Its cells have the colours of its scale, so
+    their styles are not drawn."""
+    return tuple(
+        SeriesSpec(
+            source=source,
+            color=palette.series_color(i),
+            line_style=LineStyle.NONE,
+            error_bars=ErrorBars.NONE,
+        )
+        for i, source in enumerate(sources)
+    )
+
+
+def correlation_spec(
+    table: Table, analysis: Analysis, defaults: GraphDefaults | None = None
+) -> ChartSpec:
+    """The matrix of the correlation ``analysis`` of ``table`` as a heat map, from -1 to 1.
+
+    Raises ``ValueError`` if it has no matrix."""
+    if not matrix_analyses(table, [analysis]):
+        raise ValueError(f"{NEEDS_MATRIX}.")
+    d = defaults if defaults is not None else GraphDefaults()
+    variables = [c.id for c in analysis.analysis_type.selected(table, analysis.inputs)]
+    return ChartSpec(
+        table_id=table.id,
+        family=ChartFamily.HEAT_MAP,
+        variant=ChartVariant.CORRELATION_MATRIX,
+        series=cell_series(variables, d.palette),
+        y2_axis=AxisSpec(title=CORRELATION_TITLE),
+        title=table.name,
+        aspect_ratio=d.aspect_ratio,
+        custom_size=d.custom_size,
+        palette=d.palette,
+        font=d.font,
+        text_size=d.text_size,
+        show_legend=True,
+        frame=Frame.BOX,
+        heat_map=HeatMapSpec(color_scale=BLUE_RED.id),
+        analysis_id=analysis.id,
+    )
+
+
+def with_scaling(spec: ChartSpec, scaling: Scaling, table: Table) -> ChartSpec:
+    """``spec`` (a heat map) with the cells scaled so. Values and z-scores have other units,
+    so between them the typed range of the colours is dropped, and the title of the colour
+    bar and the colour scale change with them while they are those of a new graph."""
+    heat = spec.heat_map
+    if scaling is heat.scaling:
+        return spec
+    changed = replace(spec, heat_map=replace(heat, scaling=scaling))
+    was, now = heat.scaling is not Scaling.NONE, scaling is not Scaling.NONE
+    if was == now:
+        return changed
+    drawn = {s.source for s in spec.series}
+    unit = _shared_unit(table, [s for s in series(table) if series_source(s) in drawn])
+    old, new = (Z_SCORE_TITLE, unit) if was else (unit, Z_SCORE_TITLE)
+    axis = replace(spec.y2_axis, minimum=None, maximum=None, major_step=None)
+    if axis.title in ("", old):
+        axis = replace(axis, title=new, title_spans=())
+    first, then = (BLUE_RED, VIRIDIS) if was else (VIRIDIS, BLUE_RED)
+    heat = replace(changed.heat_map, middle=0.0)
+    if heat.color_scale == first.id:
+        heat = replace(heat, color_scale=then.id)
+    return replace(changed, y2_axis=axis, heat_map=heat)
 
 
 RESIDUAL_Y_TITLE = "Residual"
@@ -359,6 +455,8 @@ def default_series_of(table: Table, spec: ChartSpec) -> tuple[SeriesSpec, ...]:
         return interaction_series(table, palette=spec.palette)
     if spec.family is ChartFamily.SURVIVAL:
         return survival_series(table, palette=spec.palette)
+    if spec.family is ChartFamily.HEAT_MAP:
+        return cell_series(tuple(graph_series_names(table, spec)), spec.palette)
     return default_series(table, palette=spec.palette)
 
 
@@ -475,6 +573,22 @@ def default_spec(
             show_legend=True,
             analysis_id=analysis.id,
         )
+    if family is ChartFamily.HEAT_MAP:
+        return ChartSpec(
+            table_id=table.id,
+            family=family,
+            variant=ChartVariant.HEAT_MAP,
+            series=cell_series([series_source(s) for s in found], palette),
+            y2_axis=AxisSpec(title=_shared_unit(table, found)),
+            title=table.name,
+            aspect_ratio=d.aspect_ratio,
+            custom_size=d.custom_size,
+            palette=d.palette,
+            font=d.font,
+            text_size=d.text_size,
+            show_legend=True,
+            frame=Frame.BOX,
+        )
     if family is ChartFamily.SURVIVAL:
         pairs = selected_pairs(survival_pairs(table), selected)
         if sources is not None:
@@ -584,6 +698,9 @@ def variant_problem(
         return RESIDUALS_ONLY
     if current is not None and current.family is ChartFamily.SURVIVAL:
         return SURVIVAL_ONLY
+    if current is not None and current.family is ChartFamily.HEAT_MAP:
+        matrix = current.variant is ChartVariant.CORRELATION_MATRIX
+        return MATRIX_ONLY if matrix else HEAT_MAP_ONLY
     if variant not in GRAPH_TYPES:
         return "This chart type cannot be drawn yet"
     return family_problem(table, variant.family) or arrangement_problem(table, variant)

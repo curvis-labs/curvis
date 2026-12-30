@@ -33,6 +33,7 @@ from curvis.analysis.anchored import (
     value_from_json,
     value_to_json,
 )
+from curvis.charts.color_scales import SCALES, VIRIDIS
 from curvis.charts.colors import CURVIS, ColorScheme, palette_problem
 from curvis.charts.fonts import DEFAULT_FONT, FONTS
 from curvis.charts.richtext import (
@@ -57,6 +58,7 @@ class ChartFamily(StrEnum):
     BAR = "bar"
     SURVIVAL = "survival"
     INTERACTION = "interaction"
+    HEAT_MAP = "heat_map"
 
     @property
     def label(self) -> str:
@@ -68,6 +70,7 @@ _FAMILY_LABELS = {
     ChartFamily.BAR: "Bar",
     ChartFamily.SURVIVAL: "Survival",
     ChartFamily.INTERACTION: "Interaction",
+    ChartFamily.HEAT_MAP: "Heat map",
 }
 
 
@@ -95,6 +98,10 @@ class ChartVariant(StrEnum):
     INTERACTION = "interaction"
     RESIDUALS = "residual_plot"
     """The residuals of a curve fit against X, with a line at 0 (XY family; since 1.6)."""
+    HEAT_MAP = "heat_map"
+    """The rows and columns of the table as coloured cells (since 1.8)."""
+    CORRELATION_MATRIX = "correlation_matrix"
+    """The matrix of a correlation analysis as coloured cells (Heat map family)."""
 
     @property
     def family(self) -> ChartFamily:
@@ -126,6 +133,8 @@ _VARIANT_FAMILY = {
     ChartVariant.KAPLAN_MEIER: ChartFamily.SURVIVAL,
     ChartVariant.INTERACTION: ChartFamily.INTERACTION,
     ChartVariant.RESIDUALS: ChartFamily.XY,
+    ChartVariant.HEAT_MAP: ChartFamily.HEAT_MAP,
+    ChartVariant.CORRELATION_MATRIX: ChartFamily.HEAT_MAP,
 }
 
 
@@ -145,7 +154,9 @@ XY_VARIANTS = frozenset(
     {ChartVariant.SCATTER, ChartVariant.LINE, ChartVariant.INTERACTION, ChartVariant.RESIDUALS}
 )
 """Variants drawn as points with error bars (an interaction graph draws its lines so)."""
-ANALYSIS_VARIANTS = frozenset({ChartVariant.INTERACTION, ChartVariant.RESIDUALS})
+ANALYSIS_VARIANTS = frozenset(
+    {ChartVariant.INTERACTION, ChartVariant.RESIDUALS, ChartVariant.CORRELATION_MATRIX}
+)
 """Variants that draw the results of an analysis (:attr:`ChartSpec.analysis_id`) rather
 than the table's columns."""
 POINT_VARIANTS = frozenset({ChartVariant.SCATTER, ChartVariant.LINE})
@@ -220,6 +231,45 @@ class HistogramBins:
     count: int = 10
     width: float = 1.0
     start: float = 0.0
+
+
+class Scaling(StrEnum):
+    """What the colours of a heat map show of its cells (curvis.charts.heat_map)."""
+
+    NONE = "none"
+    """The values themselves."""
+    ROW = "row"
+    """z-scores within each row."""
+    COLUMN = "column"
+    """z-scores within each column."""
+
+
+ROW_NUMBERS = ""
+"""For :attr:`HeatMapSpec.row_names`: the row numbers of the table."""
+
+
+@dataclass(frozen=True)
+class HeatMapSpec:
+    """The options of a heat map. Its colour range, and the title, ticks and number format
+    of its colour bar, are those of :attr:`ChartSpec.y2_axis`."""
+
+    row_names: str | None = None
+    """The column that names the rows (its id), :data:`ROW_NUMBERS`, or None for Auto: the
+    first Text column, else the X column, else row numbers."""
+    every_replicate: bool = False
+    """Each replicate is a column of the map (False: the mean of each group is)."""
+    scaling: Scaling = Scaling.NONE
+    color_scale: str = VIRIDIS.id
+    """Id of the colour scale (curvis.charts.color_scales.SCALES)."""
+    reverse_colors: bool = False
+    middle: float = 0.0
+    """Diverging scales: the value at their middle."""
+    show_values: bool = False
+    """Write the value of each cell in it."""
+
+    @property
+    def diverging(self) -> bool:
+        return SCALES[self.color_scale].diverging
 
 
 class ErrorBars(StrEnum):
@@ -969,7 +1019,8 @@ class ChartSpec:
     x_axis: AxisSpec = AxisSpec()
     y_axis: AxisSpec = AxisSpec()
     y2_axis: AxisSpec = AxisSpec()
-    """The second, right-hand Y axis: drawn when a series is on it (:attr:`has_right_axis`)."""
+    """The second, right-hand Y axis: drawn when a series is on it (:attr:`has_right_axis`).
+    Heat maps: the colour range, and the axis of the colour bar."""
     title: str = ""
     aspect_ratio: str = DEFAULT_ASPECT
     custom_size: tuple[float, float] | None = None
@@ -1012,6 +1063,8 @@ class ChartSpec:
     still goes through the means)."""
     survival_percent: bool = False
     """Survival graphs: from 0 to 100% instead of 0 to 1."""
+    heat_map: HeatMapSpec = HeatMapSpec()
+    """Heat maps: their cells and colours."""
     comparisons: Comparisons | None = None
     """Bar-family graphs: the comparisons drawn as brackets between the groups. Survival
     graphs: the comparison of the curves whose P value is drawn in a corner (its label
@@ -1103,7 +1156,9 @@ class ChartSpec:
     @property
     def has_right_axis(self) -> bool:
         """Whether the graph draws a second Y axis: an XY graph with a series on it, shown
-        or hidden."""
+        or hidden, or a heat map with its colour bar (its "legend")."""
+        if self.family is ChartFamily.HEAT_MAP:
+            return self.show_legend
         return self.variant in SECOND_AXIS_VARIANTS and any(
             s.axis is YAxis.RIGHT for s in self.series
         )
@@ -1248,9 +1303,14 @@ def spec_problem(spec: ChartSpec) -> str | None:
     if (spec.variant in ANALYSIS_VARIANTS) != (spec.analysis_id is not None):
         if spec.variant is ChartVariant.RESIDUALS:
             return "a residual plot names the curve fit it draws"
+        if spec.family is ChartFamily.HEAT_MAP:
+            return "a correlation matrix, and no other heat map, names the correlation it draws"
         return "an interaction graph, and only one, names the two-way ANOVA it draws"
     if spec.variant is ChartVariant.RESIDUALS and spec.y_axis.scale is not Scale.LINEAR:
         return "a residual plot's Y axis is linear"
+    problem = _heat_map_problem(spec)
+    if problem is not None:
+        return problem
     if spec.variant is ChartVariant.STACKED_BAR and spec.grouping is Grouping.NONE:
         return "a stacked bar needs a cluster for each bar"
     sources = [s.source for s in spec.series]
@@ -1332,6 +1392,21 @@ def spec_problem(spec: ChartSpec) -> str | None:
     if spec.comparisons is not None and spec.family not in (ChartFamily.BAR, ChartFamily.SURVIVAL):
         return "only bar-family and survival graphs show comparisons"
     return axis_lines_problem(spec.axis_width, spec.tick_length)
+
+
+def _heat_map_problem(spec: ChartSpec) -> str | None:
+    heat = spec.heat_map
+    if heat.color_scale not in SCALES:
+        return f"unknown colour scale {heat.color_scale!r}"
+    if not math.isfinite(heat.middle):
+        return "the middle of a colour scale must be a number"
+    if spec.family is not ChartFamily.HEAT_MAP:
+        return None
+    if spec.y2_axis.scale is not Scale.LINEAR or spec.y2_axis.has_break:
+        return "a colour bar is linear, without a break"
+    if spec.variant is ChartVariant.CORRELATION_MATRIX and heat.scaling is not Scaling.NONE:
+        return "a correlation matrix shows its correlations, not z-scores"
+    return None
 
 
 DEFAULT_AXIS_WIDTH_PT = 0.75
@@ -1477,7 +1552,34 @@ def spec_to_json(spec: ChartSpec) -> dict[str, Any]:
             "width": spec.bins.width,
             "start": spec.bins.start,
         },
+        "heat_map": heat_map_to_json(spec.heat_map),
     }
+
+
+def heat_map_to_json(heat: HeatMapSpec) -> dict[str, Any]:
+    return {
+        "row_names": heat.row_names,
+        "every_replicate": heat.every_replicate,
+        "scaling": heat.scaling.value,
+        "color_scale": heat.color_scale,
+        "reverse_colors": heat.reverse_colors,
+        "middle": heat.middle,
+        "show_values": heat.show_values,
+    }
+
+
+def heat_map_from_json(data: Any) -> HeatMapSpec:
+    obj = _obj(data, "heat_map")
+    new = HeatMapSpec()
+    return HeatMapSpec(
+        row_names=_optional_str(obj.get("row_names"), "heat_map row_names"),
+        every_replicate=_bool(obj.get("every_replicate", False), "heat_map every_replicate"),
+        scaling=_enum(Scaling, obj.get("scaling", new.scaling), "heat_map scaling"),
+        color_scale=_str(obj.get("color_scale", new.color_scale), "heat_map color_scale"),
+        reverse_colors=_bool(obj.get("reverse_colors", False), "heat_map reverse_colors"),
+        middle=_num(obj.get("middle", new.middle), "heat_map middle"),
+        show_values=_bool(obj.get("show_values", False), "heat_map show_values"),
+    )
 
 
 def annotation_style_to_json(style: AnnotationStyle) -> dict[str, Any]:
@@ -1776,6 +1878,7 @@ def spec_from_json(data: Any) -> ChartSpec:
             show_points=_bool(obj.get("show_points", False), "show_points"),
             violin_trim=_bool(obj.get("violin_trim", True), "violin_trim"),
             bins=_bins_from_json(obj.get("bins", {})),
+            heat_map=heat_map_from_json(obj.get("heat_map", {})),
             **{name: _bool(obj.get(name, False), name) for name in VALUE_OPTIONS},
             comparisons=_comparisons_from_json(obj.get("comparisons")),
         )

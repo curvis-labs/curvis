@@ -19,7 +19,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from curvis.analysis.memory import Remembered
 from curvis.analysis.result import DEFAULT_P_DISPLAY, PDisplay
 from curvis.charts.data import ChartData, anchored_values, compute, gather
-from curvis.charts.spec import ChartFamily, ChartSpec, ErrorBars, PLabel
+from curvis.charts.heat_map import row_name_columns
+from curvis.charts.spec import ChartFamily, ChartSpec, ChartVariant, ErrorBars, PLabel
 from curvis.compute.analysis_engine import AnalysisEngine
 from curvis.compute.calc_engine import CalcEngine
 from curvis.compute.jobs import Job, JobError
@@ -59,6 +60,9 @@ def _drawn_reads(table: Table, spec: ChartSpec) -> list[str]:
     if spec.family is ChartFamily.XY:
         reads.extend(c.id for c in table.columns if c.role is ColumnRole.X)
         reads.extend(o.analysis_id for o in spec.overlays)
+    if spec.variant is ChartVariant.HEAT_MAP:
+        # Any column that can name the rows: which one does can depend on their values.
+        reads.extend(c.id for c in row_name_columns(table))
     if spec.analysis_id is not None:
         reads.append(spec.analysis_id)
     if spec.comparisons is not None:

@@ -71,14 +71,15 @@ INPUTS = (QLineEdit, QComboBox, QAbstractSpinBox, QAbstractItemView, QPlainTextE
 # no letter is free (DESIGN.md, section 4).
 # The Edit style dialog is the Format dialog, which uses every letter but J on some tab:
 # its own two controls go without one. So does the button of the right-hand Y axis, which
-# the arrow keys reach from the other axes' buttons. The arrow keys also move between the
-# graph types of the Plot window, whose box has one.
+# the arrow keys reach from the other axes' buttons, and that of a heat map's color bar. The
+# arrow keys also move between the graph types of the Plot window, whose box has one.
 NO_MNEMONIC_NEEDED = {
     "Set role A",
     "Set role B",
     "Preview with",
     "Export…",
     "Right Y axis",
+    "Color bar",
     *(kind.label for kind in PlotType),
 }
 
@@ -91,6 +92,8 @@ WORKBENCH = {
     "plot_before_after",
     "plot_histogram",
     "plot_replicates",
+    "plot_heat_map",
+    "plot_correlation_matrix",
     "plot_nothing_ticked",
     "plot_change_type",
     "apply_chain",
@@ -115,6 +118,13 @@ WORKBENCH = {
     "format_axis_ticks",
     "format_series",
     "format_colors",
+    "format_heat_map",
+    "format_heat_map_color_bar",
+    "format_heat_map_columns",
+    "format_heat_map_colors",
+    "format_correlation_matrix",
+    "format_correlation_matrix_colors",
+    "format_edit_heat_map_style",
     "format_edit_style",
     "format_edit_style_series",
     "match_style",

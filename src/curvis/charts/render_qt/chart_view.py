@@ -125,7 +125,18 @@ from curvis.charts.legend import (
     p_text_corner,
 )
 from curvis.charts.line_up import NO_ROOM, PlotRoom, fitted_ends
-from curvis.charts.marks import Hit, Label, LegendEntry, Marks, Polygon, Rect, bar_marks
+from curvis.charts.marks import (
+    CELL_BASELINE_EM,
+    Cells,
+    CellText,
+    Hit,
+    Label,
+    LegendEntry,
+    Marks,
+    Polygon,
+    Rect,
+    bar_marks,
+)
 from curvis.charts.parts import ChartPart
 from curvis.charts.render_qt.annotations import AnnotationsItem
 from curvis.charts.richtext import (
@@ -158,6 +169,7 @@ from curvis.charts.tooltips import (
     describe_category,
     describe_cell,
     describe_censored,
+    describe_heat_cell,
     describe_point,
     describe_qq,
     describe_step,
@@ -1117,6 +1129,65 @@ class MarksItem(pg.GraphicsObject):  # type: ignore[misc]
                 painter.drawLine(QPointF(*a), QPointF(*b))
 
 
+class CellsItem(pg.GraphicsObject):  # type: ignore[misc]
+    """The coloured cells of a heat map or its colour bar, as one image."""
+
+    def __init__(self, cells: Cells) -> None:
+        super().__init__()
+        colors = np.ascontiguousarray(cells.colors)
+        rows, columns = colors.shape[:2]
+        # copy(): the image must not depend on the array's memory.
+        self._image = QImage(
+            colors.data, columns, rows, 3 * columns, QImage.Format.Format_RGB888
+        ).copy()
+        self._rect = QRectF(cells.x0, cells.y0, cells.x1 - cells.x0, cells.y1 - cells.y0)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
+        return self._rect
+
+    def paint(self, painter: QPainter, *_args: Any) -> None:
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        painter.drawImage(self._rect, self._image)
+
+
+class CellTextItem(pg.GraphicsObject):  # type: ignore[misc]
+    """The values in the cells of a heat map (all in one item: there can be hundreds)."""
+
+    def __init__(self, text: CellText, font: QFont, em: float) -> None:
+        super().__init__()
+        self._text, self._font, self._em = text, font, em
+        xs, ys = text.xs, text.ys
+        self._rect = QRectF(
+            float(np.min(xs)) - 0.5,
+            float(np.min(ys)) - 0.5,
+            float(np.ptp(xs)) + 1.0,
+            float(np.ptp(ys)) + 1.0,
+        )
+        self.setZValue(5)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt API)
+        return self._rect
+
+    def paint(self, painter: QPainter, *_args: Any) -> None:
+        to_scene = self.sceneTransform()
+        back, _ok = to_scene.inverted()
+        painter.setTransform(back, True)  # the text is drawn upright, in pixels
+        painter.setFont(self._font)
+        metrics = QFontMetricsF(self._font)
+        text = self._text
+        widths = {t: metrics.horizontalAdvance(t) for t in set(text.texts)}
+        down = CELL_BASELINE_EM * self._em
+        color = None
+        for x, y, t, c in zip(
+            text.xs.tolist(), text.ys.tolist(), text.texts, text.colors, strict=True
+        ):
+            if c != color:
+                color = c
+                painter.setPen(QColor(c))
+            at = to_scene.map(QPointF(x, y))
+            painter.drawText(QPointF(at.x() - widths[t] / 2, at.y() + down), t)
+
+
 @dataclass
 class _Drawn:
     """What the last render put on the plot, for legend clicks and tooltips."""
@@ -1509,6 +1580,8 @@ class ChartView(QWidget):
                 self._draw_xy(spec, shown, colors)
             elif spec.family is ChartFamily.BAR:
                 self._draw_categories(spec, data, colors)
+            elif spec.family is ChartFamily.HEAT_MAP:
+                self._draw_heat_map(spec, data)
             elif spec.variant is ChartVariant.KAPLAN_MEIER:
                 self._draw_survival(spec, shown)
             else:
@@ -1611,6 +1684,11 @@ class ChartView(QWidget):
         if self.title.isVisible() and self.title.sceneBoundingRect().contains(scene):
             return ChartPart.TITLE
         plot = self.plot_item.vb.sceneBoundingRect()
+        bar = self.layout_.color_bar if self.layout_ is not None else None
+        if bar is not None and plot.top() <= scene.y() <= plot.bottom():
+            across = self.plot_item.vb.mapSceneToView(scene).x()
+            if bar[0] <= across and scene.x() <= plot.right():
+                return ChartPart.COLOR_BAR
         left = plot.left() + AXIS_REACH_PX - scene.x()
         below = scene.y() - plot.bottom() + AXIS_REACH_PX
         reach = LABEL_REACH_PX
@@ -1623,7 +1701,8 @@ class ChartView(QWidget):
             left = scene.x() - plot.right() + AXIS_REACH_PX  # the axis on the right
             on_y = left > 0 and plot.top() - reach < scene.y()
             on_y &= scene.x() <= self.plot_item.getAxis("right").sceneBoundingRect().right()
-            y_part = ChartPart.Y2_AXIS
+            heat = self.spec.family is ChartFamily.HEAT_MAP
+            y_part = ChartPart.COLOR_BAR if heat else ChartPart.Y2_AXIS
         if on_x and (not on_y or below >= left):
             return ChartPart.X_AXIS
         return y_part if on_y and scene.y() < plot.bottom() + reach else ChartPart.GRAPH
@@ -1766,7 +1845,10 @@ class ChartView(QWidget):
         line_pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
         tick_pen = QPen(line_pen)
         tick_pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-        plot.vb.setBorder(line_pen if spec.frame is Frame.BOX and not broken else None)
+        # A heat map has no axis lines: its frame is drawn round the cells and the colour bar.
+        lines = spec.family is not ChartFamily.HEAT_MAP
+        box = spec.frame is Frame.BOX and lines and not broken
+        plot.vb.setBorder(line_pen if box else None)
         for name, axis_spec in shown_axes.items():
             axis = plot.getAxis(name)
             axis.setPen(line_pen)
@@ -1794,7 +1876,7 @@ class ChartView(QWidget):
             axis.ticks_across = direction is TickDirection.ACROSS
             axis.ticks_drawn = tick_px > 0
             # BreakLines draws the lines of a graph with a break (set in _apply_layout).
-            axis.line_drawn = spec.frame is not Frame.BOX and not broken
+            axis.line_drawn = lines and spec.frame is not Frame.BOX and not broken
             axis.setStyle(
                 showValues=axis_spec.show_labels,
                 tickLength=tick,
@@ -2521,6 +2603,21 @@ class ChartView(QWidget):
         for label in marks.labels:
             plot.addItem(self._label_item(label))
 
+    def _draw_heat_map(self, spec: ChartSpec, data: ChartData) -> None:
+        plot = self.plot_item
+        assert self.layout_ is not None
+        marks = bar_marks(spec, data, self.layout_)
+        for cells in marks.cells:
+            plot.addItem(CellsItem(cells))
+        if marks.shapes or marks.lines:
+            plot.addItem(MarksItem(marks, self._px))
+        if marks.over:
+            plot.addItem(MarksItem(Marks(lines=list(marks.over)), self._px))
+        if marks.cell_text is not None:
+            font = chart_font(self.family)
+            font.setPointSizeF(self._font_pt(marks.cell_text.size_pt))
+            plot.addItem(CellTextItem(marks.cell_text, font, self._px(marks.cell_text.size_pt)))
+
     def _label_item(self, label: Label) -> Any:
         """A bracket's text, centred above its line (as the export's ``va="bottom"``), or
         hanging from it (``va="top"``: Matplotlib's line top, which is lower than Qt's)."""
@@ -2616,7 +2713,11 @@ class ChartView(QWidget):
         broken = has_break(layout)
         for name in ("bottom", *SIDES):
             axis = self._axis(name)
-            drawn = spec.frame is not Frame.BOX and not broken
+            drawn = (
+                spec.family is not ChartFamily.HEAT_MAP
+                and spec.frame is not Frame.BOX
+                and not broken
+            )
             if axis.line_drawn != drawn:
                 axis.line_drawn = drawn
                 axis.picture = None
@@ -2761,6 +2862,13 @@ class ChartView(QWidget):
             return self._xy_tooltip(scene_pos)
         if self._drawn.survival:
             return self._survival_tooltip(scene_pos)
+        if self.data is not None and self.data.heat is not None:
+            point = vb.mapSceneToView(scene_pos)
+            row, column = round(point.y()), round(point.x())
+            n_rows, n_columns = self.data.heat.values.shape
+            if 0 <= row < n_rows and 0 <= column < n_columns:
+                return describe_heat_cell(self.data.heat, row, column)
+            return None
         if self._drawn.hits:
             point = vb.mapSceneToView(scene_pos)
             return self._category_tooltip(point.x(), point.y())

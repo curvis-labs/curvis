@@ -17,7 +17,7 @@ from tests.ui.image_diff import PAGE_RADIUS, PLOT_RADIUS, _rgb, key_colors, miss
 from tests.ui.layout_diff import DPI, IMAGE_COLORS, exported, layout_content, screen
 from tests.ui.lined_up_layout import lined_up, lined_up_content
 from tests.ui.test_image_diff import FAILED, PLOT_THRESHOLD
-from tests.unit import graph_type_cases
+from tests.unit import graph_type_cases, heat_map_cases
 
 GRAPHS_THRESHOLD = 0.05
 """Largest miss allowed for the graphs (measured: at most 0.0094). Lower than for a graph
@@ -87,7 +87,18 @@ def more_types() -> LayoutContent:
     return replace(content, layout=layout, graphs=graphs)
 
 
+def heat_maps() -> LayoutContent:
+    """Heat maps that are lined up with each other and with a line graph (step 11.3)."""
+    content = lined_up_content()
+    graphs = dict(content.graphs)
+    for i, name in ((0, "table"), (1, "matrix-values"), (3, "titles")):
+        spec, data = heat_map_cases.GRAPHS[name]()
+        graphs[f"g{i}"] = replace(spec, id=f"g{i}"), data
+    return replace(content, graphs=graphs)
+
+
 CASES = {
+    "heat_maps": heat_maps,
     "figure": figure,
     "overlapping": overlapping,
     "corners": corners,
