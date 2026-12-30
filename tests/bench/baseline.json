@@ -2032,6 +2032,48 @@
           "min": 0.0026
         }
       ]
+    },
+    {
+      "name": "test_heat_map_384_cells_redraw_after_data_edit",
+      "fullname": "tests/bench/test_graph.py::test_heat_map_384_cells_redraw_after_data_edit",
+      "stats": {
+        "min": 0.0040963089995784685
+      },
+      "runs": [
+        {
+          "min": 0.0042686240003604325,
+          "median": 0.00579324499994982
+        },
+        {
+          "min": 0.0040963089995784685,
+          "median": 0.005624563500077784
+        },
+        {
+          "min": 0.0041718519996720715,
+          "median": 0.005587581999861868
+        }
+      ]
+    },
+    {
+      "name": "test_heat_map_100000_cells_redraw_after_data_edit",
+      "fullname": "tests/bench/test_graph.py::test_heat_map_100000_cells_redraw_after_data_edit",
+      "stats": {
+        "min": 0.009014758999910555
+      },
+      "runs": [
+        {
+          "min": 0.009100168000259146,
+          "median": 0.013250237499505602
+        },
+        {
+          "min": 0.009131368000453222,
+          "median": 0.012803237999833073
+        },
+        {
+          "min": 0.009014758999910555,
+          "median": 0.012442834000012226
+        }
+      ]
     }
   ]
 }

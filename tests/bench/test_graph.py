@@ -261,15 +261,16 @@ def heat_table(rows: int, columns: int) -> Table:
     return Table("Expression", [names, *cells])
 
 
-@pytest.mark.parametrize(("rows", "columns"), [(16, 24), (1_000, 100)], ids=["384", "100000"])
-def test_heat_map_redraw_after_data_edit(
-    benchmark: Any, scheduler: Scheduler, rows: int, columns: int
-) -> None:
-    """Heat map: a plate of 384 cells, and 1,000 genes × 100 samples (step 11.3)."""
-    run_redraw(
-        benchmark,
-        scheduler,
-        ChartFamily.HEAT_MAP,
-        ChartVariant.HEAT_MAP,
-        table=heat_table(rows, columns),
-    )
+def run_heat_map(benchmark: Any, scheduler: Scheduler, table: Table) -> None:
+    family, variant = ChartFamily.HEAT_MAP, ChartVariant.HEAT_MAP
+    run_redraw(benchmark, scheduler, family, variant, table=table)
+
+
+def test_heat_map_384_cells_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """Heat map of a plate of 16 × 24 wells (step 11.3)."""
+    run_heat_map(benchmark, scheduler, heat_table(16, 24))
+
+
+def test_heat_map_100000_cells_redraw_after_data_edit(benchmark: Any, scheduler: Scheduler) -> None:
+    """Heat map of 1,000 genes × 100 samples (step 11.3)."""
+    run_heat_map(benchmark, scheduler, heat_table(1_000, 100))
