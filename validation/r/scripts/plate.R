@@ -15,14 +15,16 @@
 #   the raw readings are kept. When no blank can be used, every value of the table is empty
 #   (NaN): readings are never passed on unsubtracted.
 # - Rows of the table: one for every different combination of role, name, concentration and
-#   dilution factor. Standards come first, then samples and controls, each in the order of
-#   their first well. The wells of a row are its replicates, in the order of the wells.
+#   dilution factor. Standards come first, then the samples and controls together, in the
+#   order of their first well. The wells of a row are its replicates, in the order of the
+#   wells. A dilution factor on a standard means nothing: it is ignored.
 #   A well without a reading keeps its place as an empty value; a well that is left out keeps
 #   its value, but takes no part in the fit, the means and the counts.
 # - Not in the table: blanks, empty wells, a standard without a concentration, and a sample or
-#   control without a name.
+#   control without a name. A plate with none of the wells above gives a table without rows.
 # - The curve is fitted to the standards (their concentration is X, a 0 included); samples and
-#   controls are the unknowns. Fit, interpolated X, its 95% CI and the status codes are
+#   controls are the unknowns, also when they have a concentration of their own (such as the
+#   nominal one of a QC control): it tells rows apart, but it is never an X. Fit, interpolated X, its 95% CI and the status codes are
 #   those of scripts/interpolation.R, unchanged.
 #
 # dilution - the same correction for a table that was typed:
@@ -44,7 +46,8 @@
 # weights are those of the subtracted readings.
 #
 # Checks, besides those in R/interpolation.R (the inverted equation, polyroot, Fieller):
-# - The table of a plate against base R's aggregate() on the wells.
+# - The table of a plate against base R's aggregate() on the wells; its mean blank against the
+#   sum of the blanks over their number; its replicates are in the order of the wells.
 # - The dilution: with the standards' concentrations multiplied by the factor, the same fit
 #   gives the concentration in the sample directly, limits included.
 # - The blank: X and its limits with and without subtraction, as above.
@@ -65,6 +68,7 @@ for (nm in c("table", "dilution", "blank")) .pcheck[[nm]] <- 0L
 # The unknowns of one series read from its curve. `x`: NaN for the unknowns. `reps`: the
 # replicate columns. `how`: the model and the options of the fit.
 read_unknowns <- function(x, reps, how) {
+  if (length(x) == 0L) return(list())
   model <- how$model
   pts <- drop_unweighted(weighted_points(model, x, list(reps), NULL, how$means, how$x_is_log),
                          how$weighting)$pts
@@ -187,6 +191,7 @@ at <- function(rows, columns) {
 
 # The table of a plate.
 plate_table <- function(p, subtract) {
+  p$dilution[p$role == "standard"] <- NaN
   value <- p$reading
   blanks <- value[p$role == "blank" & !p$left_out & !is.na(value)]
   blank <- if (length(blanks)) mean(blanks) else NaN
@@ -196,31 +201,44 @@ plate_table <- function(p, subtract) {
   key <- paste(p$role, p$name, format_double(p$concentration), format_double(p$dilution), sep = "\r")
   keys <- c(unique(key[used & p$role == "standard"]), unique(key[used & p$role != "standard"]))
   wells <- lapply(keys, function(k) which(used & key == k))
-  width <- max(lengths(wells))
-  cells <- t(vapply(wells, function(w) c(w, rep(NA, width - length(w))), double(width)))
-  if (width == 1L) cells <- t(cells)
-  first <- cells[, 1]
+  width <- max(0L, lengths(wells))
+  cells <- matrix(as.double(unlist(lapply(wells, function(w) c(w, rep(NA, width - length(w)))))),
+                  nrow = length(wells), ncol = width, byrow = TRUE)
+  first <- vapply(wells, function(w) w[1], integer(1))
   list(blank = blank, blank_n = length(blanks), cells = cells, first = first,
-       x = p$concentration[first], dilution = p$dilution[first],
+       x = ifelse(p$role[first] == "standard", p$concentration[first], NaN), dilution = p$dilution[first],
        values = matrix(value[cells], nrow = nrow(cells)),
        used = matrix(!p$left_out[cells], nrow = nrow(cells)))
 }
 
 # Each row's mean and count of the wells that take part, against aggregate() on the wells.
 check_table <- function(p, t, subtract) {
+  b <- p[p$role == "blank" & !p$left_out & !is.na(p$reading), "reading"]
+  stopifnot(
+    t$blank_n == length(b),
+    if (length(b)) near(t$blank, sum(b) / length(b), 1e-13) else is.nan(t$blank),
+    # The replicates are in the order of the wells, and so are the rows after the standards.
+    apply(t$cells, 1, function(w) all(diff(w[!is.na(w)]) > 0)),
+    diff(t$first[p$role[t$first] == "standard"]) > 0,
+    diff(t$first[p$role[t$first] != "standard"]) > 0,
+    diff(p$role[t$first] != "standard") >= 0,
+    # Only standards have an X.
+    is.na(t$x) == (p$role[t$first] != "standard"))
+  if (nrow(t$cells) == 0L) return(invisible())
   m <- t$values
   m[!t$used] <- NA
   d <- p[!p$left_out & !is.na(p$reading) & p$role %in% c("standard", "sample", "control"), ]
   if (subtract) d$reading <- d$reading - t$blank
-  d$dilution[is.na(d$dilution)] <- -1                       # aggregate() drops missing keys
-  d$concentration[is.na(d$concentration)] <- -1
+  d$dilution[d$role == "standard"] <- NaN
+  code <- function(v) ifelse(is.na(v), -Inf, v)             # aggregate() drops missing keys
+  d$dilution <- code(d$dilution)
+  d$concentration <- code(d$concentration)
   a <- aggregate(reading ~ role + name + concentration + dilution, data = d, na.action = na.pass,
                  FUN = function(v) c(mean(v), length(v)))
-  code <- function(v) ifelse(is.na(v), -1, v)
   for (i in seq_along(t$first)) {
     w <- p[t$first[i], ]
     hit <- a$role == w$role & a$name == w$name & a$concentration == code(w$concentration) &
-      a$dilution == code(w$dilution)
+      a$dilution == code(t$dilution[i])
     have <- !is.na(m[i, ])
     if (!any(have) && !(subtract && is.nan(t$blank))) stopifnot(!any(hit))
     if (any(have)) stopifnot(sum(hit) == 1L, near(a$reading[hit, 1], mean(m[i, have]), 1e-13),
@@ -313,7 +331,7 @@ plate_case("elisa_96_raw", "The same plate without subtracting the blank: the va
 plate_case("elisa_96_means", "The same plate fitted to the row means.", elisa, four_pl, p4, s4, ok(34), means = TRUE)
 
 relative <- read_plate(elisa, "elisa_cv", f4, truth, sd = 0.001, cv = 0.04)
-plate_case("elisa_96_relative", "Noise proportional to the reading, weighted by 1/Y²: the weights are those of the subtracted readings.",
+plate_case("elisa_96_relative", "Noise proportional to the reading, weighted by 1/Y^2: the weights are those of the subtracted readings.",
            relative, four_pl, p4, s4, ok(34), weighting = "1/y2")
 
 # Changes to the wells, as a user makes them.
@@ -353,6 +371,29 @@ small <- fill(small, "D2", "blank")
 small <- read_plate(small, "small", f4, c(Serum = 4000, Plasma = 600, Saliva = 90), sd = 0.015)
 plate_case("one_blank", "24 wells with one blank, standards read once, samples with 1 to 3 wells spread over the plate, and a control with the same name as a sample, which is a row of its own.",
            small, four_pl, p4, s4, ok(4))
+mixed <- small
+qc <- c("A3", "C4", "D6")
+mixed[qc, "role"] <- "control"
+mixed[qc, "name"] <- "QC"
+mixed[qc, "concentration"] <- 200
+plate_case("control_first", "A control in the wells before the samples, with its nominal concentration: it is still an unknown.",
+           mixed, four_pl, p4, s4, ok(4))
+factors <- small
+factors["B1", "dilution"] <- 5
+factors["D6", "dilution"] <- NaN
+factors["A3", "dilution"] <- -1
+factors["C4", "dilution"] <- 0
+plate_case("bad_factors", "One sample with an empty, a negative and a zero factor: three rows, with a concentration in the well and none in the sample. A factor on a standard is ignored.",
+           factors, four_pl, p4, s4, ok(6))
+split <- elisa
+split["D1", "dilution"] <- 5
+plate_case("standard_factor", "The 96-well ELISA with a factor typed on one of the two wells of a standard, fitted to the row means: they are still replicates.",
+           split, four_pl, p4, s4, ok(34), means = TRUE)
+only <- new_plate(2, 3)
+only <- fill(only, at("AB", 1:2), "blank")
+only$reading <- c(0.04, 0.05, 0.06, 0.05, NaN, NaN)
+plate_case("only_blanks", "A plate with only blanks: a mean blank and a table without rows.",
+           only, four_pl, p4, s4, double(), expect_fit = FALSE)
 unread <- small
 unread["D2", "left_out"] <- TRUE
 plate_case("no_blank", "The only blank is left out, with subtraction on: every value of the table is empty, so there are no unknowns.",
@@ -439,4 +480,4 @@ dilution_case("no_fit", "Standards that all read the same: no fit, so nothing to
 
 message(sprintf("  plate: checked %d table rows, %d diluted values, %d values with and without the blank",
                 .pcheck$table, .pcheck$dilution, .pcheck$blank))
-stopifnot(.pcheck$table >= 350L, .pcheck$dilution >= 240L, .pcheck$blank >= 180L)
+stopifnot(.pcheck$table >= 416L, .pcheck$dilution >= 281L, .pcheck$blank >= 224L)
