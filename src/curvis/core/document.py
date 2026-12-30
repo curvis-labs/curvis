@@ -24,6 +24,7 @@ from curvis.data.names import name_key
 if TYPE_CHECKING:
     from curvis.analysis.fit.user import UserEquation
     from curvis.core.linked_projects import LinkedProject
+    from curvis.data.plate import PlateLayout
 
 
 @dataclass
@@ -45,6 +46,8 @@ class Document:
     settings: dict[str, JsonValue] = field(default_factory=dict)
     styles: list[SavedStyle] = field(default_factory=list)
     """The styles saved in this project (Match style), in the order they were saved."""
+    plate_layouts: list[PlateLayout] = field(default_factory=list)
+    """The plate layouts saved in this project, in the order saved."""
     equations: list[UserEquation] = field(default_factory=list)
     """The equations saved in this project (user-defined fits), in the order saved."""
     change_log: ChangeLog = field(default_factory=ChangeLog)

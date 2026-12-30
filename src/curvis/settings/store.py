@@ -49,6 +49,7 @@ from curvis.core.constants import ProjectConstant
 
 if TYPE_CHECKING:
     from curvis.analysis.fit.user import UserEquation
+    from curvis.data.plate import PlateLayout
 
 ORGANIZATION = "Curvis"
 ORGANIZATION_DOMAIN = "curvis.org"
@@ -135,6 +136,7 @@ class Settings(QObject):
     PALETTES = "graphs/palettes"
     STYLES = "graphs/styles"
     EQUATIONS = "analyses/equations"
+    PLATE_LAYOUTS = "plates/layouts"
     NEW_GRAPH_STYLE = "graphs/new_graph_style"
     P_DISPLAY = "results/p_display"
     EXPORT_FORMAT = "export/format"
@@ -310,6 +312,30 @@ class Settings(QObject):
     def styles(self, styles: list[SavedStyle]) -> None:
         data = [saved_style_to_json(s) for s in styles[:MAX_STYLES]]
         self._set(self.STYLES, json.dumps(data))
+
+    @property
+    def plate_layouts(self) -> list[PlateLayout]:
+        """The plate layouts kept for all projects, in the order they were saved. A damaged
+        entry is left out."""
+        from curvis.data.plate import plate_layout_from_json
+
+        try:
+            items = json.loads(str(self._store.value(self.PLATE_LAYOUTS, "[]")))
+        except ValueError:
+            return []
+        found: list[PlateLayout] = []
+        for item in items if isinstance(items, list) else []:
+            try:
+                found.append(plate_layout_from_json(item))
+            except ValueError:
+                continue
+        return found
+
+    @plate_layouts.setter
+    def plate_layouts(self, layouts: list[PlateLayout]) -> None:
+        from curvis.data.plate import plate_layout_to_json
+
+        self._set(self.PLATE_LAYOUTS, json.dumps([plate_layout_to_json(x) for x in layouts]))
 
     @property
     def equations(self) -> list[UserEquation]:

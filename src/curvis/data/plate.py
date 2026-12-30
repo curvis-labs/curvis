@@ -560,3 +560,132 @@ def with_unit(plate: Plate, unit: str, *, convert: bool) -> Plate:
         for w in plate.wells
     )
     return replace(plate, unit=unit, wells=wells)
+
+
+# --- JSON ---------------------------------------------------------------------------------
+
+
+def _wells_to_json(wells: Sequence[Well]) -> list[Any]:
+    return [
+        None if w == EMPTY_WELL else [w.role.value, w.name, w.concentration, w.dilution]
+        for w in wells
+    ]
+
+
+def _number(value: Any, what: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise ValueError(f"{what} is not a number")
+    return float(value)
+
+
+def _text(value: Any, what: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{what} is not text")
+    return value
+
+
+def _list(value: Any, what: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError(f"{what} is not a list")
+    return value
+
+
+def _dict(value: Any, what: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{what} is not valid")
+    return value
+
+
+def _bool(value: Any, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{what} must be true or false")
+    return value
+
+
+def _size(value: Any, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{what} is not a whole number")
+    return value
+
+
+def _wells_from_json(data: Any) -> tuple[Well, ...]:
+    wells = []
+    for item in _list(data, "plate wells"):
+        if item is None:
+            wells.append(EMPTY_WELL)
+            continue
+        if len(_list(item, "a well")) != 4:
+            raise ValueError("a well is not valid")
+        role, name, concentration, dilution = item
+        wells.append(
+            Well(
+                WellRole(_text(role, "a well's role")),
+                _text(name, "a well's name"),
+                _number(concentration, "a concentration"),
+                _number(dilution, "a dilution factor"),
+            )
+        )
+    return tuple(wells)
+
+
+def _layout_part(plate: Plate | PlateLayout) -> dict[str, Any]:
+    return {
+        "rows": plate.rows,
+        "columns": plate.columns,
+        "wells": _wells_to_json(plate.wells),
+        "unit": plate.unit,
+        "subtract_blank": plate.subtract_blank,
+    }
+
+
+def plate_to_json(plate: Plate) -> dict[str, Any]:
+    return {
+        **_layout_part(plate),
+        "readings": list(plate.readings),
+        "left_out": sorted(plate.left_out),
+        "links": dict(plate.links),
+    }
+
+
+def plate_from_json(data: Any) -> Plate:
+    """The plate in ``data``; raises ``ValueError`` if it is not valid."""
+    obj = _dict(data, "the plate")
+    links = _dict(obj.get("links"), "the links of the plate")
+    return Plate(
+        _size(obj.get("rows"), "the plate's rows"),
+        _size(obj.get("columns"), "the plate's columns"),
+        _wells_from_json(obj.get("wells")),
+        tuple(_number(v, "a reading") for v in _list(obj.get("readings"), "plate readings")),
+        frozenset(_size(i, "a well") for i in _list(obj.get("left_out"), "wells left out")),
+        _text(obj.get("unit"), "the plate's unit"),
+        _bool(obj.get("subtract_blank"), "subtract_blank"),
+        {k: _text(v, "a link of the plate") for k, v in links.items()},
+    )
+
+
+def plate_layout_to_json(layout: PlateLayout) -> dict[str, Any]:
+    return {"id": layout.id, "name": layout.name, **_layout_part(layout)}
+
+
+def plate_layout_from_json(data: Any) -> PlateLayout:
+    """The saved layout in ``data``; raises ``ValueError`` if it is not valid."""
+    obj = _dict(data, "a plate layout")
+    name = _text(obj.get("name"), "a plate layout's name").strip()
+    if not name:
+        raise ValueError("a plate layout needs a name")
+    return PlateLayout(
+        name,
+        _size(obj.get("rows"), "the plate's rows"),
+        _size(obj.get("columns"), "the plate's columns"),
+        _wells_from_json(obj.get("wells")),
+        _text(obj.get("unit"), "the plate's unit"),
+        _bool(obj.get("subtract_blank"), "subtract_blank"),
+        _text(obj.get("id"), "a plate layout's id"),
+    )
+
+
+def filled_ids(plate: Plate) -> list[str | None]:
+    """The ids of the columns that ``plate`` fills, in order (None: it has no id for one)."""
+    return [plate.links.get(c.key) for c in filled(plate).columns]

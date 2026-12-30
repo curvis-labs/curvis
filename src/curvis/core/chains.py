@@ -216,7 +216,7 @@ def duplicate_table(
     except KeyError:
         raise CommandError("There is no such table.") from None
     ids: dict[str, str] = {}
-    new = copied_table(table, ids, with_values=with_data)
+    new = copied_table(table, ids, with_values=with_data, with_plate=True)
     new.name = _copy_name(table.name, [t.name for t in doc.tables])
     analyses, graphs = doc.analyses_of(table_id), doc.graphs_of(table_id)
     ids.update({a.id: new_id() for a in analyses})
@@ -872,6 +872,8 @@ class _Chain:
         if getattr(analysis.params, "weighting", "") == "1/sd2":
             for ours in analysis.inputs:
                 self._error_of(ours)
+        if getattr(analysis.params, "interpolate", False) and analysis.params.dilution:  # type: ignore[attr-defined]
+            self._column(analysis.params.dilution)  # type: ignore[attr-defined]
         equation = user_equation(analysis.params)
         if equation is not None:
             self._constants(equation_names([equation]))
@@ -980,6 +982,7 @@ def _scratch(doc: Document, table_id: str) -> Document:
         [replace(c) for c in table.category_groups],
         table.id,
         table.category_factor,
+        plate=table.plate,
     )
     return Document(
         tables=[changing if t.id == table_id else t for t in doc.tables],

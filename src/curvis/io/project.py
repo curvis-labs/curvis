@@ -65,9 +65,16 @@ from curvis.data import (
     name_clashes,
     name_error,
 )
+from curvis.data.plate import (
+    filled_ids,
+    plate_from_json,
+    plate_layout_from_json,
+    plate_layout_to_json,
+    plate_to_json,
+)
 
 FORMAT_NAME = "curvis-project"
-SCHEMA_VERSION = 41
+SCHEMA_VERSION = 42
 """Version of the ``project.json`` layout written by this build. Bump it for every change
 to the format and register a migration from the previous version."""
 
@@ -688,6 +695,17 @@ def _heat_maps(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+@register_migration(41)
+def _plates(data: dict[str, Any]) -> dict[str, Any]:
+    """Format 42 stores the plate of a table and the plate layouts saved in the project:
+    none before. A curve fit that interpolates can multiply by a dilution factor (its
+    ``dilution`` parameter); an older fit has none, which reads as no factor."""
+    document = data.get("document")
+    if isinstance(document, dict):
+        document.setdefault("plate_layouts", [])
+    return data
+
+
 # --- save --------------------------------------------------------------------------------
 
 
@@ -815,6 +833,7 @@ def _project_dict(document: Document, files: list[str]) -> dict[str, Any]:
             ],
             "linked": _linked_list(document, files[len(document.tables) :]),
             "styles": [saved_style_to_json(s) for s in document.styles],
+            "plate_layouts": [plate_layout_to_json(x) for x in document.plate_layouts],
             "equations": [equation_to_json(e) for e in document.equations],
             "settings": document.settings,
         },
@@ -907,6 +926,7 @@ def _table_dict(table: Table, file: str) -> dict[str, Any]:
         ],
         "category_groups": [{"id": g.id, "name": g.name} for g in table.category_groups],
         "category_factor": table.category_factor,
+        **({} if table.plate is None else {"plate": plate_to_json(table.plate)}),
     }
 
 
@@ -1026,6 +1046,10 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         for i, e in enumerate(_list(doc_data.get("equations", []), "equations"))
     ]
     _check_unique([e.id for e in equations], "equation ids")
+    plate_layouts = [
+        plate_layout_from_json(x) for x in _list(doc_data.get("plate_layouts", []), "plate layouts")
+    ]
+    _check_unique([x.id for x in plate_layouts], "plate layout ids")
     settings: dict[str, JsonValue] = _obj(doc_data.get("settings"), "settings")
     change_log = ChangeLog()
     for i, e in enumerate(_list(data.get("change_log"), "change_log")):
@@ -1042,6 +1066,7 @@ def _build_document(zf: zipfile.ZipFile, data: dict[str, Any]) -> Document:
         linked=linked,
         settings=settings,
         styles=styles,
+        plate_layouts=plate_layouts,
         equations=equations,
         change_log=change_log,
         id=_str(doc_data.get("id"), "document id"),
@@ -1082,6 +1107,11 @@ def _read_table(zf: zipfile.ZipFile, value: Any, where: str) -> Table:
         category_factor=_str(obj.get("category_factor"), f"{where} category_factor"),
     )
     _read_arrays(zf, file, table, n_rows)
+    if obj.get("plate") is not None:
+        table.plate = plate_from_json(obj["plate"])
+        ids = filled_ids(table.plate)
+        if ids != [c.id for c in table.columns[: len(ids)]]:
+            raise _ContentError(f"the plate of table '{table.name}' does not match its columns")
     try:
         table.check(check_names=False)
     except ValueError as e:
