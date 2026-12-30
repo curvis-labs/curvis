@@ -39,7 +39,8 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Ctrl+C / Ctrl+V | Copy / Paste |
 | Delete | Clear cells |
-| Ctrl+E | Exclude the selected values, or include them again |
+| Ctrl+E | Exclude the selected values, or include them again; on a plate: leave out the selected wells, or use them again |
+| Ctrl+Shift+P | On a plate: switch between the plate and its table |
 | Ctrl+Shift+= | Insert a column right of the selection |
 | Ctrl+- | In the table: delete the selected columns |
 | Ctrl+= / Ctrl+- / Ctrl+0 | On a graph or layout: zoom in / zoom out / fit |
@@ -58,6 +59,16 @@ panel next to it and back. **View › Next pane** and **Previous pane** do the s
 | Ctrl+, | Settings |
 | Ctrl+K | Command palette |
 | F6 / Shift+F6 | Next / previous pane |
+
+## On a plate
+
+| Keys | Does |
+| --- | --- |
+| Arrow keys / with Shift | Move to the next well / select more wells |
+| Ctrl+A | Select all wells |
+| Typing, or F2 | Edit the reading; Enter then goes down, Tab right |
+| Delete | Clear the readings of the selected wells |
+| Tab | Go to the roles and fields under the plate |
 
 ## On a layout
 

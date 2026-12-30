@@ -25,6 +25,10 @@ angles of a crop tool).
 `new_table` and `new_layout` (the buttons after the table tabs) are a table and a page with
 panels, with the plus of `new_project`.
 
+Plates (section 16): `plate` (their tabs: a plate with three wells) and `new_plate` (with the plus
+of `new_project`), `number_samples`, `dilution_series`, `leave_out` (a well struck through) and
+`plate_layouts`.
+
 Disabled icons use the disabled text colour for both; on a highlighted menu row both use
 `HighlightedText`. Thin detail such as grid lines is left out: it blurs at 20 px. The two
 colours never meet at a joint: an action part is either a closed shape with a gap around

@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -29,7 +30,9 @@ from tests.ui.dialog_samples import SAMPLES, Context, settle, two_way_document
 
 from curvis.charts.spec import Annotation, AnnotationKind, AnnotationStyle, LineStyle
 from curvis.compute import Scheduler
-from curvis.core import set_annotation
+from curvis.core import AddTable, plate_table, set_annotation
+from curvis.data.plate import Plate, Well, WellRole
+from curvis.data.plate_fill import Block, SeriesOf, dilution_series, number_samples
 from curvis.settings import Settings, Theme
 from curvis.ui.main_window import MainWindow, SaveChoice
 from curvis.ui.theme import ThemeManager
@@ -61,6 +64,7 @@ DIALOGS = {
     "format-colors": "format_colors",
     "format-annotations": "format_annotations_rectangle",
     "apply-chain": "apply_chain",
+    "dilution-series": "plate_dilution_series",
     "export-data": "export_data",
     "export-graph": "export_graph",
     "settings": "settings",
@@ -164,6 +168,35 @@ def categories(window: MainWindow) -> None:
     tab.show_results()
 
 
+def plate(window: MainWindow) -> None:
+    """A 96-well ELISA: standards, samples at 10-fold dilution, controls and blanks."""
+    p = Plate.of_size(96)
+    wells = dilution_series(p, Block(0, 0, 7, 1), SeriesOf.STANDARD, 1000, 2, last_zero=True)
+    wells |= number_samples(p, Block(0, 2, 7, 9), "Sample", dilution=10)
+    for name, rows in (("QC high", (0, 1)), ("QC low", (2, 3))):
+        wells |= {
+            p.index(r, c): Well(WellRole.CONTROL, name, None, 1.0) for r in rows for c in (10, 11)
+        }
+    wells |= {p.index(r, c): Well(WellRole.BLANK) for r in (6, 7) for c in (10, 11)}
+    readings: dict[int, float | None] = {}
+    for i, well in wells.items():
+        x = well.concentration
+        if x is None:
+            known = {"QC high": 400.0, "QC low": 60.0, "": 0.0}
+            known |= {f"Sample {n}": 30.0 + 37 * (7 * n % 17) for n in range(1, 33)}
+            x = known[well.name]
+        noise = 1 + 0.02 * ((i * 7) % 5 - 2) / 2
+        readings[i] = round((0.05 + 2.4 * x**1.15 / (260**1.15 + x**1.15)) * noise, 3)
+    p = replace(p.with_wells(wells).with_readings(readings), subtract_blank=True)
+    p = replace(p, left_out=frozenset({p.index(4, 3)}))
+    window.new_document()
+    tab = window.current_tab
+    assert tab is not None
+    tab.document.execute(AddTable(plate_table("ELISA", p)))
+    assert tab.plate_pane is not None
+    tab.plate_pane.view.select((0, 2), (0, 3))
+
+
 def recent_projects(settings: Settings, root: Path) -> None:
     now = datetime.now(UTC)
     for relative, ago in (
@@ -204,6 +237,7 @@ def main() -> None:
             window_shot(settings, app, "layout", multi_panel_figure, (1200, 760))
             window_shot(settings, app, "results-panel", group_comparison_results)
             window_shot(settings, app, "graph-comparisons", group_comparison_brackets)
+            window_shot(settings, app, "plate", plate, (1360, 776))
             window_shot(settings, app, "categories", categories, (1400, 620))
         finally:
             ctx.scheduler.shutdown()

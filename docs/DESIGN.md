@@ -199,7 +199,8 @@ at least **4.5 : 1**, and `tests/ui/test_theme.py` checks it.
   | Ctrl+Shift+I | Import data |
   | Ctrl+Shift+N | New table |
   | Ctrl+Shift+R | Bulk rename |
-  | Ctrl+E | Exclude the selected values, or include them again when all are excluded |
+  | Ctrl+E | Exclude the selected values, or include them again when all are excluded; on a plate: leave out the selected wells, or use them again |
+  | Ctrl+Shift+P | On a plate: switch between the plate and its table |
   | Ctrl+Page Down / Ctrl+Page Up | Next / previous table |
   | F6 / Shift+F6 | Next / previous pane: the table, the Results or Graph panel, the table tabs |
   | Ctrl+Shift+K | Calculate |
@@ -359,6 +360,9 @@ Mockup: `docs/mockups/table-tabs.html`.
   always come after the tables. The context menu has *Delete layout…* for *Close table…*, and
   every tab's menu also has *New layout*. The *New layout* button (`new_layout.svg`: a page
   with panels, and a plus) is right of the one for tables and adds a layout with one click.
+- **Plates** (since 1.8, section 16) are tables, so their tabs stand between them, with the plate
+  icon before the name. *New plate…* is in every tab's menu, and its button (`new_plate.svg`) is
+  between the ones for tables and layouts.
 - **Reusing a table** (since 1.8). *Duplicate table*, *Duplicate table without data* and *Apply to
   another table…* are in the File menu under *Rename table*, too. Duplicating asks nothing; the
   copy is selected. *Apply to another table…* is disabled with a reason for a table without
@@ -674,3 +678,44 @@ as “Plot Growth” with the button *Plot*, and *Change graph type* as “Chang
   are available and choose them, so the tiles have no mnemonics. Tab goes on to the options.
   In the list of series, the down arrow goes from the search field to the list, Space ticks,
   and Enter or Esc closes it.
+
+## 16. Plates
+
+The mockup is `docs/mockups/plate.html`. A plate takes the place of its table in the tab.
+
+- **Bar above the plate.** *Plate / Table* and *Show: Layout / Readings* are segmented buttons.
+  *Subtract the mean blank* is a check box with the mean behind it. While the table is shown, a
+  note in `PlaceholderText` says that its tinted cells come from the plate.
+- **Wells** are as wide as the space allows, at most 130 px, with row letters and column
+  numbers around them; the strip follows right under the last row. A well
+  shows what is in it and, under it, its reading. A 384-well plate has room for one of the two, which
+  *Show* picks. A missing name or concentration is written in the error color.
+- **Colors.** The four roles are the only colors that are no palette roles (`ui/plate/colors.py`).
+  The dark theme has the hues of the light one, dimmed until they do not glare.
+
+  | Role | Light | Dark |
+  | --- | --- | --- |
+  | Standard | `#bfe3e0` | `#256a63` |
+  | Sample | `#dbe6f6` | `#435e88` |
+  | Control | `#e7dbf3` | `#6c4f85` |
+  | Blank | `#dfe2e7` | `#595e64` |
+
+  *Readings* uses the *Blues* scale of the heat maps, dimmed in the dark theme. Text on every
+  well has at least 4.5 : 1 contrast. The role is also written in the well, so no color carries
+  it alone. A well that is left out is struck through.
+- **Strip under the plate.** The selected wells and their number, the role as segmented buttons, and
+  the fields *Name*, *Concentration* with its unit, and *Dilution factor*. A field that differs between the wells is
+  empty and says *Several*. A field that does nothing for the role is disabled. Leaving a field
+  without typing changes nothing. A line under the fields says which wells are not in the table and
+  what is missing, or which pasted cells were no numbers.
+- **Words.** Always *plate layout*, since a *layout* is a page of graphs. *Dilution factor* is a
+  plain number (10), written *DF 10* in a well, never a ratio.
+- **Toolbar.** While a plate is shown, its toolbar takes the place of the table's: *Number samples*,
+  *Dilution series*, *Leave out*, *Plate layouts*, *Plot* and *Analyze*. Actions that need the
+  table are disabled, and their tooltip says to switch to it. The *Plate* menu has everything.
+- **Dialogs.** *New plate*, *Number samples*, *Dilution series*, *Save plate layout*, *Manage plate
+  layouts*, *Change unit* and *Other unit* are simple dialogs. The two that fill wells have a small
+  preview of the plate, and the feedback line says what will be filled.
+- **Keyboard.** Arrows move the current well, Shift extends the selection, Ctrl+A selects all, typing or F2
+  edits a reading, Enter goes down and Tab right while editing, Delete clears the readings. Tab goes on
+  to the roles and fields, F6 to the next pane.

@@ -2,8 +2,8 @@
 ``docs/mockups/toolbars.html``).
 
 - Both sit in one row under the menu bar, fixed in place. The main toolbar always
-  shows; the table toolbar shows while a table is shown, and the layout toolbar while a
-  layout is.
+  shows; the table toolbar shows while a table is shown, the plate toolbar while a plate
+  is, and the layout toolbar while a layout is.
 - Every button is a registered action (the same ``QAction`` as the menu item and the
   command palette entry); this module only places them.
 - Main toolbar: icons only, the tooltip gives the name and shortcut. Table toolbar:
@@ -30,6 +30,7 @@ __all__ = [
     "BUTTON_HEIGHT",
     "build_layout_toolbar",
     "build_main_toolbar",
+    "build_plate_toolbar",
     "build_table_toolbar",
     "graph_panel_actions",
     "layout_actions",
@@ -67,6 +68,17 @@ TABLE_BUTTONS: tuple[Button | None, ...] = (
     Button("graph.plot", "plot"),
     Button("analyze.analyze", "analyze"),
 )
+PLATE_BUTTONS: tuple[Button | None, ...] = (
+    Button("plate.number_samples", "number_samples"),
+    Button("plate.dilution_series", "dilution_series"),
+    Button("plate.leave_out", "leave_out"),
+    SEPARATOR,
+    Button("plate.layouts", "plate_layouts"),
+    SEPARATOR,
+    Button("graph.plot", "plot"),
+    Button("analyze.analyze", "analyze"),
+)
+"""The plate toolbar, in place of the table toolbar while a plate is shown."""
 LAYOUT_BUTTONS: tuple[Button | None, ...] = (
     Button("layout.page", "page_setup"),
     SEPARATOR,
@@ -184,6 +196,14 @@ def build_layout_toolbar(window: QMainWindow, registry: ActionRegistry) -> QTool
     return toolbar
 
 
+def build_plate_toolbar(window: QMainWindow, registry: ActionRegistry) -> QToolBar:
+    """Add the plate toolbar to ``window``, in the main toolbar's row."""
+    toolbar = _make_toolbar(window, "Plate toolbar", "plateToolbar")
+    _fill(toolbar, registry, PLATE_BUTTONS, Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+    window.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
+    return toolbar
+
+
 def layout_actions(registry: ActionRegistry) -> dict[str, QAction]:
     """The actions a layout shows in its side panel and menus, by id, with their icons."""
     for button in LAYOUT_PANEL_BUTTONS:
@@ -223,6 +243,7 @@ def toolbar_buttons() -> dict[str, Button]:
     buttons = (
         *MAIN_BUTTONS,
         *TABLE_BUTTONS,
+        *PLATE_BUTTONS,
         *LAYOUT_BUTTONS,
         *LAYOUT_PANEL_BUTTONS,
         *GRAPH_BUTTONS,

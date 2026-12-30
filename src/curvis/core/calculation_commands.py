@@ -258,16 +258,20 @@ def _placed_order(
     exclude: set[str] | None = None,
 ) -> list[str]:
     """Column order with each new column (source, new id) after its source's top-level
-    block (column, group or category), or all at the end."""
+    block (column, group or category), or all at the end. The columns that a plate fills
+    count as one block."""
     exclude = exclude or set()
     current = [c.id for c in table.columns if c.id not in exclude]
     new_ids = [new for _, new in pairs]
     if at_end:
         return current + new_ids
     after: dict[str, list[str]] = {}
+    plate = [c.id for c in table.plate_columns]
     for node in layout_tree(table):
         block = [c.id for c in table.columns[node.start : node.end]]
         last = next((c for c in reversed(block) if c not in exclude), None)
+        if last in plate:
+            last = plate[-1]
         for source, new in pairs:
             if source in block:
                 key = last if last is not None else ""

@@ -21,6 +21,7 @@ from curvis.core.constants import ProjectConstant
 from curvis.core.equation_commands import SetEquation
 from curvis.core.style_commands import SetStyle
 from curvis.data import CategoryGroup, Column, ColumnRole, Pairing, ReplicateGroup, Table
+from curvis.data.plate import Plate
 from curvis.io import project
 from curvis.io.recovery import CopyInfo, RecoveryStore, snapshot
 
@@ -320,6 +321,7 @@ def full_document() -> Document:
     panel = Panel(doc.graphs[0].id, 0.0, 0.0, 80.0, 60.0)
     doc.execute(add_layout(doc, LayoutSpec("Figure 1", panels=(panel,))))
     doc.execute(import_images(doc, [ProjectImage("Gel", ImageFormat.PNG, 10.0, 5.0, b"file")]))
+    doc.plate_layouts.append(Plate.of_size(6).layout("ELISA"))
     doc.linked = [LinkedProject("Kinetics", "/data/Kinetics.cvp", (1, 2), ())]
     return doc
 

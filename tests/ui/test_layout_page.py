@@ -174,7 +174,9 @@ def test_the_new_layout_button_adds_a_layout(qtbot: QtBot, tab: DocumentTab) -> 
     assert tabs.plus_layout.toolTip() == "New layout"
     assert tabs.plus_layout.accessibleName() == "New layout"
     table, layout = tabs.plus.geometry(), tabs.plus_layout.geometry()
-    assert layout.left() == table.right() + 1 and layout.width() == table.width()
+    plate = tabs.plus_plate.geometry()
+    assert (plate.left(), layout.left()) == (table.right() + 1, plate.right() + 1)
+    assert layout.width() == plate.width() == table.width()
     assert (layout.top(), layout.height()) == (table.top(), table.height())
 
 

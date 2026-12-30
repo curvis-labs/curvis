@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "analysis": "dilution",
+  "case": "several_x",
+  "description": "A quadratic that turns inside the standards: both X values of the first unknown are multiplied; the last one has them without a factor.",
+  "generated_by": {
+    "script": "validation/r/scripts/plate.R",
+    "r_version": "R version 4.6.1 (2026-06-24 ucrt)",
+    "platform": "x86_64-w64-mingw32",
+    "packages": {
+      "jsonlite": "2.0.0",
+      "minpack.lm": "1.2.4",
+      "stats": "4.6.1"
+    }
+  },
+  "inputs": {
+    "x": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "NaN", "NaN", "NaN", "NaN"],
+    "y": [
+      [0.62863042646180256, 4.3340048151021566, 7.5756513334813507, 9.9881677621217548, 11.286289842985397, 12.467336335104195, 12.560316133500054, 11.502330687002891, 10.461463214547871, 8.4793053503655624, 5.8499519566031495, 10, 5, 14, 10],
+      [0.94836208547668155, 4.4041929375312971, 7.5785519273930753, 9.80625601997912, 11.211689146113223, 12.444870974548108, 12.25712608879909, 11.761144982494715, 10.658970962406142, 8.6670933700630517, 5.8996094456397232, "NaN", "NaN", "NaN", "NaN"]
+    ],
+    "dilution": ["NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", 4, 4, 4, "NaN"],
+    "model": "polynomial_2",
+    "weighting": "none",
+    "means": false,
+    "extrapolate": false,
+    "x_is_log": false
+  },
+  "expected": {
+    "unknown_row": [11, 12, 13, 14],
+    "n": [1, 1, 1, 1],
+    "y": [10, 5, 14, 10],
+    "status": [4, 0, 3, 4],
+    "x": ["NaN", 1.1527817210750826, "NaN", "NaN"],
+    "x_ci_lower": ["NaN", 1.0479622172925482, "NaN", "NaN"],
+    "x_ci_upper": ["NaN", 1.2592783756132235, "NaN", "NaN"],
+    "sample_x": ["NaN", 4.6111268843003304, "NaN", "NaN"],
+    "sample_ci_lower": ["NaN", 4.1918488691701929, "NaN", "NaN"],
+    "sample_ci_upper": ["NaN", 5.0371135024528941, "NaN", "NaN"],
+    "n_solutions": [2, 0, 0, 2],
+    "solutions": [3.1026997280926882, 8.31480917604366, 3.1026997280926882, 8.31480917604366],
+    "sample_solutions": [12.410798912370753, 33.25923670417464, "NaN", "NaN"]
+  },
+  "kinds": {
+    "unknown_row": "exact",
+    "n": "exact",
+    "y": "statistic",
+    "status": "exact",
+    "x": "parameter",
+    "x_ci_lower": "ci",
+    "x_ci_upper": "ci",
+    "sample_x": "parameter",
+    "sample_ci_lower": "ci",
+    "sample_ci_upper": "ci",
+    "n_solutions": "exact",
+    "solutions": "parameter",
+    "sample_solutions": "parameter"
+  }
+}

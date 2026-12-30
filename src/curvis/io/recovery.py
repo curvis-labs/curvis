@@ -449,6 +449,7 @@ def snapshot(document: Document) -> Document:
             category_groups=[CategoryGroup(g.name, g.id) for g in t.category_groups],
             id=t.id,
             category_factor=t.category_factor,
+            plate=t.plate,  # never changed in place
         )
         for t in document.tables
     ]
@@ -467,6 +468,7 @@ def snapshot(document: Document) -> Document:
         linked=list(document.linked),  # never changed in place
         settings=json.loads(json.dumps(document.settings)),
         styles=list(document.styles),
+        plate_layouts=list(document.plate_layouts),
         equations=list(document.equations),
         change_log=change_log,
         id=document.id,

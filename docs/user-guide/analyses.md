@@ -215,6 +215,11 @@ confidence interval and a remark. A row whose X is *excluded* (Ctrl+E) is not an
   weighting an unknown's SD comes from its own few readings, and the interval is somewhat
   too narrow (about 90%).
 
+- **Diluted samples**: put the dilution factors in a column (10 for 1 part of sample in 10
+  parts in total) and pick it under **Multiply by dilution**. The results then have the X in
+  the well and in the original sample. The factor counts as exact, so its interval leaves out
+  pipetting errors of the dilution. A [plate](plates.md) picks the column by itself.
+
 **Write interpolated X to the table** (Analyze menu, the Results panel's toolbar or
 Ctrl+K) adds a column per series with the X in the unknowns' rows. They are plain values:
 they do not change when the data or the fit do. Undo removes them.

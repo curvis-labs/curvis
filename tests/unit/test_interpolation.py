@@ -10,7 +10,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from curvis.analysis.base import AnalysisInputs, SeriesData, get
+from curvis.analysis.anchored import Names, ValueRef, find
+from curvis.analysis.base import Analysis, AnalysisInputs, SeriesData, get
 from curvis.analysis.fit.analyses import (
     FivePLParams,
     GaussianParams,
@@ -18,7 +19,13 @@ from curvis.analysis.fit.analyses import (
     LinearParams,
 )
 from curvis.analysis.fit.interpolate import crossings, unknown_rows
-from curvis.analysis.fit.options import NO_UNKNOWNS_WARNING, OWN_SD_NOTE, WIDER_NOTE
+from curvis.analysis.fit.options import (
+    DILUTION_NOTE,
+    NO_FACTORS_WARNING,
+    NO_UNKNOWNS_WARNING,
+    OWN_SD_NOTE,
+    WIDER_NOTE,
+)
 from curvis.analysis.result import InterpolatedSeries, Result
 from curvis.core import CommandError, Document, write_interpolated
 from curvis.data import Column, ColumnRole, Table
@@ -212,3 +219,87 @@ def test_write_names_each_of_several_series_and_skips_empty_ones() -> None:
     assert names == ["Interpolated X (A)", "Interpolated X (B)"]
     with pytest.raises(CommandError, match="no interpolated X"):
         write_interpolated(doc, table.id, found[2:])
+
+
+# --- dilution factors ------------------------------------------------------------------------
+
+
+def diluted_table() -> Table:
+    x = [*STANDARDS, NAN, NAN, NAN, NAN]
+    y = [*(2 * STANDARDS + 1 + NOISE), 5.0, 7.0, 9.0, 17.0]
+    names = ["Std"] * 6 + ["a", "b", "c", "d"]
+    factors = [NAN] * 6 + [10.0, NAN, 0.0, 4.0]
+    return Table(
+        "T",
+        [
+            Column.new("Name", ColumnRole.TEXT, names, id="name"),
+            Column.new("X", ColumnRole.X, x, id="x"),
+            Column.new("DF", ColumnRole.X, factors, id="df"),
+            Column.new("Y", ColumnRole.Y, y, id="y"),
+        ],
+        id="t",
+    )
+
+
+def run_on(table: Table, params: LinearParams) -> Result:
+    kind = get("linear_regression")
+    analysis = Analysis(kind.id, table.id, ("y",), params)
+    return kind.run(kind.gather(table, analysis), params)
+
+
+def test_multiplied_by_the_dilution_factor() -> None:
+    result = run_on(diluted_table(), LinearParams(interpolate=True, dilution="df"))
+    table = next(t for t in result.tables if t.title == "Interpolated unknowns")
+    assert [c.label for c in table.columns] == [
+        "Series", "Row", "Sample", "Y", "n", "X in the well", "Dilution factor",
+        "X in the sample", "Lower 95% CI in the sample", "Upper 95% CI in the sample", "Remark",
+    ]  # fmt: skip
+    a, b, c, d = table.rows
+    assert a[2] == "a" and a[7] == pytest.approx(10 * a[5]) and a[8] < a[7] < a[9]  # type: ignore
+    assert math.isnan(b[7]) and b[10] == "No dilution factor"  # type: ignore[arg-type]
+    assert c[10] == "The dilution factor must be a number above 0"
+    assert d[10] == "Above the highest standard"  # judged in the well
+    assert DILUTION_NOTE in result.notes
+    (found,) = result.interpolated
+    assert found.in_sample and found.x[0] == a[7] and math.isnan(found.x[1])
+
+
+def test_without_a_dilution_column_only_the_names_are_added() -> None:
+    result = run_on(diluted_table(), LinearParams(interpolate=True))
+    row = rows(result)[1]
+    assert row[2] == "b" and row[5] == pytest.approx(3.0, abs=0.02)
+    assert not result.interpolated[0].in_sample
+
+
+def test_a_dilution_column_that_is_gone_gives_a_warning() -> None:
+    result = run_on(diluted_table(), LinearParams(interpolate=True, dilution="gone"))
+    assert NO_FACTORS_WARNING in result.warnings
+    assert all(math.isnan(x) for x in result.interpolated[0].x)
+
+
+def test_a_fit_reads_the_names_and_factors_only_to_interpolate() -> None:
+    kind, table = get("linear_regression"), diluted_table()
+    on = LinearParams(interpolate=True, dilution="df")
+    assert set(kind.reads(table, Analysis(kind.id, "t", ("y",), on))) == {"x", "y", "name", "df"}
+    off = replace(on, interpolate=False)
+    assert set(kind.reads(table, Analysis(kind.id, "t", ("y",), off))) == {"x", "y"}
+
+
+def test_written_values_are_those_in_the_sample() -> None:
+    table = diluted_table()
+    doc = Document()
+    doc.tables.append(table)
+    result = run_on(table, LinearParams(interpolate=True, dilution="df"))
+    doc.execute(write_interpolated(doc, "t", result.interpolated))
+    written = doc.table("t").columns[-1]
+    assert written.name == "Interpolated X in the sample"
+    assert written.values[6] == result.interpolated[0].x[0]
+
+
+def test_a_link_from_before_the_sample_names_still_finds_its_value() -> None:
+    table = diluted_table()
+    result = run_on(table, LinearParams(interpolate=True))
+    names = Names()
+    old = ValueRef("a", "Interpolated unknowns", ("Y", "8"), "Interpolated X")
+    found = find(old, result, names)
+    assert found is not None and found.value == rows(result)[1][5]

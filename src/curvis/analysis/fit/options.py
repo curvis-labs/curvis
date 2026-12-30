@@ -27,10 +27,13 @@ from curvis.analysis.fit.engine import Constraints, FitModel, Interval, Nonlinea
 from curvis.analysis.fit.global_fit import Fitter, GlobalFit, automatic_starts, fit_global
 from curvis.analysis.fit.interpolate import (
     Curve,
+    InSample,
     Interpolated,
     Interpolator,
     Status,
+    in_sample,
     unknown_rows,
+    usable_factor,
 )
 from curvis.analysis.fit.points import Points, XRange
 from curvis.analysis.fit.weighting import (
@@ -549,6 +552,18 @@ OWN_SD_NOTE = (
     "Weighted by 1/SD² with the SD of the unknown's own readings, the interval is somewhat "
     "too narrow when these are few (with 2 readings it holds the true X about 88% of the time)."
 )
+DILUTION_NOTE = (
+    "X in the sample is X in the well times the dilution factor. The factor counts as exact: "
+    "the interval leaves out the uncertainty of the dilution."
+)
+LOG_DILUTION_NOTE = (
+    "X is a logarithm, so X in the sample is X in the well plus log10 of the dilution factor. "
+    "The factor counts as exact: the interval leaves out the uncertainty of the dilution."
+)
+NO_FACTORS_WARNING = (
+    "No unknown has a dilution factor, so there is no X in the sample. Choose the column with "
+    "the factors under Interpolate, or None."
+)
 OPEN_NOTE = "A limit is left empty where the data do not bound X on that side."
 
 
@@ -562,6 +577,8 @@ def interpolation(
 ) -> InterpolationLayout:
     """The table of interpolated unknowns, one row per unknown, with its notes."""
     assert inputs.x is not None
+    factors, names = inputs.dilution, inputs.row_names
+    x_is_log = log_model and x_is_log
     rows: list[tuple[Cell, ...]] = []
     series = []
     results: list[Interpolated] = []
@@ -573,27 +590,50 @@ def interpolation(
         )  # fmt: skip
         found = [read(u) for u in unknowns]
         results += found
+        written = []
         for r in found:
             u = r.unknown
-            limits = (r.lower, r.upper) if options.intervals else ()
-            rows.append((s.name, u.row + 1, u.y, u.n, r.x, *limits, _remark(r, options)))
+            name = (names[u.row],) if names else ()
+            shown: Interpolated | InSample = r
+            x: tuple[Cell, ...] = (r.x,)
+            if factors is not None:
+                factor = float(factors[u.row])
+                shown = in_sample(r, factor, x_is_log)
+                x = (r.x, factor, shown.x)
+            limits = (shown.lower, shown.upper) if options.intervals else ()
+            remark = _remark(r, options, shown.solutions if factors is not None else None)
+            if factors is not None:
+                remark = ". ".join(t for t in (remark, _factor_remark(factor)) if t)
+            rows.append((s.name, u.row + 1, *name, u.y, u.n, *x, *limits, remark))
+            written.append(shown.x)
         if found:
             at = tuple(r.unknown.row for r in found)
-            series.append(InterpolatedSeries(s.id, s.name, at, tuple(r.x for r in found)))
+            series.append(InterpolatedSeries(s.id, s.name, at, tuple(written), factors is not None))
     if not rows:
         return InterpolationLayout(warnings=(NO_UNKNOWNS_WARNING,))
     columns = [
         ResultColumn("Series", Kind.TEXT),
         ResultColumn("Row", Kind.INTEGER),
+        *([ResultColumn("Sample", Kind.TEXT)] if names else []),
         ResultColumn("Y"),
         ResultColumn("n", Kind.INTEGER),
-        ResultColumn("Interpolated X"),
     ]
+    if factors is None:
+        columns.append(ResultColumn("Interpolated X"))
+    else:
+        columns += [
+            ResultColumn("X in the well"),
+            ResultColumn("Dilution factor"),
+            ResultColumn("X in the sample"),
+        ]
     if options.intervals:
-        columns += [ResultColumn("Lower 95% CI"), ResultColumn("Upper 95% CI")]
+        where = "" if factors is None else " in the sample"
+        columns += [ResultColumn(f"Lower 95% CI{where}"), ResultColumn(f"Upper 95% CI{where}")]
     columns.append(ResultColumn("Remark", Kind.TEXT))
     notes = []
     with_x = [r for r in results if not math.isnan(r.x)]
+    if factors is not None and with_x:
+        notes.append(LOG_DILUTION_NOTE if x_is_log else DILUTION_NOTE)
     if options.intervals:
         if any(not math.isnan(r.lower) or not math.isnan(r.upper) for r in with_x):
             notes.append(WIDER_NOTE)
@@ -604,15 +644,29 @@ def interpolation(
         if any(math.isnan(r.lower) or math.isnan(r.upper) for r in with_x):
             notes.append(OPEN_NOTE)
     table = ResultTable("Interpolated unknowns", tuple(columns), tuple(rows))
-    return InterpolationLayout((table,), tuple(notes), (), tuple(series))
+    warnings: tuple[str, ...] = ()
+    if factors is not None and all(math.isnan(factors[r.unknown.row]) for r in results):
+        warnings = (NO_FACTORS_WARNING,)
+    return InterpolationLayout((table,), tuple(notes), warnings, tuple(series))
 
 
-def _remark(r: Interpolated, options: FitOptions) -> str:
-    """What the results say about an unknown, "" for a plain interpolated X."""
+def _factor_remark(factor: float) -> str:
+    if math.isnan(factor):
+        return "No dilution factor"
+    return "" if usable_factor(factor) else "The dilution factor must be a number above 0"
+
+
+def _remark(r: Interpolated, options: FitOptions, diluted: Sequence[float] | None = None) -> str:
+    """What the results say about an unknown, "" for a plain interpolated X. ``diluted``: its
+    solutions in the sample, for a fit that multiplies by the dilution."""
     if r.status is Status.SEVERAL:
         from curvis.analysis.compare.common import number
 
         found = ", ".join(number(x) for x in r.solutions)
+        if diluted is not None:
+            found += " in the well"
+            if not any(math.isnan(x) for x in diluted):
+                found += f"; {', '.join(number(x) for x in diluted)} in the sample"
         return f"More than one X: {found}. Limit the X range to choose one."
     if r.status in (Status.BELOW, Status.ABOVE):
         where = "below the lowest" if r.status is Status.BELOW else "above the highest"

@@ -11,6 +11,7 @@ feature, one area per page:
 | Page | What it covers |
 | --- | --- |
 | [Data tables](tables.md) | Column roles, typing and pasting, replicate groups, categories, renaming, moving columns |
+| [Plates](plates.md) | ELISA and other plates: what is in each well, dilution series, blanks, plate layouts to use again |
 | [Importing data](import.md) | CSV, TSV and text files, Excel workbooks, GraphPad Prism files |
 | [Exporting data](export.md) | Tables, results and graphs in an Excel workbook, tables as CSV files |
 | [Calculations and formulas](calculations.md) | The Calculate dialog, formulas, pairing columns, constants |

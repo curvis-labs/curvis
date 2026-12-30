@@ -83,6 +83,8 @@ def _value_text(
     if info.choices:
         return next((plain_label(label) for v, label in info.choices if v == text), text)
     match info.editor:
+        case "column":
+            return next((c.name for c in table.columns if c.id == text), NOTHING)
         case "x_range":
             return text or "All"
         case "fixed":

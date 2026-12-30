@@ -139,6 +139,9 @@ class TableModel(QAbstractTableModel):
         self._columns: list[Column] = list(self.table.columns)
         self._n_rows = self.table.n_rows
         self._bands = _bands(self.table)
+        self._n_plate_columns = len(self.table.plate_columns)
+        # The rows of a table with a plate come from the plate.
+        self._spare_rows = SPARE_ROWS if self.table.plate is None else 0
         self._unsubscribe = document.undo_stack.subscribe(self._on_undo_event)
         self.destroyed.connect(lambda *_: self._unsubscribe())
 
@@ -215,6 +218,17 @@ class TableModel(QAbstractTableModel):
         column = self.column_at(col)
         return column is not None and self._is_calculated(column)
 
+    def is_plate_column(self, col: int) -> bool:
+        """Whether the plate of the table fills this column (it is read-only here)."""
+        return 0 <= col < self._n_plate_columns
+
+    def insert_place(self, position: int) -> int:
+        """Where a column inserted at ``position`` goes: after those of the plate."""
+        return max(self._n_plate_columns, min(position, len(self.table.columns)))
+
+    def is_read_only(self, col: int) -> bool:
+        return self.is_calculated_column(col) or self.is_plate_column(col)
+
     def set_calculation_errors(self, errors: Callable[[str], str | None]) -> None:
         """Set where the model reads why a calculated column (by id) has no values."""
         self._calculation_error = errors
@@ -226,7 +240,7 @@ class TableModel(QAbstractTableModel):
     # --- reading -----------------------------------------------------------------------
 
     def rowCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008, N802 (Qt API)
-        return 0 if parent.isValid() else self._n_rows + SPARE_ROWS
+        return 0 if parent.isValid() else self._n_rows + self._spare_rows
 
     def columnCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008, N802 (Qt API)
         return 0 if parent.isValid() else len(self._columns)
@@ -347,7 +361,7 @@ class TableModel(QAbstractTableModel):
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
         flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-        if not self.is_calculated_column(index.column()):
+        if not self.is_read_only(index.column()):
             flags |= Qt.ItemFlag.ItemIsEditable
         return flags
 
@@ -417,6 +431,13 @@ class TableModel(QAbstractTableModel):
         left as they are."""
         cells = self._excludable(ranges)
         if not cells:
+            if any(
+                self.is_plate_column(c)
+                for _t, left, _b, right in ranges
+                for c in range(left, right + 1)
+            ):
+                self.error.emit("These cells come from the plate. Leave wells out there.")
+                return False
             verb = "exclude" if excluded else "include"
             self.error.emit(f"The selection has no values to {verb}.")
             return False
@@ -435,7 +456,7 @@ class TableModel(QAbstractTableModel):
             bottom, right = min(bottom, n_rows - 1), min(right, n_cols - 1)
             for col in range(left, right + 1):
                 column = table.columns[col]
-                if not column.role.is_numeric or self.is_calculated_column(col):
+                if not column.role.is_numeric or self.is_read_only(col):
                     continue
                 values = column.values[top : bottom + 1]
                 rows = {top + int(i) for i in (values == values).nonzero()[0]}
@@ -447,7 +468,7 @@ class TableModel(QAbstractTableModel):
         """Runs (first, last) of columns from ``left`` to ``right`` that are not calculated."""
         runs: list[tuple[int, int]] = []
         for col in range(left, right + 1):
-            if self.is_calculated_column(col):
+            if self.is_read_only(col):
                 continue
             if runs and runs[-1][1] == col - 1:
                 runs[-1] = (runs[-1][0], col)
@@ -464,10 +485,10 @@ class TableModel(QAbstractTableModel):
         so adding a column beside a replicate adds another replicate. Beside a column
         that sits in a category directly, it joins that category as a new series.
         """
-        table = self.table
-        position = max(0, min(position, len(table.columns)))
+        position = self.insert_place(position)
         (name,) = next_column_names(self._taken_names())
-        neighbour = self.column_at(beside) if beside is not None else None
+        plate = beside is not None and self.is_plate_column(beside)
+        neighbour = self.column_at(beside) if beside is not None and not plate else None
         group_id = category_id = None
         if neighbour is not None and role is ColumnRole.Y:
             group_id, category_id = neighbour.group_id, neighbour.category_id
@@ -713,6 +734,7 @@ class TableModel(QAbstractTableModel):
     def sync(self, table: Table | None = None) -> None:
         """Tell the view what changed since it was last told."""
         table = table if table is not None else self.table
+        self._n_plate_columns = len(table.plate_columns)
         self._sync_columns(list(table.columns))
         self._sync_rows(table.n_rows)
         bands = _bands(table)

@@ -1,7 +1,8 @@
 """The tables of a project as tabs along the bottom of its tab (docs/DESIGN.md section 8).
 
-One tab per table, then one per layout (with an icon), then the buttons *New table* and
-*New layout*, each an icon with a plus. The bar only shows and asks: the owner
+One tab per table, then one per layout (with an icon), then the buttons *New table*, *New
+plate* and *New layout*, each an icon with a plus. A table with a plate has an icon
+too. The bar only shows and asks: the owner
 (:class:`~curvis.ui.document_tab.DocumentTab`) runs the commands.
 
 - Clicking a tab selects the table (``current_changed``).
@@ -33,6 +34,7 @@ from curvis.ui.toolbar_icons import ICON_SIZE, toolbar_icon
 
 NEW_TABLE_TIP = "New table (Ctrl+Shift+N)"
 NEW_LAYOUT_TIP = "New layout"
+NEW_PLATE_TIP = "New plate"
 
 
 class TableTabBar(QTabBar):
@@ -160,6 +162,7 @@ class TableTabs(QWidget):
     """The user selected the table or layout with this id."""
     new_requested = Signal()
     new_layout_requested = Signal()
+    new_plate_requested = Signal()
     rename_requested = Signal(str)
     close_requested = Signal(str)
     duplicate_requested = Signal(str, bool)
@@ -175,6 +178,9 @@ class TableTabs(QWidget):
         self.plus = NewTab(self.bar, "New table", NEW_TABLE_TIP, "new_table", self)
         self.plus.setObjectName("newTableButton")
         self.plus.clicked.connect(self.new_requested)
+        self.plus_plate = NewTab(self.bar, "New plate", NEW_PLATE_TIP, "new_plate", self)
+        self.plus_plate.setObjectName("newPlateButton")
+        self.plus_plate.clicked.connect(self.new_plate_requested)
         self.plus_layout = NewTab(self.bar, "New layout", NEW_LAYOUT_TIP, "new_layout", self)
         self.plus_layout.setObjectName("newLayoutButton")
         self.plus_layout.clicked.connect(self.new_layout_requested)
@@ -183,12 +189,15 @@ class TableTabs(QWidget):
         layout.setSpacing(0)  # the buttons sit right after the last tab, like another tab
         layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.plus_plate, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.plus_layout, 0, Qt.AlignmentFlag.AlignTop)
         layout.addStretch(1)
         self.editor: InlineEditor | None = None
         self._syncing = False
         self._layouts: frozenset[str] = frozenset()
         """The ids that are layouts."""
+        self._plates: frozenset[str] = frozenset()
+        """The ids of the tables with a plate."""
         self._closable_tables = False
         self.apply_problem: Callable[[str], str] = lambda _table_id: ""
         """Why the chain of a table cannot go on another one, or an empty text."""
@@ -210,8 +219,10 @@ class TableTabs(QWidget):
         tables: Sequence[tuple[str, str]],
         current: str | None,
         layouts: Sequence[tuple[str, str]] = (),
+        plates: Sequence[str] = (),
     ) -> None:
-        """Show ``tables``, then ``layouts``, as (id, name) pairs and select ``current``."""
+        """Show ``tables``, then ``layouts``, as (id, name) pairs and select ``current``.
+        The tables in ``plates`` have a plate, and get its icon."""
         self._syncing = True
         try:
             bar = self.bar
@@ -219,8 +230,11 @@ class TableTabs(QWidget):
             shown = [(bar.table_id(i), bar.tabText(i)) for i in range(bar.count())]
             wanted = [*tables, *layouts]
             layout_ids = frozenset(layout_id for layout_id, _name in layouts)
-            if (shown, self._layouts, self._closable_tables) != (wanted, layout_ids, closable):
+            plate_ids = frozenset(plates)
+            now = (shown, self._layouts, self._plates, self._closable_tables)
+            if now != (wanted, layout_ids, plate_ids, closable):
                 self._layouts, self._closable_tables = layout_ids, closable
+                self._plates = plate_ids
                 while bar.count():
                     bar.removeTab(bar.count() - 1)
                 bar.setTabsClosable(closable or bool(layouts))
@@ -230,13 +244,17 @@ class TableTabs(QWidget):
                     bar.setTabToolTip(index, name)
                     if table_id in layout_ids:
                         bar.setTabIcon(index, toolbar_icon("layout"))
-                    elif not closable:  # the last table stays
+                        continue
+                    if table_id in plate_ids:
+                        bar.setTabIcon(index, toolbar_icon("plate"))
+                    if not closable:  # the last table stays
                         for side in (
                             QTabBar.ButtonPosition.LeftSide,
                             QTabBar.ButtonPosition.RightSide,
                         ):
                             bar.setTabButton(index, side, None)
                 self.plus.updateGeometry()
+                self.plus_plate.updateGeometry()
                 self.plus_layout.updateGeometry()
                 # Give the bar its new width now, so selecting a tab below does not
                 # scroll a bar that is still as narrow as before.
@@ -273,7 +291,7 @@ class TableTabs(QWidget):
 
     def context_menu(self, index: int) -> QMenu:
         """The menu of the tab at ``index``: Rename, the ways to reuse a table, Close table…
-        (or Delete layout…), New table, New layout."""
+        (or Delete layout…), New table, New plate…, New layout."""
         table_id = self.bar.table_id(index)
         menu = QMenu(self)
         menu.addAction("&Rename", lambda: self.rename_requested.emit(table_id))
@@ -300,6 +318,7 @@ class TableTabs(QWidget):
         close.setEnabled(is_layout or self._closable_tables)
         menu.addSeparator()
         menu.addAction("&New table", self.new_requested.emit)
+        menu.addAction("New &plate…", self.new_plate_requested.emit)
         menu.addAction("New &layout", self.new_layout_requested.emit)
         return menu
 

@@ -97,6 +97,34 @@ def _get_table(doc: Document, table_id: str) -> Table:
         raise CommandError(f"There is no table with id {table_id!r}.") from None
 
 
+FROM_PLATE = "This column comes from the plate. Change it on the plate."
+"""The columns that a plate fills, and the rows of its table, change only with the plate
+(:mod:`curvis.core.plate_commands`)."""
+ROWS_FROM_PLATE = "The rows of this table come from the plate, so it cannot get more of them."
+BEFORE_PLATE = "The columns of the plate come first. Put other columns to the right of them."
+
+
+def _check_not_from_plate(table: Table, *columns: Column) -> None:
+    if any(table.from_plate(c.id) for c in columns):
+        raise CommandError(FROM_PLATE)
+
+
+type _PlatePart = list[tuple[Any, ...]]
+
+
+def _plate_part(table: Table) -> _PlatePart:
+    """How the plate's columns stand in ``table``, which layout commands must not change."""
+    if table.plate is None:
+        return []
+    ids = set(table.plate.links.values())
+    groups = {g.id: (g.name, g.category_id) for g in table.replicate_groups}
+    return [
+        (i, c.id, c.name, c.group_id, c.category_id, groups.get(c.group_id or ""))
+        for i, c in enumerate(table.columns)
+        if c.id in ids or c.group_id in ids
+    ]
+
+
 def _get_column(table: Table, column_id: str) -> Column:
     try:
         return table.column(column_id)
@@ -535,6 +563,13 @@ class AddColumn(Command):
             raise CommandError(str(exc)) from None
         self._at = _check_insert_index(self.index, len(table.columns))
         self._old_rows = table.n_rows
+        if table.plate is not None:
+            if self._at < len(table.plate_columns):
+                raise CommandError(BEFORE_PLATE)
+            if table.from_plate(self.column.group_id or ""):
+                raise CommandError(FROM_PLATE)
+            if len(self.column) > self._old_rows:
+                raise CommandError(ROWS_FROM_PLATE)
         references = _references(doc, self.table_id)
         before = _Layout.capture(table)
         table.columns.insert(self._at, self.column)
@@ -581,6 +616,7 @@ class RemoveColumn(Command):
     def do(self, doc: Document) -> None:
         table = _get_table(doc, self.table_id)
         self._column = _get_column(table, self.column_id)
+        _check_not_from_plate(table, self._column)
         self._before = _Layout.capture(table)
         self._calculations = doc.calculations
         references = _references(doc, self.table_id)
@@ -620,6 +656,9 @@ class MoveColumn(Command):
             raise CommandError(
                 f"Position {self.new_index} is out of range (0 to {len(table.columns) - 1})."
             )
+        _check_not_from_plate(table, column)
+        if self.new_index < len(table.plate_columns):
+            raise CommandError(BEFORE_PLATE)
         self._name = column.name
         self._old_index = table.column_index(self.column_id)
         before = _Layout.capture(table)
@@ -652,6 +691,7 @@ class RenameColumn(Command):
     def do(self, doc: Document) -> None:
         table = _get_table(doc, self.table_id)
         column = _get_column(table, self.column_id)
+        _check_not_from_plate(table, column)
         _check_column_names(table, {self.column_id: self.name})
         references = _references(doc, self.table_id)
         self._old_name = column.name
@@ -692,6 +732,7 @@ class SetColumnRole(Command):
     def do(self, doc: Document) -> None:
         table = _get_table(doc, self.table_id)
         column = _get_column(table, self.column_id)
+        _check_not_from_plate(table, column)
         if column.group_id is not None and self.role is not ColumnRole.Y:
             raise CommandError(
                 f"Column '{column.name}' is in replicate group "
@@ -769,12 +810,16 @@ class _LayoutCommand(Command):
         table = _get_table(doc, self.table_id)
         references = _references(doc, self.table_id)
         before = _Layout.capture(table)
+        plate_part = _plate_part(table)
         try:
             changed = self.apply(table)
         except CommandError:
             before.restore(table)
             raise
         _check_layout(table, before)
+        if _plate_part(table) != plate_part:
+            before.restore(table)
+            raise CommandError(FROM_PLATE)
         self._before = before
         self._touched = (self.table_id, *changed)
         # Formulas follow renamed columns and categories, and columns that moved in or
@@ -1164,6 +1209,9 @@ class SetCellBlock(Command):
         if self.left_col + width > len(table.columns):
             raise CommandError("The block runs past the last column.")
         columns = table.columns[self.left_col : self.left_col + width]
+        _check_not_from_plate(table, *columns)
+        if table.plate is not None and self.top_row + height > table.n_rows:
+            raise CommandError(ROWS_FROM_PLATE)
         for column in columns:
             _check_not_calculated(doc, column)
         try:
@@ -1271,6 +1319,7 @@ class SetExcluded(Command):
         count = 0
         for column_id, rows in self.cells.items():
             column = _get_column(table, column_id)
+            _check_not_from_plate(table, column)
             if not column.role.is_numeric or doc.is_calculated(column.id):
                 continue
             if any(r < 0 or r >= table.n_rows for r in rows):
@@ -1359,8 +1408,10 @@ class ImportColumns(Command):
         empty = [
             i
             for i, c in enumerate(table.columns)
-            if _is_empty_column(c) and not doc.is_calculated(c.id)
+            if _is_empty_column(c) and not doc.is_calculated(c.id) and not table.from_plate(c.id)
         ]
+        if table.plate is not None and n_rows > table.n_rows:
+            raise CommandError(ROWS_FROM_PLATE)
         if len(empty) < len(table.columns):
             n_rows = max(n_rows, table.n_rows)
         slots = empty[: len(self.columns)]

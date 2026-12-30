@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from curvis.analysis.base import Analysis, params_from_json, params_to_json
 from curvis.data import CategoryGroup, Column, Pairing, ReplicateGroup, Table, new_id
-from curvis.data.column import empty_values
+from curvis.data.column import coerce_values, empty_values
+from curvis.data.plate import filled
 
 if TYPE_CHECKING:
     from curvis.analysis.anchored import ValueRef
@@ -32,6 +33,7 @@ _ID_KEYS = frozenset(
         "analysis_id",
         "inputs",
         "control",
+        "dilution",
         "a_columns",
         "b_columns",
         "row_names",
@@ -76,9 +78,13 @@ def renamed_pairing(pairing: Pairing, ids: Mapping[str, str]) -> Pairing:
     )
 
 
-def copied_table(table: Table, ids: dict[str, str], *, with_values: bool = True) -> Table:
+def copied_table(
+    table: Table, ids: dict[str, str], *, with_values: bool = True, with_plate: bool = False
+) -> Table:
     """A copy of ``table``; the new ids are added to ``ids``. Without its values, it has the
-    same columns and groups and no rows."""
+    same columns and groups and no rows. ``with_plate``: it has a plate of its own, with the
+    same layout, instead of being an ordinary table with what the plate put in it; without
+    the values, the plate has no readings and the table has the rows of its wells."""
 
     def of(old: str) -> str:
         return ids.setdefault(old, new_id())
@@ -100,7 +106,7 @@ def copied_table(table: Table, ids: dict[str, str], *, with_values: bool = True)
         copy.values.flags.writeable = False
         copy.excluded = column.excluded if with_values else frozenset()
         columns.append(copy)
-    return Table(
+    copied = Table(
         name=table.name,
         columns=columns,
         replicate_groups=[
@@ -110,6 +116,17 @@ def copied_table(table: Table, ids: dict[str, str], *, with_values: bool = True)
         id=of(table.id),
         category_factor=table.category_factor,
     )
+    if with_plate and table.plate is not None:
+        plate = replace(table.plate, links={k: of(i) for k, i in table.plate.links.items()})
+        if not with_values:
+            plate = plate.without_readings()
+            held = filled(plate)
+            for c in held.columns:
+                values = coerce_values(c.values, c.role)
+                copied.column(plate.links[c.key]).values = values
+            copied.resize(held.n_rows)
+        copied.plate = plate
+    return copied
 
 
 def copied_analysis(analysis: Analysis, ids: Mapping[str, str]) -> Analysis:

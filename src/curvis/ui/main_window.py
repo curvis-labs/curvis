@@ -42,6 +42,7 @@ from curvis.charts.spec import AnnotationKind
 from curvis.charts.style import SavedStyle
 from curvis.core import LAST_TABLE, Document, UndoEvent
 from curvis.data import ColumnRole, Table
+from curvis.data.plate import WellRole
 from curvis.settings import Settings
 from curvis.ui.actions import ActionRegistry
 from curvis.ui.document_tab import (
@@ -52,11 +53,13 @@ from curvis.ui.document_tab import (
 )
 from curvis.ui.launcher import SAMPLE_NAMES, LauncherWidget
 from curvis.ui.page_setup_dialog import page_label
+from curvis.ui.plate.actions import NO_PLATE
 from curvis.ui.table import TableView
 from curvis.ui.table.view import EXCLUDE_SHORTCUT
 from curvis.ui.toolbars import (
     build_layout_toolbar,
     build_main_toolbar,
+    build_plate_toolbar,
     build_table_toolbar,
     graph_panel_actions,
     layout_actions,
@@ -68,6 +71,7 @@ if TYPE_CHECKING:
     from curvis.analysis.fit.user import UserEquation
     from curvis.compute import JobError, Scheduler
     from curvis.core import Command
+    from curvis.data.plate import PlateLayout
     from curvis.io.importers import CsvOptions
     from curvis.io.recovery import RecoveredCopy, RecoveryStore
     from curvis.ui.add_from_project_dialog import OtherProject
@@ -119,6 +123,30 @@ TABLE_ACTIONS = (
 
 NO_PROJECT = "Open or create a project first"
 NO_TABLE = "Show a table first"
+TABLE_BESIDE_PLATE = "Show the table of this plate first"
+ON_PLATE = (
+    "edit.copy",
+    "edit.paste",
+    "edit.clear",
+    "analyze.analyze",
+    "graph.plot",
+    "view.results",
+    "view.graph",
+    "view.next_pane",
+    "view.previous_pane",
+)
+"""The table actions that also work while a plate is shown."""
+PLATE_ACTIONS = (
+    "plate.number_samples",
+    "plate.dilution_series",
+    "plate.leave_out",
+    "plate.use_again",
+    "plate.subtract_blank",
+    "plate.readings",
+    "plate.save_layout",
+    *(f"plate.role.{role.value}" for role in WellRole),
+)
+"""Actions that need a plate shown in the current tab."""
 NOTHING_TO_UNDO = "Nothing to undo"
 NOTHING_TO_REDO = "Nothing to redo"
 SELECT_TO_GROUP = "Select columns to group"
@@ -320,6 +348,7 @@ class MainWindow(QMainWindow):
         self._create_menus()
         self.main_toolbar: QToolBar | None = None
         self.table_toolbar: QToolBar | None = None
+        self.plate_toolbar: QToolBar | None = None
         self.layout_toolbar: QToolBar | None = None
 
         self.launcher.new_requested.connect(self.new_document)
@@ -506,14 +535,14 @@ class MainWindow(QMainWindow):
         r.register(
             "edit.paste",
             "&Paste",
-            self._table_call(TableView.paste),
+            self._edit_call(DocumentTab.paste_readings, TableView.paste),
             category="Edit",
             shortcut=k.Paste,
         )
         r.register(
             "edit.clear",
             "C&lear cells",
-            self._table_call(TableView.clear_selected_cells),
+            self._edit_call(DocumentTab.clear_readings, TableView.clear_selected_cells),
             category="Edit",
             shortcut=k.Delete,
         )
@@ -818,6 +847,9 @@ class MainWindow(QMainWindow):
             shortcut="Ctrl+Shift+N",
         )
         r.register(
+            "plate.new", "New &plate…", self._tab_call(DocumentTab.new_plate), category="File"
+        )
+        r.register(
             "table.rename",
             "&Rename table",
             self._tab_call(DocumentTab.rename_table),
@@ -873,6 +905,7 @@ class MainWindow(QMainWindow):
             category="View",
             shortcut="Ctrl+PgUp",
         )
+        self._register_plate_actions()
         self._register_layout_actions()
         a = self.registry.action
         self._edit_menu.insertActions(
@@ -916,6 +949,7 @@ class MainWindow(QMainWindow):
         table_menu.addActions(
             [a("table.calculate"), a("table.edit_calculation"), a("table.constants")]
         )
+        self._add_plate_menu()
         analyze_menu = QMenu("&Analyze", self)
         self.menuBar().insertMenu(self._view_menu.menuAction(), analyze_menu)
         analyze_menu.addAction(a("analyze.analyze"))
@@ -974,11 +1008,92 @@ class MainWindow(QMainWindow):
             a(f"table.{name}")
             for name in ("new", "rename", "duplicate", "duplicate_empty", "apply")
         ]
+        table_actions.insert(1, a("plate.new"))
         self._file_menu.insertActions(before, [*table_actions, a("layout.new")])
         self._file_menu.insertAction(a("file.close"), a("table.close"))
         self._ensure_main_toolbar()  # first in the row
         self.table_toolbar = build_table_toolbar(self, self.registry)
+        self.plate_toolbar = build_plate_toolbar(self, self.registry)
         self.layout_toolbar = build_layout_toolbar(self, self.registry)
+
+    def _register_plate_actions(self) -> None:
+        r = self.registry
+        for action_id, text, method in (
+            ("plate.number_samples", "&Number samples…", DocumentTab.number_samples),
+            ("plate.dilution_series", "&Dilution series…", DocumentTab.dilution_series),
+            ("plate.use_again", "&Use left-out wells again", DocumentTab.use_wells),
+            ("plate.save_layout", "&Save plate layout…", DocumentTab.save_plate_layout),
+            ("plate.manage_layouts", "&Manage plate layouts…", DocumentTab.manage_plate_layouts),
+        ):
+            r.register(action_id, text, self._tab_call(method), category="Plate")
+        # The keys of Exclude values, which is disabled while a plate is shown.
+        r.register(
+            "plate.leave_out",
+            "&Leave out",
+            self._tab_call(DocumentTab.leave_out_wells),
+            category="Plate",
+            shortcut=EXCLUDE_SHORTCUT,
+        )
+        for role in WellRole:
+            r.register(
+                f"plate.role.{role.value}",
+                f"Set wells to {role.value}",
+                self._tab_call(functools.partial(DocumentTab.set_well_role, role=role)),
+                category="Plate",
+            )
+        for action_id, text, method in (
+            ("plate.subtract_blank", "Subtract the mean &blank", DocumentTab.subtract_blank),
+            ("plate.readings", "&Color by reading", DocumentTab.switch_coloring),
+        ):
+            r.register(action_id, text, self._tab_call(method), category="Plate").setCheckable(True)
+        r.register(
+            "plate.switch",
+            "Show the &table",
+            self._tab_call(DocumentTab.switch_plate),
+            category="Plate",
+            shortcut="Ctrl+Shift+P",
+        )
+        layouts = r.register(
+            "plate.layouts", "Plate la&youts", self._show_plate_layouts, category="Plate"
+        )
+        self.plate_layouts_menu = QMenu("Plate la&youts", self)
+        self.plate_layouts_menu.setToolTipsVisible(True)
+        self.plate_layouts_menu.aboutToShow.connect(self._fill_plate_layouts_menu)
+        layouts.setMenu(self.plate_layouts_menu)
+
+    def _add_plate_menu(self) -> None:
+        a = self.registry.action
+        menu = QMenu("&Plate", self)
+        menu.setToolTipsVisible(True)
+        self.menuBar().insertMenu(self._view_menu.menuAction(), menu)
+        roles = menu.addMenu("Well &role")
+        roles.setToolTipsVisible(True)
+        roles.addActions([a(f"plate.role.{role.value}") for role in WellRole])
+        menu.addActions([a("plate.number_samples"), a("plate.dilution_series")])
+        menu.addSeparator()
+        menu.addActions([a("plate.leave_out"), a("plate.use_again"), a("plate.subtract_blank")])
+        menu.addSeparator()
+        menu.addActions([a("plate.save_layout"), a("plate.layouts"), a("plate.manage_layouts")])
+        menu.addSeparator()
+        menu.addActions([a("plate.readings"), a("plate.switch")])
+
+    def _fill_plate_layouts_menu(self) -> None:
+        menu, tab = self.plate_layouts_menu, self.current_tab
+        menu.clear()
+        menu.addAction(self.registry.action("plate.save_layout"))
+        if tab is not None:
+            tab.fill_plate_layouts_menu(menu)
+        menu.addSeparator()
+        menu.addAction(self.registry.action("plate.manage_layouts"))
+
+    def _show_plate_layouts(self) -> None:
+        """Open the saved plate layouts under their button (or at the pointer)."""
+        toolbar = self.plate_toolbar
+        button = toolbar.widgetForAction(self.registry.action("plate.layouts")) if toolbar else None
+        if isinstance(button, QToolButton) and button.isVisible():
+            button.showMenu()
+        else:
+            self.plate_layouts_menu.popup(QCursor.pos())
 
     def _register_layout_actions(self) -> None:
         r = self.registry
@@ -1293,6 +1408,8 @@ class MainWindow(QMainWindow):
             decimal_comma=lambda: self.settings.import_decimal_comma,
             p_display=self.settings.p_display,
             other_projects=self._other_projects,
+            plate_layouts=lambda: self.settings.plate_layouts,
+            set_plate_layouts=self._set_settings_plate_layouts,
         )
         tab.message.connect(self._show_status)
         tab.manage_constants_requested.connect(self.show_constants)
@@ -1731,6 +1848,9 @@ class MainWindow(QMainWindow):
     def _set_settings_styles(self, styles: list[SavedStyle]) -> None:
         self.settings.styles = styles
 
+    def _set_settings_plate_layouts(self, layouts: list[PlateLayout]) -> None:
+        self.settings.plate_layouts = layouts
+
     def _tab_call(self, method: Callable[..., object]) -> Callable[[], None]:
         """A callback that runs ``method`` on the current document tab, if any."""
 
@@ -1862,6 +1982,22 @@ class MainWindow(QMainWindow):
         if tab is self.current_tab:
             self._update_state()
 
+    def _edit_call(
+        self, on_plate: Callable[[DocumentTab], object], on_table: Callable[[TableView], object]
+    ) -> Callable[[], None]:
+        """A callback for the plate of the current tab while it is shown, else its table."""
+
+        def call() -> None:
+            tab = self.current_tab
+            if tab is None:
+                return
+            if tab.shown_plate is not None:
+                on_plate(tab)
+            elif tab.shown_table_view is not None:
+                on_table(tab.shown_table_view)
+
+        return call
+
     def _on_focus_changed(self, _old: QWidget | None, now: QWidget | None) -> None:
         if self._table_actions_created:
             self._share_keys(now)
@@ -1908,6 +2044,7 @@ class MainWindow(QMainWindow):
         if self._table_actions_created:
             self._update_table_tab_actions(tab, reasons)
             self._update_table_actions(tab, reasons)
+            self._update_plate_actions(tab, reasons)
             self._update_layout_actions(tab, reasons)
             zoomable = tab is not None and tab.page_zoom is not None
             for action_id in ZOOM_KEYS:
@@ -1933,6 +2070,8 @@ class MainWindow(QMainWindow):
             self.setWindowFilePath(str(tab.path) if tab.path else "")
         if self.table_toolbar is not None:
             self.table_toolbar.setVisible(has_table)
+        if self.plate_toolbar is not None:
+            self.plate_toolbar.setVisible(tab is not None and tab.shown_plate is not None)
         if self.layout_toolbar is not None:
             self.layout_toolbar.setVisible(tab is not None and tab.current_layout_id is not None)
         set_tooltips(self.registry, reasons)
@@ -1985,10 +2124,12 @@ class MainWindow(QMainWindow):
 
         a = self.registry.action
         view = tab.shown_table_view if tab is not None else None
+        on_plate = tab is not None and tab.shown_plate is not None
+        shown = tab is not None and tab.shows_table
         for action_id in TABLE_ACTIONS:
-            a(action_id).setEnabled(view is not None)
-            reasons[action_id] = NO_TABLE
-        has_analysis = view is not None and tab is not None and tab.current_analysis_id
+            a(action_id).setEnabled(view is not None or (on_plate and action_id in ON_PLATE))
+            reasons[action_id] = TABLE_BESIDE_PLATE if on_plate else NO_TABLE
+        has_analysis = shown and tab is not None and tab.current_analysis_id
         for action_id in ANALYSIS_ACTIONS:
             a(action_id).setEnabled(bool(has_analysis))
             reasons[action_id] = NO_ANALYSIS[action_id]
@@ -1997,7 +2138,7 @@ class MainWindow(QMainWindow):
         )
         reasons["analyze.make_constant"] = SELECT_A_NUMBER
         self._update_fit_actions(tab if has_analysis else None, reasons)
-        has_graph = view is not None and tab is not None and tab.current_graph_id is not None
+        has_graph = shown and tab is not None and tab.current_graph_id is not None
         for action_id, reason in (
             ("graph.delete", NO_GRAPH),
             ("graph.format", NO_GRAPH_TO_FORMAT),
@@ -2043,6 +2184,23 @@ class MainWindow(QMainWindow):
             reasons["table.group"] = SELECT_TO_GROUP
             a("table.set_category").setEnabled(selected)
             reasons["table.set_category"] = SELECT_FOR_CATEGORY
+
+    def _update_plate_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
+        a = self.registry.action
+        pane = tab.shown_plate if tab is not None else None
+        plate = pane.plate if pane is not None else None
+        states = dict.fromkeys(PLATE_ACTIONS, (pane is not None, NO_PLATE))
+        states["plate.new"] = (tab is not None, NO_PROJECT)
+        states["plate.manage_layouts"] = (tab is not None, NO_PROJECT)
+        states["plate.layouts"] = states["plate.number_samples"]
+        states["plate.switch"] = (tab is not None and tab.has_plate, NO_PLATE)
+        a("plate.switch").setText("Show the &table" if pane is not None else "Show the &plate")
+        a("plate.subtract_blank").setChecked(plate is not None and plate.subtract_blank)
+        a("plate.readings").setChecked(pane is not None and pane.view.by_reading)
+        for action_id, (enabled, reason) in states.items():
+            a(action_id).setEnabled(enabled)
+            a(action_id).setToolTip("" if enabled else reason)
+            reasons[action_id] = reason
 
     def _update_layout_actions(self, tab: DocumentTab | None, reasons: dict[str, str]) -> None:
         """Enable the layout actions, and while a layout is shown those of its graphs, and

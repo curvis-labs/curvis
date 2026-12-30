@@ -116,6 +116,20 @@ from curvis.core.linked_projects import (
     remove_copied_graph,
     update_graphs,
 )
+from curvis.core.plate_commands import (
+    SetPlate,
+    SetPlateLayout,
+    plate_table,
+)
+from curvis.core.plate_commands import (
+    remove_layout as remove_plate_layout,
+)
+from curvis.core.plate_commands import (
+    rename_layout as rename_plate_layout,
+)
+from curvis.core.plate_commands import (
+    save_layout as save_plate_layout,
+)
 from curvis.core.style_commands import (
     SetStyle,
     add_style,
@@ -183,6 +197,8 @@ __all__ = [
     "SetGraph",
     "SetLayout",
     "SetLinkedProject",
+    "SetPlate",
+    "SetPlateLayout",
     "SetStyle",
     "UndoEvent",
     "UndoStack",
@@ -228,17 +244,21 @@ __all__ = [
     "panel_name",
     "plan_chain",
     "plan_copy",
+    "plate_table",
     "remove_analysis",
     "remove_copied_graph",
     "remove_graph",
     "remove_image",
     "remove_layout",
     "remove_panels",
+    "remove_plate_layout",
     "remove_style",
     "rename_graph",
     "rename_layout",
+    "rename_plate_layout",
     "rename_style",
     "reset_letters",
+    "save_plate_layout",
     "save_style",
     "set_annotation",
     "set_annotations",
